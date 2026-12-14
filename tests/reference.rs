@@ -1,6 +1,6 @@
 //! Integration tests comparing our assembler output against GNU arm-none-eabi-as.
 
-use arm_assembler::{assemble, AsmConfig, Cpu, Isa};
+use any_assembler::{assemble, AsmConfig, Cpu, Isa};
 use std::io::Write;
 use std::process::Command;
 

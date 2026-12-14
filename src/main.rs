@@ -1,6 +1,6 @@
 use std::process;
 
-use arm_assembler::{assemble, AsmConfig, Isa};
+use any_assembler::{assemble, AsmConfig, Isa};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
