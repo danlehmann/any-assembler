@@ -694,7 +694,11 @@ impl Parser {
                 self.skip_to_end_of_statement();
                 Ok(Directive::Ignored)
             }
-            _ => Err(self.error(format!("unsupported RISC-V directive `{name}`"))),
+            _ => Err(AsmError::at(
+                directive.line,
+                directive.column,
+                format!("unsupported RISC-V directive `{name}`"),
+            )),
         }
     }
 
@@ -977,7 +981,8 @@ impl Parser {
     }
 
     fn parse_primary(&mut self) -> Result<Expr, AsmError> {
-        match self.advance().kind {
+        let token = self.advance();
+        match token.kind {
             TokenKind::Number(value) => Ok(Expr::Const(value)),
             TokenKind::LocalRef { number, forward } => Ok(Expr::Local { number, forward }),
             TokenKind::Ident(name) if name == "." => Ok(Expr::CurrentLocation),
@@ -1021,7 +1026,11 @@ impl Parser {
                     value: Box::new(value),
                 })
             }
-            other => Err(self.error(format!("expected expression, got {other:?}"))),
+            other => Err(AsmError::at(
+                token.line,
+                token.column,
+                format!("expected expression, got {other:?}"),
+            )),
         }
     }
 

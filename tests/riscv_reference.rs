@@ -1276,12 +1276,38 @@ fn current_location_in_equ_and_set_is_bound_at_definition() {
 }
 
 #[test]
+fn equ_set_reassignment_is_order_sensitive() {
+    check_linked(
+        ".text\nnop\n.set y, .\n.word y\nnop\n.set y, .\n.word y\n",
+        "rv32i",
+        0,
+        &[],
+    );
+    check_linked(
+        ".text\n.set y, 1\n.word y\n.set y, 2\n.word y\n",
+        "rv32i",
+        0,
+        &[],
+    );
+    check_linked(
+        ".text\n.set y, 1\n.word y\n.set y, y + 1\n.word y\n",
+        "rv32i",
+        0,
+        &[],
+    );
+}
+
+#[test]
 fn current_location_and_options_reject_unsupported_forms() {
     for source in [
         ".text\ncall .\n",
         ".text\ntail .\n",
         ".text\n.space . - 4\n",
         ".text\n.balign .\n",
+        ".text\n.space 4, .\n",
+        ".text\n.byte 1\n.balign 4, .\n",
+        ".text\n.byte 1\n.align 2, .\n",
+        ".text\n.set y, %pcrel_hi(.)\n",
     ] {
         assert!(
             assemble(source, &config("rv32i", 0)).is_err(),

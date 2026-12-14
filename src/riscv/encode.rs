@@ -39,6 +39,21 @@ fn contains_current_location(expr: &Expr) -> bool {
     }
 }
 
+fn contains_pcrel_current_location(expr: &Expr) -> bool {
+    match expr {
+        Expr::Reloc {
+            kind: RelocKind::PcrelHi | RelocKind::PcrelLo,
+            value,
+        } => contains_current_location(value),
+        Expr::Reloc { value, .. } => contains_pcrel_current_location(value),
+        Expr::Unary { value, .. } => contains_pcrel_current_location(value),
+        Expr::Binary { lhs, rhs, .. } => {
+            contains_pcrel_current_location(lhs) || contains_pcrel_current_location(rhs)
+        }
+        Expr::Const(_) | Expr::Symbol(_) | Expr::Local { .. } | Expr::CurrentLocation => false,
+    }
+}
+
 fn bind_current_location(expr: &Expr, address: u64) -> Expr {
     match expr {
         Expr::CurrentLocation => Expr::Const(address as i128),
@@ -87,16 +102,18 @@ pub fn assemble(
 ) -> Result<AsmOutput, AsmError> {
     let mut layout = Layout::new(target, config)?;
 
-    // `.equ`/`.set` names form one assembler-wide constant namespace.  Gather
-    // them first so a constant may be referenced before its definition.
-    for statement in statements {
+    // `.equ`/`.set` names form one assembler-wide constant namespace.  Keep
+    // every definition with its statement order so a use sees the definition
+    // that was active at that point, not merely the last one in the file.
+    for (order, statement) in statements.iter().enumerate() {
         if let StatementKind::Directive(Directive::Equ { name, value }) = &statement.kind {
-            // An `.equ` containing `.` is bound when its definition is
-            // visited during layout.  Pre-binding it at a use site would use
-            // the wrong address, so leave it out until then.
-            if !contains_current_location(value) {
-                layout.equs.insert(name.clone(), value.clone());
-            }
+            layout.equs.entry(name.clone()).or_default().push(EquDef {
+                order,
+                value: value.clone(),
+                // A definition containing `.` cannot be evaluated until its
+                // address is known during layout.
+                bound: !contains_current_location(value),
+            });
         }
     }
 
@@ -142,6 +159,13 @@ struct SectionLayout {
 }
 
 #[derive(Debug, Clone)]
+struct EquDef {
+    order: usize,
+    value: Expr,
+    bound: bool,
+}
+
+#[derive(Debug, Clone)]
 struct LabelInfo {
     section: usize,
     offset: u64,
@@ -159,7 +183,7 @@ struct Layout {
     labels: HashMap<String, LabelInfo>,
     local_labels: HashMap<u32, Vec<LabelInfo>>,
     globals: HashSet<String>,
-    equs: HashMap<String, Expr>,
+    equs: HashMap<String, Vec<EquDef>>,
     symbol_order: Vec<String>,
     c_available: bool,
     c_enabled: bool,
@@ -201,11 +225,11 @@ impl Layout {
         self.current().size
     }
 
-    fn address(&self) -> Result<u64, AsmError> {
+    fn address(&self, line: usize, column: usize) -> Result<u64, AsmError> {
         self.current()
             .base
             .checked_add(self.current_offset())
-            .ok_or_else(|| AsmError::new(0, "section address overflows u64"))
+            .ok_or_else(|| AsmError::at(line, column, "section address overflows u64"))
     }
 
     fn switch_section(&mut self, name: &str, line: usize, column: usize) -> Result<(), AsmError> {
@@ -354,7 +378,7 @@ fn layout_pass(
                 layout.add_label(label, index, statement.line, statement.column)?
             }
             StatementKind::Instruction(instruction) => {
-                let address = layout.address()?;
+                let address = layout.address(statement.line, statement.column)?;
                 check_instruction_address(
                     address,
                     if layout.c_enabled {
@@ -408,8 +432,11 @@ fn apply_layout_directive(
                 layout.globals.insert(name.clone());
             }
         }
-        Directive::Align { power, fill: _ } => {
+        Directive::Align { power, fill } => {
             reject_current_location(power, line, column, ".align")?;
+            if let Some(fill) = fill {
+                reject_current_location(fill, line, column, ".align fill")?;
+            }
             let power = eval_in_layout(layout, power, order, line, column)?;
             let power = u32::try_from(power)
                 .ok()
@@ -419,8 +446,11 @@ fn apply_layout_directive(
             let padding = padding_for(layout.current_offset(), alignment);
             layout.advance(padding, line, column)?;
         }
-        Directive::Balign { alignment, fill: _ } => {
+        Directive::Balign { alignment, fill } => {
             reject_current_location(alignment, line, column, ".balign")?;
+            if let Some(fill) = fill {
+                reject_current_location(fill, line, column, ".balign fill")?;
+            }
             let alignment = eval_in_layout(layout, alignment, order, line, column)?;
             let alignment = u64::try_from(alignment)
                 .ok()
@@ -439,8 +469,11 @@ fn apply_layout_directive(
         Directive::Dword(values) => {
             layout.advance((values.len() as u64).saturating_mul(8), line, column)?
         }
-        Directive::Space { size, .. } => {
+        Directive::Space { size, fill } => {
             reject_current_location(size, line, column, ".space")?;
+            if let Some(fill) = fill {
+                reject_current_location(fill, line, column, ".space fill")?;
+            }
             let size = eval_in_layout(layout, size, order, line, column)?;
             let size = u64::try_from(size)
                 .map_err(|_| AsmError::at(line, column, ".space size must be non-negative"))?;
@@ -455,10 +488,26 @@ fn apply_layout_directive(
             layout.advance(size, line, column)?;
         }
         Directive::Equ { name, value } => {
-            let address = layout.address()?;
-            layout
-                .equs
-                .insert(name.clone(), bind_current_location(value, address));
+            if contains_pcrel_current_location(value) {
+                return Err(AsmError::at(
+                    line,
+                    column,
+                    "`.` in a PC-relative relocation is not valid in `.equ`/`.set`",
+                ));
+            }
+            let address = layout.address(line, column)?;
+            let value = bind_current_location(value, address);
+            let defs = layout.equs.entry(name.clone()).or_default();
+            if let Some(def) = defs.iter_mut().find(|def| def.order == order) {
+                def.value = value;
+                def.bound = true;
+            } else {
+                defs.push(EquDef {
+                    order,
+                    value,
+                    bound: true,
+                });
+            }
         }
         Directive::OptionC(enable) => {
             if *enable && !layout.c_available {
@@ -543,7 +592,7 @@ fn eval_in_layout(
     let ctx = EvalContext {
         layout,
         section: layout.current_section,
-        pc: layout.address()?,
+        pc: layout.address(line, column)?,
         order,
         line,
         column,
@@ -557,7 +606,7 @@ fn eval_in_layout(
 fn eval_expr(
     ctx: &EvalContext<'_>,
     expr: &Expr,
-    resolving: &mut Vec<String>,
+    resolving: &mut Vec<(String, usize)>,
 ) -> Result<i128, AsmError> {
     match expr {
         Expr::Const(value) => Ok(*value),
@@ -622,7 +671,7 @@ fn eval_expr(
 fn resolve_symbol(
     ctx: &EvalContext<'_>,
     name: &str,
-    resolving: &mut Vec<String>,
+    resolving: &mut Vec<(String, usize)>,
 ) -> Result<i128, AsmError> {
     if let Some(label) = ctx.layout.labels.get(name) {
         if ctx.allow_labels {
@@ -635,16 +684,34 @@ fn resolve_symbol(
         ));
     }
 
-    if let Some(value) = ctx.layout.equs.get(name) {
-        if resolving.iter().any(|n| n == name) {
+    if let Some(defs) = ctx.layout.equs.get(name)
+        && let Some(def) = select_equ(defs, ctx.order)
+    {
+        if resolving
+            .iter()
+            .any(|(n, order)| n == name && *order == def.order)
+        {
             return Err(AsmError::at(
                 ctx.line,
                 ctx.column,
                 format!("recursive `.equ` definition involving `{name}`"),
             ));
         }
-        resolving.push(name.to_string());
-        let result = eval_expr(ctx, value, resolving);
+        resolving.push((name.to_string(), def.order));
+        // Evaluate the definition in definition-time order.  In particular
+        // this makes `.set y, y + 1` refer to the previous `y`, not itself.
+        let equ_ctx = EvalContext {
+            layout: ctx.layout,
+            section: ctx.section,
+            pc: ctx.pc,
+            order: def.order.saturating_sub(1),
+            line: ctx.line,
+            column: ctx.column,
+            allow_labels: ctx.allow_labels,
+            pcrel_records: ctx.pcrel_records,
+            last_pcrel: ctx.last_pcrel,
+        };
+        let result = eval_expr(&equ_ctx, &def.value, resolving);
         resolving.pop();
         return result;
     }
@@ -654,6 +721,19 @@ fn resolve_symbol(
         ctx.column,
         format!("undefined symbol `{name}`"),
     ))
+}
+
+fn select_equ(defs: &[EquDef], order: usize) -> Option<&EquDef> {
+    defs.iter()
+        .filter(|def| def.bound && def.order <= order)
+        .max_by_key(|def| def.order)
+        // Preserve the existing forward-reference behavior for ordinary
+        // constants by falling back to the earliest bound definition.
+        .or_else(|| {
+            defs.iter()
+                .filter(|def| def.bound)
+                .min_by_key(|def| def.order)
+        })
 }
 
 fn resolve_local(ctx: &EvalContext<'_>, number: u32, forward: bool) -> Result<i128, AsmError> {
@@ -705,7 +785,7 @@ fn resolve_local(ctx: &EvalContext<'_>, number: u32, forward: bool) -> Result<i1
 fn eval_pcrel_lo(
     ctx: &EvalContext<'_>,
     value: &Expr,
-    resolving: &mut Vec<String>,
+    resolving: &mut Vec<(String, usize)>,
 ) -> Result<i128, AsmError> {
     let anchor = eval_expr(ctx, value, resolving)?;
     let records = ctx.pcrel_records.ok_or_else(|| {
