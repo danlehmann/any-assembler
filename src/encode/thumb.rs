@@ -6,8 +6,8 @@ use bitbybit::bitfield;
 use crate::ast::*;
 use crate::error::AsmError;
 
-use super::resolve_expr_u32;
 use super::EncodedInst;
+use super::resolve_expr_u32;
 
 // ---------------------------------------------------------------------------
 // Bitfield structs for Thumb 16-bit instruction formats
@@ -569,7 +569,7 @@ fn thumb_expand_imm_encoding(value: u32) -> Option<u16> {
     // Case 5: rotated 1:imm7
     for rot in 8u32..=31 {
         let unrotated = value.rotate_left(rot);
-        if unrotated >= 0x80 && unrotated <= 0xFF {
+        if (0x80..=0xFF).contains(&unrotated) {
             let imm12 = (rot << 7) | (unrotated & 0x7F);
             return Some(imm12 as u16);
         }
@@ -659,7 +659,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                         let v = *imm as u32;
                         if rd.value() == 13 && rn.value() == 13 {
                             // ADD/SUB SP, SP, #imm7*4 (Format 13: 0..508)
-                            if v % 4 == 0 && v <= 508 {
+                            if v.is_multiple_of(4) && v <= 508 {
                                 2
                             } else {
                                 4
@@ -669,7 +669,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                             && matches!(inst.mnemonic, Add)
                         {
                             // ADD Rd, SP, #imm8*4 (Format 12: 0..1020)
-                            if v % 4 == 0 && v <= 1020 {
+                            if v.is_multiple_of(4) && v <= 1020 {
                                 2
                             } else {
                                 4
@@ -738,24 +738,27 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
             // Pool reference: narrow for low regs, wide for high regs
             [Operand::Reg(rt), Operand::Pool(_)] if rt.value() <= 7 => 2,
             [Operand::Reg(_), Operand::Pool(_)] => 4,
-            [Operand::Reg(rt), Operand::Memory {
-                base,
-                offset: MemOffset::Imm(imm),
-                ..
-            }] => {
+            [
+                Operand::Reg(rt),
+                Operand::Memory {
+                    base,
+                    offset: MemOffset::Imm(imm),
+                    ..
+                },
+            ] => {
                 if rt.value() > 7 || (base.value() > 7 && base.value() != 13) {
                     return 4;
                 }
                 match inst.mnemonic {
                     Ldr | Str if base.value() == 13 => {
-                        if *imm < 0 || *imm > 1020 || (*imm as u32) % 4 != 0 {
+                        if *imm < 0 || *imm > 1020 || !(*imm as u32).is_multiple_of(4) {
                             4
                         } else {
                             2
                         }
                     }
                     Ldr | Str => {
-                        if *imm < 0 || *imm > 124 || (*imm as u32) % 4 != 0 {
+                        if *imm < 0 || *imm > 124 || !(*imm as u32).is_multiple_of(4) {
                             4
                         } else {
                             2
@@ -768,31 +771,31 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                             2
                         }
                     }
-                    Ldrh | Strh => {
-                        if *imm < 0 || *imm > 62 || (*imm as u32) % 2 != 0 {
-                            4
-                        } else {
-                            2
-                        }
-                    }
+                    Ldrh | Strh if (*imm < 0 || *imm > 62 || !(*imm as u32).is_multiple_of(2)) => 4,
                     _ => 2,
                 }
             }
-            [Operand::Reg(rt), Operand::Memory {
-                base,
-                offset: MemOffset::Reg(rm, _),
-                ..
-            }] => {
+            [
+                Operand::Reg(rt),
+                Operand::Memory {
+                    base,
+                    offset: MemOffset::Reg(rm, _),
+                    ..
+                },
+            ] => {
                 if rt.value() > 7 || base.value() > 7 || rm.value() > 7 {
                     4
                 } else {
                     2
                 }
             }
-            [Operand::Reg(rt), Operand::Memory {
-                offset: MemOffset::RegShift(..),
-                ..
-            }] => {
+            [
+                Operand::Reg(rt),
+                Operand::Memory {
+                    offset: MemOffset::RegShift(..),
+                    ..
+                },
+            ] => {
                 let _ = rt;
                 4
             }
@@ -901,10 +904,10 @@ pub fn encode_thumb(
             // If narrow ADR failed for a low register, don't fall through to wide
             // (size was predicted as 2 bytes, wide would produce 4)
             if result.is_err() {
-                if let [Operand::Reg(rd), _] = inst.operands.as_slice() {
-                    if rd.value() <= 7 {
-                        return result;
-                    }
+                if let [Operand::Reg(rd), _] = inst.operands.as_slice()
+                    && rd.value() <= 7
+                {
+                    return result;
                 }
                 // High register: use wide encoding
                 return encode_adr_wide(inst, offset, symbols, equs, local_labels, section);
@@ -1202,7 +1205,7 @@ fn require_lo(r: u4, line: usize, ctx: &str) -> Result<u3, AsmError> {
 }
 
 fn imm_u8(val: i64, line: usize) -> Result<u8, AsmError> {
-    if val < 0 || val > 255 {
+    if !(0..=255).contains(&val) {
         Err(AsmError::new(
             line,
             format!("immediate {val} out of range 0..255"),
@@ -1267,7 +1270,7 @@ fn encode_add(
         // ADD Rd, SP, #imm8 (Format 12)
         [Operand::Reg(rd), Operand::Reg(SP), Operand::Imm(imm)] if rd.value() <= 7 => {
             let scaled = *imm as u32;
-            if scaled % 4 != 0 || scaled > 1020 {
+            if !scaled.is_multiple_of(4) || scaled > 1020 {
                 return Err(AsmError::new(
                     line,
                     "ADD Rd, SP, #imm: immediate must be 0..1020, word-aligned",
@@ -1284,7 +1287,7 @@ fn encode_add(
         [Operand::Reg(SP), Operand::Reg(SP), Operand::Imm(imm)]
         | [Operand::Reg(SP), Operand::Imm(imm)] => {
             let scaled = *imm as u32;
-            if scaled % 4 != 0 || scaled > 508 {
+            if !scaled.is_multiple_of(4) || scaled > 508 {
                 return Err(AsmError::new(
                     line,
                     "ADD SP, #imm: immediate must be 0..508, word-aligned",
@@ -1370,7 +1373,8 @@ fn encode_add(
         }
         // ADD Rd, PC, #imm (label, Format 12 = ADR)
         [Operand::Reg(rd), Operand::Expr(expr)] if rd.value() <= 7 => {
-            let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+            let target =
+                resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = (offset + 4) & !3; // Thumb PC is aligned
             let disp = target.wrapping_sub(pc);
             if disp % 4 != 0 || disp > 1020 {
@@ -1397,7 +1401,7 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         [Operand::Reg(SP), Operand::Reg(SP), Operand::Imm(imm)]
         | [Operand::Reg(SP), Operand::Imm(imm)] => {
             let scaled = *imm as u32;
-            if scaled % 4 != 0 || scaled > 508 {
+            if !scaled.is_multiple_of(4) || scaled > 508 {
                 return Err(AsmError::new(
                     line,
                     "SUB SP, #imm: immediate must be 0..508, word-aligned",
@@ -1522,7 +1526,10 @@ fn encode_alu(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // (or IT block condition) unless the instruction inherently sets flags (TST, CMN).
     let always_sets_flags = matches!(inst.mnemonic, Mnemonic::Tst | Mnemonic::Cmn);
     if !always_sets_flags && !inst.set_flags && inst.condition.is_none() {
-        return Err(AsmError::new(line, "narrow ALU requires S flag in unified syntax"));
+        return Err(AsmError::new(
+            line,
+            "narrow ALU requires S flag in unified syntax",
+        ));
     }
     let (rd, rm) = match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rm)] => (*rd, *rm),
@@ -1635,13 +1642,16 @@ fn encode_ldr(
     let line = inst.line;
     match inst.operands.as_slice() {
         // LDR Rt, [Rn, #imm] (word, Format 9)
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 && base.value() != 13 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 && base.value() != 13 => {
             let val = *imm as u32;
-            if val % 4 != 0 || val > 124 {
+            if !val.is_multiple_of(4) || val > 124 {
                 return Err(AsmError::new(
                     line,
                     "LDR [Rn, #imm]: offset must be 0..124, word-aligned",
@@ -1656,13 +1666,16 @@ fn encode_ldr(
             Ok(emit16(hw.raw_value()))
         }
         // LDR Rt, [SP, #imm] (Format 11)
-        [Operand::Reg(rt), Operand::Memory {
-            base: SP,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] if rt.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base: SP,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] if rt.value() <= 7 => {
             let val = *imm as u32;
-            if val % 4 != 0 || val > 1020 {
+            if !val.is_multiple_of(4) || val > 1020 {
                 return Err(AsmError::new(
                     line,
                     "LDR [SP, #imm]: offset must be 0..1020, word-aligned",
@@ -1676,11 +1689,14 @@ fn encode_ldr(
             Ok(emit16(hw.raw_value()))
         }
         // LDR Rt, [Rn, Rm] (register offset, Format 7)
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, _),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, _),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
             let hw = LdrStrRegOff::ZERO
                 .with_prefix(u4::new(0b0101))
                 .with_opcode(u3::new(0b100))
@@ -1691,7 +1707,8 @@ fn encode_ldr(
         }
         // LDR Rt, label (PC-relative, Format 6)
         [Operand::Reg(rt), Operand::Expr(expr)] if rt.value() <= 7 => {
-            let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+            let target =
+                resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = (offset + 4) & !3;
             let disp = target.wrapping_sub(pc);
             if disp % 4 != 0 || disp > 1020 {
@@ -1717,13 +1734,16 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         // STR Rt, [Rn, #imm] (word, Format 9)
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 && base.value() != 13 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 && base.value() != 13 => {
             let val = *imm as u32;
-            if val % 4 != 0 || val > 124 {
+            if !val.is_multiple_of(4) || val > 124 {
                 return Err(AsmError::new(
                     line,
                     "STR [Rn, #imm]: offset must be 0..124, word-aligned",
@@ -1737,13 +1757,16 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Ok(emit16(hw.raw_value()))
         }
         // STR Rt, [SP, #imm] (Format 11)
-        [Operand::Reg(rt), Operand::Memory {
-            base: SP,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] if rt.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base: SP,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] if rt.value() <= 7 => {
             let val = *imm as u32;
-            if val % 4 != 0 || val > 1020 {
+            if !val.is_multiple_of(4) || val > 1020 {
                 return Err(AsmError::new(
                     line,
                     "STR [SP, #imm]: offset must be 0..1020, word-aligned",
@@ -1756,11 +1779,14 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Ok(emit16(hw.raw_value()))
         }
         // STR Rt, [Rn, Rm] (register offset, Format 7)
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, _),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, _),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
             let hw = LdrStrRegOff::ZERO
                 .with_prefix(u4::new(0b0101))
                 .with_opcode(u3::new(0b000))
@@ -1779,11 +1805,14 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_ldrb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 => {
             let val = *imm as u32;
             if val > 31 {
                 return Err(AsmError::new(line, "LDRB: offset must be 0..31"));
@@ -1797,11 +1826,14 @@ fn encode_ldrb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm5(u5::new(val as u8));
             Ok(emit16(hw.raw_value()))
         }
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, _),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, _),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
             let hw = LdrStrRegOff::ZERO
                 .with_prefix(u4::new(0b0101))
                 .with_opcode(u3::new(0b110))
@@ -1817,11 +1849,14 @@ fn encode_ldrb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_strb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 => {
             let val = *imm as u32;
             if val > 31 {
                 return Err(AsmError::new(line, "STRB: offset must be 0..31"));
@@ -1834,11 +1869,14 @@ fn encode_strb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm5(u5::new(val as u8));
             Ok(emit16(hw.raw_value()))
         }
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, _),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, _),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
             let hw = LdrStrRegOff::ZERO
                 .with_prefix(u4::new(0b0101))
                 .with_opcode(u3::new(0b010))
@@ -1854,13 +1892,16 @@ fn encode_strb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_ldrh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 => {
             let val = *imm as u32;
-            if val % 2 != 0 || val > 62 {
+            if !val.is_multiple_of(2) || val > 62 {
                 return Err(AsmError::new(
                     line,
                     "LDRH: offset must be 0..62, halfword-aligned",
@@ -1874,11 +1915,14 @@ fn encode_ldrh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm5(u5::new((val / 2) as u8));
             Ok(emit16(hw.raw_value()))
         }
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, _),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, _),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
             let hw = LdrStrRegOff::ZERO
                 .with_prefix(u4::new(0b0101))
                 .with_opcode(u3::new(0b101))
@@ -1894,13 +1938,16 @@ fn encode_ldrh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_strh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 => {
             let val = *imm as u32;
-            if val % 2 != 0 || val > 62 {
+            if !val.is_multiple_of(2) || val > 62 {
                 return Err(AsmError::new(
                     line,
                     "STRH: offset must be 0..62, halfword-aligned",
@@ -1913,11 +1960,14 @@ fn encode_strh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm5(u5::new((val / 2) as u8));
             Ok(emit16(hw.raw_value()))
         }
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, _),
-            ..
-        }] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, _),
+                ..
+            },
+        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
             let hw = LdrStrRegOff::ZERO
                 .with_prefix(u4::new(0b0101))
                 .with_opcode(u3::new(0b001))
@@ -1995,7 +2045,7 @@ fn encode_branch(
             return Err(AsmError::new(line, "branch target not halfword-aligned"));
         }
         let imm = disp / 2;
-        if imm < -128 || imm > 127 {
+        if !(-128..=127).contains(&imm) {
             return Err(AsmError::new(
                 line,
                 format!("conditional branch out of range: offset {disp}"),
@@ -2013,7 +2063,7 @@ fn encode_branch(
             return Err(AsmError::new(line, "branch target not halfword-aligned"));
         }
         let imm = disp / 2;
-        if imm < -1024 || imm > 1023 {
+        if !(-1024..=1023).contains(&imm) {
             return Err(AsmError::new(
                 line,
                 format!("unconditional branch out of range: offset {disp}"),
@@ -2049,7 +2099,7 @@ fn encode_bl(
     }
 
     // 25-bit signed range: +-16MB
-    if disp < -(1 << 24) || disp >= (1 << 24) {
+    if !(-(1 << 24)..(1 << 24)).contains(&disp) {
         return Err(AsmError::new(line, "BL target out of range"));
     }
 
@@ -2129,7 +2179,8 @@ fn encode_adr(
     let line = inst.line;
     match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Expr(expr)] if rd.value() <= 7 => {
-            let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+            let target =
+                resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = (offset + 4) & !3;
             let disp = target.wrapping_sub(pc);
             let signed_disp = target as i32 - pc as i32;
@@ -2214,7 +2265,7 @@ fn encode_barrier_thumb(inst: &Instruction, barrier_op: u4) -> Result<EncodedIns
                 return Err(AsmError::new(
                     inst.line,
                     format!("unknown barrier option: {s}"),
-                ))
+                ));
             }
         },
         [Operand::Imm(n)] => (*n as u16) & 0xF,
@@ -2291,7 +2342,7 @@ fn encode_cbz_cbnz(
         .with_op(inst.mnemonic == Mnemonic::Cbnz)
         .with_i(i != 0)
         .with_imm5(u5::new(imm5 as u8))
-        .with_rn(u3::new(rn.value() as u8));
+        .with_rn(u3::new(rn.value()));
     Ok(emit16(hw.raw_value()))
 }
 
@@ -2434,7 +2485,11 @@ fn encode_t2_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)] => {
             Ok(t2_dp_shift_reg(opcode, s, *rn, *rd, *rm, 0, 0))
         }
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Shifted(rm, st, amount)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Shifted(rm, st, amount),
+        ] => {
             let (stype, simm) = shift_encoding(*st, amount, line)?;
             Ok(t2_dp_shift_reg(opcode, s, *rn, *rd, *rm, stype, simm))
         }
@@ -2606,17 +2661,23 @@ fn encode_t2_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         // MLA Rd, Rn, Rm, Ra: 11111011 0000 Rn | Ra Rd 0000 Rm
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)]
-            if inst.mnemonic == Mnemonic::Mla =>
-        {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] if inst.mnemonic == Mnemonic::Mla => {
             let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xFB0)).with_rn(*rn);
             let hw2 = T2MulHw2::ZERO.with_ra(*ra).with_rd(*rd).with_rm(*rm);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         // MLS Rd, Rn, Rm, Ra: 11111011 0000 Rn | Ra Rd 0001 Rm
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)]
-            if inst.mnemonic == Mnemonic::Mls =>
-        {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] if inst.mnemonic == Mnemonic::Mls => {
             let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xFB0)).with_rn(*rn);
             let hw2 = T2MulHw2::ZERO
                 .with_ra(*ra)
@@ -2636,14 +2697,17 @@ fn encode_t2_long_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     // UMULL/SMULL/UMLAL/SMLAL RdLo, RdHi, Rn, Rm
     let (rdlo, rdhi, rn, rm) = match inst.operands.as_slice() {
-        [Operand::Reg(rdlo), Operand::Reg(rdhi), Operand::Reg(rn), Operand::Reg(rm)] => {
-            (*rdlo, *rdhi, *rn, *rm)
-        }
+        [
+            Operand::Reg(rdlo),
+            Operand::Reg(rdhi),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+        ] => (*rdlo, *rdhi, *rn, *rm),
         _ => {
             return Err(AsmError::new(
                 line,
                 "long multiply: need RdLo, RdHi, Rn, Rm",
-            ))
+            ));
         }
     };
     let prefix = match inst.mnemonic {
@@ -2716,16 +2780,19 @@ fn encode_t2_ldr_str(
 
     match inst.operands.as_slice() {
         // LDR.W Rt, [Rn, #imm]
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let rn = *base;
             let imm_val = *imm;
 
-            if *pre_index && !*writeback && imm_val >= 0 && imm_val <= 4095 {
+            if *pre_index && !*writeback && (0..=4095).contains(&imm_val) {
                 // T3 encoding: positive offset, imm12
                 let hw1 = T2Hw1Rn::ZERO.with_prefix(t3_prefix).with_rn(rn);
                 let hw2 = T2RtImm12::ZERO
@@ -2757,21 +2824,27 @@ fn encode_t2_ldr_str(
             }
         }
         // LDR.W Rt, [Rn, Rm]
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, _),
-            ..
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, _),
+                ..
+            },
+        ] => {
             let hw1 = T2Hw1Rn::ZERO.with_prefix(t4_prefix).with_rn(*base);
             let hw2 = T2MulHw2::ZERO.with_ra(*rt).with_rm(*rm);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         // LDR.W Rt, [Rn, Rm, LSL #shift]
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::RegShift(rm, ShiftType::Lsl, shift, _),
-            ..
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::RegShift(rm, ShiftType::Lsl, shift, _),
+                ..
+            },
+        ] => {
             let hw1 = T2Hw1Rn::ZERO.with_prefix(t4_prefix).with_rn(*base);
             let hw2 = T2MulHw2::ZERO
                 .with_ra(*rt)
@@ -2781,7 +2854,8 @@ fn encode_t2_ldr_str(
         }
         // LDR Rt, label (PC-relative, wide)
         [Operand::Reg(rt), Operand::Expr(expr)] if is_load => {
-            let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+            let target =
+                resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = (offset + 4) & !3;
             let disp = target as i32 - pc as i32;
             let (add, abs_disp) = if disp >= 0 {
@@ -2824,12 +2898,16 @@ fn encode_t2_ldrd_strd(
     let load = inst.mnemonic == Mnemonic::Ldrd;
 
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Reg(rt2), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let (add, abs_imm) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -2858,7 +2936,8 @@ fn encode_t2_ldrd_strd(
         }
         // LDRD Rt, Rt2, label (PC-relative)
         [Operand::Reg(rt), Operand::Reg(rt2), Operand::Expr(expr)] if load => {
-            let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+            let target =
+                resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = (offset + 4) & !3;
             let disp = target as i32 - pc as i32;
             let (add, abs_disp) = if disp >= 0 {
@@ -2986,7 +3065,7 @@ fn encode_t2_branch(
     if let Some(cond) = inst.condition {
         // Conditional B.W: ±1MB range (20-bit signed offset)
         let imm = disp >> 1;
-        if imm < -(1 << 19) || imm >= (1 << 19) {
+        if !(-(1 << 19)..(1 << 19)).contains(&imm) {
             return Err(AsmError::new(
                 line,
                 "conditional B.W: target out of range (±1MB)",
@@ -3013,7 +3092,7 @@ fn encode_t2_branch(
     } else {
         // Unconditional B.W: ±16MB range (24-bit signed offset)
         let imm = disp >> 1;
-        if imm < -(1 << 23) || imm >= (1 << 23) {
+        if !(-(1 << 23)..(1 << 23)).contains(&imm) {
             return Err(AsmError::new(line, "B.W: target out of range (±16MB)"));
         }
         let offset_u = disp as u32;
@@ -3064,9 +3143,12 @@ fn encode_t2_bfi(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     // BFI Rd, Rn, #lsb, #width
     let (rd, rn, lsb, width) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(lsb), Operand::Imm(width)] => {
-            (*rd, *rn, *lsb as u8, *width as u8)
-        }
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Imm(lsb),
+            Operand::Imm(width),
+        ] => (*rd, *rn, *lsb as u8, *width as u8),
         _ => return Err(AsmError::new(line, "BFI: need Rd, Rn, #lsb, #width")),
     };
     let msb = lsb + width - 1;
@@ -3103,9 +3185,12 @@ fn encode_t2_bfx(inst: &Instruction, signed: bool) -> Result<EncodedInst, AsmErr
     let line = inst.line;
     // UBFX/SBFX Rd, Rn, #lsb, #width
     let (rd, rn, lsb, width) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(lsb), Operand::Imm(width)] => {
-            (*rd, *rn, *lsb as u8, *width as u8)
-        }
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Imm(lsb),
+            Operand::Imm(width),
+        ] => (*rd, *rn, *lsb as u8, *width as u8),
         _ => return Err(AsmError::new(line, "UBFX/SBFX: need Rd, Rn, #lsb, #width")),
     };
     let prefix: u16 = if signed { 0xF34 } else { 0xF3C };
@@ -3125,11 +3210,14 @@ fn encode_t2_bfx(inst: &Instruction, signed: bool) -> Result<EncodedInst, AsmErr
 fn encode_t2_ldrex(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rt, rn, imm) = match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] => (*rt, *base, *imm),
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] => (*rt, *base, *imm),
         _ => return Err(AsmError::new(line, "LDREX: need Rt, [Rn, #imm]")),
     };
     if imm < 0 || imm % 4 != 0 || imm > 1020 {
@@ -3149,11 +3237,15 @@ fn encode_t2_ldrex(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_strex(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, rt, rn, imm) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] => (*rd, *rt, *base, *imm),
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] => (*rd, *rt, *base, *imm),
         _ => return Err(AsmError::new(line, "STREX: need Rd, Rt, [Rn, #imm]")),
     };
     if imm < 0 || imm % 4 != 0 || imm > 1020 {
@@ -3173,11 +3265,14 @@ fn encode_t2_strex(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_ldrex_bh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rt, rn) = match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => (*rt, *base),
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => (*rt, *base),
         [Operand::Reg(rt), Operand::Memory { base, .. }] => (*rt, *base),
         _ => return Err(AsmError::new(line, "LDREXB/H: need Rt, [Rn]")),
     };
@@ -3198,12 +3293,20 @@ fn encode_t2_ldrex_bh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_strex_bh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, rt, rn) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => (*rd, *rt, *base),
-        [Operand::Reg(rd), Operand::Reg(rt), Operand::Memory { base, .. }] => (*rd, *rt, *base),
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => (*rd, *rt, *base),
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rt),
+            Operand::Memory { base, .. },
+        ] => (*rd, *rt, *base),
         _ => return Err(AsmError::new(line, "STREXB/H: need Rd, Rt, [Rn]")),
     };
     let op = if inst.mnemonic == Mnemonic::Strexb {
@@ -3265,16 +3368,20 @@ fn encode_t2_msr(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_tb(inst: &Instruction, half: bool) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rn, rm) = match inst.operands.as_slice() {
-        [Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, _),
-            ..
-        }] => (*base, *rm),
-        [Operand::Memory {
-            base,
-            offset: MemOffset::RegShift(rm, _, _, _),
-            ..
-        }] => (*base, *rm),
+        [
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, _),
+                ..
+            },
+        ] => (*base, *rm),
+        [
+            Operand::Memory {
+                base,
+                offset: MemOffset::RegShift(rm, _, _, _),
+                ..
+            },
+        ] => (*base, *rm),
         _ => return Err(AsmError::new(line, "TBB/TBH: need [Rn, Rm]")),
     };
     let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xE8D)).with_rn(rn);
@@ -3325,7 +3432,11 @@ fn parse_sat_operands(inst: &Instruction) -> Result<(u4, u8, u4, u8, u8), AsmErr
         // SSAT/USAT Rd, #sat, Rn
         [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => Ok((*rd, *sat as u8, *rn, 0, 0)),
         // SSAT/USAT Rd, #sat, Rn, LSL/ASR #shift
-        [Operand::Reg(rd), Operand::Imm(sat), Operand::Shifted(rn, st, amount)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Imm(sat),
+            Operand::Shifted(rn, st, amount),
+        ] => {
             let shift_type = match st {
                 ShiftType::Lsl => 0u8,
                 ShiftType::Asr => 1u8,
@@ -3381,7 +3492,11 @@ fn encode_t2_extend_add(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // SXTAB Rd, Rn, Rm [, ROR #rot]
     let (rd, rn, rm, rot) = match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)] => (*rd, *rn, *rm, 0u8),
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Shifted(rm, ShiftType::Ror, amt)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Shifted(rm, ShiftType::Ror, amt),
+        ] => {
             let r = match amt.as_ref() {
                 Operand::Imm(n) => (*n as u8) / 8,
                 _ => return Err(AsmError::new(line, "expected ROR #8/16/24")),
@@ -3426,7 +3541,12 @@ fn encode_t2_dsp_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rm(*rm);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] => {
             let (prefix, op) = dsp_mul_opcode_4(inst.mnemonic, line)?;
             let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(*rn);
             let hw2 = T2MulHw2::ZERO
@@ -3472,9 +3592,12 @@ fn dsp_mul_opcode_4(m: Mnemonic, line: usize) -> Result<(u12, u4), AsmError> {
 fn encode_t2_dsp_long_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rdlo, rdhi, rn, rm) = match inst.operands.as_slice() {
-        [Operand::Reg(rdlo), Operand::Reg(rdhi), Operand::Reg(rn), Operand::Reg(rm)] => {
-            (*rdlo, *rdhi, *rn, *rm)
-        }
+        [
+            Operand::Reg(rdlo),
+            Operand::Reg(rdhi),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+        ] => (*rdlo, *rdhi, *rn, *rm),
         _ => return Err(AsmError::new(line, "DSP long mul: need RdLo, RdHi, Rn, Rm")),
     };
     let (prefix, hw2_op): (u12, u4) = match inst.mnemonic {
@@ -3597,7 +3720,11 @@ fn encode_t2_pkhbt(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, rn, rm, shift_amt) = match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)] => (*rd, *rn, *rm, 0u8),
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Shifted(rm, _, amt)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Shifted(rm, _, amt),
+        ] => {
             let a = match amt.as_ref() {
                 Operand::Imm(n) => *n as u8,
                 _ => 0,
@@ -3681,19 +3808,22 @@ fn encode_t2_cps(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_ldr_str_unpriv(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rt, rn, imm) = match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] => (*rt, *base, *imm),
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] => (*rt, *base, *imm),
         _ => {
             return Err(AsmError::new(
                 line,
                 "unprivileged LDR/STR: need Rt, [Rn, #imm]",
-            ))
+            ));
         }
     };
-    if imm < 0 || imm > 255 {
+    if !(0..=255).contains(&imm) {
         return Err(AsmError::new(
             line,
             "unprivileged LDR/STR: offset must be 0..255",
@@ -3724,11 +3854,13 @@ fn encode_t2_ldr_str_unpriv(inst: &Instruction) -> Result<EncodedInst, AsmError>
 fn encode_t2_preload(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rn, imm) = match inst.operands.as_slice() {
-        [Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] => (*base, *imm),
+        [
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] => (*base, *imm),
         _ => return Err(AsmError::new(line, "PLD/PLI: need [Rn, #imm]")),
     };
     // PLD: prefix 0xF89 (positive) / 0xF81 (negative), PLI: 0xF99 / 0xF91
@@ -3742,13 +3874,13 @@ fn encode_t2_preload(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     } else {
         0xF91
     };
-    if imm >= 0 && imm <= 4095 {
+    if (0..=4095).contains(&imm) {
         let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(pos_prefix)).with_rn(rn);
         let hw2 = T2RtImm12::ZERO
             .with_rt(u4::new(0xF))
             .with_imm12(u12::new(imm as u16));
         Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
-    } else if imm >= -255 && imm < 0 {
+    } else if (-255..0).contains(&imm) {
         let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(neg_prefix)).with_rn(rn);
         let hw2 = T2RtPuwImm8::ZERO
             .with_rt(u4::new(0xF))

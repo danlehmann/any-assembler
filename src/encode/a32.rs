@@ -6,7 +6,7 @@ use bitbybit::bitfield;
 use crate::ast::*;
 use crate::error::AsmError;
 
-use super::{resolve_expr_u32, EncodedInst};
+use super::{EncodedInst, resolve_expr_u32};
 
 // ---------------------------------------------------------------------------
 // Bitfield structs for A32 instruction formats
@@ -615,7 +615,9 @@ pub fn encode_a32(
         Movw | Movt => encode_movw_movt_a32(inst),
         Ldr | Ldrb => encode_ldr_a32(inst, offset, symbols, equs, local_labels, section),
         Str | Strb => encode_str_a32(inst),
-        Ldrh | Ldrsh | Ldrsb => encode_ldr_half_a32(inst, offset, symbols, equs, local_labels, section),
+        Ldrh | Ldrsh | Ldrsb => {
+            encode_ldr_half_a32(inst, offset, symbols, equs, local_labels, section)
+        }
         Strh => encode_strh_a32(inst),
         Ldrd => encode_ldrd_a32(inst),
         Strd => encode_strd_a32(inst),
@@ -661,9 +663,7 @@ pub fn encode_a32(
         Smlawb | Smlawt => encode_smlawy_a32(inst),
         Smlalbb | Smlalbt | Smlaltb | Smlaltt => encode_smlalxy_a32(inst),
         Smmul | Smmulr | Smmla | Smmlar | Smmls | Smmlsr => encode_smmul_a32(inst),
-        Smuad | Smuadx | Smusd | Smusdx | Smlad | Smladx | Smlsd | Smlsdx => {
-            encode_smuad_a32(inst)
-        }
+        Smuad | Smuadx | Smusd | Smusdx | Smlad | Smladx | Smlsd | Smlsdx => encode_smuad_a32(inst),
         Smlald | Smlaldx | Smlsld | Smlsldx => encode_smlald_a32(inst),
         Usad8 | Usada8 => encode_usad8_a32(inst),
         Sadd16 | Sadd8 | Ssub16 | Ssub8 | Uadd16 | Uadd8 | Usub16 | Usub8 | Qadd16 | Qadd8
@@ -925,38 +925,40 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Ok(emit32(enc.raw_value()))
         }
         // Normal: ADD/SUB/etc Rd, Rn, Rm, shift #amount
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Shifted(rm, st, amount)] => {
-            match amount.as_ref() {
-                Operand::Imm(n) => {
-                    let enc = DpReg::new()
-                        .with_cond(cond_val(inst))
-                        .with_opcode(opcode)
-                        .with_s(s)
-                        .with_rn(*rn)
-                        .with_rd(*rd)
-                        .with_rm(*rm)
-                        .with_shift_type(u2::new(st.encoding() as u8))
-                        .with_shift_imm(u5::new((*n as u8) & 0x1F));
-                    Ok(emit32(enc.raw_value()))
-                }
-                Operand::Reg(rs) => {
-                    let enc = DpRegShift::new()
-                        .with_cond(cond_val(inst))
-                        .with_opcode(opcode)
-                        .with_s(s)
-                        .with_rn(*rn)
-                        .with_rd(*rd)
-                        .with_rs(*rs)
-                        .with_shift_type(u2::new(st.encoding() as u8))
-                        .with_rm(*rm);
-                    Ok(emit32(enc.raw_value()))
-                }
-                _ => Err(AsmError::new(
-                    line,
-                    "expected immediate or register shift amount",
-                )),
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Shifted(rm, st, amount),
+        ] => match amount.as_ref() {
+            Operand::Imm(n) => {
+                let enc = DpReg::new()
+                    .with_cond(cond_val(inst))
+                    .with_opcode(opcode)
+                    .with_s(s)
+                    .with_rn(*rn)
+                    .with_rd(*rd)
+                    .with_rm(*rm)
+                    .with_shift_type(u2::new(st.encoding() as u8))
+                    .with_shift_imm(u5::new((*n as u8) & 0x1F));
+                Ok(emit32(enc.raw_value()))
             }
-        }
+            Operand::Reg(rs) => {
+                let enc = DpRegShift::new()
+                    .with_cond(cond_val(inst))
+                    .with_opcode(opcode)
+                    .with_s(s)
+                    .with_rn(*rn)
+                    .with_rd(*rd)
+                    .with_rs(*rs)
+                    .with_shift_type(u2::new(st.encoding() as u8))
+                    .with_rm(*rm);
+                Ok(emit32(enc.raw_value()))
+            }
+            _ => Err(AsmError::new(
+                line,
+                "expected immediate or register shift amount",
+            )),
+        },
         // Two-operand form: ADD Rd, #imm (Rd is both dest and source)
         [Operand::Reg(rd), Operand::Imm(imm)] if !is_test && !is_move => {
             let (imm8, rot) = encode_imm12(*imm as u32)
@@ -994,12 +996,15 @@ fn encode_ldr_a32(
     let byte = inst.mnemonic == Mnemonic::Ldrb;
 
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let (add, abs_imm) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -1022,12 +1027,15 @@ fn encode_ldr_a32(
             Ok(emit32(enc.raw_value()))
         }
         // LDR Rt, [Rn, Rm] / [Rn, -Rm] / [Rn], Rm
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, sub),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let enc = LdrStrReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1041,12 +1049,15 @@ fn encode_ldr_a32(
             Ok(emit32(enc.raw_value()))
         }
         // LDR Rt, [Rn, Rm, shift #amt] / [Rn, -Rm, shift #amt]
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::RegShift(rm, st, amt, sub),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::RegShift(rm, st, amt, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let enc = LdrStrReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1063,7 +1074,8 @@ fn encode_ldr_a32(
         }
         // LDR Rt, label (PC-relative)
         [Operand::Reg(rt), Operand::Expr(expr)] => {
-            let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+            let target =
+                resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset + 8; // ARM PC = current + 8
             let disp = target as i32 - pc as i32;
             let (add, abs_disp) = if disp > 0 {
@@ -1094,12 +1106,15 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let byte = inst.mnemonic == Mnemonic::Strb;
 
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let (add, abs_imm) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -1121,12 +1136,15 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Ok(emit32(enc.raw_value()))
         }
         // STR Rt, [Rn, Rm] / [Rn, -Rm] / [Rn], Rm
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, sub),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let enc = LdrStrReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1140,12 +1158,15 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Ok(emit32(enc.raw_value()))
         }
         // STR Rt, [Rn, Rm, shift #amt] / [Rn, -Rm, shift #amt]
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::RegShift(rm, st, amt, sub),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::RegShift(rm, st, amt, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let enc = LdrStrReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1191,7 +1212,7 @@ fn encode_branch_a32(
     }
 
     let imm = disp >> 2;
-    if imm < -(1 << 23) || imm >= (1 << 23) {
+    if !(-(1 << 23)..(1 << 23)).contains(&imm) {
         return Err(AsmError::new(line, "branch target out of range"));
     }
 
@@ -1245,7 +1266,7 @@ fn encode_push_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_pre(true)
                     .with_writeback(true)
                     .with_rn(u4::new(13))
-                    .with_reglist(*mask as u16);
+                    .with_reglist(*mask);
                 Ok(emit32(enc.raw_value()))
             }
         }
@@ -1276,7 +1297,7 @@ fn encode_pop_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_writeback(true)
                     .with_load(true)
                     .with_rn(u4::new(13))
-                    .with_reglist(*mask as u16);
+                    .with_reglist(*mask);
                 Ok(emit32(enc.raw_value()))
             }
         }
@@ -1439,12 +1460,15 @@ fn encode_ldr_half_a32(
     };
 
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let (add, abs) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -1470,12 +1494,15 @@ fn encode_ldr_half_a32(
                 .with_imm4l(u4::new((abs & 0xF) as u8));
             Ok(emit32(enc.raw_value()))
         }
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, sub),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let enc = HalfWordReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1490,7 +1517,8 @@ fn encode_ldr_half_a32(
             Ok(emit32(enc.raw_value()))
         }
         [Operand::Reg(rt), Operand::Expr(expr)] => {
-            let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+            let target =
+                resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset + 8;
             let disp = target as i32 - pc as i32;
             let (add, abs) = if disp >= 0 {
@@ -1524,12 +1552,15 @@ fn encode_ldr_half_a32(
 fn encode_strh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let (add, abs) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -1552,12 +1583,15 @@ fn encode_strh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm4l(u4::new((abs & 0xF) as u8));
             Ok(emit32(enc.raw_value()))
         }
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, sub),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let enc = HalfWordReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1582,12 +1616,16 @@ fn encode_strh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_ldrd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Reg(_rt2), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Reg(_rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let (add, abs) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -1618,12 +1656,16 @@ fn encode_ldrd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_strd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Reg(_rt2), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index,
-            writeback,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Reg(_rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index,
+                writeback,
+            },
+        ] => {
             let (add, abs) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -1726,7 +1768,8 @@ fn encode_blx_a32(
         // BLX label (unconditional, switches to Thumb)
         // 1111 101 H imm24
         [Operand::Expr(expr)] => {
-            let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+            let target =
+                resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset + 8;
             let disp = target as i32 - pc as i32;
             // H bit is bit 1 of the displacement (half-word alignment for Thumb target)
@@ -1746,7 +1789,12 @@ fn encode_blx_a32(
 fn encode_mla_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] => {
             // MLA: op=0000001
             let enc = MulLong::new()
                 .with_cond(cond_val(inst))
@@ -1765,7 +1813,12 @@ fn encode_mla_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_mls_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] => {
             // MLS: op=0000011
             let enc = MulLong::new()
                 .with_cond(cond_val(inst))
@@ -1787,7 +1840,12 @@ fn encode_mls_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_long_mul_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rdlo), Operand::Reg(rdhi), Operand::Reg(rn), Operand::Reg(rm)] => {
+        [
+            Operand::Reg(rdlo),
+            Operand::Reg(rdhi),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+        ] => {
             let op = match inst.mnemonic {
                 Mnemonic::Umull => 0b0000100u8,
                 Mnemonic::Umlal => 0b0000101,
@@ -1877,11 +1935,16 @@ fn encode_rbit_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_bfi_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(lsb), Operand::Imm(width)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Imm(lsb),
+            Operand::Imm(width),
+        ] => {
             let msb = *lsb as u8 + *width as u8 - 1;
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
-                .with_op1(u7::new(0b0111_110))
+                .with_op1(u7::new(0b011_1110))
                 .with_msb_or_width(u5::new(msb))
                 .with_rd(*rd)
                 .with_lsb(u5::new(*lsb as u8))
@@ -1900,7 +1963,7 @@ fn encode_bfc_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let msb = *lsb as u8 + *width as u8 - 1;
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
-                .with_op1(u7::new(0b0111_110))
+                .with_op1(u7::new(0b011_1110))
                 .with_msb_or_width(u5::new(msb))
                 .with_rd(*rd)
                 .with_lsb(u5::new(*lsb as u8))
@@ -1915,12 +1978,17 @@ fn encode_bfc_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_bfx_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(lsb), Operand::Imm(width)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Imm(lsb),
+            Operand::Imm(width),
+        ] => {
             let widthm1 = *width as u8 - 1;
             let op1 = if inst.mnemonic == Mnemonic::Sbfx {
-                0b0111_101u8
+                0b011_1101_u8
             } else {
-                0b0111_111
+                0b011_1111
             };
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
@@ -1944,7 +2012,10 @@ fn encode_extend_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, rm, rot) = match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rm)] => (*rd, *rm, 0u32),
-        [Operand::Reg(rd), Operand::Shifted(rm, ShiftType::Ror, amount)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Shifted(rm, ShiftType::Ror, amount),
+        ] => {
             let rot = match amount.as_ref() {
                 Operand::Imm(n) => (*n as u32 / 8) & 3,
                 _ => return Err(AsmError::new(line, "extend: rotation must be immediate")),
@@ -1976,14 +2047,18 @@ fn encode_extend_add_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, rn, rm, rot) = match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)] => (*rd, *rn, *rm, 0u32),
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Shifted(rm, ShiftType::Ror, amount)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Shifted(rm, ShiftType::Ror, amount),
+        ] => {
             let rot = match amount.as_ref() {
                 Operand::Imm(n) => (*n as u32 / 8) & 3,
                 _ => {
                     return Err(AsmError::new(
                         line,
                         "extend-add: rotation must be immediate",
-                    ))
+                    ));
                 }
             };
             (*rd, *rn, *rm, rot)
@@ -2038,11 +2113,14 @@ fn encode_rev_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_ldrex_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => {
             let c = cond_bits(inst);
             // cond 0001 1001 Rn Rt 1111 1001 1111
             let enc: u32 = (c << 28)
@@ -2058,11 +2136,15 @@ fn encode_ldrex_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_strex_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => {
             let c = cond_bits(inst);
             // cond 0001 1000 Rn Rd 1111 1001 Rt
             let enc: u32 = (c << 28)
@@ -2080,16 +2162,23 @@ fn encode_ldrex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     // LDREXD takes Rt, Rt2, [Rn] but Rt2 is implicit (Rt+1) in A32
     let (rt, base) = match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => (*rt, *base),
-        [Operand::Reg(rt), Operand::Reg(_rt2), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => (*rt, *base),
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => (*rt, *base),
+        [
+            Operand::Reg(rt),
+            Operand::Reg(_rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => (*rt, *base),
         _ => return Err(AsmError::new(line, "LDREXB/H/D: need Rt, [Rn]")),
     };
     let c = cond_bits(inst);
@@ -2099,8 +2188,7 @@ fn encode_ldrex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Ldrexd => 0x01B0_0F9F,
         _ => unreachable!(),
     };
-    let enc: u32 =
-        (c << 28) | op | ((base.value() as u32) << 16) | ((rt.value() as u32) << 12);
+    let enc: u32 = (c << 28) | op | ((base.value() as u32) << 16) | ((rt.value() as u32) << 12);
     Ok(emit32(enc))
 }
 
@@ -2108,16 +2196,25 @@ fn encode_strex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     // STREXD takes Rd, Rt, Rt2, [Rn] but Rt2 is implicit in encoding
     let (rd, rt, base) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => (*rd, *rt, *base),
-        [Operand::Reg(rd), Operand::Reg(rt), Operand::Reg(_rt2), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => (*rd, *rt, *base),
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => (*rd, *rt, *base),
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rt),
+            Operand::Reg(_rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => (*rd, *rt, *base),
         _ => return Err(AsmError::new(line, "STREXB/H/D: need Rd, Rt, [Rn]")),
     };
     let c = cond_bits(inst);
@@ -2172,8 +2269,7 @@ fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         // M-profile: APSR → flags only
         (0, if sysm == 0 { 0x8 } else { 0xF })
     };
-    let enc: u32 =
-        (c << 28) | 0x0120_F000 | (r_bit << 22) | (mask << 16) | (rn.value() as u32);
+    let enc: u32 = (c << 28) | 0x0120_F000 | (r_bit << 22) | (mask << 16) | (rn.value() as u32);
     Ok(emit32(enc))
 }
 
@@ -2209,7 +2305,11 @@ fn parse_sat_ops_a32(inst: &Instruction) -> Result<(u4, u8, u4, u8, u8), AsmErro
     let line = inst.line;
     match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => Ok((*rd, *sat as u8, *rn, 0, 0)),
-        [Operand::Reg(rd), Operand::Imm(sat), Operand::Shifted(rn, st, amount)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Imm(sat),
+            Operand::Shifted(rn, st, amount),
+        ] => {
             let sh = match st {
                 ShiftType::Lsl => 0u8,
                 ShiftType::Asr => 1,
@@ -2260,7 +2360,11 @@ fn encode_pkh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, rn, rm, sh_amt) = match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)] => (*rd, *rn, *rm, 0u8),
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Shifted(rm, _st, amt)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Shifted(rm, _st, amt),
+        ] => {
             let a = match amt.as_ref() {
                 Operand::Imm(n) => *n as u8,
                 _ => return Err(AsmError::new(line, "PKH: need imm shift")),
@@ -2334,7 +2438,12 @@ fn encode_smulxy_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_smlaxy_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] => {
             let (x, y) = match inst.mnemonic {
                 Mnemonic::Smlabb => (false, false),
                 Mnemonic::Smlabt => (false, true),
@@ -2361,7 +2470,12 @@ fn encode_smlaxy_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_smlalxy_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rdlo), Operand::Reg(rdhi), Operand::Reg(rn), Operand::Reg(rm)] => {
+        [
+            Operand::Reg(rdlo),
+            Operand::Reg(rdhi),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+        ] => {
             let (x, y) = match inst.mnemonic {
                 Mnemonic::Smlalbb => (false, false),
                 Mnemonic::Smlalbt => (false, true),
@@ -2412,7 +2526,12 @@ fn encode_smmul_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] => {
             let op2 = match inst.mnemonic {
                 Mnemonic::Smmla => u4::new(0x1),
                 Mnemonic::Smmlar => u4::new(0x3),
@@ -2463,7 +2582,12 @@ fn encode_smuad_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] => {
             let base_op2: u8 = match inst.mnemonic {
                 Mnemonic::Smlad | Mnemonic::Smladx => 0x1,
                 Mnemonic::Smlsd | Mnemonic::Smlsdx => 0x5,
@@ -2490,12 +2614,14 @@ fn encode_smuad_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_smlald_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
-    let exchange = matches!(
-        inst.mnemonic,
-        Mnemonic::Smlaldx | Mnemonic::Smlsldx
-    );
+    let exchange = matches!(inst.mnemonic, Mnemonic::Smlaldx | Mnemonic::Smlsldx);
     match inst.operands.as_slice() {
-        [Operand::Reg(rdlo), Operand::Reg(rdhi), Operand::Reg(rn), Operand::Reg(rm)] => {
+        [
+            Operand::Reg(rdlo),
+            Operand::Reg(rdhi),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+        ] => {
             let base_op2: u8 = match inst.mnemonic {
                 Mnemonic::Smlald | Mnemonic::Smlaldx => 0x1,
                 Mnemonic::Smlsld | Mnemonic::Smlsldx => 0x5,
@@ -2540,7 +2666,12 @@ fn encode_usad8_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] => {
             // cond 0111 1000 Rd Ra Rm 0001 Rn
             let enc = MediaMul::ZERO
                 .with_cond(cond_val(inst))
@@ -2694,12 +2825,15 @@ fn encode_ldr_unpriv_a32(
     // Encoding: cond 01 I 0 U B 1 L Rn Rt offset12
     // P=0, W=1 for unprivileged (W=1 + P=0 = unprivileged)
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index: false,
-            ..
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index: false,
+                ..
+            },
+        ] => {
             let (u, abs) = if *imm >= 0 {
                 (1u32, *imm as u32)
             } else {
@@ -2721,12 +2855,15 @@ fn encode_ldr_unpriv_a32(
             Ok(emit32(enc))
         }
         // [Rn] with no offset = [Rn], #0
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            pre_index: true,
-            writeback: false,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                pre_index: true,
+                writeback: false,
+            },
+        ] => {
             let c = cond_bits(inst);
             let enc: u32 = (c << 28) | (0x04 << 24)
                 | (1 << 23) // U=1 for +0
@@ -2736,12 +2873,15 @@ fn encode_ldr_unpriv_a32(
             Ok(emit32(enc))
         }
         // [Rn], Rm  (post-index register)
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Reg(rm, sub),
-            pre_index: false,
-            ..
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index: false,
+                ..
+            },
+        ] => {
             let c = cond_bits(inst);
             let u = (!*sub) as u32;
             // I=1 (bit25), P=0, W=1 for register post-index unprivileged
@@ -2753,12 +2893,15 @@ fn encode_ldr_unpriv_a32(
             Ok(emit32(enc))
         }
         // [Rn], Rm, shift #amt  (post-index shifted register)
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::RegShift(rm, st, amt, sub),
-            pre_index: false,
-            ..
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::RegShift(rm, st, amt, sub),
+                pre_index: false,
+                ..
+            },
+        ] => {
             // P=0, W=1 for unprivileged; I=1 (bit25) via class=011
             let enc = LdrStrReg::new()
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
@@ -2800,12 +2943,15 @@ fn encode_ldrh_unpriv_a32(
         _ => unreachable!(),
     };
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            pre_index: false,
-            ..
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                pre_index: false,
+                ..
+            },
+        ] => {
             let (u, abs) = if *imm >= 0 {
                 (1u32, *imm as u32)
             } else {
@@ -2834,12 +2980,15 @@ fn encode_ldrh_unpriv_a32(
                 | (abs & 0xF);
             Ok(emit32(enc))
         }
-        [Operand::Reg(rt), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            pre_index: true,
-            writeback: false,
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                pre_index: true,
+                writeback: false,
+            },
+        ] => {
             let c = cond_bits(inst);
             let enc: u32 = (c << 28)
                 | (1 << 23)
@@ -2868,11 +3017,13 @@ fn encode_ldrh_unpriv_a32(
 fn encode_pld_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] => {
+        [
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] => {
             let (add, abs) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -2898,11 +3049,13 @@ fn encode_pld_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_pli_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] => {
+        [
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] => {
             let (add, abs) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -2982,7 +3135,7 @@ fn encode_barrier_a32(inst: &Instruction, base: u32) -> Result<EncodedInst, AsmE
                 return Err(AsmError::new(
                     inst.line,
                     format!("unknown barrier option: {s}"),
-                ))
+                ));
             }
         },
         [Operand::Imm(n)] => (*n as u32) & 0xF,
@@ -3011,7 +3164,12 @@ fn encode_dbg_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_umaal_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rdlo), Operand::Reg(rdhi), Operand::Reg(rn), Operand::Reg(rm)] => {
+        [
+            Operand::Reg(rdlo),
+            Operand::Reg(rdhi),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+        ] => {
             // cond 0000 0100 RdHi RdLo Rm 1001 Rn
             let enc = MulLong::new()
                 .with_cond(cond_val(inst))
@@ -3054,7 +3212,12 @@ fn encode_smulwy_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_smlawy_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm), Operand::Reg(ra)] => {
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rn),
+            Operand::Reg(rm),
+            Operand::Reg(ra),
+        ] => {
             let y = inst.mnemonic == Mnemonic::Smlawt;
             // cond 0001 0010 Rd Ra Rm 1y00 Rn
             let enc = HalfMul::new()
@@ -3113,11 +3276,13 @@ fn encode_usat16_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_pldw_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Memory {
-            base,
-            offset: MemOffset::Imm(imm),
-            ..
-        }] => {
+        [
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(imm),
+                ..
+            },
+        ] => {
             let (add, abs) = if *imm >= 0 {
                 (true, *imm as u32)
             } else {
@@ -3143,11 +3308,15 @@ fn encode_pldw_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_swp_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Reg(rm), Operand::Memory {
-            base,
-            offset: MemOffset::Imm(0),
-            ..
-        }] => {
+        [
+            Operand::Reg(rt),
+            Operand::Reg(rm),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] => {
             let enc = Swp::new()
                 .with_cond(cond_val(inst))
                 .with_byte(inst.mnemonic == Mnemonic::Swpb)

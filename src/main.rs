@@ -1,6 +1,6 @@
 use std::process;
 
-use arm_assembler::{assemble, AsmConfig, Isa};
+use any_assembler::{AsmConfig, Isa, assemble};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -59,8 +59,6 @@ fn main() {
     let default_isa = isa.unwrap_or_else(|| {
         if source.contains(".thumb") {
             Isa::Thumb
-        } else if source.contains(".arm") {
-            Isa::A32
         } else {
             Isa::A32
         }

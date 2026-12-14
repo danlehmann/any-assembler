@@ -36,8 +36,23 @@ pub fn is_vfp(m: Mnemonic) -> bool {
     use Mnemonic::*;
     matches!(
         m,
-        Vadd | Vsub | Vmul | Vdiv | Vsqrt | Vabs | Vneg | Vmov | Vcmp | Vcmpe | Vcvt | Vcvtr
-            | Vldr | Vstr | Vpush | Vpop | Vmrs | Vmsr
+        Vadd | Vsub
+            | Vmul
+            | Vdiv
+            | Vsqrt
+            | Vabs
+            | Vneg
+            | Vmov
+            | Vcmp
+            | Vcmpe
+            | Vcvt
+            | Vcvtr
+            | Vldr
+            | Vstr
+            | Vpush
+            | Vpop
+            | Vmrs
+            | Vmsr
     )
 }
 
@@ -220,7 +235,7 @@ fn encode_vfp_imm(val: f64, fp_size: FpSize) -> Option<u8> {
             //
             // Let me just use the standard check:
             // For F32: exp must be in [124, 131]
-            if exp < 124 || exp > 131 {
+            if !(124..=131).contains(&exp) {
                 return None;
             }
             let biased = exp - 124; // 0..7
@@ -241,7 +256,7 @@ fn encode_vfp_imm(val: f64, fp_size: FpSize) -> Option<u8> {
             }
             let mant4 = ((mant >> 48) & 0xF) as u32;
             // F64 exp bias=1023. Range is [1020, 1027]
-            if exp < 1020 || exp > 1027 {
+            if !(1020..=1027).contains(&exp) {
                 return None;
             }
             let biased = exp - 1020;
@@ -271,7 +286,10 @@ fn encode_vfp_a32(inst: &Instruction) -> Result<u32, AsmError> {
         Vpush | Vpop => encode_vpush_vpop(inst),
         Vmrs => encode_vmrs(inst),
         Vmsr => encode_vmsr(inst),
-        _ => Err(AsmError::new(line, format!("{:?} not a VFP instruction", inst.mnemonic))),
+        _ => Err(AsmError::new(
+            line,
+            format!("{:?} not a VFP instruction", inst.mnemonic),
+        )),
     }
 }
 
@@ -283,7 +301,9 @@ fn encode_vfp_a32(inst: &Instruction) -> Result<u32, AsmError> {
 fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
     use Mnemonic::*;
     let line = inst.line;
-    let fp_size = inst.fp_size.ok_or_else(|| AsmError::new(line, "VFP binary op: need .F32 or .F64 suffix"))?;
+    let fp_size = inst
+        .fp_size
+        .ok_or_else(|| AsmError::new(line, "VFP binary op: need .F32 or .F64 suffix"))?;
     let double = fp_size == FpSize::F64;
 
     let (rd, rn, rm) = match inst.operands.as_slice() {
@@ -297,7 +317,8 @@ fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
     };
 
     // Base: cond 1110 .... .... .... 101z ...0 ....
-    let mut word: u32 = (cond_bits(inst) << 28) | (0b1110 << 24) | (0b101 << 9) | (sz_bit(fp_size) << 8);
+    let mut word: u32 =
+        (cond_bits(inst) << 28) | (0b1110 << 24) | (0b101 << 9) | (sz_bit(fp_size) << 8);
 
     // Instruction-specific bits
     match inst.mnemonic {
@@ -340,7 +361,9 @@ fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
 fn encode_unary_dp(inst: &Instruction) -> Result<u32, AsmError> {
     use Mnemonic::*;
     let line = inst.line;
-    let fp_size = inst.fp_size.ok_or_else(|| AsmError::new(line, "VFP unary op: need .F32 or .F64 suffix"))?;
+    let fp_size = inst
+        .fp_size
+        .ok_or_else(|| AsmError::new(line, "VFP unary op: need .F32 or .F64 suffix"))?;
     let double = fp_size == FpSize::F64;
 
     let (rd, rm) = match inst.operands.as_slice() {
@@ -354,14 +377,14 @@ fn encode_unary_dp(inst: &Instruction) -> Result<u32, AsmError> {
 
     // Base: cond 1110 1D11 opc2 Vd 101z o1-o2-M-0 Vm
     let mut word: u32 = (cond_bits(inst) << 28)
-        | (0b1110_1 << 23)
+        | (0b1_1101 << 23)
         | (0b11 << 20)
         | (0b101 << 9)
         | (sz_bit(fp_size) << 8);
 
     let (opc2, o1, o2) = match inst.mnemonic {
-        Vabs =>  (0b0000, 1u32, 1u32),
-        Vneg =>  (0b0001, 0u32, 1u32),
+        Vabs => (0b0000, 1u32, 1u32),
+        Vneg => (0b0001, 0u32, 1u32),
         Vsqrt => (0b0001, 1u32, 1u32),
         _ => unreachable!(),
     };
@@ -392,13 +415,10 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
                 return Err(AsmError::new(line, "VMOV single regs require .F32"));
             }
             let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
-                | (0b0000 << 16)
-                | (0b101 << 9)
-                | (0 << 8)   // sz=0 for single
-                | (0 << 7)   // o1=0
-                | (1 << 6);  // o2=1
+                | (0b101 << 9) // o1=0
+                | (1 << 6); // o2=1
             word = set_vd(word, *d, false);
             word = set_vm(word, *m, false);
             Ok(word)
@@ -409,14 +429,12 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
             if fp_size != FpSize::F64 {
                 return Err(AsmError::new(line, "VMOV double regs require .F64"));
             }
-            let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
-                | (0b11 << 20)
-                | (0b0000 << 16)
+            let mut word: u32 = (((cond_bits(inst) << 28)
+                | (0b1_1101 << 23)
+                | (0b11 << 20))
                 | (0b101 << 9)
-                | (1 << 8)   // sz=1 for double
-                | (0 << 7)   // o1=0
-                | (1 << 6);  // o2=1
+                | (1 << 8))   // o1=0
+                | (1 << 6); // o2=1
             word = set_vd(word, *d, true);
             word = set_vm(word, *m, true);
             Ok(word)
@@ -429,7 +447,7 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
             let imm4h = ((imm8 >> 4) & 0xF) as u32;
             let imm4l = (imm8 & 0xF) as u32;
             let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
                 | (imm4h << 16)
                 | (0b101 << 9)
@@ -446,7 +464,7 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
             let imm4h = ((imm8 >> 4) & 0xF) as u32;
             let imm4l = (imm8 & 0xF) as u32;
             let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
                 | (imm4h << 16)
                 | (0b101 << 9)
@@ -459,13 +477,10 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         [Operand::SReg(n), Operand::Reg(rt)] => {
             // cond 1110 0000 Vn Rt 1010 N001 0000
             let rt_val = rt.value() as u32;
-            let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110 << 24)
-                | (0b0000 << 20)
+            let mut word: u32 = ((cond_bits(inst) << 28) | (0b1110 << 24))
                 | (rt_val << 12)
                 | (0b1010 << 8)
-                | (0b0001 << 4)
-                | 0b0000;
+                | (0b0001 << 4);
             word |= sn_vn(*n) << 16;
             word |= sn_n(*n) << 7;
             Ok(word)
@@ -479,8 +494,7 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
                 | (0b0001 << 20)
                 | (rt_val << 12)
                 | (0b1010 << 8)
-                | (0b0001 << 4)
-                | 0b0000;
+                | (0b0001 << 4);
             word |= sn_vn(*n) << 16;
             word |= sn_n(*n) << 7;
             Ok(word)
@@ -527,7 +541,9 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
 
 fn encode_vcmp(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
-    let fp_size = inst.fp_size.ok_or_else(|| AsmError::new(line, "VCMP/VCMPE: need .F32 or .F64 suffix"))?;
+    let fp_size = inst
+        .fp_size
+        .ok_or_else(|| AsmError::new(line, "VCMP/VCMPE: need .F32 or .F64 suffix"))?;
     let double = fp_size == FpSize::F64;
     let is_vcmpe = inst.mnemonic == Mnemonic::Vcmpe;
 
@@ -540,7 +556,7 @@ fn encode_vcmp(inst: &Instruction) -> Result<u32, AsmError> {
             let rm = get_fp_reg(src, double, line, "Vm")?;
             // cond 1110 1D11 0100 Vd 101z o1-1-M-0 Vm
             let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
                 | (0b0100 << 16)
                 | (0b101 << 9)
@@ -556,7 +572,7 @@ fn encode_vcmp(inst: &Instruction) -> Result<u32, AsmError> {
             let rd = get_fp_reg(dest, double, line, "Vd")?;
             // cond 1110 1D11 0101 Vd 101z o1-1-0-0
             let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
                 | (0b0101 << 16)
                 | (0b101 << 9)
@@ -577,7 +593,9 @@ fn encode_vcmp(inst: &Instruction) -> Result<u32, AsmError> {
 
 fn encode_vcvt(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
-    let vcvt_kind = inst.vcvt_kind.ok_or_else(|| AsmError::new(line, "VCVT: need conversion kind suffix"))?;
+    let vcvt_kind = inst
+        .vcvt_kind
+        .ok_or_else(|| AsmError::new(line, "VCVT: need conversion kind suffix"))?;
 
     match vcvt_kind {
         VcvtKind::F32ToF64 | VcvtKind::F64ToF32 => encode_vcvt_precision(inst, vcvt_kind),
@@ -587,7 +605,9 @@ fn encode_vcvt(inst: &Instruction) -> Result<u32, AsmError> {
 
 fn encode_vcvtr(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
-    let vcvt_kind = inst.vcvt_kind.ok_or_else(|| AsmError::new(line, "VCVTR: need conversion kind suffix"))?;
+    let vcvt_kind = inst
+        .vcvt_kind
+        .ok_or_else(|| AsmError::new(line, "VCVTR: need conversion kind suffix"))?;
     encode_vcvt_int_float(inst, vcvt_kind, false)
 }
 
@@ -604,33 +624,44 @@ fn encode_vcvt_precision(inst: &Instruction, kind: VcvtKind) -> Result<u32, AsmE
         VcvtKind::F64ToF32 => {
             // Suffix .F64.F32: dest type is F64, so dest is Dd, src is Sm.
             // sz=0 for single-to-double conversion (sz indicates source is single)
-            let d = match rd { Operand::DReg(r) => *r, _ => return Err(AsmError::new(line, "VCVT.F64.F32: dest must be Dd")) };
-            let m = match rm { Operand::SReg(r) => *r, _ => return Err(AsmError::new(line, "VCVT.F64.F32: src must be Sm")) };
-            let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+            let d = match rd {
+                Operand::DReg(r) => *r,
+                _ => return Err(AsmError::new(line, "VCVT.F64.F32: dest must be Dd")),
+            };
+            let m = match rm {
+                Operand::SReg(r) => *r,
+                _ => return Err(AsmError::new(line, "VCVT.F64.F32: src must be Sm")),
+            };
+            let mut word: u32 = ((cond_bits(inst) << 28)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
                 | (0b0111 << 16)
-                | (0b101 << 9)
-                | (0 << 8)      // sz=0 (source is single, converting to double)
+                | (0b101 << 9))      // sz=0 (source is single, converting to double)
                 | (0b11 << 6);
-            word = set_vd(word, d, true);    // dest is double
-            word = set_vm(word, m, false);   // src is single
+            word = set_vd(word, d, true); // dest is double
+            word = set_vm(word, m, false); // src is single
             Ok(word)
         }
         VcvtKind::F32ToF64 => {
             // Suffix .F32.F64: dest type is F32, so dest is Sd, src is Dm.
             // sz=1 for double-to-single conversion (sz indicates source is double)
-            let d = match rd { Operand::SReg(r) => *r, _ => return Err(AsmError::new(line, "VCVT.F32.F64: dest must be Sd")) };
-            let m = match rm { Operand::DReg(r) => *r, _ => return Err(AsmError::new(line, "VCVT.F32.F64: src must be Dm")) };
+            let d = match rd {
+                Operand::SReg(r) => *r,
+                _ => return Err(AsmError::new(line, "VCVT.F32.F64: dest must be Sd")),
+            };
+            let m = match rm {
+                Operand::DReg(r) => *r,
+                _ => return Err(AsmError::new(line, "VCVT.F32.F64: src must be Dm")),
+            };
             let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
                 | (0b0111 << 16)
                 | (0b101 << 9)
                 | (1 << 8)      // sz=1 (source is double, converting to single)
                 | (0b11 << 6);
-            word = set_vd(word, d, false);   // dest is single
-            word = set_vm(word, m, true);    // src is double
+            word = set_vd(word, d, false); // dest is single
+            word = set_vm(word, m, true); // src is double
             Ok(word)
         }
         _ => unreachable!(),
@@ -642,7 +673,11 @@ fn encode_vcvt_precision(inst: &Instruction, kind: VcvtKind) -> Result<u32, AsmE
 ///   op=1 signed, op=0 unsigned; src is always Sm (integer in S reg)
 /// To int:   cond 1110 1D11 110{to_signed} Vd 101{sz} {rz}1M0 Vm
 ///   rz=1 for VCVT (round to zero), rz=0 for VCVTR (use FPSCR rounding)
-fn encode_vcvt_int_float(inst: &Instruction, kind: VcvtKind, round_to_zero: bool) -> Result<u32, AsmError> {
+fn encode_vcvt_int_float(
+    inst: &Instruction,
+    kind: VcvtKind,
+    round_to_zero: bool,
+) -> Result<u32, AsmError> {
     let line = inst.line;
     let (rd_op, rm_op) = match inst.operands.as_slice() {
         [dest, src] => (dest, src),
@@ -658,11 +693,14 @@ fn encode_vcvt_int_float(inst: &Instruction, kind: VcvtKind, round_to_zero: bool
             let op: u32 = if signed { 1 } else { 0 };
 
             let d = get_fp_reg(rd_op, to_double, line, "Vd")?;
-            let m = match rm_op { Operand::SReg(r) => *r, _ => return Err(AsmError::new(line, "VCVT to float: src must be Sm")) };
+            let m = match rm_op {
+                Operand::SReg(r) => *r,
+                _ => return Err(AsmError::new(line, "VCVT to float: src must be Sm")),
+            };
 
             // cond 1110 1D11 1000 Vd 101{sz} {op}1M0 Vm
             let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
                 | (0b1000 << 16)
                 | (0b101 << 9)
@@ -670,7 +708,7 @@ fn encode_vcvt_int_float(inst: &Instruction, kind: VcvtKind, round_to_zero: bool
                 | (op << 7)
                 | (1 << 6);
             word = set_vd(word, d, to_double);
-            word = set_vm(word, m, false);  // src is always single (contains integer)
+            word = set_vm(word, m, false); // src is always single (contains integer)
             Ok(word)
         }
         // To int: suffix .S32.F32 / .U32.F32 / .S32.F64 / .U32.F64
@@ -680,7 +718,10 @@ fn encode_vcvt_int_float(inst: &Instruction, kind: VcvtKind, round_to_zero: bool
             let from_double = matches!(kind, VcvtKind::S32ToF64 | VcvtKind::U32ToF64);
             let rz: u32 = if round_to_zero { 1 } else { 0 };
 
-            let d = match rd_op { Operand::SReg(r) => *r, _ => return Err(AsmError::new(line, "VCVT to int: dest must be Sd")) };
+            let d = match rd_op {
+                Operand::SReg(r) => *r,
+                _ => return Err(AsmError::new(line, "VCVT to int: dest must be Sd")),
+            };
             let m = get_fp_reg(rm_op, from_double, line, "Vm")?;
 
             // cond 1110 1D11 110{to_signed} Vd 101{sz} {rz}1M0 Vm
@@ -689,14 +730,18 @@ fn encode_vcvt_int_float(inst: &Instruction, kind: VcvtKind, round_to_zero: bool
             let opc2 = (opc2_top3 << 1) | ts;
 
             let mut word: u32 = (cond_bits(inst) << 28)
-                | (0b1110_1 << 23)
+                | (0b1_1101 << 23)
                 | (0b11 << 20)
                 | (opc2 << 16)
                 | (0b101 << 9)
-                | (sz_bit(if from_double { FpSize::F64 } else { FpSize::F32 }) << 8)
+                | (sz_bit(if from_double {
+                    FpSize::F64
+                } else {
+                    FpSize::F32
+                }) << 8)
                 | (rz << 7)
                 | (1 << 6);
-            word = set_vd(word, d, false);  // dest is always single (contains integer)
+            word = set_vd(word, d, false); // dest is always single (contains integer)
             word = set_vm(word, m, from_double);
             Ok(word)
         }
@@ -720,28 +765,49 @@ fn encode_vldr_vstr(inst: &Instruction) -> Result<u32, AsmError> {
     };
 
     let (base, offset_val) = match mem {
-        Operand::Memory { base, offset, pre_index: true, writeback: false } => {
+        Operand::Memory {
+            base,
+            offset,
+            pre_index: true,
+            writeback: false,
+        } => {
             let off = match offset {
                 MemOffset::Imm(v) => *v,
-                _ => return Err(AsmError::new(line, "VLDR/VSTR: only immediate offset supported")),
+                _ => {
+                    return Err(AsmError::new(
+                        line,
+                        "VLDR/VSTR: only immediate offset supported",
+                    ));
+                }
             };
             (*base, off)
         }
-        _ => return Err(AsmError::new(line, "VLDR/VSTR: need pre-indexed without writeback")),
+        _ => {
+            return Err(AsmError::new(
+                line,
+                "VLDR/VSTR: need pre-indexed without writeback",
+            ));
+        }
     };
 
     // offset must be a multiple of 4 and in range [-1020, 1020]
     if offset_val % 4 != 0 && offset_val != 0 {
         // Check if abs value is multiple of 4
         if offset_val.unsigned_abs() % 4 != 0 {
-            return Err(AsmError::new(line, "VLDR/VSTR: offset must be a multiple of 4"));
+            return Err(AsmError::new(
+                line,
+                "VLDR/VSTR: offset must be a multiple of 4",
+            ));
         }
     }
     let abs_off = offset_val.unsigned_abs();
     if abs_off > 1020 {
-        return Err(AsmError::new(line, "VLDR/VSTR: offset out of range (-1020..1020)"));
+        return Err(AsmError::new(
+            line,
+            "VLDR/VSTR: offset out of range (-1020..1020)",
+        ));
     }
-    let imm8 = (abs_off / 4) as u32;
+    let imm8 = abs_off / 4;
     let u_bit: u32 = if offset_val >= 0 { 1 } else { 0 };
     let load_bit: u32 = if is_load { 1 } else { 0 };
 
@@ -751,7 +817,12 @@ fn encode_vldr_vstr(inst: &Instruction) -> Result<u32, AsmError> {
     let (double, reg_num) = match fp_reg {
         Operand::SReg(r) => (false, *r),
         Operand::DReg(r) => (true, *r),
-        _ => return Err(AsmError::new(line, "VLDR/VSTR: first operand must be Sd or Dd")),
+        _ => {
+            return Err(AsmError::new(
+                line,
+                "VLDR/VSTR: first operand must be Sd or Dd",
+            ));
+        }
     };
 
     // cond 1101 UD{load}1 Rn Vd 101z imm8
@@ -788,18 +859,28 @@ fn encode_vpush_vpop(inst: &Instruction) -> Result<u32, AsmError> {
     let is_pop = inst.mnemonic == Mnemonic::Vpop;
 
     let reglist = match inst.operands.as_slice() {
-        [Operand::FpRegList { start, count, double }] => (*start, *count, *double),
+        [
+            Operand::FpRegList {
+                start,
+                count,
+                double,
+            },
+        ] => (*start, *count, *double),
         _ => return Err(AsmError::new(line, "VPUSH/VPOP: need {Sx-Sy} or {Dx-Dy}")),
     };
 
     let (start, count, double) = reglist;
-    let imm8: u32 = if double { (count as u32) * 2 } else { count as u32 };
+    let imm8: u32 = if double {
+        (count as u32) * 2
+    } else {
+        count as u32
+    };
 
     let mut word: u32;
     if is_pop {
         // VPOP:  cond 1100 1D11 1101 Vd 101z imm8
         word = (cond_bits(inst) << 28)
-            | (0b1100_1 << 23)
+            | (0b1_1001 << 23)
             | (0b11 << 20)
             | (0b1101 << 16)
             | (0b101 << 9)
@@ -808,7 +889,7 @@ fn encode_vpush_vpop(inst: &Instruction) -> Result<u32, AsmError> {
     } else {
         // VPUSH: cond 1101 0D10 1101 Vd 101z imm8
         word = (cond_bits(inst) << 28)
-            | (0b1101_0 << 23)
+            | (0b1_1010 << 23)
             | (0b10 << 20)
             | (0b1101 << 16)
             | (0b101 << 9)
@@ -833,11 +914,16 @@ fn encode_vmrs(inst: &Instruction) -> Result<u32, AsmError> {
     let rt_val: u32 = match inst.operands.as_slice() {
         [Operand::Reg(rt), Operand::Fpscr] => rt.value() as u32,
         [Operand::ApsrNzcv, Operand::Fpscr] => 15,
-        _ => return Err(AsmError::new(line, "VMRS: need Rt, FPSCR or APSR_nzcv, FPSCR")),
+        _ => {
+            return Err(AsmError::new(
+                line,
+                "VMRS: need Rt, FPSCR or APSR_nzcv, FPSCR",
+            ));
+        }
     };
     // cond 1110 1111 0001 Rt 1010 0001 0000
     let word: u32 = (cond_bits(inst) << 28)
-        | (0b1110_1111 << 20)
+        | (0b1_1101111 << 20)
         | (0b0001 << 16)
         | (rt_val << 12)
         | (0b1010 << 8)
@@ -854,7 +940,7 @@ fn encode_vmsr(inst: &Instruction) -> Result<u32, AsmError> {
     };
     // cond 1110 1110 0001 Rt 1010 0001 0000
     let word: u32 = (cond_bits(inst) << 28)
-        | (0b1110_1110 << 20)
+        | (0b1_1101110 << 20)
         | (0b0001 << 16)
         | (rt_val << 12)
         | (0b1010 << 8)
@@ -880,8 +966,14 @@ fn get_fp_reg(op: &Operand, double: bool, line: usize, ctx: &str) -> Result<u8, 
     match (op, double) {
         (Operand::SReg(r), false) => Ok(*r),
         (Operand::DReg(r), true) => Ok(*r),
-        (Operand::SReg(_), true) => Err(AsmError::new(line, format!("{ctx}: expected D register, got S register"))),
-        (Operand::DReg(_), false) => Err(AsmError::new(line, format!("{ctx}: expected S register, got D register"))),
+        (Operand::SReg(_), true) => Err(AsmError::new(
+            line,
+            format!("{ctx}: expected D register, got S register"),
+        )),
+        (Operand::DReg(_), false) => Err(AsmError::new(
+            line,
+            format!("{ctx}: expected S register, got D register"),
+        )),
         _ => Err(AsmError::new(line, format!("{ctx}: expected FP register"))),
     }
 }
