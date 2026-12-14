@@ -1106,6 +1106,75 @@ start:
     assert_eq!(output.text_bytes().len(), 20);
 }
 
+/// Build one section containing every legal CJ-format offset.  Each block is
+/// laid out so the jump's displacement is exactly `delta`; the returned list
+/// maps `delta` to the byte offset of the jump instruction.
+fn cj_offset_sweep(mnemonic: &str) -> (String, Vec<(i32, usize)>) {
+    let mut source = String::from(".text\n");
+    let mut starts = Vec::new();
+    let mut pc = 0usize;
+
+    for delta in (-2048..=2046).step_by(2) {
+        if delta == 0 {
+            starts.push((delta, pc));
+            source.push_str(&format!("1: {mnemonic} 1b\n"));
+            pc += 2;
+        } else if delta > 0 {
+            starts.push((delta, pc));
+            source.push_str(&format!("{mnemonic} 1f\n"));
+            let padding = delta as usize - 2;
+            if padding > 0 {
+                source.push_str(&format!(".space {padding}\n"));
+            }
+            // The target label is exactly `delta` bytes after the jump.
+            source.push_str("1:\n");
+            source.push_str("c.nop\n");
+            pc += delta as usize;
+        } else {
+            let padding = (-delta) as usize;
+            // The label is at the block start; the jump sits `padding`
+            // bytes later, giving a negative displacement of `delta`.
+            source.push_str("1:\n");
+            source.push_str(&format!(".space {padding}\n"));
+            starts.push((delta, pc + padding));
+            source.push_str(&format!("{mnemonic} 1b\n"));
+            pc += padding + 2;
+        }
+    }
+
+    (source, starts)
+}
+
+fn check_cj_offset_sweep(mnemonic: &str, march: &str) {
+    if skipped_without_llvm(march) {
+        return;
+    }
+    let (source, starts) = cj_offset_sweep(mnemonic);
+    let base = 0x8000_0000;
+    let expected = llvm_bytes(&source, march, Some(base), &[]);
+    let output = assemble(&source, &config(march, base)).unwrap();
+    assert_eq!(
+        output.text_bytes().len(),
+        expected.len(),
+        "layout mismatch for {mnemonic} on {march}"
+    );
+    for (delta, offset) in starts {
+        let actual = &output.text_bytes()[offset..offset + 2];
+        let reference = &expected[offset..offset + 2];
+        assert_eq!(
+            actual, reference,
+            "{mnemonic} displacement {delta} on {march} (byte offset {offset})"
+        );
+    }
+}
+
+#[test]
+fn compressed_jump_offsets_match_llvm() {
+    check_cj_offset_sweep("c.j", "rv32ic");
+    check_cj_offset_sweep("c.j", "rv64ic");
+    check_cj_offset_sweep("c.jal", "rv32ic");
+}
+
 #[test]
 fn compressed_instruction_errors() {
     check_error(".text\nc.lw a0, 256(a1)\n", "rv32ic", "out of range");
@@ -1127,8 +1196,10 @@ fn compressed_instruction_errors() {
     check_error(".text\nc.beqz a6, start\nstart:\n", "rv32ic", "x8..x15");
     check_error(".text\nc.nop a0\n", "rv32ic", "operand");
     check_error(".text\nc.foo\n", "rv32ic", "unknown RISC-V instruction");
-    check_error(".text\n.option rvc\nc.nop\n", "rv32ic", ".option rvc");
-    check_error(".text\n.option arch, +c\nc.nop\n", "rv32ic", ".option arch");
+    check_error(".text\n.option rvc\nc.nop\n", "rv32i", ".option rvc");
+    check_error(".text\n.option arch, +c\nc.nop\n", "rv32i", ".option arch");
+    assemble(".text\n.option rvc\nc.nop\n", &config("rv32ic", 0)).unwrap();
+    assemble(".text\n.option arch, +c\nc.nop\n", &config("rv32ic", 0)).unwrap();
     check_error(
         ".text\nstart:\n  c.j end\n  .space 3000\nend:\n  c.nop\n",
         "rv32ic",

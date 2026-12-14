@@ -368,7 +368,7 @@ fn apply_layout_directive(
             let size = strings.iter().map(|s| s.len() as u64 + 1).sum::<u64>();
             layout.advance(size, line)?;
         }
-        Directive::Equ { .. } | Directive::Ignored => {}
+        Directive::Equ { .. } | Directive::Ignored | Directive::OptionC => {}
     }
     Ok(())
 }
@@ -813,6 +813,7 @@ fn emit_pass(
                     layout,
                     index,
                     statement.line,
+                    target.extensions.contains(Extensions::C),
                 )?;
             }
             StatementKind::Instruction(instruction) => {
@@ -894,6 +895,7 @@ fn emit_directive(
     layout: &Layout,
     order: usize,
     line: usize,
+    c_enabled: bool,
 ) -> Result<(), AsmError> {
     match directive {
         Directive::Section(name) => {
@@ -902,6 +904,14 @@ fn emit_directive(
                 .iter()
                 .position(|section| section.name == *name)
                 .ok_or_else(|| AsmError::new(line, format!("unknown section `{name}`")))?;
+        }
+        Directive::OptionC => {
+            if !c_enabled {
+                return Err(AsmError::new(
+                    line,
+                    "`.option rvc`/`.option arch, +c` requires a target with the C extension",
+                ));
+            }
         }
         Directive::Global(_) | Directive::Equ { .. } | Directive::Ignored => {}
         Directive::Align { power, fill }
@@ -2542,7 +2552,7 @@ fn enc_cj(funct3: u16, immediate: i32) -> u16 {
     funct3 << 13
         | (((imm >> 11) & 1) << 12) as u16
         | (((imm >> 4) & 1) << 11) as u16
-        | (((imm >> 9) & 3) << 9) as u16
+        | (((imm >> 8) & 3) << 9) as u16
         | (((imm >> 10) & 1) << 8) as u16
         | (((imm >> 6) & 1) << 7) as u16
         | (((imm >> 7) & 1) << 6) as u16

@@ -92,6 +92,8 @@ pub enum Label {
 pub enum Directive {
     Section(String),
     Global(Vec<String>),
+    /// `.option rvc`/`.option arch, +c`: valid only when the target has C.
+    OptionC,
     /// `.align`/`.p2align`: alignment is `1 << power` bytes.
     Align {
         power: Expr,

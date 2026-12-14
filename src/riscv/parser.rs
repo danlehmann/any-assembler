@@ -564,7 +564,6 @@ impl Parser {
                 })
             }
             ".option" => {
-                let line = self.line();
                 let mut words = Vec::new();
                 while !self.at_end_of_statement() {
                     if let TokenKind::Ident(word) = self.advance().kind {
@@ -575,11 +574,7 @@ impl Parser {
                     || (words.iter().any(|word| word == "arch")
                         && words.iter().any(|word| word == "c"));
                 if requests_c {
-                    return Err(AsmError::new(
-                        line,
-                        "`.option rvc`/`.option arch, +c` cannot enable C; \
-                         select an `rv32ic`/`rv64ic` target instead",
-                    ));
+                    return Ok(Directive::OptionC);
                 }
                 Ok(Directive::Ignored)
             }
