@@ -63,23 +63,44 @@ struct PoolEmission {
 
 struct SectionBuilder {
     name: String,
+    base: u32,
     data: Vec<u8>,
     offset: u32,
 }
 
 impl SectionBuilder {
-    fn new(name: &str) -> Self {
+    fn new(name: &str, base: u32) -> Self {
         Self {
             name: name.to_string(),
+            base,
             data: Vec::new(),
             offset: 0,
         }
     }
+
+    /// Address of the next byte to be emitted, including the section base.
+    fn addr(&self) -> u32 {
+        self.base.wrapping_add(self.offset)
+    }
 }
 
 pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, AsmError> {
+    for (name, base) in std::iter::once((".text", config.base_address)).chain(
+        config
+            .section_bases
+            .iter()
+            .map(|(name, base)| (name.as_str(), *base)),
+    ) {
+        if !base.is_multiple_of(4) {
+            return Err(AsmError::new(
+                0,
+                format!("{name} base address {base:#010x} must be 4-byte aligned"),
+            ));
+        }
+    }
+
     let mut state = AsmState {
-        sections: vec![SectionBuilder::new(".text")],
+        sections: vec![SectionBuilder::new(".text", config.section_base(".text"))],
         current_section: 0,
         isa: config.default_isa,
         symbols: HashMap::new(),
@@ -93,7 +114,7 @@ pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, As
     };
 
     // Pass 1: collect labels, compute sizes
-    pass1(stmts, &mut state)?;
+    pass1(stmts, &mut state, config)?;
 
     // Reset for pass 2
     for sec in &mut state.sections {
@@ -110,10 +131,10 @@ pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, As
     let symbols = state
         .symbols
         .iter()
-        .map(|(name, (sec_idx, offset))| Symbol {
+        .map(|(name, (sec_idx, address))| Symbol {
             name: name.clone(),
             section_index: *sec_idx,
-            offset: *offset,
+            offset: address - state.sections[*sec_idx].base,
             global: state.globals.contains(name),
         })
         .collect();
@@ -123,6 +144,7 @@ pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, As
         .into_iter()
         .map(|sb| Section {
             name: sb.name,
+            base_address: sb.base,
             data: sb.data,
         })
         .collect();
@@ -130,31 +152,35 @@ pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, As
     Ok(AsmOutput { sections, symbols })
 }
 
-fn pass1(stmts: &[Statement], state: &mut AsmState) -> Result<(), AsmError> {
+fn pass1(stmts: &[Statement], state: &mut AsmState, config: &AsmConfig) -> Result<(), AsmError> {
     for stmt in stmts {
         match stmt {
-            Statement::Label(name, _line) => {
+            Statement::Label(name, line) => {
+                let sec = &state.sections[state.current_section];
+                let address = sec.base.checked_add(sec.offset).ok_or_else(|| {
+                    AsmError::new(
+                        *line,
+                        format!("label `{name}` overflows 32-bit address space"),
+                    )
+                })?;
                 if let Ok(n) = name.parse::<u32>() {
                     // Numeric (local) label — can be defined multiple times
-                    state.local_labels.entry(n).or_default().push((
-                        state.current_section,
-                        state.sections[state.current_section].offset,
-                    ));
+                    state
+                        .local_labels
+                        .entry(n)
+                        .or_default()
+                        .push((state.current_section, address));
                 } else {
-                    state.symbols.insert(
-                        name.clone(),
-                        (
-                            state.current_section,
-                            state.sections[state.current_section].offset,
-                        ),
-                    );
+                    state
+                        .symbols
+                        .insert(name.clone(), (state.current_section, address));
                 }
             }
             Statement::Instruction(inst) => {
                 // Register literal pool entries before computing size
                 if let [_, Operand::Pool(expr)] = inst.operands.as_slice() {
                     let sec = state.current_section;
-                    let offset = state.sections[sec].offset;
+                    let offset = state.sections[sec].addr();
                     state.pending_pool.push(PendingPoolEntry {
                         expr: expr.clone(),
                         line: inst.line,
@@ -166,12 +192,28 @@ fn pass1(stmts: &[Statement], state: &mut AsmState) -> Result<(), AsmError> {
                 state.sections[state.current_section].offset += size;
             }
             Statement::Directive(dir, _line) => {
-                handle_directive_pass1(dir, state)?;
+                handle_directive_pass1(dir, state, config)?;
             }
         }
+        check_section_bounds(state)?;
     }
     // Auto-flush remaining pool entries at end of assembly
     flush_pool(state);
+    check_section_bounds(state)
+}
+
+fn check_section_bounds(state: &AsmState) -> Result<(), AsmError> {
+    for sec in &state.sections {
+        if sec.base as u64 + sec.offset as u64 > u32::MAX as u64 {
+            return Err(AsmError::new(
+                0,
+                format!(
+                    "section `{}` would end at or past 2^32 (base {:#010x}, size {})",
+                    sec.name, sec.base, sec.offset
+                ),
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -181,19 +223,19 @@ fn flush_pool(state: &mut AsmState) {
         return;
     }
     let sec_idx = state.current_section;
-    let sec_offset = &mut state.sections[sec_idx].offset;
+    let sec = &mut state.sections[sec_idx];
 
     // Align pool to 4 bytes
-    let padding = (4 - (*sec_offset % 4)) % 4;
-    *sec_offset += padding;
+    let padding = (4 - (sec.offset % 4)) % 4;
+    sec.offset += padding;
 
-    let base = *sec_offset;
+    let base = sec.base.wrapping_add(sec.offset);
     let entries: Vec<(Expr, usize, u32)> = state
         .pending_pool
         .drain(..)
         .enumerate()
         .map(|(i, entry)| {
-            let pool_word_offset = base + (i as u32) * 4;
+            let pool_word_offset = base.wrapping_add((i as u32) * 4);
             state
                 .pool_map
                 .insert((entry.section, entry.ldr_offset), pool_word_offset);
@@ -201,7 +243,8 @@ fn flush_pool(state: &mut AsmState) {
         })
         .collect();
 
-    *sec_offset += (entries.len() as u32) * 4;
+    let sec = &mut state.sections[sec_idx];
+    sec.offset += (entries.len() as u32) * 4;
     state.pool_emissions.push(PoolEmission {
         section: sec_idx,
         padding,
@@ -214,7 +257,7 @@ fn pass2(stmts: &[Statement], state: &mut AsmState) -> Result<(), AsmError> {
         match stmt {
             Statement::Label(_, _) => {}
             Statement::Instruction(inst) => {
-                let offset = state.sections[state.current_section].offset;
+                let offset = state.sections[state.current_section].addr();
                 let enc = encode_instruction(
                     inst,
                     state.isa,
@@ -377,7 +420,11 @@ fn instruction_size(inst: &Instruction, isa: Isa) -> u32 {
     }
 }
 
-fn handle_directive_pass1(dir: &Directive, state: &mut AsmState) -> Result<(), AsmError> {
+fn handle_directive_pass1(
+    dir: &Directive,
+    state: &mut AsmState,
+    config: &AsmConfig,
+) -> Result<(), AsmError> {
     match dir {
         Directive::Section(name) => {
             // Flush pool before switching sections
@@ -385,7 +432,9 @@ fn handle_directive_pass1(dir: &Directive, state: &mut AsmState) -> Result<(), A
             if let Some(idx) = state.sections.iter().position(|s| s.name == *name) {
                 state.current_section = idx;
             } else {
-                state.sections.push(SectionBuilder::new(name));
+                state
+                    .sections
+                    .push(SectionBuilder::new(name, config.section_base(name)));
                 state.current_section = state.sections.len() - 1;
             }
         }
@@ -435,7 +484,7 @@ fn handle_directive_pass1(dir: &Directive, state: &mut AsmState) -> Result<(), A
                 &state.equs,
                 &state.local_labels,
                 state.current_section,
-                state.sections[state.current_section].offset,
+                state.sections[state.current_section].addr(),
                 0,
             ) {
                 state.equs.insert(name.clone(), v);
@@ -483,7 +532,7 @@ fn handle_directive_pass2(
         }
         Directive::Word(vals) => {
             for v in vals {
-                let offset = state.sections[state.current_section].offset;
+                let offset = state.sections[state.current_section].addr();
                 let resolved = resolve_expr(
                     v,
                     &state.symbols,
@@ -500,7 +549,7 @@ fn handle_directive_pass2(
         }
         Directive::Short(vals) => {
             for v in vals {
-                let offset = state.sections[state.current_section].offset;
+                let offset = state.sections[state.current_section].addr();
                 let resolved = resolve_expr(
                     v,
                     &state.symbols,
@@ -517,7 +566,7 @@ fn handle_directive_pass2(
         }
         Directive::Byte(vals) => {
             for v in vals {
-                let offset = state.sections[state.current_section].offset;
+                let offset = state.sections[state.current_section].addr();
                 let resolved = resolve_expr(
                     v,
                     &state.symbols,
@@ -557,7 +606,7 @@ fn handle_directive_pass2(
             state.isa = Isa::A32;
         }
         Directive::Equ(name, val) => {
-            let offset = state.sections[state.current_section].offset;
+            let offset = state.sections[state.current_section].addr();
             let resolved = resolve_expr(
                 val,
                 &state.symbols,
