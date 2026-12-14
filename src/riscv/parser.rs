@@ -45,7 +45,12 @@ struct Token {
 
 pub fn parse(source: &str) -> Result<Vec<Statement>, AsmError> {
     let tokens = lex(source)?;
-    Parser { tokens, pos: 0 }.parse_program()
+    Parser {
+        tokens,
+        pos: 0,
+        expression_depth: 0,
+    }
+    .parse_program()
 }
 
 // ---------------------------------------------------------------------------
@@ -349,7 +354,10 @@ fn lex_escape(chars: &[char], start: usize, line: usize) -> Result<(char, usize)
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
+    expression_depth: usize,
 }
+
+const MAX_EXPRESSION_DEPTH: usize = 128;
 
 impl Parser {
     fn cur(&self) -> &Token {
@@ -468,6 +476,7 @@ impl Parser {
         match name.as_str() {
             ".text" => Ok(Directive::Section(".text".into())),
             ".data" => Ok(Directive::Section(".data".into())),
+            ".rodata" => Ok(Directive::Section(".rodata".into())),
             ".bss" => Ok(Directive::Section(".bss".into())),
             ".section" => {
                 let section = match self.advance().kind {
@@ -554,8 +563,28 @@ impl Parser {
                     value,
                 })
             }
-            ".type" | ".option" | ".syntax" | ".file" | ".ident" | ".attribute" | ".end"
-            | ".extern" | ".local" | ".hidden" | ".protected" => {
+            ".option" => {
+                let line = self.line();
+                let mut words = Vec::new();
+                while !self.at_end_of_statement() {
+                    if let TokenKind::Ident(word) = self.advance().kind {
+                        words.push(word.to_ascii_lowercase());
+                    }
+                }
+                let requests_c = words.iter().any(|word| word == "rvc")
+                    || (words.iter().any(|word| word == "arch")
+                        && words.iter().any(|word| word == "c"));
+                if requests_c {
+                    return Err(AsmError::new(
+                        line,
+                        "`.option rvc`/`.option arch, +c` cannot enable C; \
+                         select an `rv32ic`/`rv64ic` target instead",
+                    ));
+                }
+                Ok(Directive::Ignored)
+            }
+            ".type" | ".syntax" | ".file" | ".ident" | ".attribute" | ".end" | ".extern"
+            | ".local" | ".hidden" | ".protected" => {
                 self.skip_to_end_of_statement();
                 Ok(Directive::Ignored)
             }
@@ -811,6 +840,20 @@ impl Parser {
     }
 
     fn parse_unary(&mut self) -> Result<Expr, AsmError> {
+        self.expression_depth += 1;
+        if self.expression_depth > MAX_EXPRESSION_DEPTH {
+            self.expression_depth -= 1;
+            return Err(AsmError::new(
+                self.line(),
+                format!("expression nesting exceeds {MAX_EXPRESSION_DEPTH} levels"),
+            ));
+        }
+        let result = self.parse_unary_inner();
+        self.expression_depth -= 1;
+        result
+    }
+
+    fn parse_unary_inner(&mut self) -> Result<Expr, AsmError> {
         match self.cur().kind {
             TokenKind::Plus => {
                 self.advance();

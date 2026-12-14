@@ -34,5 +34,7 @@ jobs:
       - name: Install ARM cross-assembler
         run: sudo apt-get update && sudo apt-get install -y binutils-arm-none-eabi
       - name: Install RISC-V Rust targets
-        run: rustup target add riscv32imac-unknown-none-elf riscv64imac-unknown-none-elf
+        run: |
+          rustup target add riscv32imac-unknown-none-elf riscv64imac-unknown-none-elf
+          rustup component add llvm-tools-preview
       - run: cargo test
