@@ -683,10 +683,23 @@ impl Parser {
                     [(None, arch), (Some('-'), ext)] if arch == "arch" && ext == "c" => {
                         Ok(Directive::Ignored)
                     }
-                    // Other `arch, +ext` / `arch, -ext` switches are accepted
-                    // but this backend does not reconfigure instruction
-                    // extensions dynamically.
-                    [(None, arch), (Some(_), _)] if arch == "arch" => Ok(Directive::Ignored),
+                    // Lists such as `arch, +m, -c` are accepted; only a
+                    // trailing `+c` changes this backend's compressed state.
+                    [(None, arch), rest @ ..]
+                        if arch == "arch"
+                            && !rest.is_empty()
+                            && rest.iter().all(|(sign, _)| sign.is_some()) =>
+                    {
+                        let c_state = rest
+                            .iter()
+                            .filter(|(_, ext)| ext == "c")
+                            .map(|(sign, _)| *sign == Some('+'))
+                            .next_back();
+                        match c_state {
+                            Some(true) => Ok(Directive::OptionC(true)),
+                            Some(false) | None => Ok(Directive::Ignored),
+                        }
+                    }
                     _ => Err(AsmError::at(
                         directive.line,
                         directive.column,

@@ -1280,6 +1280,31 @@ fn current_location_in_equ_and_set_is_bound_at_definition() {
         0x8000_0000,
         &[],
     );
+    check_linked(
+        ".text\nnop\n.equ y, .\n.equ z, y + 4\nla a0, z\n",
+        "rv32i",
+        0,
+        &[],
+    );
+    check_linked(
+        ".text\nnop\n.equ y, .\n.equ z, y + 4\nla a0, z\n",
+        "rv32i",
+        0x8000_0000,
+        &[],
+    );
+    check_linked(
+        ".text\nla a0, z\nnop\n.equ y, .\n.equ z, y + 4\n",
+        "rv32i",
+        0,
+        &[],
+    );
+    check_linked(
+        ".text\nla a0, z\nnop\n.equ y, .\n.equ z, y + 4\n",
+        "rv32i",
+        0x8000_0000,
+        &[],
+    );
+    check_linked(".text\n1:\n.equ y, 1b\n.word y\n", "rv32i", 0, &[]);
 }
 
 #[test]
@@ -1332,6 +1357,13 @@ fn current_location_and_options_reject_unsupported_forms() {
     let output = assemble(".text\n.option arch, -c\nc.nop\n", &config("rv32imac", 0)).unwrap();
     assert_eq!(output.text_bytes(), [0x01, 0x00]);
 
+    let output = assemble(
+        ".text\n.option arch, +m, -c\nc.nop\n",
+        &config("rv32imac", 0),
+    )
+    .unwrap();
+    assert_eq!(output.text_bytes(), [0x01, 0x00]);
+
     for option in ["relax", "norelax", "pic", "nopic"] {
         assemble(
             &format!(".text\n.option {option}\nnop\n"),
@@ -1341,6 +1373,31 @@ fn current_location_and_options_reject_unsupported_forms() {
     }
 
     check_raw(".text\nc.nop\n.option norvc\nnop\n", "rv32ic");
+}
+
+#[test]
+fn label_difference_la_is_absolute_at_high_base() {
+    let output = assemble(
+        ".text\ny1:\nnop\ny2:\nnop\nla a0, y2 - y1\n",
+        &config("rv64i", 0x8000_0000),
+    )
+    .unwrap();
+    assert_eq!(
+        output.text_bytes(),
+        [
+            0x13, 0x00, 0x00, 0x00, 0x13, 0x00, 0x00, 0x00, 0x1b, 0x05, 0x40, 0x00
+        ]
+    );
+}
+
+#[test]
+fn rv64_hi_rejects_values_that_do_not_fit_signed_32_bits() {
+    let error = assemble(
+        ".text\nlabel:\nnop\nlui a0, %hi(label)\n",
+        &config("rv64i", 0x8000_0000),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("%hi"), "{error}");
 }
 
 #[test]

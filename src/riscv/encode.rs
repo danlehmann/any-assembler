@@ -85,7 +85,7 @@ fn expression_uses_current_location_equ(expr: &Expr, layout: &Layout, order: usi
         Expr::Symbol(name) => layout
             .equs
             .get(name)
-            .and_then(|defs| select_equ(defs, order))
+            .and_then(|defs| select_equ_any(defs, name, order, &[]))
             .is_some_and(|def| def.current_location),
         Expr::Const(_) | Expr::Local { .. } => false,
         Expr::Unary { value, .. } => expression_uses_current_location_equ(value, layout, order),
@@ -95,6 +95,23 @@ fn expression_uses_current_location_equ(expr: &Expr, layout: &Layout, order: usi
         }
         Expr::Reloc { value, .. } => expression_uses_current_location_equ(value, layout, order),
     }
+}
+
+fn is_label_difference(expr: &Expr) -> bool {
+    match expr {
+        Expr::Binary {
+            op: BinaryOp::Sub,
+            lhs,
+            rhs,
+        } if is_label_term(lhs) && is_label_term(rhs) => true,
+        Expr::Binary { lhs, rhs, .. } => is_label_difference(lhs) || is_label_difference(rhs),
+        Expr::Unary { value, .. } => is_label_difference(value),
+        _ => false,
+    }
+}
+
+fn is_label_term(expr: &Expr) -> bool {
+    matches!(expr, Expr::Symbol(_) | Expr::Local { .. })
 }
 
 fn reject_current_location(
@@ -133,6 +150,21 @@ pub fn assemble(
                 bound: !contains_current_location(value),
                 current_location: contains_current_location(value),
             });
+        }
+    }
+    // Propagate "depends on `.`" through chained definitions.  This is a
+    // pre-pass so even a forward `la` can predict the PC-relative form.
+    for (order, statement) in statements.iter().enumerate() {
+        if let StatementKind::Directive(Directive::Equ { name, value }) = &statement.kind {
+            let current_location = contains_current_location(value)
+                || expression_uses_current_location_equ(value, &layout, order);
+            if let Some(def) = layout
+                .equs
+                .get_mut(name)
+                .and_then(|defs| defs.iter_mut().find(|def| def.order == order))
+            {
+                def.current_location = current_location;
+            }
         }
     }
 
@@ -516,7 +548,8 @@ fn apply_layout_directive(
                 ));
             }
             let address = layout.address(line, column)?;
-            let current_location = contains_current_location(value);
+            let current_location = contains_current_location(value)
+                || expression_uses_current_location_equ(value, layout, order);
             let value = bind_current_location(value, address);
             let defs = layout.equs.entry(name.clone()).or_default();
             if let Some(def) = defs.iter_mut().find(|def| def.order == order) {
@@ -708,7 +741,7 @@ fn resolve_symbol(
     }
 
     if let Some(defs) = ctx.layout.equs.get(name)
-        && let Some(def) = select_equ(defs, ctx.order)
+        && let Some(def) = select_equ(defs, name, ctx.order, resolving)
     {
         if resolving
             .iter()
@@ -721,13 +754,15 @@ fn resolve_symbol(
             ));
         }
         resolving.push((name.to_string(), def.order));
-        // Evaluate the definition in definition-time order.  In particular
-        // this makes `.set y, y + 1` refer to the previous `y`, not itself.
+        // Evaluate the definition at its own statement order.  Definitions
+        // already being resolved are excluded from selection, which makes
+        // `.set y, y + 1` refer to the previous `y`, not itself, while still
+        // allowing a numeric label immediately before the definition.
         let equ_ctx = EvalContext {
             layout: ctx.layout,
             section: ctx.section,
             pc: ctx.pc,
-            order: def.order.saturating_sub(1),
+            order: def.order,
             line: ctx.line,
             column: ctx.column,
             allow_labels: ctx.allow_labels,
@@ -746,15 +781,46 @@ fn resolve_symbol(
     ))
 }
 
-fn select_equ(defs: &[EquDef], order: usize) -> Option<&EquDef> {
+fn select_equ<'a>(
+    defs: &'a [EquDef],
+    name: &str,
+    order: usize,
+    resolving: &[(String, usize)],
+) -> Option<&'a EquDef> {
+    let not_resolving = |def: &EquDef| {
+        !resolving
+            .iter()
+            .any(|(other, other_order)| other == name && *other_order == def.order)
+    };
     defs.iter()
-        .filter(|def| def.bound && def.order <= order)
+        .filter(|def| def.bound && def.order <= order && not_resolving(def))
         .max_by_key(|def| def.order)
         // Preserve the existing forward-reference behavior for ordinary
         // constants by falling back to the earliest bound definition.
         .or_else(|| {
             defs.iter()
-                .filter(|def| def.bound)
+                .filter(|def| def.bound && not_resolving(def))
+                .min_by_key(|def| def.order)
+        })
+}
+
+fn select_equ_any<'a>(
+    defs: &'a [EquDef],
+    name: &str,
+    order: usize,
+    resolving: &[(String, usize)],
+) -> Option<&'a EquDef> {
+    let not_resolving = |def: &EquDef| {
+        !resolving
+            .iter()
+            .any(|(other, other_order)| other == name && *other_order == def.order)
+    };
+    defs.iter()
+        .filter(|def| def.order <= order && not_resolving(def))
+        .max_by_key(|def| def.order)
+        .or_else(|| {
+            defs.iter()
+                .filter(|def| not_resolving(def))
                 .min_by_key(|def| def.order)
         })
 }
@@ -921,6 +987,30 @@ fn instruction_size(
                 || expression_uses_current_location_equ(expr, layout, order)
             {
                 return Ok(2 * INSN_SIZE);
+            }
+            if is_label_difference(expr) {
+                let ctx = EvalContext {
+                    layout,
+                    section,
+                    pc: address,
+                    order,
+                    line,
+                    column,
+                    allow_labels: true,
+                    pcrel_records: None,
+                    last_pcrel: None,
+                };
+                if let Ok(value) = eval_expr(&ctx, expr, &mut Vec::new()) {
+                    let value = normalize_constant(value, target.xlen);
+                    return Ok(load_const_ops(
+                        reg_from_operand(&instruction.operands[0], line, column)?,
+                        value,
+                        target.xlen,
+                        false,
+                    )
+                    .len() as u64
+                        * INSN_SIZE);
+                }
             }
             let ctx = EvalContext {
                 layout,
@@ -1128,6 +1218,7 @@ fn emit_pass(
                     c_enabled,
                     pc: address,
                     order: index,
+                    expected_size: instruction_sizes[index],
                     line: statement.line,
                     column: statement.column,
                     records: &mut records,
@@ -1372,6 +1463,7 @@ struct Encoder<'a> {
     c_enabled: bool,
     pc: u64,
     order: usize,
+    expected_size: u64,
     line: usize,
     column: usize,
     records: &'a mut HashMap<(usize, u64), PcrelRecord>,
@@ -1883,6 +1975,22 @@ impl Encoder<'_> {
         self.expect_operands(instruction, 2)?;
         let rd = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
+        if is_label_difference(expr) {
+            let value = self.eval(expr, self.pc)?;
+            let value = normalize_constant(value, self.target.xlen);
+            let mut ops = load_const_ops(rd, value, self.target.xlen, false);
+            let expected = self.expected_size as usize;
+            if ops.len() * INSN_SIZE as usize > expected {
+                return Err(self.err(format!(
+                    "label difference requires {} bytes, but only {expected} were predicted",
+                    ops.len() * INSN_SIZE as usize
+                )));
+            }
+            while ops.len() * (INSN_SIZE as usize) < expected {
+                ops.push(enc_i(0x13, 0, 0, 0, 0));
+            }
+            return Ok(ops);
+        }
         if !contains_current_location(expr)
             && !expression_uses_current_location_equ(expr, self.layout, self.order)
             && let Ok(value) = self.eval_constant(expr)
@@ -2387,11 +2495,21 @@ impl Encoder<'_> {
         let expr = self.expr_operand(instruction, 1)?;
         let field = match expr {
             Expr::Reloc {
-                kind: RelocKind::Hi | RelocKind::PcrelHi,
-                ..
+                kind: RelocKind::Hi,
+                value,
             } => {
-                let value = self.eval(expr, self.pc)?;
-                ((value >> 12) & 0xfffff) as u32
+                let target = self.eval(value, self.pc)?;
+                self.check_signed_32("%hi", target)?;
+                ((high_part(target) >> 12) & 0xfffff) as u32
+            }
+            Expr::Reloc {
+                kind: RelocKind::PcrelHi,
+                value,
+            } => {
+                let target = self.eval(value, self.pc)?;
+                let delta = target - self.pc as i128;
+                self.check_signed_32("%pcrel_hi", delta)?;
+                ((high_part(delta) >> 12) & 0xfffff) as u32
             }
             _ => u32::try_from(self.eval(expr, self.pc)?)
                 .ok()
@@ -2420,10 +2538,15 @@ impl Encoder<'_> {
             }
             Expr::Reloc {
                 kind: RelocKind::Hi,
-                ..
+                value,
             } => {
-                let value = self.eval(expr, pc)?;
-                Ok(enc_u(0x17, rd, ((value >> 12) & 0xfffff) as u32))
+                let target = self.eval(value, pc)?;
+                self.check_signed_32("%hi", target)?;
+                Ok(enc_u(
+                    0x17,
+                    rd,
+                    ((high_part(target) >> 12) & 0xfffff) as u32,
+                ))
             }
             _ => {
                 let value = self.eval(expr, pc)?;
@@ -2434,6 +2557,17 @@ impl Encoder<'_> {
                 Ok(enc_u(0x17, rd, value))
             }
         }
+    }
+
+    fn check_signed_32(&self, name: &str, value: i128) -> Result<(), AsmError> {
+        if self.target.xlen == Xlen::X64
+            && !(i128::from(i32::MIN)..=i128::from(i32::MAX)).contains(&value)
+        {
+            return Err(self.err(format!(
+                "`{name}` target {value:#x} does not fit in a signed 32-bit value on RV64"
+            )));
+        }
+        Ok(())
     }
 
     fn encode_load(&mut self, instruction: &Instruction) -> Result<u32, AsmError> {
