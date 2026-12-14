@@ -1,6 +1,6 @@
 //! Integration tests comparing our assembler output against GNU arm-none-eabi-as.
 
-use any_assembler::{assemble, AsmConfig, Cpu, Isa};
+use any_assembler::{AsmConfig, Cpu, Isa, assemble};
 use std::io::Write;
 use std::process::Command;
 
@@ -55,7 +55,8 @@ fn check_thumb(source: &str, cpu: Cpu) {
     .unwrap();
     let actual = output.text_bytes();
     assert_eq!(
-        actual, &expected[..],
+        actual,
+        &expected[..],
         "mismatch for Thumb:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
     );
 }
@@ -72,7 +73,8 @@ fn check_a32(source: &str, cpu: Cpu) {
     .unwrap();
     let actual = output.text_bytes();
     assert_eq!(
-        actual, &expected[..],
+        actual,
+        &expected[..],
         "mismatch for A32:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
     );
 }
@@ -2596,10 +2598,7 @@ fn expr_label_minus_const() {
 #[test]
 fn expr_label_diff_in_byte() {
     // .byte with label difference (used for TBB branch tables)
-    check_a32(
-        "1:\nnop\n2:\n.byte (2b - 1b)\n.balign 4",
-        Cpu::CortexA7,
-    );
+    check_a32("1:\nnop\n2:\n.byte (2b - 1b)\n.balign 4", Cpu::CortexA7);
 }
 
 #[test]
@@ -2614,19 +2613,13 @@ fn expr_label_diff_div() {
 #[test]
 fn expr_word_with_label() {
     // .word with a label reference
-    check_a32(
-        "1: nop\n.word 1b",
-        Cpu::CortexA7,
-    );
+    check_a32("1: nop\n.word 1b", Cpu::CortexA7);
 }
 
 #[test]
 fn expr_word_arithmetic() {
     // .word with arithmetic on labels
-    check_a32(
-        "1: nop\n2: nop\n.word 2b - 1b",
-        Cpu::CortexA7,
-    );
+    check_a32("1: nop\n2: nop\n.word 2b - 1b", Cpu::CortexA7);
 }
 
 #[test]
@@ -2701,10 +2694,7 @@ fn isa_switch_arm_to_thumb_and_back() {
 #[test]
 fn isa_switch_thumb_to_arm() {
     // Two thumb nops (4 bytes) then switch to ARM for clean alignment
-    check_thumb(
-        "nop\nnop\n.arm\nnop\n.thumb\nnop\nnop",
-        Cpu::CortexA7,
-    );
+    check_thumb("nop\nnop\n.arm\nnop\n.thumb\nnop\nnop", Cpu::CortexA7);
 }
 
 // ---------------------------------------------------------------------------
@@ -2723,12 +2713,18 @@ fn if_false() {
 
 #[test]
 fn if_else_true() {
-    check_a32(".if 1\nmov r0, #1\n.else\nmov r0, #2\n.endif", Cpu::CortexA7);
+    check_a32(
+        ".if 1\nmov r0, #1\n.else\nmov r0, #2\n.endif",
+        Cpu::CortexA7,
+    );
 }
 
 #[test]
 fn if_else_false() {
-    check_a32(".if 0\nmov r0, #1\n.else\nmov r0, #2\n.endif", Cpu::CortexA7);
+    check_a32(
+        ".if 0\nmov r0, #1\n.else\nmov r0, #2\n.endif",
+        Cpu::CortexA7,
+    );
 }
 
 #[test]
@@ -2759,10 +2755,7 @@ fn if_nested_false_inner() {
 
 #[test]
 fn if_with_labels() {
-    check_a32(
-        ".if 1\n1: nop\nb 1b\n.endif",
-        Cpu::CortexA7,
-    );
+    check_a32(".if 1\n1: nop\nb 1b\n.endif", Cpu::CortexA7);
 }
 
 // ---------------------------------------------------------------------------
@@ -3061,7 +3054,10 @@ fn ldr_pool_local_label_thumb() {
 
 #[test]
 fn ldr_pool_symbol_a32() {
-    check_a32("ldr r0, =mydata\nnop\nmydata: .word 42\n.pool", Cpu::CortexA7);
+    check_a32(
+        "ldr r0, =mydata\nnop\nmydata: .word 42\n.pool",
+        Cpu::CortexA7,
+    );
 }
 
 #[test]
@@ -3077,7 +3073,10 @@ fn ldr_pool_auto_flush_thumb() {
 
 #[test]
 fn ldr_pool_multiple_a32() {
-    check_a32("ldr r0, =0x11111111\nldr r1, =0x22222222\n.pool", Cpu::CortexA7);
+    check_a32(
+        "ldr r0, =0x11111111\nldr r1, =0x22222222\n.pool",
+        Cpu::CortexA7,
+    );
 }
 
 #[test]

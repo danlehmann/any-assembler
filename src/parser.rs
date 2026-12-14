@@ -40,13 +40,9 @@ impl<'a> Parser<'a> {
 
     /// Returns true if we should emit code (all `.if` conditions on the stack are active).
     fn emitting(&self) -> bool {
-        self.if_stack.iter().all(|s| {
-            if s.in_else {
-                !s.condition
-            } else {
-                s.condition
-            }
-        })
+        self.if_stack
+            .iter()
+            .all(|s| if s.in_else { !s.condition } else { s.condition })
     }
 
     fn line(&self) -> usize {
@@ -116,9 +112,10 @@ impl<'a> Parser<'a> {
                     ".else" => {
                         let line = self.line();
                         self.advance();
-                        let top = self.if_stack.last_mut().ok_or_else(|| {
-                            AsmError::new(line, ".else without matching .if")
-                        })?;
+                        let top = self
+                            .if_stack
+                            .last_mut()
+                            .ok_or_else(|| AsmError::new(line, ".else without matching .if"))?;
                         if top.in_else {
                             return Err(AsmError::new(line, "duplicate .else"));
                         }
@@ -128,10 +125,7 @@ impl<'a> Parser<'a> {
                     ".endif" => {
                         self.advance();
                         if self.if_stack.pop().is_none() {
-                            return Err(AsmError::new(
-                                self.line(),
-                                ".endif without matching .if",
-                            ));
+                            return Err(AsmError::new(self.line(), ".endif without matching .if"));
                         }
                         continue;
                     }
@@ -539,7 +533,7 @@ impl<'a> Parser<'a> {
                     reg,
                     ShiftType::Rrx,
                     Box::new(Operand::Imm(0)),
-                ))
+                ));
             }
             _ => return Err(AsmError::new(self.line(), "unknown shift type")),
         };
@@ -849,7 +843,7 @@ impl<'a> Parser<'a> {
             TokenKind::Number(n) => {
                 // Check for local label reference: Number followed by Ident("f"/"b")
                 if let Some(Token {
-                    kind: TokenKind::Ident(ref dir),
+                    kind: TokenKind::Ident(dir),
                     ..
                 }) = self.tokens.get(self.pos + 1)
                 {
@@ -985,7 +979,10 @@ impl<'a> Parser<'a> {
                     ))
                 }
             }
-            _ => Err(AsmError::new(line, "expected register or special VFP operand")),
+            _ => Err(AsmError::new(
+                line,
+                "expected register or special VFP operand",
+            )),
         }
     }
 
@@ -1031,7 +1028,7 @@ impl<'a> Parser<'a> {
                             return Err(AsmError::new(
                                 line,
                                 "expected matching FP register type in range",
-                            ))
+                            ));
                         }
                     }
                 }
@@ -1069,7 +1066,7 @@ impl<'a> Parser<'a> {
                             return Err(AsmError::new(
                                 line,
                                 "expected matching FP register type in list",
-                            ))
+                            ));
                         }
                     }
                 }
@@ -1132,7 +1129,7 @@ impl<'a> Parser<'a> {
                 return Err(AsmError::new(
                     self.line(),
                     format!("unknown system register: {name}"),
-                ))
+                ));
             }
         };
         Ok(code)
@@ -1232,7 +1229,17 @@ fn parse_fp_suffix(tail: &str) -> Option<FpSuffix> {
 fn parse_mnemonic(
     raw: &str,
     line: usize,
-) -> Result<(Mnemonic, Option<Condition>, bool, bool, Option<FpSize>, Option<VcvtKind>), AsmError> {
+) -> Result<
+    (
+        Mnemonic,
+        Option<Condition>,
+        bool,
+        bool,
+        Option<FpSize>,
+        Option<VcvtKind>,
+    ),
+    AsmError,
+> {
     let upper = raw.to_ascii_uppercase();
 
     // Split width suffix (.W, .N) — but only if not a VFP suffix.
@@ -1250,10 +1257,7 @@ fn parse_mnemonic(
                 if let Some(fps) = parse_fp_suffix(tail) {
                     (base, false, fps.fp_size, fps.vcvt_kind)
                 } else {
-                    return Err(AsmError::new(
-                        line,
-                        format!("unknown suffix: {tail}"),
-                    ));
+                    return Err(AsmError::new(line, format!("unknown suffix: {tail}")));
                 }
             }
         }
@@ -1418,7 +1422,10 @@ mod tests {
         let inst = parse_one("VADD.F32 S0, S1, S2\n");
         assert_eq!(inst.mnemonic, Mnemonic::Vadd);
         assert_eq!(inst.fp_size, Some(FpSize::F32));
-        assert_eq!(inst.operands, vec![Operand::SReg(0), Operand::SReg(1), Operand::SReg(2)]);
+        assert_eq!(
+            inst.operands,
+            vec![Operand::SReg(0), Operand::SReg(1), Operand::SReg(2)]
+        );
     }
 
     #[test]
@@ -1426,7 +1433,10 @@ mod tests {
         let inst = parse_one("VADD.F64 D0, D1, D2\n");
         assert_eq!(inst.mnemonic, Mnemonic::Vadd);
         assert_eq!(inst.fp_size, Some(FpSize::F64));
-        assert_eq!(inst.operands, vec![Operand::DReg(0), Operand::DReg(1), Operand::DReg(2)]);
+        assert_eq!(
+            inst.operands,
+            vec![Operand::DReg(0), Operand::DReg(1), Operand::DReg(2)]
+        );
     }
 
     #[test]
@@ -1456,7 +1466,11 @@ mod tests {
         assert_eq!(inst.mnemonic, Mnemonic::Vpush);
         assert_eq!(
             inst.operands,
-            vec![Operand::FpRegList { start: 0, count: 4, double: false }]
+            vec![Operand::FpRegList {
+                start: 0,
+                count: 4,
+                double: false
+            }]
         );
     }
 
@@ -1466,7 +1480,11 @@ mod tests {
         assert_eq!(inst.mnemonic, Mnemonic::Vpop);
         assert_eq!(
             inst.operands,
-            vec![Operand::FpRegList { start: 4, count: 4, double: true }]
+            vec![Operand::FpRegList {
+                start: 4,
+                count: 4,
+                double: true
+            }]
         );
     }
 
@@ -1475,7 +1493,11 @@ mod tests {
         let inst = parse_one("VPUSH {S0, S1, S2}\n");
         assert_eq!(
             inst.operands,
-            vec![Operand::FpRegList { start: 0, count: 3, double: false }]
+            vec![Operand::FpRegList {
+                start: 0,
+                count: 3,
+                double: false
+            }]
         );
     }
 

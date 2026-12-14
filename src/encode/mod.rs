@@ -136,14 +136,10 @@ fn pass1(stmts: &[Statement], state: &mut AsmState) -> Result<(), AsmError> {
             Statement::Label(name, _line) => {
                 if let Ok(n) = name.parse::<u32>() {
                     // Numeric (local) label — can be defined multiple times
-                    state
-                        .local_labels
-                        .entry(n)
-                        .or_default()
-                        .push((
-                            state.current_section,
-                            state.sections[state.current_section].offset,
-                        ));
+                    state.local_labels.entry(n).or_default().push((
+                        state.current_section,
+                        state.sections[state.current_section].offset,
+                    ));
                 } else {
                     state.symbols.insert(
                         name.clone(),
@@ -219,7 +215,16 @@ fn pass2(stmts: &[Statement], state: &mut AsmState) -> Result<(), AsmError> {
             Statement::Label(_, _) => {}
             Statement::Instruction(inst) => {
                 let offset = state.sections[state.current_section].offset;
-                let enc = encode_instruction(inst, state.isa, offset, &state.symbols, &state.equs, &state.local_labels, state.current_section, &state.pool_map)?;
+                let enc = encode_instruction(
+                    inst,
+                    state.isa,
+                    offset,
+                    &state.symbols,
+                    &state.equs,
+                    &state.local_labels,
+                    state.current_section,
+                    &state.pool_map,
+                )?;
                 debug_assert_eq!(
                     enc.len(),
                     instruction_size(inst, state.isa),
@@ -424,7 +429,15 @@ fn handle_directive_pass1(dir: &Directive, state: &mut AsmState) -> Result<(), A
         }
         Directive::Equ(name, val) => {
             // Try to resolve; in pass1 some symbols may not exist yet, so ignore errors
-            if let Ok(v) = resolve_expr(val, &state.symbols, &state.equs, &state.local_labels, state.current_section, state.sections[state.current_section].offset, 0) {
+            if let Ok(v) = resolve_expr(
+                val,
+                &state.symbols,
+                &state.equs,
+                &state.local_labels,
+                state.current_section,
+                state.sections[state.current_section].offset,
+                0,
+            ) {
                 state.equs.insert(name.clone(), v);
             }
         }
@@ -436,7 +449,11 @@ fn handle_directive_pass1(dir: &Directive, state: &mut AsmState) -> Result<(), A
     Ok(())
 }
 
-fn handle_directive_pass2(dir: &Directive, line: usize, state: &mut AsmState) -> Result<(), AsmError> {
+fn handle_directive_pass2(
+    dir: &Directive,
+    line: usize,
+    state: &mut AsmState,
+) -> Result<(), AsmError> {
     match dir {
         Directive::Section(name) => {
             // Emit pool before switching sections
@@ -467,7 +484,15 @@ fn handle_directive_pass2(dir: &Directive, line: usize, state: &mut AsmState) ->
         Directive::Word(vals) => {
             for v in vals {
                 let offset = state.sections[state.current_section].offset;
-                let resolved = resolve_expr(v, &state.symbols, &state.equs, &state.local_labels, state.current_section, offset, line)?;
+                let resolved = resolve_expr(
+                    v,
+                    &state.symbols,
+                    &state.equs,
+                    &state.local_labels,
+                    state.current_section,
+                    offset,
+                    line,
+                )?;
                 let sec = &mut state.sections[state.current_section];
                 sec.data.extend_from_slice(&(resolved as u32).to_le_bytes());
                 sec.offset += 4;
@@ -476,7 +501,15 @@ fn handle_directive_pass2(dir: &Directive, line: usize, state: &mut AsmState) ->
         Directive::Short(vals) => {
             for v in vals {
                 let offset = state.sections[state.current_section].offset;
-                let resolved = resolve_expr(v, &state.symbols, &state.equs, &state.local_labels, state.current_section, offset, line)?;
+                let resolved = resolve_expr(
+                    v,
+                    &state.symbols,
+                    &state.equs,
+                    &state.local_labels,
+                    state.current_section,
+                    offset,
+                    line,
+                )?;
                 let sec = &mut state.sections[state.current_section];
                 sec.data.extend_from_slice(&(resolved as u16).to_le_bytes());
                 sec.offset += 2;
@@ -485,7 +518,15 @@ fn handle_directive_pass2(dir: &Directive, line: usize, state: &mut AsmState) ->
         Directive::Byte(vals) => {
             for v in vals {
                 let offset = state.sections[state.current_section].offset;
-                let resolved = resolve_expr(v, &state.symbols, &state.equs, &state.local_labels, state.current_section, offset, line)?;
+                let resolved = resolve_expr(
+                    v,
+                    &state.symbols,
+                    &state.equs,
+                    &state.local_labels,
+                    state.current_section,
+                    offset,
+                    line,
+                )?;
                 let sec = &mut state.sections[state.current_section];
                 sec.data.push(resolved as u8);
                 sec.offset += 1;
@@ -517,13 +558,23 @@ fn handle_directive_pass2(dir: &Directive, line: usize, state: &mut AsmState) ->
         }
         Directive::Equ(name, val) => {
             let offset = state.sections[state.current_section].offset;
-            let resolved = resolve_expr(val, &state.symbols, &state.equs, &state.local_labels, state.current_section, offset, line)?;
+            let resolved = resolve_expr(
+                val,
+                &state.symbols,
+                &state.equs,
+                &state.local_labels,
+                state.current_section,
+                offset,
+                line,
+            )?;
             state.equs.insert(name.clone(), resolved);
         }
         Directive::Pool => {
             emit_pool(state)?;
         }
-        Directive::SyntaxUnified | Directive::Type(_, _) | Directive::Global(_)
+        Directive::SyntaxUnified
+        | Directive::Type(_, _)
+        | Directive::Global(_)
         | Directive::Fpu(_) => {}
     }
     Ok(())
@@ -564,7 +615,15 @@ fn encode_instruction(
         if isa == Isa::Thumb && rt.value() > 7 {
             rewritten.wide = true;
         }
-        return encode_instruction_inner(&rewritten, isa, offset, symbols, equs, local_labels, section);
+        return encode_instruction_inner(
+            &rewritten,
+            isa,
+            offset,
+            symbols,
+            equs,
+            local_labels,
+            section,
+        );
     }
     encode_instruction_inner(inst, isa, offset, symbols, equs, local_labels, section)
 }
@@ -619,8 +678,7 @@ pub fn resolve_expr(
         Expr::Num(n) => Ok(*n),
         Expr::Symbol(name) => resolve_label(name, symbols, equs, line).map(|v| v as i64),
         Expr::LocalLabel(n, forward) => {
-            resolve_local_label(*n, *forward, local_labels, section, offset, line)
-                .map(|v| v as i64)
+            resolve_local_label(*n, *forward, local_labels, section, offset, line).map(|v| v as i64)
         }
         Expr::Add(a, b) => Ok(r(a)? + r(b)?),
         Expr::Sub(a, b) => Ok(r(a)? - r(b)?),
@@ -653,7 +711,9 @@ fn resolve_local_label(
             .iter()
             .find(|(sec, off)| *sec == section && *off > offset)
             .map(|(_, off)| *off)
-            .ok_or_else(|| AsmError::new(line, format!("no forward definition of local label {num}")))
+            .ok_or_else(|| {
+                AsmError::new(line, format!("no forward definition of local label {num}"))
+            })
     } else {
         // Last definition in the same section with offset <= current
         entries
@@ -661,6 +721,8 @@ fn resolve_local_label(
             .rev()
             .find(|(sec, off)| *sec == section && *off <= offset)
             .map(|(_, off)| *off)
-            .ok_or_else(|| AsmError::new(line, format!("no backward definition of local label {num}")))
+            .ok_or_else(|| {
+                AsmError::new(line, format!("no backward definition of local label {num}"))
+            })
     }
 }
