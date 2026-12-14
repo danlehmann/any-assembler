@@ -1,0 +1,2121 @@
+//! Layout and encoding for the RISC-V backend.
+//!
+//! Assembly is done in two passes.  The first pass walks the statements and
+//! assigns every label an absolute address, while recording the size of every
+//! instruction (pseudo-instructions can expand to several real instructions).
+//! The second pass emits bytes using the fully resolved symbol table.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::target::{Extensions, RiscVTarget, Xlen};
+use crate::{AsmConfig, AsmError, AsmOutput, Section, Symbol};
+
+use super::ast::{
+    BinaryOp, Directive, Expr, Instruction, Label, Operand, RelocKind, Statement, StatementKind,
+    UnaryOp,
+};
+
+/// A RISC-V instruction is always 32 bits wide here (the C extension is not
+/// implemented).
+const INSN_SIZE: u64 = 4;
+
+/// Upper bound of one instruction's signed B-type immediate.
+const B_IMM_MIN: i128 = -4096;
+const B_IMM_MAX: i128 = 4094;
+/// Upper bound of one instruction's signed J-type immediate.
+const J_IMM_MIN: i128 = -1_048_576;
+const J_IMM_MAX: i128 = 1_048_574;
+
+pub fn assemble(
+    statements: &[Statement],
+    target: RiscVTarget,
+    config: &AsmConfig,
+) -> Result<AsmOutput, AsmError> {
+    let mut layout = Layout::new(target, config)?;
+
+    // `.equ`/`.set` names form one assembler-wide constant namespace.  Gather
+    // them first so a constant may be referenced before its definition.
+    for statement in statements {
+        if let StatementKind::Directive(Directive::Equ { name, value }) = &statement.kind {
+            layout.equs.insert(name.clone(), value.clone());
+        }
+    }
+
+    let instruction_sizes = layout_pass(statements, &mut layout, target)?;
+    let sections = layout.check_sections(target)?;
+    let symbol_order = layout.symbol_order.clone();
+    let labels = layout.labels.clone();
+    let globals = layout.globals.clone();
+
+    let output_sections = emit_pass(statements, &layout, target, &instruction_sizes, sections)?;
+
+    let symbols = symbol_order
+        .into_iter()
+        .filter_map(|name| {
+            let info = labels.get(&name)?;
+            Some(Symbol {
+                name: name.clone(),
+                section_index: info.section,
+                offset: info.offset,
+                global: globals.contains(&name),
+            })
+        })
+        .collect();
+
+    Ok(AsmOutput {
+        sections: output_sections,
+        symbols,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+struct SectionLayout {
+    name: String,
+    base: u64,
+    size: u64,
+}
+
+#[derive(Debug, Clone)]
+struct LabelInfo {
+    section: usize,
+    offset: u64,
+    address: u64,
+    /// Statement index, used to resolve numeric `1f`/`1b` references.
+    order: usize,
+}
+
+struct Layout {
+    sections: Vec<SectionLayout>,
+    current_section: usize,
+    xlen: Xlen,
+    text_base: u64,
+    section_bases: HashMap<String, u64>,
+    labels: HashMap<String, LabelInfo>,
+    local_labels: HashMap<u32, Vec<LabelInfo>>,
+    globals: HashSet<String>,
+    equs: HashMap<String, Expr>,
+    symbol_order: Vec<String>,
+}
+
+impl Layout {
+    fn new(target: RiscVTarget, config: &AsmConfig) -> Result<Self, AsmError> {
+        let base = config.section_base(".text");
+        check_base(base, target.xlen)?;
+        Ok(Self {
+            sections: vec![SectionLayout {
+                name: ".text".into(),
+                base,
+                size: 0,
+            }],
+            current_section: 0,
+            xlen: target.xlen,
+            text_base: base,
+            section_bases: config.section_bases.clone(),
+            labels: HashMap::new(),
+            local_labels: HashMap::new(),
+            globals: HashSet::new(),
+            equs: HashMap::new(),
+            symbol_order: Vec::new(),
+        })
+    }
+
+    fn current(&self) -> &SectionLayout {
+        &self.sections[self.current_section]
+    }
+
+    fn current_offset(&self) -> u64 {
+        self.current().size
+    }
+
+    fn address(&self) -> Result<u64, AsmError> {
+        self.current()
+            .base
+            .checked_add(self.current_offset())
+            .ok_or_else(|| AsmError::new(0, "section address overflows u64"))
+    }
+
+    fn switch_section(&mut self, name: &str) -> Result<(), AsmError> {
+        if let Some(index) = self.sections.iter().position(|s| s.name == name) {
+            self.current_section = index;
+            return Ok(());
+        }
+        let base = self
+            .section_bases
+            .get(name)
+            .copied()
+            .unwrap_or_else(|| if name == ".text" { self.text_base } else { 0 });
+        check_base(base, self.xlen)?;
+        self.sections.push(SectionLayout {
+            name: name.to_string(),
+            base,
+            size: 0,
+        });
+        self.current_section = self.sections.len() - 1;
+        Ok(())
+    }
+
+    fn advance(&mut self, amount: u64, line: usize) -> Result<(), AsmError> {
+        self.sections[self.current_section]
+            .size
+            .checked_add(amount)
+            .ok_or_else(|| AsmError::new(line, "section size overflows u64"))?;
+        self.sections[self.current_section].size += amount;
+        Ok(())
+    }
+
+    fn add_label(&mut self, label: &Label, order: usize, line: usize) -> Result<(), AsmError> {
+        let section = self.current_section;
+        let offset = self.current_offset();
+        let address = self.sections[section]
+            .base
+            .checked_add(offset)
+            .ok_or_else(|| AsmError::new(line, "label address overflows u64"))?;
+
+        let info = LabelInfo {
+            section,
+            offset,
+            address,
+            order,
+        };
+        match label {
+            Label::Named(name) => {
+                if self.labels.contains_key(name) {
+                    return Err(AsmError::new(line, format!("duplicate label `{name}`")));
+                }
+                self.labels.insert(name.clone(), info);
+                self.symbol_order.push(name.clone());
+            }
+            Label::Local(number) => {
+                self.local_labels.entry(*number).or_default().push(info);
+            }
+        }
+        Ok(())
+    }
+
+    fn check_sections(&self, target: RiscVTarget) -> Result<Vec<SectionLayout>, AsmError> {
+        for section in &self.sections {
+            check_section_end(section.base, section.size, target.xlen).map_err(|message| {
+                AsmError::new(0, format!("section `{}`: {message}", section.name))
+            })?;
+        }
+        Ok(self.sections.clone())
+    }
+}
+
+fn check_base(base: u64, xlen: Xlen) -> Result<(), AsmError> {
+    if xlen == Xlen::X32 && base > u32::MAX as u64 {
+        return Err(AsmError::new(
+            0,
+            format!("section base address {base:#x} exceeds the RV32 address space"),
+        ));
+    }
+    Ok(())
+}
+
+fn check_section_end(base: u64, size: u64, xlen: Xlen) -> Result<(), String> {
+    let end = base
+        .checked_add(size)
+        .ok_or_else(|| format!("base {base:#x} plus size {size} overflows u64"))?;
+    if xlen == Xlen::X32 && end > u32::MAX as u64 + 1 {
+        return Err(format!(
+            "extends past the RV32 address space (base {base:#x}, size {size})"
+        ));
+    }
+    Ok(())
+}
+
+fn check_instruction_address(address: u64, line: usize) -> Result<(), AsmError> {
+    if !address.is_multiple_of(INSN_SIZE) {
+        return Err(AsmError::new(
+            line,
+            format!("instruction at address {address:#x} is not 4-byte aligned"),
+        ));
+    }
+    Ok(())
+}
+
+fn layout_pass(
+    statements: &[Statement],
+    layout: &mut Layout,
+    target: RiscVTarget,
+) -> Result<Vec<u64>, AsmError> {
+    let mut sizes = vec![0u64; statements.len()];
+    for (index, statement) in statements.iter().enumerate() {
+        match &statement.kind {
+            StatementKind::Label(label) => layout.add_label(label, index, statement.line)?,
+            StatementKind::Instruction(instruction) => {
+                let address = layout.address()?;
+                check_instruction_address(address, statement.line)?;
+                let size = instruction_size(
+                    instruction,
+                    layout,
+                    target,
+                    layout.current_section,
+                    address,
+                    index,
+                    statement.line,
+                )?;
+                if size == 0 {
+                    return Err(AsmError::new(
+                        statement.line,
+                        "instruction expanded to zero bytes",
+                    ));
+                }
+                layout.advance(size, statement.line)?;
+                sizes[index] = size;
+            }
+            StatementKind::Directive(directive) => {
+                apply_layout_directive(directive, layout, index, statement.line)?;
+            }
+        }
+    }
+
+    // GNU `as` gives `.text` a default alignment of four bytes and pads the
+    // section with zeroes at end of assembly.  Matching that makes objcopy's
+    // raw `.text` output comparable byte-for-byte.
+    if let Some(text) = layout
+        .sections
+        .iter_mut()
+        .find(|section| section.name == ".text")
+    {
+        let padding = padding_for(text.size, INSN_SIZE);
+        text.size = text
+            .size
+            .checked_add(padding)
+            .ok_or_else(|| AsmError::new(0, "section size overflows u64"))?;
+    }
+    Ok(sizes)
+}
+
+fn apply_layout_directive(
+    directive: &Directive,
+    layout: &mut Layout,
+    order: usize,
+    line: usize,
+) -> Result<(), AsmError> {
+    match directive {
+        Directive::Section(name) => layout.switch_section(name)?,
+        Directive::Global(names) => {
+            for name in names {
+                layout.globals.insert(name.clone());
+            }
+        }
+        Directive::Align { power, fill: _ } => {
+            let power = eval_in_layout(layout, power, order, line)?;
+            let power = u32::try_from(power)
+                .ok()
+                .filter(|p| *p < 64)
+                .ok_or_else(|| AsmError::new(line, ".align power must be in 0..63"))?;
+            let alignment = 1u64 << power;
+            let padding = padding_for(layout.current_offset(), alignment);
+            layout.advance(padding, line)?;
+        }
+        Directive::Balign { alignment, fill: _ } => {
+            let alignment = eval_in_layout(layout, alignment, order, line)?;
+            let alignment = u64::try_from(alignment)
+                .ok()
+                .filter(|a| *a > 0)
+                .ok_or_else(|| AsmError::new(line, ".balign alignment must be positive"))?;
+            let padding = padding_for(layout.current_offset(), alignment);
+            layout.advance(padding, line)?;
+        }
+        Directive::Byte(values) => layout.advance(values.len() as u64, line)?,
+        Directive::Short(values) => {
+            layout.advance((values.len() as u64).saturating_mul(2), line)?
+        }
+        Directive::Word(values) => layout.advance((values.len() as u64).saturating_mul(4), line)?,
+        Directive::Dword(values) => {
+            layout.advance((values.len() as u64).saturating_mul(8), line)?
+        }
+        Directive::Space { size, .. } => {
+            let size = eval_in_layout(layout, size, order, line)?;
+            let size = u64::try_from(size)
+                .map_err(|_| AsmError::new(line, ".space size must be non-negative"))?;
+            layout.advance(size, line)?;
+        }
+        Directive::Ascii(strings) => {
+            let size = strings.iter().map(|s| s.len() as u64).sum::<u64>();
+            layout.advance(size, line)?;
+        }
+        Directive::Asciz(strings) => {
+            let size = strings.iter().map(|s| s.len() as u64 + 1).sum::<u64>();
+            layout.advance(size, line)?;
+        }
+        Directive::Equ { .. } | Directive::Ignored => {}
+    }
+    Ok(())
+}
+
+fn padding_for(offset: u64, alignment: u64) -> u64 {
+    (alignment - (offset % alignment)) % alignment
+}
+
+// ---------------------------------------------------------------------------
+// Expression evaluation
+// ---------------------------------------------------------------------------
+
+struct EvalContext<'a> {
+    layout: &'a Layout,
+    section: usize,
+    pc: u64,
+    order: usize,
+    line: usize,
+    allow_labels: bool,
+    pcrel_records: Option<&'a HashMap<(usize, u64), PcrelRecord>>,
+    last_pcrel: Option<&'a HashMap<usize, PcrelRecord>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PcrelRecord {
+    pc: u64,
+    target: i128,
+}
+
+fn eval_in_layout(
+    layout: &Layout,
+    expr: &Expr,
+    order: usize,
+    line: usize,
+) -> Result<i128, AsmError> {
+    let ctx = EvalContext {
+        layout,
+        section: layout.current_section,
+        pc: layout.address()?,
+        order,
+        line,
+        allow_labels: true,
+        pcrel_records: None,
+        last_pcrel: None,
+    };
+    eval_expr(&ctx, expr, &mut Vec::new())
+}
+
+fn eval_expr(
+    ctx: &EvalContext<'_>,
+    expr: &Expr,
+    resolving: &mut Vec<String>,
+) -> Result<i128, AsmError> {
+    match expr {
+        Expr::Const(value) => Ok(*value),
+        Expr::Symbol(name) => resolve_symbol(ctx, name, resolving),
+        Expr::Local { number, forward } => resolve_local(ctx, *number, *forward),
+        Expr::Unary { op, value } => {
+            let value = eval_expr(ctx, value, resolving)?;
+            match op {
+                UnaryOp::Plus => Ok(value),
+                UnaryOp::Neg => value
+                    .checked_neg()
+                    .ok_or_else(|| AsmError::new(ctx.line, "expression overflows i128")),
+            }
+        }
+        Expr::Binary { op, lhs, rhs } => {
+            let lhs = eval_expr(ctx, lhs, resolving)?;
+            let rhs = eval_expr(ctx, rhs, resolving)?;
+            match op {
+                BinaryOp::Add => lhs
+                    .checked_add(rhs)
+                    .ok_or_else(|| AsmError::new(ctx.line, "expression overflows i128")),
+                BinaryOp::Sub => lhs
+                    .checked_sub(rhs)
+                    .ok_or_else(|| AsmError::new(ctx.line, "expression overflows i128")),
+                BinaryOp::Mul => lhs
+                    .checked_mul(rhs)
+                    .ok_or_else(|| AsmError::new(ctx.line, "expression overflows i128")),
+                BinaryOp::Div => {
+                    if rhs == 0 {
+                        Err(AsmError::new(ctx.line, "division by zero in expression"))
+                    } else {
+                        lhs.checked_div(rhs)
+                            .ok_or_else(|| AsmError::new(ctx.line, "division overflows i128"))
+                    }
+                }
+            }
+        }
+        Expr::Reloc { kind, value } => match kind {
+            RelocKind::Hi => {
+                let value = eval_expr(ctx, value, resolving)?;
+                Ok(high_part(value))
+            }
+            RelocKind::Lo => {
+                let value = eval_expr(ctx, value, resolving)?;
+                Ok(low_part(value))
+            }
+            RelocKind::PcrelHi => {
+                let target = eval_expr(ctx, value, resolving)?;
+                Ok(high_part(target - ctx.pc as i128))
+            }
+            RelocKind::PcrelLo => eval_pcrel_lo(ctx, value, resolving),
+        },
+    }
+}
+
+fn resolve_symbol(
+    ctx: &EvalContext<'_>,
+    name: &str,
+    resolving: &mut Vec<String>,
+) -> Result<i128, AsmError> {
+    if let Some(label) = ctx.layout.labels.get(name) {
+        if ctx.allow_labels {
+            return Ok(label.address as i128);
+        }
+        return Err(AsmError::new(
+            ctx.line,
+            format!("symbol `{name}` has no absolute value at layout time"),
+        ));
+    }
+
+    if let Some(value) = ctx.layout.equs.get(name) {
+        if resolving.iter().any(|n| n == name) {
+            return Err(AsmError::new(
+                ctx.line,
+                format!("recursive `.equ` definition involving `{name}`"),
+            ));
+        }
+        resolving.push(name.to_string());
+        let result = eval_expr(ctx, value, resolving);
+        resolving.pop();
+        return result;
+    }
+
+    Err(AsmError::new(
+        ctx.line,
+        format!("undefined symbol `{name}`"),
+    ))
+}
+
+fn resolve_local(ctx: &EvalContext<'_>, number: u32, forward: bool) -> Result<i128, AsmError> {
+    if !ctx.allow_labels {
+        return Err(AsmError::new(
+            ctx.line,
+            format!(
+                "local label `{number}{}` is not a constant",
+                if forward { "f" } else { "b" }
+            ),
+        ));
+    }
+    let candidates = ctx.layout.local_labels.get(&number).ok_or_else(|| {
+        AsmError::new(
+            ctx.line,
+            format!(
+                "undefined local label `{number}{}`",
+                if forward { "f" } else { "b" }
+            ),
+        )
+    })?;
+
+    let chosen = if forward {
+        candidates
+            .iter()
+            .filter(|label| label.section == ctx.section && label.order > ctx.order)
+            .min_by_key(|label| label.order)
+    } else {
+        candidates
+            .iter()
+            .filter(|label| label.section == ctx.section && label.order < ctx.order)
+            .max_by_key(|label| label.order)
+    };
+
+    chosen.map(|label| label.address as i128).ok_or_else(|| {
+        AsmError::new(
+            ctx.line,
+            format!(
+                "undefined local label `{number}{}` (wrong direction or section)",
+                if forward { "f" } else { "b" }
+            ),
+        )
+    })
+}
+
+fn eval_pcrel_lo(
+    ctx: &EvalContext<'_>,
+    value: &Expr,
+    resolving: &mut Vec<String>,
+) -> Result<i128, AsmError> {
+    let anchor = eval_expr(ctx, value, resolving)?;
+    let records = ctx
+        .pcrel_records
+        .ok_or_else(|| AsmError::new(ctx.line, "%pcrel_lo is not valid in this context"))?;
+
+    if let Ok(anchor_u64) = u64::try_from(anchor)
+        && let Some(record) = records.get(&(ctx.section, anchor_u64))
+    {
+        return Ok(low_part(record.target - record.pc as i128));
+    }
+
+    // GNU `as` requires `%pcrel_lo` to name the label attached to the matching
+    // AUIPC.  Be slightly more forgiving and also accept the target symbol
+    // itself, which is a common hand-written idiom.
+    if let Some(last) = ctx.last_pcrel.and_then(|map| map.get(&ctx.section))
+        && last.target == anchor
+    {
+        return Ok(low_part(last.target - last.pc as i128));
+    }
+
+    Err(AsmError::new(
+        ctx.line,
+        format!("%pcrel_lo operand resolves to {anchor:#x}, which has no matching %pcrel_hi"),
+    ))
+}
+
+fn high_part(value: i128) -> i128 {
+    (value + 0x800) & !0xfff
+}
+
+fn low_part(value: i128) -> i128 {
+    value - high_part(value)
+}
+
+// ---------------------------------------------------------------------------
+// Instruction sizing and pseudo-expansion
+// ---------------------------------------------------------------------------
+
+#[allow(clippy::too_many_arguments)]
+fn instruction_size(
+    instruction: &Instruction,
+    layout: &Layout,
+    target: RiscVTarget,
+    section: usize,
+    address: u64,
+    order: usize,
+    line: usize,
+) -> Result<u64, AsmError> {
+    match instruction.mnemonic.as_str() {
+        "li" => {
+            if instruction.operands.len() != 2 {
+                return Err(AsmError::new(line, "`li` expects two operands"));
+            }
+            let expr = expect_expr(&instruction.operands[1], line)?;
+            let ctx = EvalContext {
+                layout,
+                section,
+                pc: address,
+                order,
+                line,
+                allow_labels: false,
+                pcrel_records: None,
+                last_pcrel: None,
+            };
+            let value = eval_expr(&ctx, expr, &mut Vec::new()).map_err(|_| {
+                AsmError::new(line, "`li` requires an absolute constant expression")
+            })?;
+            let value = normalize_constant(value, target.xlen);
+            Ok(load_const_ops(
+                reg_from_operand(&instruction.operands[0], line)?,
+                value,
+                target.xlen,
+                true,
+            )
+            .len() as u64
+                * INSN_SIZE)
+        }
+        "la" => {
+            if instruction.operands.len() != 2 {
+                return Err(AsmError::new(line, "`la` expects two operands"));
+            }
+            let expr = expect_expr(&instruction.operands[1], line)?;
+            let ctx = EvalContext {
+                layout,
+                section,
+                pc: address,
+                order,
+                line,
+                allow_labels: false,
+                pcrel_records: None,
+                last_pcrel: None,
+            };
+            if let Ok(value) = eval_expr(&ctx, expr, &mut Vec::new()) {
+                let value = normalize_constant(value, target.xlen);
+                Ok(load_const_ops(
+                    reg_from_operand(&instruction.operands[0], line)?,
+                    value,
+                    target.xlen,
+                    false,
+                )
+                .len() as u64
+                    * INSN_SIZE)
+            } else {
+                Ok(2 * INSN_SIZE)
+            }
+        }
+        "call" | "tail" => Ok(2 * INSN_SIZE),
+        _ => Ok(INSN_SIZE),
+    }
+}
+
+fn normalize_constant(value: i128, xlen: Xlen) -> i64 {
+    match xlen {
+        Xlen::X32 => {
+            // GNU `as` treats a literal that fits in 32 bits as a signed
+            // RV32 value, but leaves wider literals as 64-bit constants.
+            if (-(1i128 << 31)..=(u32::MAX as i128)).contains(&value) {
+                (value as u32) as i32 as i64
+            } else {
+                value as i64
+            }
+        }
+        Xlen::X64 => value as u64 as i64,
+    }
+}
+
+fn is_sext_32(value: i64) -> bool {
+    (-0x8000_0000i64..=0x7fff_ffff).contains(&value)
+}
+
+fn sign_extend_12(value: i64) -> i64 {
+    ((value & 0xfff) ^ 0x800) - 0x800
+}
+
+/// Expand a constant exactly like GNU `as`'s `load_const`.
+///
+/// `top_level` enables the `li` optimization which emits a single `addi` for
+/// constants in the signed 12-bit range.  `la` with a constant expression calls
+/// `load_const` directly and therefore does not get that shortcut.
+fn load_const_ops(reg: u8, value: i64, xlen: Xlen, top_level: bool) -> Vec<u32> {
+    if top_level && (-2048..=2047).contains(&value) {
+        return vec![enc_i(0x13, 0, reg, 0, value as i32)];
+    }
+    let mut ops = Vec::new();
+    load_const_inner(reg, value, xlen, &mut ops);
+    ops
+}
+
+fn load_const_inner(reg: u8, value: i64, xlen: Xlen, ops: &mut Vec<u32>) {
+    let lower = sign_extend_12(value);
+    let upper = value.wrapping_sub(lower);
+
+    if xlen == Xlen::X64 && !is_sext_32(value) {
+        let mut shift = 12u32;
+        while shift < 63 && ((upper >> shift) & 1) == 0 {
+            shift += 1;
+        }
+        let shifted = upper >> shift;
+        load_const_inner(reg, shifted, xlen, ops);
+        ops.push(enc_i(0x13, 1, reg, reg, shift as i32));
+        if lower != 0 {
+            ops.push(enc_i(0x13, 0, reg, reg, lower as i32));
+        }
+        return;
+    }
+
+    let hi_reg = if upper != 0 {
+        let upper_imm = ((upper as u32) >> 12) & 0xfffff;
+        ops.push(((upper_imm & 0xfffff) << 12) | ((reg as u32) << 7) | 0x37);
+        reg
+    } else {
+        0
+    };
+
+    if lower != 0 || hi_reg == 0 {
+        let opcode = if xlen == Xlen::X64 { 0x1b } else { 0x13 };
+        ops.push(enc_i(opcode, 0, reg, hi_reg, lower as i32));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Encoding
+// ---------------------------------------------------------------------------
+
+fn emit_pass(
+    statements: &[Statement],
+    layout: &Layout,
+    target: RiscVTarget,
+    instruction_sizes: &[u64],
+    section_layouts: Vec<SectionLayout>,
+) -> Result<Vec<Section>, AsmError> {
+    let mut sections: Vec<Section> = section_layouts
+        .into_iter()
+        .map(|section| Section {
+            name: section.name,
+            base_address: section.base,
+            data: Vec::new(),
+        })
+        .collect();
+    let mut current_section = 0usize;
+    let mut records: HashMap<(usize, u64), PcrelRecord> = HashMap::new();
+    let mut last_pcrel: HashMap<usize, PcrelRecord> = HashMap::new();
+
+    for (index, statement) in statements.iter().enumerate() {
+        match &statement.kind {
+            StatementKind::Label(_) => {}
+            StatementKind::Directive(directive) => {
+                emit_directive(
+                    directive,
+                    &mut sections,
+                    &mut current_section,
+                    layout,
+                    index,
+                    statement.line,
+                )?;
+            }
+            StatementKind::Instruction(instruction) => {
+                let base = sections[current_section].base_address;
+                let offset = sections[current_section].data.len() as u64;
+                let address = base.checked_add(offset).ok_or_else(|| {
+                    AsmError::new(statement.line, "instruction address overflows u64")
+                })?;
+                check_instruction_address(address, statement.line)?;
+
+                let mut encoder = Encoder {
+                    layout,
+                    target,
+                    section: current_section,
+                    order: index,
+                    line: statement.line,
+                    records: &mut records,
+                    last_pcrel: &mut last_pcrel,
+                };
+                let words = encoder.encode(instruction, address)?;
+                let actual_size = words.len() as u64 * INSN_SIZE;
+                if actual_size != instruction_sizes[index] {
+                    return Err(AsmError::new(
+                        statement.line,
+                        format!(
+                            "internal error: instruction `{}` predicted {} bytes but encoded {}",
+                            instruction.mnemonic, instruction_sizes[index], actual_size
+                        ),
+                    ));
+                }
+                let data = &mut sections[current_section].data;
+                for word in words {
+                    data.extend_from_slice(&word.to_le_bytes());
+                }
+            }
+        }
+    }
+
+    // `.text` carries the default four-byte GNU alignment padding.
+    if let Some(text) = sections.iter_mut().find(|section| section.name == ".text") {
+        let expected = layout
+            .sections
+            .iter()
+            .find(|section| section.name == ".text")
+            .map(|section| section.size)
+            .unwrap_or(0);
+        if (text.data.len() as u64) < expected {
+            text.data.extend(std::iter::repeat_n(
+                0u8,
+                (expected - text.data.len() as u64) as usize,
+            ));
+        }
+    }
+
+    // `.equ` entries can be collected before layout and are not output.
+    for (index, section) in sections.iter().enumerate() {
+        let expected = layout.sections[index].size;
+        if section.data.len() as u64 != expected {
+            return Err(AsmError::new(
+                0,
+                format!(
+                    "internal error: section `{}` has {} bytes, expected {}",
+                    section.name,
+                    section.data.len(),
+                    expected
+                ),
+            ));
+        }
+    }
+
+    Ok(sections)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_directive(
+    directive: &Directive,
+    sections: &mut [Section],
+    current_section: &mut usize,
+    layout: &Layout,
+    order: usize,
+    line: usize,
+) -> Result<(), AsmError> {
+    match directive {
+        Directive::Section(name) => {
+            *current_section = layout
+                .sections
+                .iter()
+                .position(|section| section.name == *name)
+                .ok_or_else(|| AsmError::new(line, format!("unknown section `{name}`")))?;
+        }
+        Directive::Global(_) | Directive::Equ { .. } | Directive::Ignored => {}
+        Directive::Align { power, fill }
+        | Directive::Balign {
+            alignment: power,
+            fill,
+        } => {
+            let offset = sections[*current_section].data.len() as u64;
+            let pc = sections[*current_section]
+                .base_address
+                .checked_add(offset)
+                .ok_or_else(|| AsmError::new(line, "directive address overflows u64"))?;
+            let ctx = EvalContext {
+                layout,
+                section: *current_section,
+                pc,
+                order,
+                line,
+                allow_labels: true,
+                pcrel_records: None,
+                last_pcrel: None,
+            };
+            let value = eval_expr(&ctx, power, &mut Vec::new())?;
+            let is_align = matches!(directive, Directive::Align { .. });
+            let alignment = if is_align {
+                let power = u32::try_from(value)
+                    .ok()
+                    .filter(|p| *p < 64)
+                    .ok_or_else(|| AsmError::new(line, ".align power must be in 0..63"))?;
+                1u64 << power
+            } else {
+                u64::try_from(value)
+                    .ok()
+                    .filter(|a| *a > 0)
+                    .ok_or_else(|| AsmError::new(line, ".balign alignment must be positive"))?
+            };
+            let padding = padding_for(offset, alignment);
+            let fill = if let Some(fill) = fill {
+                eval_expr(&ctx, fill, &mut Vec::new())? as u8
+            } else {
+                0
+            };
+            sections[*current_section]
+                .data
+                .extend(std::iter::repeat_n(fill, padding as usize));
+        }
+        Directive::Byte(values) => {
+            for value in values {
+                let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+                let value = eval_expr(&ctx, value, &mut Vec::new())?;
+                sections[*current_section].data.push(value as u8);
+            }
+        }
+        Directive::Short(values) => {
+            for value in values {
+                let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+                let value = eval_expr(&ctx, value, &mut Vec::new())?;
+                sections[*current_section]
+                    .data
+                    .extend_from_slice(&(value as u16).to_le_bytes());
+            }
+        }
+        Directive::Word(values) => {
+            for value in values {
+                let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+                let value = eval_expr(&ctx, value, &mut Vec::new())?;
+                sections[*current_section]
+                    .data
+                    .extend_from_slice(&(value as u32).to_le_bytes());
+            }
+        }
+        Directive::Dword(values) => {
+            for value in values {
+                let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+                let value = eval_expr(&ctx, value, &mut Vec::new())?;
+                sections[*current_section]
+                    .data
+                    .extend_from_slice(&(value as u64).to_le_bytes());
+            }
+        }
+        Directive::Space { size, fill } => {
+            let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+            let size = eval_expr(&ctx, size, &mut Vec::new())?;
+            let size = usize::try_from(size)
+                .map_err(|_| AsmError::new(line, ".space size must be non-negative"))?;
+            let fill = if let Some(fill) = fill {
+                eval_expr(&ctx, fill, &mut Vec::new())? as u8
+            } else {
+                0
+            };
+            sections[*current_section]
+                .data
+                .extend(std::iter::repeat_n(fill, size));
+        }
+        Directive::Ascii(strings) => {
+            for string in strings {
+                sections[*current_section]
+                    .data
+                    .extend_from_slice(string.as_bytes());
+            }
+        }
+        Directive::Asciz(strings) => {
+            for string in strings {
+                sections[*current_section]
+                    .data
+                    .extend_from_slice(string.as_bytes());
+                sections[*current_section].data.push(0);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn directive_ctx<'a>(
+    layout: &'a Layout,
+    sections: &[Section],
+    section: usize,
+    order: usize,
+    line: usize,
+) -> Result<EvalContext<'a>, AsmError> {
+    let offset = sections[section].data.len() as u64;
+    let pc = sections[section]
+        .base_address
+        .checked_add(offset)
+        .ok_or_else(|| AsmError::new(line, "directive address overflows u64"))?;
+    Ok(EvalContext {
+        layout,
+        section,
+        pc,
+        order,
+        line,
+        allow_labels: true,
+        pcrel_records: None,
+        last_pcrel: None,
+    })
+}
+
+struct Encoder<'a> {
+    layout: &'a Layout,
+    target: RiscVTarget,
+    section: usize,
+    order: usize,
+    line: usize,
+    records: &'a mut HashMap<(usize, u64), PcrelRecord>,
+    last_pcrel: &'a mut HashMap<usize, PcrelRecord>,
+}
+
+impl Encoder<'_> {
+    fn err(&self, message: impl Into<String>) -> AsmError {
+        AsmError::new(self.line, message)
+    }
+
+    fn eval(&self, expr: &Expr, pc: u64) -> Result<i128, AsmError> {
+        let ctx = EvalContext {
+            layout: self.layout,
+            section: self.section,
+            pc,
+            order: self.order,
+            line: self.line,
+            allow_labels: true,
+            pcrel_records: Some(self.records),
+            last_pcrel: Some(self.last_pcrel),
+        };
+        eval_expr(&ctx, expr, &mut Vec::new())
+    }
+
+    fn eval_constant(&self, expr: &Expr) -> Result<i128, AsmError> {
+        let ctx = EvalContext {
+            layout: self.layout,
+            section: self.section,
+            pc: 0,
+            order: self.order,
+            line: self.line,
+            allow_labels: false,
+            pcrel_records: None,
+            last_pcrel: None,
+        };
+        eval_expr(&ctx, expr, &mut Vec::new())
+    }
+
+    fn record_pcrel(&mut self, pc: u64, target: i128) {
+        let record = PcrelRecord { pc, target };
+        self.records.insert((self.section, pc), record);
+        self.last_pcrel.insert(self.section, record);
+    }
+
+    fn require_rv64(&self, mnemonic: &str) -> Result<(), AsmError> {
+        if self.target.xlen != Xlen::X64 {
+            return Err(self.err(format!("`{mnemonic}` is only available on RV64")));
+        }
+        Ok(())
+    }
+
+    fn require_extension(&self, extension: Extensions, name: &str) -> Result<(), AsmError> {
+        if !self.target.extensions.contains(extension) {
+            return Err(self.err(format!(
+                "instruction requires the `{name}` extension (not enabled for this target)"
+            )));
+        }
+        Ok(())
+    }
+
+    fn encode(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u32>, AsmError> {
+        let mnemonic = instruction.mnemonic.as_str();
+        match mnemonic {
+            "nop" => {
+                self.expect_operands(instruction, 0)?;
+                Ok(vec![enc_i(0x13, 0, 0, 0, 0)])
+            }
+            "mv" => {
+                self.expect_operands(instruction, 2)?;
+                let rd = self.reg_operand(instruction, 0)?;
+                let rs = self.reg_operand(instruction, 1)?;
+                Ok(vec![enc_i(0x13, 0, rd, rs, 0)])
+            }
+            "not" => {
+                self.expect_operands(instruction, 2)?;
+                let rd = self.reg_operand(instruction, 0)?;
+                let rs = self.reg_operand(instruction, 1)?;
+                Ok(vec![enc_i(0x13, 4, rd, rs, -1)])
+            }
+            "neg" => {
+                self.expect_operands(instruction, 2)?;
+                let rd = self.reg_operand(instruction, 0)?;
+                let rs = self.reg_operand(instruction, 1)?;
+                Ok(vec![enc_r(0x33, 0, 0x20, rd, 0, rs)])
+            }
+            "j" => {
+                self.expect_operands(instruction, 1)?;
+                let target = self.expr_operand(instruction, 0)?;
+                Ok(vec![self.encode_jal(0, target, pc)?])
+            }
+            "jr" => {
+                self.expect_operands(instruction, 1)?;
+                let rs = self.reg_operand(instruction, 0)?;
+                Ok(vec![enc_i(0x67, 0, 0, rs, 0)])
+            }
+            "ret" => {
+                self.expect_operands(instruction, 0)?;
+                Ok(vec![enc_i(0x67, 0, 0, 1, 0)])
+            }
+            "li" => self.encode_li(instruction),
+            "la" => self.encode_la(instruction, pc),
+            "call" => self.encode_call(instruction, pc, 1),
+            "tail" => self.encode_call(instruction, pc, 6),
+            "beqz" | "bnez" | "blez" | "bgez" | "bltz" | "bgtz" => {
+                self.encode_branch_zero(instruction, pc)
+            }
+            "seqz" | "snez" | "sltz" | "sgtz" => self.encode_set_zero(instruction),
+            "csrr" | "csrw" | "csrs" | "csrc" => self.encode_csr_pseudo(instruction),
+            _ => {
+                let word = self.encode_real(instruction, pc)?;
+                Ok(vec![word])
+            }
+        }
+    }
+
+    fn encode_li(&mut self, instruction: &Instruction) -> Result<Vec<u32>, AsmError> {
+        self.expect_operands(instruction, 2)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let expr = self.expr_operand(instruction, 1)?;
+        let value = self
+            .eval_constant(expr)
+            .map_err(|_| self.err("`li` requires an absolute constant expression"))?;
+        let value = normalize_constant(value, self.target.xlen);
+        Ok(load_const_ops(rd, value, self.target.xlen, true))
+    }
+
+    fn encode_la(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u32>, AsmError> {
+        self.expect_operands(instruction, 2)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let expr = self.expr_operand(instruction, 1)?;
+        if let Ok(value) = self.eval_constant(expr) {
+            let value = normalize_constant(value, self.target.xlen);
+            return Ok(load_const_ops(rd, value, self.target.xlen, false));
+        }
+
+        let (target, high, low) = self.pcrel_parts(expr, pc)?;
+        self.record_pcrel(pc, target);
+        Ok(vec![enc_u(0x17, rd, high), enc_i(0x13, 0, rd, rd, low)])
+    }
+
+    fn encode_call(
+        &mut self,
+        instruction: &Instruction,
+        pc: u64,
+        temp_reg: u8,
+    ) -> Result<Vec<u32>, AsmError> {
+        self.expect_operands(instruction, 1)?;
+        let target_expr = self.expr_operand(instruction, 0)?;
+        let (target, high, low) = self.pcrel_parts(target_expr, pc)?;
+        self.record_pcrel(pc, target);
+        let dest = if temp_reg == 1 { 1 } else { 0 };
+        Ok(vec![
+            enc_u(0x17, temp_reg, high),
+            enc_i(0x67, 0, dest, temp_reg, low),
+        ])
+    }
+
+    fn encode_branch_zero(
+        &mut self,
+        instruction: &Instruction,
+        pc: u64,
+    ) -> Result<Vec<u32>, AsmError> {
+        self.expect_operands(instruction, 2)?;
+        let rs = self.reg_operand(instruction, 0)?;
+        let target = self.expr_operand(instruction, 1)?;
+        let (funct3, rs1, rs2) = match instruction.mnemonic.as_str() {
+            "beqz" => (0, rs, 0),
+            "bnez" => (1, rs, 0),
+            "blez" => (5, 0, rs),
+            "bgez" => (5, rs, 0),
+            "bltz" => (4, rs, 0),
+            "bgtz" => (4, 0, rs),
+            _ => unreachable!(),
+        };
+        Ok(vec![self.encode_branch(funct3, rs1, rs2, target, pc)?])
+    }
+
+    fn encode_set_zero(&mut self, instruction: &Instruction) -> Result<Vec<u32>, AsmError> {
+        self.expect_operands(instruction, 2)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let rs = self.reg_operand(instruction, 1)?;
+        let word = match instruction.mnemonic.as_str() {
+            "seqz" => enc_i(0x13, 3, rd, rs, 1),
+            "snez" => enc_r(0x33, 3, 0, rd, 0, rs),
+            "sltz" => enc_r(0x33, 2, 0, rd, rs, 0),
+            "sgtz" => enc_r(0x33, 2, 0, rd, 0, rs),
+            _ => unreachable!(),
+        };
+        Ok(vec![word])
+    }
+
+    fn encode_csr_pseudo(&mut self, instruction: &Instruction) -> Result<Vec<u32>, AsmError> {
+        self.require_extension(Extensions::ZICSR, "Zicsr")?;
+        self.expect_operands(instruction, 2)?;
+        let word = match instruction.mnemonic.as_str() {
+            "csrr" => {
+                let rd = self.reg_operand(instruction, 0)?;
+                let csr = self.csr_operand(instruction, 1)?;
+                enc_i(0x73, 2, rd, 0, csr)
+            }
+            "csrw" | "csrs" | "csrc" => {
+                let csr = self.csr_operand(instruction, 0)?;
+                let rs = self.reg_operand(instruction, 1)?;
+                let funct3 = match instruction.mnemonic.as_str() {
+                    "csrw" => 1,
+                    "csrs" => 2,
+                    "csrc" => 3,
+                    _ => unreachable!(),
+                };
+                enc_i(0x73, funct3, 0, rs, csr)
+            }
+            _ => unreachable!(),
+        };
+        Ok(vec![word])
+    }
+
+    fn encode_real(&mut self, instruction: &Instruction, pc: u64) -> Result<u32, AsmError> {
+        let mnemonic = instruction.mnemonic.as_str();
+
+        // R-type integer operations.
+        let r_type = |funct3: u32, funct7: u32| -> Result<u32, AsmError> {
+            self.expect_operands(instruction, 3)?;
+            Ok(enc_r(
+                0x33,
+                funct3,
+                funct7,
+                self.reg_operand(instruction, 0)?,
+                self.reg_operand(instruction, 1)?,
+                self.reg_operand(instruction, 2)?,
+            ))
+        };
+
+        let rv64_r_type = |funct3: u32, funct7: u32| -> Result<u32, AsmError> {
+            self.require_rv64(mnemonic)?;
+            self.expect_operands(instruction, 3)?;
+            Ok(enc_r(
+                0x3b,
+                funct3,
+                funct7,
+                self.reg_operand(instruction, 0)?,
+                self.reg_operand(instruction, 1)?,
+                self.reg_operand(instruction, 2)?,
+            ))
+        };
+
+        match mnemonic {
+            "add" => r_type(0, 0),
+            "sub" => r_type(0, 0x20),
+            "sll" => r_type(1, 0),
+            "slt" => r_type(2, 0),
+            "sltu" => r_type(3, 0),
+            "xor" => r_type(4, 0),
+            "srl" => r_type(5, 0),
+            "sra" => r_type(5, 0x20),
+            "or" => r_type(6, 0),
+            "and" => r_type(7, 0),
+            "addw" => rv64_r_type(0, 0),
+            "subw" => rv64_r_type(0, 0x20),
+            "sllw" => rv64_r_type(1, 0),
+            "srlw" => rv64_r_type(5, 0),
+            "sraw" => rv64_r_type(5, 0x20),
+            "mul" => {
+                self.require_extension(Extensions::M, "M")?;
+                r_type(0, 1)
+            }
+            "mulh" => {
+                self.require_extension(Extensions::M, "M")?;
+                r_type(1, 1)
+            }
+            "mulhsu" => {
+                self.require_extension(Extensions::M, "M")?;
+                r_type(2, 1)
+            }
+            "mulhu" => {
+                self.require_extension(Extensions::M, "M")?;
+                r_type(3, 1)
+            }
+            "div" => {
+                self.require_extension(Extensions::M, "M")?;
+                r_type(4, 1)
+            }
+            "divu" => {
+                self.require_extension(Extensions::M, "M")?;
+                r_type(5, 1)
+            }
+            "rem" => {
+                self.require_extension(Extensions::M, "M")?;
+                r_type(6, 1)
+            }
+            "remu" => {
+                self.require_extension(Extensions::M, "M")?;
+                r_type(7, 1)
+            }
+            "mulw" | "divw" | "divuw" | "remw" | "remuw" => {
+                self.require_rv64(mnemonic)?;
+                self.require_extension(Extensions::M, "M")?;
+                self.expect_operands(instruction, 3)?;
+                let funct3 = match mnemonic {
+                    "mulw" => 0,
+                    "divw" => 4,
+                    "divuw" => 5,
+                    "remw" => 6,
+                    "remuw" => 7,
+                    _ => unreachable!(),
+                };
+                Ok(enc_r(
+                    0x3b,
+                    funct3,
+                    1,
+                    self.reg_operand(instruction, 0)?,
+                    self.reg_operand(instruction, 1)?,
+                    self.reg_operand(instruction, 2)?,
+                ))
+            }
+            "addi" | "slti" | "sltiu" | "xori" | "ori" | "andi" => {
+                self.expect_operands(instruction, 3)?;
+                let funct3 = match mnemonic {
+                    "addi" => 0,
+                    "slti" => 2,
+                    "sltiu" => 3,
+                    "xori" => 4,
+                    "ori" => 6,
+                    "andi" => 7,
+                    _ => unreachable!(),
+                };
+                let immediate = self.immediate_i12(instruction, 2)?;
+                Ok(enc_i(
+                    0x13,
+                    funct3,
+                    self.reg_operand(instruction, 0)?,
+                    self.reg_operand(instruction, 1)?,
+                    immediate,
+                ))
+            }
+            "addiw" => {
+                self.require_rv64(mnemonic)?;
+                self.expect_operands(instruction, 3)?;
+                let immediate = self.immediate_i12(instruction, 2)?;
+                Ok(enc_i(
+                    0x1b,
+                    0,
+                    self.reg_operand(instruction, 0)?,
+                    self.reg_operand(instruction, 1)?,
+                    immediate,
+                ))
+            }
+            "slli" | "srli" | "srai" => self.encode_shift_imm(instruction, false),
+            "slliw" | "srliw" | "sraiw" => self.encode_shift_imm(instruction, true),
+            "lui" => self.encode_lui(instruction),
+            "auipc" => self.encode_auipc(instruction, pc),
+            "lb" | "lh" | "lw" | "ld" | "lbu" | "lhu" | "lwu" => self.encode_load(instruction),
+            "sb" | "sh" | "sw" | "sd" => self.encode_store(instruction),
+            "beq" | "bne" | "blt" | "bge" | "bltu" | "bgeu" => {
+                self.expect_operands(instruction, 3)?;
+                let funct3 = match mnemonic {
+                    "beq" => 0,
+                    "bne" => 1,
+                    "blt" => 4,
+                    "bge" => 5,
+                    "bltu" => 6,
+                    "bgeu" => 7,
+                    _ => unreachable!(),
+                };
+                let rs1 = self.reg_operand(instruction, 0)?;
+                let rs2 = self.reg_operand(instruction, 1)?;
+                let target = self.expr_operand(instruction, 2)?;
+                self.encode_branch(funct3, rs1, rs2, target, pc)
+            }
+            "jal" => {
+                if instruction.operands.len() == 1 {
+                    let target = self.expr_operand(instruction, 0)?;
+                    self.encode_jal(1, target, pc)
+                } else if instruction.operands.len() == 2 {
+                    let rd = self.reg_operand(instruction, 0)?;
+                    let target = self.expr_operand(instruction, 1)?;
+                    self.encode_jal(rd, target, pc)
+                } else {
+                    Err(self.err("`jal` expects one or two operands"))
+                }
+            }
+            "jalr" => self.encode_jalr(instruction),
+            "ecall" => {
+                self.expect_operands(instruction, 0)?;
+                Ok(0x0000_0073)
+            }
+            "ebreak" => {
+                self.expect_operands(instruction, 0)?;
+                Ok(0x0010_0073)
+            }
+            "fence" => self.encode_fence(instruction),
+            "fence.i" => {
+                self.expect_operands(instruction, 0)?;
+                self.require_extension(Extensions::ZIFENCEI, "Zifencei")?;
+                Ok(0x0000_100f)
+            }
+            "csrrw" | "csrrs" | "csrrc" | "csrrwi" | "csrrsi" | "csrrci" => {
+                self.encode_csr_real(instruction)
+            }
+            _ => {
+                if let Some(spec) = parse_amo_mnemonic(mnemonic) {
+                    return self.encode_amo(instruction, spec);
+                }
+                Err(self.err(format!("unknown RISC-V instruction `{mnemonic}`")))
+            }
+        }
+    }
+
+    fn encode_shift_imm(
+        &mut self,
+        instruction: &Instruction,
+        word_ops: bool,
+    ) -> Result<u32, AsmError> {
+        if word_ops {
+            self.require_rv64(&instruction.mnemonic)?;
+        }
+        self.expect_operands(instruction, 3)?;
+        let mnemonic = instruction.mnemonic.as_str();
+        let (funct3, funct7, max_shamt) = match mnemonic {
+            "slli" | "slliw" => (1, 0, if word_ops { 31 } else { self.shamt_limit() }),
+            "srli" | "srliw" => (5, 0, if word_ops { 31 } else { self.shamt_limit() }),
+            "srai" | "sraiw" => (5, 0x20, if word_ops { 31 } else { self.shamt_limit() }),
+            _ => unreachable!(),
+        };
+        let shamt_expr = self.expr_operand(instruction, 2)?;
+        let shamt = self.eval(shamt_expr, 0)?;
+        let shamt = u32::try_from(shamt)
+            .ok()
+            .filter(|value| *value <= max_shamt)
+            .ok_or_else(|| {
+                self.err(format!(
+                    "shift amount for `{mnemonic}` must be in 0..={max_shamt}"
+                ))
+            })?;
+        let opcode = if word_ops { 0x1b } else { 0x13 };
+        Ok(enc_i(
+            opcode,
+            funct3,
+            self.reg_operand(instruction, 0)?,
+            self.reg_operand(instruction, 1)?,
+            (funct7 << 5) | shamt as i32,
+        ))
+    }
+
+    fn shamt_limit(&self) -> u32 {
+        if self.target.xlen == Xlen::X64 {
+            63
+        } else {
+            31
+        }
+    }
+
+    fn encode_lui(&mut self, instruction: &Instruction) -> Result<u32, AsmError> {
+        self.expect_operands(instruction, 2)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let expr = self.expr_operand(instruction, 1)?;
+        let field = match expr {
+            Expr::Reloc {
+                kind: RelocKind::Hi | RelocKind::PcrelHi,
+                ..
+            } => {
+                let value = self.eval(expr, 0)?;
+                ((value >> 12) & 0xfffff) as u32
+            }
+            _ => u32::try_from(self.eval(expr, 0)?)
+                .ok()
+                .filter(|value| *value <= 0xfffff)
+                .ok_or_else(|| self.err("`lui` immediate must be in 0..=1048575"))?,
+        };
+        Ok(enc_u(0x37, rd, field))
+    }
+
+    fn encode_auipc(&mut self, instruction: &Instruction, pc: u64) -> Result<u32, AsmError> {
+        self.expect_operands(instruction, 2)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let expr = self.expr_operand(instruction, 1)?;
+        match expr {
+            Expr::Reloc {
+                kind: RelocKind::PcrelHi,
+                value,
+            } => {
+                let target = self.eval(value, pc)?;
+                let delta = target - pc as i128;
+                let _ = i32::try_from(delta)
+                    .map_err(|_| self.err("PC-relative offset does not fit signed 32 bits"))?;
+                let high = high_part(delta);
+                self.record_pcrel(pc, target);
+                Ok(enc_u(0x17, rd, ((high >> 12) & 0xfffff) as u32))
+            }
+            Expr::Reloc {
+                kind: RelocKind::Hi,
+                ..
+            } => {
+                let value = self.eval(expr, pc)?;
+                Ok(enc_u(0x17, rd, ((value >> 12) & 0xfffff) as u32))
+            }
+            _ => {
+                let value = self.eval(expr, pc)?;
+                let value = u32::try_from(value)
+                    .ok()
+                    .filter(|value| *value <= 0xfffff)
+                    .ok_or_else(|| self.err("`auipc` immediate must be in 0..=1048575"))?;
+                Ok(enc_u(0x17, rd, value))
+            }
+        }
+    }
+
+    fn encode_load(&mut self, instruction: &Instruction) -> Result<u32, AsmError> {
+        let mnemonic = instruction.mnemonic.as_str();
+        let funct3 = match mnemonic {
+            "lb" => 0,
+            "lh" => 1,
+            "lw" => 2,
+            "ld" => 3,
+            "lbu" => 4,
+            "lhu" => 5,
+            "lwu" => 6,
+            _ => unreachable!(),
+        };
+        if matches!(mnemonic, "ld" | "lwu") {
+            self.require_rv64(mnemonic)?;
+        }
+        self.expect_operands(instruction, 2)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let (offset, base) = self.mem_operand(instruction, 1)?;
+        let immediate = self.i12_value(offset)?;
+        Ok(enc_i(0x03, funct3, rd, base, immediate))
+    }
+
+    fn encode_store(&mut self, instruction: &Instruction) -> Result<u32, AsmError> {
+        let mnemonic = instruction.mnemonic.as_str();
+        let funct3 = match mnemonic {
+            "sb" => 0,
+            "sh" => 1,
+            "sw" => 2,
+            "sd" => 3,
+            _ => unreachable!(),
+        };
+        if mnemonic == "sd" {
+            self.require_rv64(mnemonic)?;
+        }
+        self.expect_operands(instruction, 2)?;
+        let source = self.reg_operand(instruction, 0)?;
+        let (offset, base) = self.mem_operand(instruction, 1)?;
+        let immediate = self.i12_value(offset)?;
+        Ok(enc_s(0x23, funct3, source, base, immediate))
+    }
+
+    fn encode_jal(&mut self, rd: u8, target: &Expr, pc: u64) -> Result<u32, AsmError> {
+        let target_value = self.eval(target, pc)?;
+        if target_value % INSN_SIZE as i128 != 0 {
+            return Err(self.err(format!(
+                "`jal` target address {target_value:#x} is not 4-byte aligned"
+            )));
+        }
+        let delta = target_value - pc as i128;
+        if !(J_IMM_MIN..=J_IMM_MAX).contains(&delta) {
+            return Err(self.err(format!(
+                "`jal` target out of range (offset {delta}, range {J_IMM_MIN}..={J_IMM_MAX})"
+            )));
+        }
+        Ok(enc_j(0x6f, rd, delta as i32))
+    }
+
+    fn encode_branch(
+        &mut self,
+        funct3: u32,
+        rs1: u8,
+        rs2: u8,
+        target: &Expr,
+        pc: u64,
+    ) -> Result<u32, AsmError> {
+        let target_value = self.eval(target, pc)?;
+        if target_value % INSN_SIZE as i128 != 0 {
+            return Err(self.err(format!(
+                "branch target address {target_value:#x} is not 4-byte aligned"
+            )));
+        }
+        let delta = target_value - pc as i128;
+        if !(B_IMM_MIN..=B_IMM_MAX).contains(&delta) {
+            return Err(self.err(format!(
+                "branch target out of range (offset {delta}, range {B_IMM_MIN}..={B_IMM_MAX})"
+            )));
+        }
+        Ok(enc_b(0x63, funct3, rs1, rs2, delta as i32))
+    }
+
+    fn encode_jalr(&mut self, instruction: &Instruction) -> Result<u32, AsmError> {
+        match instruction.operands.len() {
+            1 => {
+                let rs1 = self.reg_operand(instruction, 0)?;
+                Ok(enc_i(0x67, 0, 1, rs1, 0))
+            }
+            2 => {
+                let rd = self.reg_operand(instruction, 0)?;
+                match &instruction.operands[1] {
+                    Operand::Reg(reg) => Ok(enc_i(0x67, 0, rd, reg.0, 0)),
+                    Operand::Mem { base, offset } => {
+                        let immediate = self.i12_value(offset)?;
+                        Ok(enc_i(0x67, 0, rd, base.0, immediate))
+                    }
+                    Operand::Expr(expr) => {
+                        // `jalr rd, imm` is not canonical; reject clearly.
+                        let _ = expr;
+                        Err(self.err("`jalr` requires a register or `offset(base)`"))
+                    }
+                }
+            }
+            3 => {
+                let rd = self.reg_operand(instruction, 0)?;
+                let rs1 = self.reg_operand(instruction, 1)?;
+                let immediate = self.immediate_i12(instruction, 2)?;
+                Ok(enc_i(0x67, 0, rd, rs1, immediate))
+            }
+            _ => Err(self.err("`jalr` expects one to three operands")),
+        }
+    }
+
+    fn encode_fence(&mut self, instruction: &Instruction) -> Result<u32, AsmError> {
+        match instruction.operands.len() {
+            0 => Ok(enc_i(0x0f, 0, 0, 0, 0x0ff)),
+            2 => {
+                let pred = self.fence_mask(instruction, 0)?;
+                let succ = self.fence_mask(instruction, 1)?;
+                // The first operand is the predecessor set (imm[7:4]); the
+                // second is the successor set (imm[3:0]).
+                Ok(enc_i(0x0f, 0, 0, 0, ((pred << 4) | succ) as i32))
+            }
+            _ => Err(self.err("`fence` expects zero or two operands")),
+        }
+    }
+
+    fn fence_mask(&mut self, instruction: &Instruction, index: usize) -> Result<u32, AsmError> {
+        match &instruction.operands[index] {
+            Operand::Expr(Expr::Symbol(value)) => {
+                let mut mask = 0u32;
+                for ch in value.chars() {
+                    mask |= match ch.to_ascii_lowercase() {
+                        'i' => 8,
+                        'o' => 4,
+                        'r' => 2,
+                        'w' => 1,
+                        _ => {
+                            return Err(self.err(format!(
+                                "invalid fence operand `{value}` (expected i, o, r, and/or w)"
+                            )));
+                        }
+                    };
+                }
+                Ok(mask)
+            }
+            Operand::Expr(expr) => {
+                let value = self.eval(expr, 0)?;
+                u32::try_from(value)
+                    .ok()
+                    .filter(|value| *value <= 15)
+                    .ok_or_else(|| self.err("fence mask must be in 0..=15"))
+            }
+            Operand::Reg(_) | Operand::Mem { .. } => {
+                Err(self.err("fence operands must be masks such as `rw`"))
+            }
+        }
+    }
+
+    fn encode_csr_real(&mut self, instruction: &Instruction) -> Result<u32, AsmError> {
+        self.require_extension(Extensions::ZICSR, "Zicsr")?;
+        self.expect_operands(instruction, 3)?;
+        let mnemonic = instruction.mnemonic.as_str();
+        let (funct3, immediate_form) = match mnemonic {
+            "csrrw" => (1, false),
+            "csrrs" => (2, false),
+            "csrrc" => (3, false),
+            "csrrwi" => (5, true),
+            "csrrsi" => (6, true),
+            "csrrci" => (7, true),
+            _ => unreachable!(),
+        };
+        let rd = self.reg_operand(instruction, 0)?;
+        let csr = self.csr_operand(instruction, 1)?;
+        let source = if immediate_form {
+            self.zimm_operand(instruction, 2)?
+        } else {
+            self.reg_operand(instruction, 2)?
+        };
+        Ok(enc_i(0x73, funct3, rd, source, csr))
+    }
+
+    fn encode_amo(&mut self, instruction: &Instruction, spec: AmoSpec) -> Result<u32, AsmError> {
+        self.require_extension(Extensions::A, "A")?;
+        if spec.width == AmoWidth::D {
+            self.require_rv64(&instruction.mnemonic)?;
+        }
+        let funct3 = match spec.width {
+            AmoWidth::W => 2,
+            AmoWidth::D => 3,
+        };
+
+        let (rd, rs2, rs1) = match spec.op {
+            AmoOp::Lr => {
+                self.expect_operands(instruction, 2)?;
+                let rd = self.reg_operand(instruction, 0)?;
+                let (offset, base) = self.mem_operand(instruction, 1)?;
+                if self.i12_value(offset)? != 0 {
+                    return Err(self.err("LR memory operand must have zero offset"));
+                }
+                (rd, 0, base)
+            }
+            AmoOp::Sc => {
+                self.expect_operands(instruction, 3)?;
+                let rd = self.reg_operand(instruction, 0)?;
+                let rs2 = self.reg_operand(instruction, 1)?;
+                let (offset, base) = self.mem_operand(instruction, 2)?;
+                if self.i12_value(offset)? != 0 {
+                    return Err(self.err("SC memory operand must have zero offset"));
+                }
+                (rd, rs2, base)
+            }
+            AmoOp::Amo(funct5) => {
+                self.expect_operands(instruction, 3)?;
+                let rd = self.reg_operand(instruction, 0)?;
+                let rs2 = self.reg_operand(instruction, 1)?;
+                let (offset, base) = self.mem_operand(instruction, 2)?;
+                if self.i12_value(offset)? != 0 {
+                    return Err(self.err("AMO memory operand must have zero offset"));
+                }
+                return Ok(amo_word(funct5, spec.aq, spec.rl, funct3, rd, base, rs2));
+            }
+        };
+
+        let funct5 = match spec.op {
+            AmoOp::Lr => 0x02,
+            AmoOp::Sc => 0x03,
+            AmoOp::Amo(_) => unreachable!(),
+        };
+        Ok(amo_word(funct5, spec.aq, spec.rl, funct3, rd, rs1, rs2))
+    }
+
+    fn expect_operands(&self, instruction: &Instruction, count: usize) -> Result<(), AsmError> {
+        if instruction.operands.len() == count {
+            Ok(())
+        } else {
+            Err(self.err(format!(
+                "`{}` expects {count} operand(s), got {}",
+                instruction.mnemonic,
+                instruction.operands.len()
+            )))
+        }
+    }
+
+    fn reg_operand(&self, instruction: &Instruction, index: usize) -> Result<u8, AsmError> {
+        match instruction.operands.get(index) {
+            Some(Operand::Reg(reg)) => Ok(reg.0),
+            Some(other) => Err(self.err(format!(
+                "operand {} of `{}` must be a register, got {other:?}",
+                index + 1,
+                instruction.mnemonic
+            ))),
+            None => Err(self.err(format!(
+                "`{}` is missing operand {}",
+                instruction.mnemonic,
+                index + 1
+            ))),
+        }
+    }
+
+    fn expr_operand<'b>(
+        &self,
+        instruction: &'b Instruction,
+        index: usize,
+    ) -> Result<&'b Expr, AsmError> {
+        match instruction.operands.get(index) {
+            Some(Operand::Expr(expr)) => Ok(expr),
+            Some(other) => Err(self.err(format!(
+                "operand {} of `{}` must be an expression, got {other:?}",
+                index + 1,
+                instruction.mnemonic
+            ))),
+            None => Err(self.err(format!(
+                "`{}` is missing operand {}",
+                instruction.mnemonic,
+                index + 1
+            ))),
+        }
+    }
+
+    fn mem_operand<'b>(
+        &self,
+        instruction: &'b Instruction,
+        index: usize,
+    ) -> Result<(&'b Expr, u8), AsmError> {
+        match instruction.operands.get(index) {
+            Some(Operand::Mem { base, offset }) => Ok((offset, base.0)),
+            Some(other) => Err(self.err(format!(
+                "operand {} of `{}` must be a memory operand, got {other:?}",
+                index + 1,
+                instruction.mnemonic
+            ))),
+            None => Err(self.err(format!(
+                "`{}` is missing operand {}",
+                instruction.mnemonic,
+                index + 1
+            ))),
+        }
+    }
+
+    fn immediate_i12(&mut self, instruction: &Instruction, index: usize) -> Result<i32, AsmError> {
+        let expr = self.expr_operand(instruction, index)?;
+        self.i12_value(expr)
+    }
+
+    fn i12_value(&mut self, expr: &Expr) -> Result<i32, AsmError> {
+        let value = self.eval(expr, 0)?;
+        let value =
+            i64::try_from(value).map_err(|_| self.err("immediate does not fit in 64 bits"))?;
+        if !(-2048..=2047).contains(&value) {
+            return Err(self.err(format!(
+                "immediate {value} is out of range for a signed 12-bit field (-2048..=2047)"
+            )));
+        }
+        Ok(value as i32)
+    }
+
+    fn csr_operand(&mut self, instruction: &Instruction, index: usize) -> Result<i32, AsmError> {
+        let expr = match instruction.operands.get(index) {
+            Some(Operand::Expr(expr)) => expr,
+            Some(other) => {
+                return Err(self.err(format!(
+                    "operand {} of `{}` must be a CSR name or number, got {other:?}",
+                    index + 1,
+                    instruction.mnemonic
+                )));
+            }
+            None => {
+                return Err(self.err(format!(
+                    "`{}` is missing operand {}",
+                    instruction.mnemonic,
+                    index + 1
+                )));
+            }
+        };
+
+        let value = if let Expr::Symbol(name) = expr {
+            if let Some(number) = csr_number(name) {
+                number as i128
+            } else {
+                self.eval(expr, 0)
+                    .map_err(|_| self.err(format!("unknown CSR `{name}`")))?
+            }
+        } else {
+            self.eval(expr, 0)?
+        };
+        i32::try_from(value)
+            .ok()
+            .filter(|value| (0..=0xfff).contains(value))
+            .ok_or_else(|| self.err("CSR number must be in 0..=4095"))
+    }
+
+    fn zimm_operand(&mut self, instruction: &Instruction, index: usize) -> Result<u8, AsmError> {
+        let value = match instruction.operands.get(index) {
+            Some(Operand::Expr(expr)) => self.eval(expr, 0)?,
+            Some(Operand::Reg(reg)) => reg.0 as i128,
+            Some(other) => {
+                return Err(self.err(format!(
+                    "operand {} of `{}` must be a 5-bit immediate, got {other:?}",
+                    index + 1,
+                    instruction.mnemonic
+                )));
+            }
+            None => {
+                return Err(self.err(format!(
+                    "`{}` is missing operand {}",
+                    instruction.mnemonic,
+                    index + 1
+                )));
+            }
+        };
+        u8::try_from(value)
+            .ok()
+            .filter(|value| *value <= 31)
+            .ok_or_else(|| self.err("CSR immediate must be in 0..=31"))
+    }
+
+    fn pcrel_parts(&mut self, expr: &Expr, pc: u64) -> Result<(i128, u32, i32), AsmError> {
+        let target = self.eval(expr, pc)?;
+        let delta = target - pc as i128;
+        let _ = i32::try_from(delta)
+            .map_err(|_| self.err("PC-relative offset does not fit signed 32 bits"))?;
+        let high = high_part(delta);
+        let low = low_part(delta);
+        Ok((target, ((high >> 12) & 0xfffff) as u32, low as i32))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Low-level encoders and operand helpers
+// ---------------------------------------------------------------------------
+
+fn reg_from_operand(operand: &Operand, line: usize) -> Result<u8, AsmError> {
+    match operand {
+        Operand::Reg(reg) => Ok(reg.0),
+        other => Err(AsmError::new(
+            line,
+            format!("expected a register operand, got {other:?}"),
+        )),
+    }
+}
+
+fn expect_expr(operand: &Operand, line: usize) -> Result<&Expr, AsmError> {
+    match operand {
+        Operand::Expr(expr) => Ok(expr),
+        other => Err(AsmError::new(
+            line,
+            format!("expected an expression operand, got {other:?}"),
+        )),
+    }
+}
+
+fn enc_r(opcode: u32, funct3: u32, funct7: u32, rd: u8, rs1: u8, rs2: u8) -> u32 {
+    (funct7 << 25)
+        | ((rs2 as u32) << 20)
+        | ((rs1 as u32) << 15)
+        | (funct3 << 12)
+        | ((rd as u32) << 7)
+        | opcode
+}
+
+fn enc_i(opcode: u32, funct3: u32, rd: u8, rs1: u8, immediate: i32) -> u32 {
+    (((immediate as u32) & 0xfff) << 20)
+        | ((rs1 as u32) << 15)
+        | (funct3 << 12)
+        | ((rd as u32) << 7)
+        | opcode
+}
+
+fn enc_s(opcode: u32, funct3: u32, rs2: u8, rs1: u8, immediate: i32) -> u32 {
+    let immediate = immediate as u32;
+    (((immediate >> 5) & 0x7f) << 25)
+        | ((rs2 as u32) << 20)
+        | ((rs1 as u32) << 15)
+        | (funct3 << 12)
+        | ((immediate & 0x1f) << 7)
+        | opcode
+}
+
+fn enc_b(opcode: u32, funct3: u32, rs1: u8, rs2: u8, immediate: i32) -> u32 {
+    let immediate = immediate as u32;
+    (((immediate >> 12) & 1) << 31)
+        | (((immediate >> 5) & 0x3f) << 25)
+        | ((rs2 as u32) << 20)
+        | ((rs1 as u32) << 15)
+        | (funct3 << 12)
+        | (((immediate >> 1) & 0xf) << 8)
+        | (((immediate >> 11) & 1) << 7)
+        | opcode
+}
+
+fn enc_u(opcode: u32, rd: u8, immediate: u32) -> u32 {
+    ((immediate & 0xfffff) << 12) | ((rd as u32) << 7) | opcode
+}
+
+fn enc_j(opcode: u32, rd: u8, immediate: i32) -> u32 {
+    let immediate = immediate as u32;
+    (((immediate >> 20) & 1) << 31)
+        | (((immediate >> 1) & 0x3ff) << 21)
+        | (((immediate >> 11) & 1) << 20)
+        | (((immediate >> 12) & 0xff) << 12)
+        | ((rd as u32) << 7)
+        | opcode
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AmoWidth {
+    W,
+    D,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AmoOp {
+    Lr,
+    Sc,
+    Amo(u32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct AmoSpec {
+    op: AmoOp,
+    width: AmoWidth,
+    aq: bool,
+    rl: bool,
+}
+
+fn parse_amo_mnemonic(mnemonic: &str) -> Option<AmoSpec> {
+    let mut parts = mnemonic.split('.');
+    let base = parts.next()?;
+    if !matches!(base, "lr" | "sc")
+        && !matches!(
+            base,
+            "amoswap"
+                | "amoadd"
+                | "amoxor"
+                | "amoand"
+                | "amoor"
+                | "amomin"
+                | "amomax"
+                | "amominu"
+                | "amomaxu"
+        )
+    {
+        return None;
+    }
+
+    let mut width = AmoWidth::W;
+    let mut saw_width = false;
+    let mut aq = false;
+    let mut rl = false;
+    for part in parts {
+        match part {
+            "w" if !saw_width => {
+                width = AmoWidth::W;
+                saw_width = true;
+            }
+            "d" if !saw_width => {
+                width = AmoWidth::D;
+                saw_width = true;
+            }
+            "aq" => aq = true,
+            "rl" => rl = true,
+            "aqrl" => {
+                aq = true;
+                rl = true;
+            }
+            _ => return None,
+        }
+    }
+
+    let op = match base {
+        "lr" => AmoOp::Lr,
+        "sc" => AmoOp::Sc,
+        "amoswap" => AmoOp::Amo(0x01),
+        "amoadd" => AmoOp::Amo(0x00),
+        "amoxor" => AmoOp::Amo(0x04),
+        "amoand" => AmoOp::Amo(0x0c),
+        "amoor" => AmoOp::Amo(0x08),
+        "amomin" => AmoOp::Amo(0x10),
+        "amomax" => AmoOp::Amo(0x14),
+        "amominu" => AmoOp::Amo(0x18),
+        "amomaxu" => AmoOp::Amo(0x1c),
+        _ => unreachable!(),
+    };
+
+    Some(AmoSpec { op, width, aq, rl })
+}
+
+fn amo_word(funct5: u32, aq: bool, rl: bool, funct3: u32, rd: u8, rs1: u8, rs2: u8) -> u32 {
+    (funct5 << 27)
+        | ((aq as u32) << 26)
+        | ((rl as u32) << 25)
+        | ((rs2 as u32) << 20)
+        | ((rs1 as u32) << 15)
+        | (funct3 << 12)
+        | ((rd as u32) << 7)
+        | 0x2f
+}
+
+fn csr_number(name: &str) -> Option<u16> {
+    let lower = name.to_ascii_lowercase();
+    let number = match lower.as_str() {
+        "ustatus" => 0x000,
+        "fflags" => 0x001,
+        "frm" => 0x002,
+        "fcsr" => 0x003,
+        "uie" => 0x004,
+        "utvec" => 0x005,
+        "uscratch" => 0x040,
+        "uepc" => 0x041,
+        "ucause" => 0x042,
+        "utval" => 0x043,
+        "uip" => 0x044,
+        "sstatus" => 0x100,
+        "sie" => 0x104,
+        "stvec" => 0x105,
+        "scounteren" => 0x106,
+        "senvcfg" => 0x10a,
+        "sscratch" => 0x140,
+        "sepc" => 0x141,
+        "scause" => 0x142,
+        "stval" => 0x143,
+        "sip" => 0x144,
+        "satp" => 0x180,
+        "mstatus" => 0x300,
+        "misa" => 0x301,
+        "medeleg" => 0x302,
+        "mideleg" => 0x303,
+        "mie" => 0x304,
+        "mtvec" => 0x305,
+        "mcounteren" => 0x306,
+        "mstatush" => 0x310,
+        "menvcfg" => 0x30a,
+        "menvcfgh" => 0x31a,
+        "mscratch" => 0x340,
+        "mepc" => 0x341,
+        "mcause" => 0x342,
+        "mtval" => 0x343,
+        "mip" => 0x344,
+        "mtval2" => 0x34a,
+        "mtinst" => 0x34b,
+        "mcycle" => 0xb00,
+        "minstret" => 0xb02,
+        "mcycleh" => 0xb80,
+        "minstreth" => 0xb82,
+        "cycle" => 0xc00,
+        "time" => 0xc01,
+        "instret" => 0xc02,
+        "cycleh" => 0xc80,
+        "timeh" => 0xc81,
+        "instreth" => 0xc82,
+        "mvendorid" => 0xf11,
+        "marchid" => 0xf12,
+        "mimpid" => 0xf13,
+        "mhartid" => 0xf14,
+        _ if lower.starts_with("pmpcfg") => {
+            let index: u16 = lower.strip_prefix("pmpcfg")?.parse().ok()?;
+            if index < 16 {
+                0x3a0 + index
+            } else {
+                return None;
+            }
+        }
+        _ if lower.starts_with("pmpaddr") => {
+            let index: u16 = lower.strip_prefix("pmpaddr")?.parse().ok()?;
+            if index < 64 {
+                0x3b0 + index
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    Some(number)
+}

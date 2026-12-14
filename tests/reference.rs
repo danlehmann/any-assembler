@@ -46,7 +46,7 @@ fn gnu_assemble(source: &str, cpu: Cpu) -> Vec<u8> {
 fn check_thumb(source: &str, cpu: Cpu) {
     let full_source = format!(".syntax unified\n.thumb\n{source}\n");
     let expected = gnu_assemble(&full_source, cpu);
-    let output = assemble(&full_source, &AsmConfig::new(Isa::Thumb)).unwrap();
+    let output = assemble(&full_source, &AsmConfig::arm(cpu, Isa::Thumb)).unwrap();
     let actual = output.text_bytes();
     assert_eq!(
         actual,
@@ -58,7 +58,7 @@ fn check_thumb(source: &str, cpu: Cpu) {
 fn check_a32(source: &str, cpu: Cpu) {
     let full_source = format!(".syntax unified\n.arm\n{source}\n");
     let expected = gnu_assemble(&full_source, cpu);
-    let output = assemble(&full_source, &AsmConfig::new(Isa::A32)).unwrap();
+    let output = assemble(&full_source, &AsmConfig::arm(cpu, Isa::A32)).unwrap();
     let actual = output.text_bytes();
     assert_eq!(
         actual,
@@ -134,9 +134,9 @@ fn check_thumb_base(source: &str, cpu: Cpu, base: u32) {
 fn check_thumb_base_sections(source: &str, cpu: Cpu, base: u32, section_bases: &[(&str, u32)]) {
     let full_source = format!(".syntax unified\n.thumb\n{source}\n");
     let expected = gnu_assemble_linked(&full_source, cpu, base, section_bases);
-    let mut config = AsmConfig::new(Isa::Thumb).with_base_address(base);
+    let mut config = AsmConfig::arm(cpu, Isa::Thumb).with_base_address(base as u64);
     for (name, section_base) in section_bases {
-        config = config.with_section_base(*name, *section_base);
+        config = config.with_section_base(*name, *section_base as u64);
     }
     let output = assemble(&full_source, &config).unwrap();
     let actual = output.text_bytes();
@@ -154,9 +154,9 @@ fn check_a32_base(source: &str, cpu: Cpu, base: u32) {
 fn check_a32_base_sections(source: &str, cpu: Cpu, base: u32, section_bases: &[(&str, u32)]) {
     let full_source = format!(".syntax unified\n.arm\n{source}\n");
     let expected = gnu_assemble_linked(&full_source, cpu, base, section_bases);
-    let mut config = AsmConfig::new(Isa::A32).with_base_address(base);
+    let mut config = AsmConfig::arm(cpu, Isa::A32).with_base_address(base as u64);
     for (name, section_base) in section_bases {
-        config = config.with_section_base(*name, *section_base);
+        config = config.with_section_base(*name, *section_base as u64);
     }
     let output = assemble(&full_source, &config).unwrap();
     let actual = output.text_bytes();
@@ -3404,7 +3404,7 @@ fn base_section_references_use_section_base() {
 #[test]
 fn base_address_is_exposed_on_symbols_and_sections() {
     let source = ".syntax unified\n.arm\nstart: nop\nnext: nop\n";
-    let config = AsmConfig::new(Isa::A32).with_base_address(0x0800_0000);
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_base_address(0x0800_0000);
     let output = assemble(source, &config).unwrap();
 
     assert_eq!(output.sections[0].base_address, 0x0800_0000);
@@ -3416,7 +3416,7 @@ fn base_address_is_exposed_on_symbols_and_sections() {
 #[test]
 fn base_address_overflow_is_rejected() {
     let source = ".syntax unified\n.arm\n.word 0x11111111\n";
-    let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFC);
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_base_address(0xFFFF_FFFC);
     let error = assemble(source, &config).unwrap_err();
     assert!(
         error.message.contains("end at or past 2^32"),
@@ -3424,7 +3424,7 @@ fn base_address_overflow_is_rejected() {
     );
 
     let source = ".syntax unified\n.arm\n.word 0\nlabel: nop\n";
-    let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFC);
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_base_address(0xFFFF_FFFC);
     let error = assemble(source, &config).unwrap_err();
     assert!(
         error.message.contains("end at or past 2^32"),
@@ -3436,11 +3436,7 @@ fn base_address_overflow_is_rejected() {
 fn unaligned_base_addresses_are_rejected() {
     let source = ".syntax unified\n.thumb\nldr r0, =0x12345678\n.pool\n";
     for base in [0x2000_0002, 0x2000_0001, 0x0000_0003] {
-        let config = AsmConfig {
-            default_isa: Isa::Thumb,
-            base_address: base,
-            ..Default::default()
-        };
+        let config = AsmConfig::arm(Cpu::CortexM4, Isa::Thumb).with_base_address(base);
         let error = assemble(source, &config).unwrap_err();
         assert!(
             error.message.contains("4-byte aligned"),
@@ -3448,11 +3444,7 @@ fn unaligned_base_addresses_are_rejected() {
         );
     }
 
-    let config = AsmConfig {
-        default_isa: Isa::A32,
-        section_bases: [(".data".to_string(), 0x2000_0002)].into(),
-        ..Default::default()
-    };
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_section_base(".data", 0x2000_0002);
     let error = assemble(".syntax unified\n.arm\nnop\n", &config).unwrap_err();
     assert!(
         error.message.contains("4-byte aligned"),
@@ -3463,20 +3455,12 @@ fn unaligned_base_addresses_are_rejected() {
 #[test]
 fn top_of_address_space_pc_wraps_without_panicking() {
     let source = ".syntax unified\n.arm\ntarget: b target\n";
-    let config = AsmConfig {
-        default_isa: Isa::A32,
-        base_address: 0xFFFF_FFF8,
-        ..Default::default()
-    };
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_base_address(0xFFFF_FFF8);
     let output = assemble(source, &config).unwrap();
     assert_eq!(output.text_bytes(), &[0xFE, 0xFF, 0xFF, 0xEA]);
 
     let source = ".syntax unified\n.thumb\ntarget: b target\n";
-    let config = AsmConfig {
-        default_isa: Isa::Thumb,
-        base_address: 0xFFFF_FFFC,
-        ..Default::default()
-    };
+    let config = AsmConfig::arm(Cpu::CortexM4, Isa::Thumb).with_base_address(0xFFFF_FFFC);
     let output = assemble(source, &config).unwrap();
     assert_eq!(output.text_bytes(), &[0xFE, 0xE7]);
 }
@@ -3484,11 +3468,7 @@ fn top_of_address_space_pc_wraps_without_panicking() {
 #[test]
 fn cross_section_branch_reports_out_of_range() {
     let source = ".syntax unified\n.arm\nb datalabel\n.section .data\ndatalabel: .word 0\n";
-    let config = AsmConfig {
-        default_isa: Isa::A32,
-        section_bases: [(".data".to_string(), 0x8000_0000)].into(),
-        ..Default::default()
-    };
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_section_base(".data", 0x8000_0000);
     let error = assemble(source, &config).unwrap_err();
     assert!(
         error.message.contains("out of range"),
@@ -3499,11 +3479,7 @@ fn cross_section_branch_reports_out_of_range() {
 #[test]
 fn blx_rejects_out_of_range_and_misaligned_targets() {
     let source = ".syntax unified\n.arm\nblx datalabel\n.section .data\ndatalabel: .word 0\n";
-    let config = AsmConfig {
-        default_isa: Isa::A32,
-        section_bases: [(".data".to_string(), 0x8000_0000)].into(),
-        ..Default::default()
-    };
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_section_base(".data", 0x8000_0000);
     let error = assemble(source, &config).unwrap_err();
     assert!(
         error.message.contains("BLX target out of range"),
@@ -3511,7 +3487,7 @@ fn blx_rejects_out_of_range_and_misaligned_targets() {
     );
 
     let source = ".syntax unified\n.arm\nblx target\n.byte 0\ntarget: nop\n";
-    let error = assemble(source, &AsmConfig::new(Isa::A32)).unwrap_err();
+    let error = assemble(source, &AsmConfig::arm(Cpu::CortexA7, Isa::A32)).unwrap_err();
     assert!(
         error.message.contains("BLX target not halfword-aligned"),
         "unexpected error: {error}"
@@ -3521,13 +3497,20 @@ fn blx_rejects_out_of_range_and_misaligned_targets() {
 #[test]
 fn section_data_symbol_address_uses_section_base() {
     let source = ".syntax unified\n.arm\n.section .data\nmydata: .word 7\n";
-    let config = AsmConfig {
-        default_isa: Isa::A32,
-        section_bases: [(".data".to_string(), 0x2000_0000)].into(),
-        ..Default::default()
-    };
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_section_base(".data", 0x2000_0000);
     let output = assemble(source, &config).unwrap();
     let data = output.sections.iter().find(|s| s.name == ".data").unwrap();
     assert_eq!(data.base_address, 0x2000_0000);
     assert_eq!(output.symbol_address("mydata"), Some(0x2000_0000));
+}
+
+#[test]
+fn arm_rejects_base_addresses_above_32_bits() {
+    let source = ".syntax unified\n.arm\nnop\n";
+    let config = AsmConfig::arm(Cpu::CortexA7, Isa::A32).with_base_address(0x1_0000_0000);
+    let error = assemble(source, &config).unwrap_err();
+    assert!(
+        error.message.contains("ARM 32-bit address space"),
+        "unexpected error: {error}"
+    );
 }

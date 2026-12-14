@@ -1,0 +1,933 @@
+//! Lexer and parser for the RISC-V backend.
+//!
+//! The shared ARM-oriented tokenizer does not understand RISC-V relocation
+//! operators (`%hi`, `%pcrel_lo`, ...) or local label references such as `1f`,
+//! and it limits numeric literals to `i64`.  This small front end therefore has
+//! its own lexer.  It intentionally recognises the same broad source shape as
+//! GNU `as`: one statement per line (or separated by `;`), labels before a
+//! directive/instruction, and `#`/`//`/`/* ... */` comments.
+
+use crate::AsmError;
+
+use super::ast::{
+    BinaryOp, Directive, Expr, Instruction, Label, Operand, Reg, RelocKind, Statement,
+    StatementKind, UnaryOp,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TokenKind {
+    Ident(String),
+    Number(i128),
+    StringLit(String),
+    LocalRef { number: u32, forward: bool },
+    Comma,
+    LParen,
+    RParen,
+    LBracket,
+    RBracket,
+    Percent,
+    Colon,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Eq,
+    At,
+    Newline,
+    Eof,
+}
+
+#[derive(Debug, Clone)]
+struct Token {
+    kind: TokenKind,
+    line: usize,
+}
+
+pub fn parse(source: &str) -> Result<Vec<Statement>, AsmError> {
+    let tokens = lex(source)?;
+    Parser { tokens, pos: 0 }.parse_program()
+}
+
+// ---------------------------------------------------------------------------
+// Lexer
+// ---------------------------------------------------------------------------
+
+fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
+    let chars: Vec<char> = source.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    let mut line = 1usize;
+
+    let push_newline = |tokens: &mut Vec<Token>, line: usize| {
+        if tokens
+            .last()
+            .is_none_or(|t: &Token| t.kind != TokenKind::Newline)
+        {
+            tokens.push(Token {
+                kind: TokenKind::Newline,
+                line,
+            });
+        }
+    };
+
+    while i < chars.len() {
+        let ch = chars[i];
+
+        if ch == ' ' || ch == '\t' || ch == '\r' {
+            i += 1;
+            continue;
+        }
+
+        if ch == '\n' {
+            push_newline(&mut tokens, line);
+            line += 1;
+            i += 1;
+            continue;
+        }
+
+        // A semicolon is a statement separator in RISC-V assembly.
+        if ch == ';' {
+            push_newline(&mut tokens, line);
+            i += 1;
+            continue;
+        }
+
+        // RISC-V comments: `#` to end of line, `//` to end of line, and
+        // C-style block comments.
+        if ch == '#' || (ch == '/' && i + 1 < chars.len() && chars[i + 1] == '/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                if chars[i] == '\n' {
+                    line += 1;
+                }
+                i += 1;
+            }
+            if i + 1 < chars.len() {
+                i += 2;
+            } else {
+                return Err(AsmError::new(line, "unterminated block comment"));
+            }
+            continue;
+        }
+
+        if ch == '"' {
+            let (value, next) = lex_string(&chars, i, line)?;
+            tokens.push(Token {
+                kind: TokenKind::StringLit(value),
+                line,
+            });
+            i = next;
+            continue;
+        }
+
+        if ch == '\'' {
+            let (value, next) = lex_char(&chars, i, line)?;
+            tokens.push(Token {
+                kind: TokenKind::Number(value as i128),
+                line,
+            });
+            i = next;
+            continue;
+        }
+
+        if ch.is_ascii_alphabetic() || ch == '_' || ch == '.' || ch == '$' {
+            let start = i;
+            i += 1;
+            while i < chars.len()
+                && (chars[i].is_ascii_alphanumeric()
+                    || chars[i] == '_'
+                    || chars[i] == '.'
+                    || chars[i] == '$')
+            {
+                i += 1;
+            }
+            let ident: String = chars[start..i].iter().collect();
+            tokens.push(Token {
+                kind: TokenKind::Ident(ident),
+                line,
+            });
+            continue;
+        }
+
+        if ch.is_ascii_digit() {
+            let start = i;
+            let mut base = 10u32;
+            if ch == '0' && i + 1 < chars.len() {
+                match chars[i + 1].to_ascii_lowercase() {
+                    'x' => {
+                        base = 16;
+                        i += 2;
+                    }
+                    'b' => {
+                        base = 2;
+                        i += 2;
+                    }
+                    _ => {}
+                }
+            }
+
+            let digit_start = i;
+            while i < chars.len()
+                && (chars[i] == '_'
+                    || chars[i].is_ascii_digit()
+                    || (base == 16 && chars[i].is_ascii_hexdigit()))
+            {
+                i += 1;
+            }
+            let digits: String = chars[digit_start..i]
+                .iter()
+                .filter(|c| **c != '_')
+                .collect();
+            if digits.is_empty() {
+                return Err(AsmError::new(line, "numeric literal has no digits"));
+            }
+            let value = i128::from_str_radix(&digits, base).map_err(|_| {
+                AsmError::new(
+                    line,
+                    format!(
+                        "invalid numeric literal: {}",
+                        chars[start..i].iter().collect::<String>()
+                    ),
+                )
+            })?;
+
+            // `1f` and `1b` are local-label references.  They are only formed
+            // from decimal literals and only when no identifier character
+            // immediately follows.
+            if base == 10 && i < chars.len() {
+                let suffix = chars[i];
+                let next_is_ident = i + 1 < chars.len()
+                    && (chars[i + 1].is_ascii_alphanumeric()
+                        || chars[i + 1] == '_'
+                        || chars[i + 1] == '.'
+                        || chars[i + 1] == '$');
+                if (suffix == 'f' || suffix == 'b') && !next_is_ident {
+                    let number = u32::try_from(value)
+                        .map_err(|_| AsmError::new(line, "local label number is too large"))?;
+                    tokens.push(Token {
+                        kind: TokenKind::LocalRef {
+                            number,
+                            forward: suffix == 'f',
+                        },
+                        line,
+                    });
+                    i += 1;
+                    continue;
+                }
+            }
+
+            tokens.push(Token {
+                kind: TokenKind::Number(value),
+                line,
+            });
+            continue;
+        }
+
+        let kind = match ch {
+            ',' => TokenKind::Comma,
+            '(' => TokenKind::LParen,
+            ')' => TokenKind::RParen,
+            '[' => TokenKind::LBracket,
+            ']' => TokenKind::RBracket,
+            '%' => TokenKind::Percent,
+            ':' => TokenKind::Colon,
+            '+' => TokenKind::Plus,
+            '-' => TokenKind::Minus,
+            '*' => TokenKind::Star,
+            '/' => TokenKind::Slash,
+            '=' => TokenKind::Eq,
+            '@' => TokenKind::At,
+            _ => {
+                return Err(AsmError::new(line, format!("unexpected character: '{ch}'")));
+            }
+        };
+        tokens.push(Token { kind, line });
+        i += 1;
+    }
+
+    push_newline(&mut tokens, line);
+    tokens.push(Token {
+        kind: TokenKind::Eof,
+        line,
+    });
+    Ok(tokens)
+}
+
+fn lex_string(chars: &[char], start: usize, line: usize) -> Result<(String, usize), AsmError> {
+    let mut i = start + 1;
+    let mut value = String::new();
+    while i < chars.len() && chars[i] != '"' {
+        if chars[i] == '\n' {
+            return Err(AsmError::new(line, "unterminated string literal"));
+        }
+        if chars[i] == '\\' {
+            let (byte, next) = lex_escape(chars, i, line)?;
+            value.push(byte);
+            i = next;
+        } else {
+            value.push(chars[i]);
+            i += 1;
+        }
+    }
+    if i >= chars.len() {
+        return Err(AsmError::new(line, "unterminated string literal"));
+    }
+    Ok((value, i + 1))
+}
+
+fn lex_char(chars: &[char], start: usize, line: usize) -> Result<(u32, usize), AsmError> {
+    let mut i = start + 1;
+    if i >= chars.len() {
+        return Err(AsmError::new(line, "unterminated character literal"));
+    }
+    let value = if chars[i] == '\\' {
+        let (byte, next) = lex_escape(chars, i, line)?;
+        i = next;
+        byte as u32
+    } else {
+        let c = chars[i];
+        i += 1;
+        c as u32
+    };
+    if i >= chars.len() || chars[i] != '\'' {
+        return Err(AsmError::new(
+            line,
+            "character literal must contain exactly one character",
+        ));
+    }
+    Ok((value, i + 1))
+}
+
+fn lex_escape(chars: &[char], start: usize, line: usize) -> Result<(char, usize), AsmError> {
+    debug_assert_eq!(chars[start], '\\');
+    let mut i = start + 1;
+    if i >= chars.len() {
+        return Err(AsmError::new(line, "incomplete escape sequence"));
+    }
+    let c = chars[i];
+    i += 1;
+    let value = match c {
+        'n' => '\n',
+        't' => '\t',
+        'r' => '\r',
+        '0' => '\0',
+        '\\' => '\\',
+        '"' => '"',
+        '\'' => '\'',
+        'x' => {
+            let mut digits = String::new();
+            while i < chars.len() && digits.len() < 2 && chars[i].is_ascii_hexdigit() {
+                digits.push(chars[i]);
+                i += 1;
+            }
+            if digits.is_empty() {
+                return Err(AsmError::new(line, "\\x escape requires hex digits"));
+            }
+            char::from_u32(u32::from_str_radix(&digits, 16).unwrap())
+                .ok_or_else(|| AsmError::new(line, "invalid \\x escape"))?
+        }
+        _ => {
+            return Err(AsmError::new(
+                line,
+                format!("unsupported escape sequence: \\{c}"),
+            ));
+        }
+    };
+    Ok((value, i))
+}
+
+// ---------------------------------------------------------------------------
+// Parser
+// ---------------------------------------------------------------------------
+
+struct Parser {
+    tokens: Vec<Token>,
+    pos: usize,
+}
+
+impl Parser {
+    fn cur(&self) -> &Token {
+        &self.tokens[self.pos.min(self.tokens.len() - 1)]
+    }
+
+    fn line(&self) -> usize {
+        self.cur().line
+    }
+
+    fn advance(&mut self) -> Token {
+        let token = self.tokens[self.pos.min(self.tokens.len() - 1)].clone();
+        if self.pos + 1 < self.tokens.len() {
+            self.pos += 1;
+        }
+        token
+    }
+
+    fn at_end_of_statement(&self) -> bool {
+        matches!(self.cur().kind, TokenKind::Newline | TokenKind::Eof)
+    }
+
+    fn skip_newlines(&mut self) {
+        while matches!(self.cur().kind, TokenKind::Newline) {
+            self.advance();
+        }
+    }
+
+    fn expect_end_of_statement(&mut self) -> Result<(), AsmError> {
+        if self.at_end_of_statement() {
+            Ok(())
+        } else {
+            Err(AsmError::new(
+                self.line(),
+                format!("expected end of line, got {:?}", self.cur().kind),
+            ))
+        }
+    }
+
+    fn parse_program(mut self) -> Result<Vec<Statement>, AsmError> {
+        let mut statements = Vec::new();
+        loop {
+            self.skip_newlines();
+            if matches!(self.cur().kind, TokenKind::Eof) {
+                break;
+            }
+
+            let mut emitted_label = false;
+            loop {
+                match (
+                    &self.cur().kind,
+                    self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                ) {
+                    (TokenKind::Ident(name), Some(TokenKind::Colon)) => {
+                        let label = name.clone();
+                        let line = self.line();
+                        self.advance();
+                        self.advance();
+                        statements.push(Statement {
+                            kind: StatementKind::Label(Label::Named(label)),
+                            line,
+                        });
+                        emitted_label = true;
+                    }
+                    (TokenKind::Number(number), Some(TokenKind::Colon)) => {
+                        let line = self.line();
+                        let number = u32::try_from(*number).map_err(|_| {
+                            AsmError::new(line, "numeric local label must be non-negative")
+                        })?;
+                        self.advance();
+                        self.advance();
+                        statements.push(Statement {
+                            kind: StatementKind::Label(Label::Local(number)),
+                            line,
+                        });
+                        emitted_label = true;
+                    }
+                    _ => break,
+                }
+                if self.at_end_of_statement() {
+                    break;
+                }
+            }
+
+            if self.at_end_of_statement() {
+                continue;
+            }
+
+            if emitted_label {
+                // A label may share its line with a directive or instruction.
+            }
+
+            let line = self.line();
+            let kind = match self.cur().kind.clone() {
+                TokenKind::Ident(name) if name.starts_with('.') => {
+                    StatementKind::Directive(self.parse_directive(name)?)
+                }
+                TokenKind::Ident(name) => StatementKind::Instruction(self.parse_instruction(name)?),
+                other => {
+                    return Err(AsmError::new(
+                        line,
+                        format!("expected directive or instruction, got {other:?}"),
+                    ));
+                }
+            };
+            statements.push(Statement { kind, line });
+            self.expect_end_of_statement()?;
+        }
+        Ok(statements)
+    }
+
+    fn parse_directive(&mut self, name: String) -> Result<Directive, AsmError> {
+        // Caller only enters here when the name is an identifier.  Consume it.
+        self.advance();
+        let name = name.to_ascii_lowercase();
+        match name.as_str() {
+            ".text" => Ok(Directive::Section(".text".into())),
+            ".data" => Ok(Directive::Section(".data".into())),
+            ".bss" => Ok(Directive::Section(".bss".into())),
+            ".section" => {
+                let section = match self.advance().kind {
+                    TokenKind::Ident(name) => name,
+                    TokenKind::StringLit(name) => name,
+                    other => {
+                        return Err(AsmError::new(
+                            self.line(),
+                            format!("expected section name, got {other:?}"),
+                        ));
+                    }
+                };
+                self.skip_to_end_of_statement();
+                Ok(Directive::Section(section))
+            }
+            ".global" | ".globl" | ".weak" => {
+                let mut names = Vec::new();
+                loop {
+                    match self.advance().kind {
+                        TokenKind::Ident(name) => names.push(name),
+                        other => {
+                            return Err(AsmError::new(
+                                self.line(),
+                                format!("expected symbol name, got {other:?}"),
+                            ));
+                        }
+                    }
+                    if !self.eat_comma() {
+                        break;
+                    }
+                }
+                if names.is_empty() {
+                    return Err(AsmError::new(self.line(), "expected symbol name"));
+                }
+                Ok(Directive::Global(names))
+            }
+            ".align" | ".p2align" => {
+                let power = self.parse_expr()?;
+                let fill = self.parse_optional_fill()?;
+                Ok(Directive::Align { power, fill })
+            }
+            ".balign" => {
+                let alignment = self.parse_expr()?;
+                let fill = self.parse_optional_fill()?;
+                Ok(Directive::Balign { alignment, fill })
+            }
+            ".even" => Ok(Directive::Balign {
+                alignment: Expr::Const(2),
+                fill: None,
+            }),
+            ".byte" => Ok(Directive::Byte(self.parse_expr_list()?)),
+            ".short" | ".half" | ".hword" | ".2byte" => {
+                Ok(Directive::Short(self.parse_expr_list()?))
+            }
+            ".word" | ".long" | ".4byte" => Ok(Directive::Word(self.parse_expr_list()?)),
+            ".dword" | ".quad" | ".8byte" => Ok(Directive::Dword(self.parse_expr_list()?)),
+            ".space" | ".skip" | ".zero" => {
+                let size = self.parse_expr()?;
+                let fill = if self.eat_comma() {
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(Directive::Space { size, fill })
+            }
+            ".ascii" => Ok(Directive::Ascii(self.parse_string_list()?)),
+            ".asciz" | ".string" => Ok(Directive::Asciz(self.parse_string_list()?)),
+            ".equ" | ".set" => {
+                let symbol = match self.advance().kind {
+                    TokenKind::Ident(name) => name,
+                    other => {
+                        return Err(AsmError::new(
+                            self.line(),
+                            format!("expected symbol name, got {other:?}"),
+                        ));
+                    }
+                };
+                if !self.eat_comma() {
+                    let _ = self.eat_eq();
+                }
+                let value = self.parse_expr()?;
+                Ok(Directive::Equ {
+                    name: symbol,
+                    value,
+                })
+            }
+            ".type" | ".option" | ".syntax" | ".file" | ".ident" | ".attribute" | ".end"
+            | ".extern" | ".local" | ".hidden" | ".protected" => {
+                self.skip_to_end_of_statement();
+                Ok(Directive::Ignored)
+            }
+            _ => Err(AsmError::new(
+                self.line(),
+                format!("unsupported RISC-V directive `{name}`"),
+            )),
+        }
+    }
+
+    fn parse_optional_fill(&mut self) -> Result<Option<Expr>, AsmError> {
+        if self.eat_comma() {
+            let fill = self.parse_expr()?;
+            // A third argument (maximum padding) is accepted and ignored.
+            if self.eat_comma() {
+                let _ = self.parse_expr()?;
+            }
+            Ok(Some(fill))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn parse_expr_list(&mut self) -> Result<Vec<Expr>, AsmError> {
+        let mut values = Vec::new();
+        loop {
+            values.push(self.parse_expr()?);
+            if !self.eat_comma() {
+                break;
+            }
+        }
+        if values.is_empty() {
+            return Err(AsmError::new(self.line(), "expected expression"));
+        }
+        Ok(values)
+    }
+
+    fn parse_string_list(&mut self) -> Result<Vec<String>, AsmError> {
+        let mut values = Vec::new();
+        loop {
+            match self.advance().kind {
+                TokenKind::StringLit(value) => values.push(value),
+                other => {
+                    return Err(AsmError::new(
+                        self.line(),
+                        format!("expected string literal, got {other:?}"),
+                    ));
+                }
+            }
+            if !self.eat_comma() {
+                break;
+            }
+        }
+        Ok(values)
+    }
+
+    fn parse_instruction(&mut self, mnemonic: String) -> Result<Instruction, AsmError> {
+        self.advance();
+        let mut operands = Vec::new();
+        if !self.at_end_of_statement() {
+            loop {
+                operands.push(self.parse_operand()?);
+                if !self.eat_comma() {
+                    break;
+                }
+            }
+        }
+        Ok(Instruction {
+            mnemonic: mnemonic.to_ascii_lowercase(),
+            operands,
+        })
+    }
+
+    fn parse_operand(&mut self) -> Result<Operand, AsmError> {
+        if let TokenKind::Ident(name) = &self.cur().kind
+            && let Some(reg) = parse_register(name)
+        {
+            let reg = Reg(reg);
+            self.advance();
+            return Ok(Operand::Reg(reg));
+        }
+
+        // `(reg)` is a zero-offset memory operand.  A parenthesised
+        // expression such as `(1 + 2)` starts with the same token, so only
+        // take the memory form when the next two tokens are `register )`.
+        if self.is_parenthesized_register() {
+            self.advance(); // (
+            let base = self.parse_register_operand()?;
+            self.expect_rparen()?;
+            return Ok(Operand::Mem {
+                base,
+                offset: Expr::Const(0),
+            });
+        }
+
+        if self.eat_lbracket() {
+            // Accept `[base]`, `[base, offset]`, and `[offset, base]`.
+            if let TokenKind::Ident(name) = &self.cur().kind
+                && let Some(reg) = parse_register(name)
+            {
+                let base = Reg(reg);
+                self.advance();
+                let offset = if self.eat_comma() {
+                    self.parse_expr()?
+                } else {
+                    Expr::Const(0)
+                };
+                self.expect_rbracket()?;
+                return Ok(Operand::Mem { base, offset });
+            }
+            let offset = self.parse_expr()?;
+            self.expect_comma()?;
+            let base = self.parse_register_operand()?;
+            self.expect_rbracket()?;
+            return Ok(Operand::Mem { base, offset });
+        }
+
+        let offset = self.parse_expr()?;
+        if self.eat_lparen() {
+            let base = self.parse_register_operand()?;
+            self.expect_rparen()?;
+            Ok(Operand::Mem { base, offset })
+        } else {
+            Ok(Operand::Expr(offset))
+        }
+    }
+
+    fn parse_register_operand(&mut self) -> Result<Reg, AsmError> {
+        let line = self.line();
+        match self.advance().kind {
+            TokenKind::Ident(name) => parse_register(&name)
+                .map(Reg)
+                .ok_or_else(|| AsmError::new(line, format!("expected register, got `{name}`"))),
+            other => Err(AsmError::new(
+                line,
+                format!("expected register, got {other:?}"),
+            )),
+        }
+    }
+
+    fn is_parenthesized_register(&self) -> bool {
+        if !matches!(self.cur().kind, TokenKind::LParen) {
+            return false;
+        }
+        let Some(Token {
+            kind: TokenKind::Ident(name),
+            ..
+        }) = self.tokens.get(self.pos + 1)
+        else {
+            return false;
+        };
+        parse_register(name).is_some()
+            && matches!(
+                self.tokens.get(self.pos + 2).map(|token| &token.kind),
+                Some(TokenKind::RParen)
+            )
+    }
+
+    fn eat_lparen(&mut self) -> bool {
+        self.eat_kind(&TokenKind::LParen)
+    }
+
+    fn expect_rparen(&mut self) -> Result<(), AsmError> {
+        self.expect_kind(&TokenKind::RParen)
+    }
+
+    fn eat_lbracket(&mut self) -> bool {
+        self.eat_kind(&TokenKind::LBracket)
+    }
+
+    fn expect_rbracket(&mut self) -> Result<(), AsmError> {
+        self.expect_kind(&TokenKind::RBracket)
+    }
+
+    fn expect_comma(&mut self) -> Result<(), AsmError> {
+        self.expect_kind(&TokenKind::Comma)
+    }
+
+    fn eat_comma(&mut self) -> bool {
+        self.eat_kind(&TokenKind::Comma)
+    }
+
+    fn eat_eq(&mut self) -> bool {
+        self.eat_kind(&TokenKind::Eq)
+    }
+
+    fn eat_kind(&mut self, kind: &TokenKind) -> bool {
+        if std::mem::discriminant(&self.cur().kind) == std::mem::discriminant(kind) {
+            self.advance();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn expect_kind(&mut self, kind: &TokenKind) -> Result<(), AsmError> {
+        if self.eat_kind(kind) {
+            Ok(())
+        } else {
+            Err(AsmError::new(
+                self.line(),
+                format!("expected {kind:?}, got {:?}", self.cur().kind),
+            ))
+        }
+    }
+
+    fn skip_to_end_of_statement(&mut self) {
+        while !self.at_end_of_statement() {
+            self.advance();
+        }
+    }
+
+    fn parse_expr(&mut self) -> Result<Expr, AsmError> {
+        self.parse_additive()
+    }
+
+    fn parse_additive(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_multiplicative()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::Plus => BinaryOp::Add,
+                TokenKind::Minus => BinaryOp::Sub,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_multiplicative()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_multiplicative(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_unary()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::Star => BinaryOp::Mul,
+                TokenKind::Slash => BinaryOp::Div,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_unary()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_unary(&mut self) -> Result<Expr, AsmError> {
+        match self.cur().kind {
+            TokenKind::Plus => {
+                self.advance();
+                Ok(Expr::Unary {
+                    op: UnaryOp::Plus,
+                    value: Box::new(self.parse_unary()?),
+                })
+            }
+            TokenKind::Minus => {
+                self.advance();
+                Ok(Expr::Unary {
+                    op: UnaryOp::Neg,
+                    value: Box::new(self.parse_unary()?),
+                })
+            }
+            _ => self.parse_primary(),
+        }
+    }
+
+    fn parse_primary(&mut self) -> Result<Expr, AsmError> {
+        match self.advance().kind {
+            TokenKind::Number(value) => Ok(Expr::Const(value)),
+            TokenKind::LocalRef { number, forward } => Ok(Expr::Local { number, forward }),
+            TokenKind::Ident(name) => Ok(Expr::Symbol(name)),
+            TokenKind::LParen => {
+                let value = self.parse_expr()?;
+                self.expect_rparen()?;
+                Ok(value)
+            }
+            TokenKind::Percent => {
+                let line = self.line();
+                let name = match self.advance().kind {
+                    TokenKind::Ident(name) => name.to_ascii_lowercase(),
+                    other => {
+                        return Err(AsmError::new(
+                            line,
+                            format!("expected relocation name after `%`, got {other:?}"),
+                        ));
+                    }
+                };
+                let kind = match name.as_str() {
+                    "hi" => RelocKind::Hi,
+                    "lo" => RelocKind::Lo,
+                    "pcrel_hi" => RelocKind::PcrelHi,
+                    "pcrel_lo" => RelocKind::PcrelLo,
+                    _ => {
+                        return Err(AsmError::new(
+                            line,
+                            format!("unsupported relocation operator `%{name}`"),
+                        ));
+                    }
+                };
+                self.expect_lparen()?;
+                let value = self.parse_expr()?;
+                self.expect_rparen()?;
+                Ok(Expr::Reloc {
+                    kind,
+                    value: Box::new(value),
+                })
+            }
+            other => Err(AsmError::new(
+                self.line(),
+                format!("expected expression, got {other:?}"),
+            )),
+        }
+    }
+
+    fn expect_lparen(&mut self) -> Result<(), AsmError> {
+        self.expect_kind(&TokenKind::LParen)
+    }
+}
+
+/// Map a register name to `x0`..`x31`.
+pub fn parse_register(name: &str) -> Option<u8> {
+    let lower = name.to_ascii_lowercase();
+    if let Some(number) = lower.strip_prefix('x') {
+        if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let value: u32 = number.parse().ok()?;
+        return u8::try_from(value).ok().filter(|v| *v < 32);
+    }
+
+    let reg = match lower.as_str() {
+        "zero" => 0,
+        "ra" => 1,
+        "sp" => 2,
+        "gp" => 3,
+        "tp" => 4,
+        "t0" => 5,
+        "t1" => 6,
+        "t2" => 7,
+        "s0" | "fp" => 8,
+        "s1" => 9,
+        "a0" => 10,
+        "a1" => 11,
+        "a2" => 12,
+        "a3" => 13,
+        "a4" => 14,
+        "a5" => 15,
+        "a6" => 16,
+        "a7" => 17,
+        "s2" => 18,
+        "s3" => 19,
+        "s4" => 20,
+        "s5" => 21,
+        "s6" => 22,
+        "s7" => 23,
+        "s8" => 24,
+        "s9" => 25,
+        "s10" => 26,
+        "s11" => 27,
+        "t3" => 28,
+        "t4" => 29,
+        "t5" => 30,
+        "t6" => 31,
+        _ => return None,
+    };
+    Some(reg)
+}

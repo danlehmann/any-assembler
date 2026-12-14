@@ -1,14 +1,18 @@
 use std::collections::HashMap;
 use std::process;
 
-use any_assembler::{AsmConfig, Isa, assemble};
+use any_assembler::{
+    ArmTarget, AsmConfig, Cpu, Extensions, Isa, RiscVTarget, Target, Xlen, assemble,
+};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 3 {
         eprintln!(
-            "Usage: {} <input.s> -o <output.bin> [--isa thumb|a32] [--base ADDR] [--section-base NAME=ADDR]",
+            "Usage: {} <input.s> -o <output.bin> [--target arm|riscv32|riscv64] \
+             [--isa thumb|a32] [--cpu CPU] [--march rvXX...] [--extensions LIST] \
+             [--base ADDR] [--section-base NAME=ADDR]",
             args[0]
         );
         process::exit(1);
@@ -16,8 +20,12 @@ fn main() {
 
     let mut input = None;
     let mut output = None;
+    let mut target = None;
     let mut isa = None;
-    let mut base_address = 0u32;
+    let mut cpu = None;
+    let mut march = None;
+    let mut extensions = None;
+    let mut base_address = 0u64;
     let mut section_bases = HashMap::new();
     let mut i = 1;
     while i < args.len() {
@@ -26,16 +34,25 @@ fn main() {
                 i += 1;
                 output = Some(require_arg(&args, i, "-o").clone());
             }
+            "--target" => {
+                i += 1;
+                target = Some(require_arg(&args, i, "--target").clone());
+            }
             "--isa" => {
                 i += 1;
-                isa = Some(match require_arg(&args, i, "--isa").as_str() {
-                    "thumb" => Isa::Thumb,
-                    "a32" | "arm" => Isa::A32,
-                    other => {
-                        eprintln!("Unknown ISA: {other}");
-                        process::exit(1);
-                    }
-                });
+                isa = Some(require_arg(&args, i, "--isa").clone());
+            }
+            "--cpu" => {
+                i += 1;
+                cpu = Some(require_arg(&args, i, "--cpu").clone());
+            }
+            "--march" => {
+                i += 1;
+                march = Some(require_arg(&args, i, "--march").clone());
+            }
+            "--extensions" => {
+                i += 1;
+                extensions = Some(require_arg(&args, i, "--extensions").clone());
             }
             "--base" => {
                 i += 1;
@@ -75,17 +92,17 @@ fn main() {
         process::exit(1);
     });
 
-    // Auto-detect ISA from source directives if not specified
-    let default_isa = isa.unwrap_or_else(|| {
-        if source.contains(".thumb") {
-            Isa::Thumb
-        } else {
-            Isa::A32
-        }
-    });
+    let target = select_target(
+        target.as_deref(),
+        march.as_deref(),
+        extensions.as_deref(),
+        cpu.as_deref(),
+        isa.as_deref(),
+        &source,
+    );
 
     let config = AsmConfig {
-        default_isa,
+        target,
         base_address,
         section_bases,
     };
@@ -104,19 +121,100 @@ fn main() {
     }
 }
 
+fn select_target(
+    target: Option<&str>,
+    march: Option<&str>,
+    extensions: Option<&str>,
+    cpu: Option<&str>,
+    isa: Option<&str>,
+    source: &str,
+) -> Target {
+    let riscv_from_target = match target {
+        Some("arm") => None,
+        Some("riscv32") => Some(Xlen::X32),
+        Some("riscv64") => Some(Xlen::X64),
+        Some(other) => fail(format!(
+            "Unknown target `{other}` (expected arm, riscv32, riscv64)"
+        )),
+        None => None,
+    };
+
+    if march.is_some() || riscv_from_target.is_some() {
+        if target == Some("arm") {
+            fail("--march is only valid for RISC-V targets");
+        }
+        if isa.is_some() || cpu.is_some() {
+            fail("--isa and --cpu are only valid for ARM targets");
+        }
+
+        let parsed_march = march.map(|march| {
+            RiscVTarget::from_march(march).unwrap_or_else(|error| fail(format!("--march: {error}")))
+        });
+        let xlen = match (riscv_from_target, parsed_march) {
+            (Some(requested), Some(parsed)) if requested != parsed.xlen => fail(format!(
+                "--target and --march disagree about XLEN ({requested:?} vs {:?})",
+                parsed.xlen
+            )),
+            (Some(requested), _) => requested,
+            (None, Some(parsed)) => parsed.xlen,
+            (None, None) => fail("internal error: no RISC-V target selected"),
+        };
+        let extensions = match (extensions, parsed_march) {
+            (Some(_), Some(_)) => fail("use either --march or --extensions, not both"),
+            (Some(list), None) => Extensions::parse_list(list)
+                .unwrap_or_else(|error| fail(format!("--extensions: {error}"))),
+            (None, Some(parsed)) => parsed.extensions,
+            (None, None) => Extensions::I,
+        };
+        return Target::RiscV(RiscVTarget::new(xlen, extensions));
+    }
+
+    if target == Some("arm") && march.is_some() {
+        fail("--march is only valid for RISC-V targets");
+    }
+    if extensions.is_some() {
+        fail("--extensions is only valid for RISC-V targets");
+    }
+
+    let isa = match isa {
+        Some("thumb") => Isa::Thumb,
+        Some("a32") | Some("arm") => Isa::A32,
+        Some(other) => fail(format!("Unknown ISA `{other}` (expected thumb or a32)")),
+        None => {
+            if source.contains(".thumb") {
+                Isa::Thumb
+            } else {
+                Isa::A32
+            }
+        }
+    };
+    let cpu = match cpu {
+        Some(name) => {
+            Cpu::from_gnu_name(name).unwrap_or_else(|| fail(format!("Unknown ARM CPU `{name}`")))
+        }
+        None => match isa {
+            Isa::Thumb => Cpu::CortexM4,
+            Isa::A32 => Cpu::CortexA7,
+        },
+    };
+    Target::Arm(ArmTarget::new(cpu, isa))
+}
+
+fn fail(message: impl std::fmt::Display) -> ! {
+    eprintln!("{message}");
+    process::exit(1);
+}
+
 /// Return the argument at `index`, exiting with a usage error if it is missing.
 fn require_arg<'a>(args: &'a [String], index: usize, option: &str) -> &'a String {
     match args.get(index) {
         Some(arg) => arg,
-        None => {
-            eprintln!("{option} requires an argument");
-            process::exit(1);
-        }
+        None => fail(format!("{option} requires an argument")),
     }
 }
 
 /// Parse an address argument: `0x...` hex or decimal, `_` separators allowed.
-fn parse_address_arg(arg: &str, option: &str) -> u32 {
+fn parse_address_arg(arg: &str, option: &str) -> u64 {
     let (digits, radix) =
         if let Some(hex) = arg.strip_prefix("0x").or_else(|| arg.strip_prefix("0X")) {
             (hex, 16)
@@ -124,8 +222,9 @@ fn parse_address_arg(arg: &str, option: &str) -> u32 {
             (arg, 10)
         };
     let cleaned: String = digits.chars().filter(|c| *c != '_').collect();
-    u32::from_str_radix(&cleaned, radix).unwrap_or_else(|_| {
-        eprintln!("{option}: invalid address `{arg}` (use decimal or 0x-prefixed hex)");
-        process::exit(1);
+    u64::from_str_radix(&cleaned, radix).unwrap_or_else(|_| {
+        fail(format!(
+            "{option}: invalid address `{arg}` (use decimal or 0x-prefixed hex)"
+        ))
     })
 }
