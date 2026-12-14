@@ -41,6 +41,7 @@ enum TokenKind {
 struct Token {
     kind: TokenKind,
     line: usize,
+    column: usize,
 }
 
 pub fn parse(source: &str) -> Result<Vec<Statement>, AsmError> {
@@ -62,8 +63,9 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
     let mut tokens = Vec::new();
     let mut i = 0;
     let mut line = 1usize;
+    let mut line_start = 0usize;
 
-    let push_newline = |tokens: &mut Vec<Token>, line: usize| {
+    let push_newline = |tokens: &mut Vec<Token>, line: usize, column: usize| {
         if tokens
             .last()
             .is_none_or(|t: &Token| t.kind != TokenKind::Newline)
@@ -71,6 +73,7 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             tokens.push(Token {
                 kind: TokenKind::Newline,
                 line,
+                column,
             });
         }
     };
@@ -84,15 +87,16 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
         }
 
         if ch == '\n' {
-            push_newline(&mut tokens, line);
+            push_newline(&mut tokens, line, i - line_start + 1);
             line += 1;
             i += 1;
+            line_start = i;
             continue;
         }
 
         // A semicolon is a statement separator in RISC-V assembly.
         if ch == ';' {
-            push_newline(&mut tokens, line);
+            push_newline(&mut tokens, line, i - line_start + 1);
             i += 1;
             continue;
         }
@@ -106,36 +110,46 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             continue;
         }
         if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
+            let comment_column = i - line_start + 1;
             i += 2;
             while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
                 if chars[i] == '\n' {
                     line += 1;
+                    line_start = i + 1;
                 }
                 i += 1;
             }
             if i + 1 < chars.len() {
                 i += 2;
             } else {
-                return Err(AsmError::new(line, "unterminated block comment"));
+                return Err(AsmError::at(
+                    line,
+                    comment_column,
+                    "unterminated block comment",
+                ));
             }
             continue;
         }
 
         if ch == '"' {
-            let (value, next) = lex_string(&chars, i, line)?;
+            let column = i - line_start + 1;
+            let (value, next) = lex_string(&chars, i, line, column)?;
             tokens.push(Token {
                 kind: TokenKind::StringLit(value),
                 line,
+                column,
             });
             i = next;
             continue;
         }
 
         if ch == '\'' {
-            let (value, next) = lex_char(&chars, i, line)?;
+            let column = i - line_start + 1;
+            let (value, next) = lex_char(&chars, i, line, column)?;
             tokens.push(Token {
                 kind: TokenKind::Number(value as i128),
                 line,
+                column,
             });
             i = next;
             continue;
@@ -156,12 +170,14 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             tokens.push(Token {
                 kind: TokenKind::Ident(ident),
                 line,
+                column: start - line_start + 1,
             });
             continue;
         }
 
         if ch.is_ascii_digit() {
             let start = i;
+            let column = i - line_start + 1;
             let mut base = 10u32;
             if ch == '0' && i + 1 < chars.len() {
                 match chars[i + 1].to_ascii_lowercase() {
@@ -190,11 +206,12 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                 .filter(|c| **c != '_')
                 .collect();
             if digits.is_empty() {
-                return Err(AsmError::new(line, "numeric literal has no digits"));
+                return Err(AsmError::at(line, column, "numeric literal has no digits"));
             }
             let value = i128::from_str_radix(&digits, base).map_err(|_| {
-                AsmError::new(
+                AsmError::at(
                     line,
+                    column,
                     format!(
                         "invalid numeric literal: {}",
                         chars[start..i].iter().collect::<String>()
@@ -213,14 +230,16 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                         || chars[i + 1] == '.'
                         || chars[i + 1] == '$');
                 if (suffix == 'f' || suffix == 'b') && !next_is_ident {
-                    let number = u32::try_from(value)
-                        .map_err(|_| AsmError::new(line, "local label number is too large"))?;
+                    let number = u32::try_from(value).map_err(|_| {
+                        AsmError::at(line, column, "local label number is too large")
+                    })?;
                     tokens.push(Token {
                         kind: TokenKind::LocalRef {
                             number,
                             forward: suffix == 'f',
                         },
                         line,
+                        column,
                     });
                     i += 1;
                     continue;
@@ -230,6 +249,7 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             tokens.push(Token {
                 kind: TokenKind::Number(value),
                 line,
+                column,
             });
             continue;
         }
@@ -249,30 +269,44 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             '=' => TokenKind::Eq,
             '@' => TokenKind::At,
             _ => {
-                return Err(AsmError::new(line, format!("unexpected character: '{ch}'")));
+                return Err(AsmError::at(
+                    line,
+                    i - line_start + 1,
+                    format!("unexpected character: '{ch}'"),
+                ));
             }
         };
-        tokens.push(Token { kind, line });
+        tokens.push(Token {
+            kind,
+            line,
+            column: i - line_start + 1,
+        });
         i += 1;
     }
 
-    push_newline(&mut tokens, line);
+    push_newline(&mut tokens, line, i - line_start + 1);
     tokens.push(Token {
         kind: TokenKind::Eof,
         line,
+        column: i - line_start + 1,
     });
     Ok(tokens)
 }
 
-fn lex_string(chars: &[char], start: usize, line: usize) -> Result<(String, usize), AsmError> {
+fn lex_string(
+    chars: &[char],
+    start: usize,
+    line: usize,
+    column: usize,
+) -> Result<(String, usize), AsmError> {
     let mut i = start + 1;
     let mut value = String::new();
     while i < chars.len() && chars[i] != '"' {
         if chars[i] == '\n' {
-            return Err(AsmError::new(line, "unterminated string literal"));
+            return Err(AsmError::at(line, column, "unterminated string literal"));
         }
         if chars[i] == '\\' {
-            let (byte, next) = lex_escape(chars, i, line)?;
+            let (byte, next) = lex_escape(chars, i, line, column)?;
             value.push(byte);
             i = next;
         } else {
@@ -281,18 +315,23 @@ fn lex_string(chars: &[char], start: usize, line: usize) -> Result<(String, usiz
         }
     }
     if i >= chars.len() {
-        return Err(AsmError::new(line, "unterminated string literal"));
+        return Err(AsmError::at(line, column, "unterminated string literal"));
     }
     Ok((value, i + 1))
 }
 
-fn lex_char(chars: &[char], start: usize, line: usize) -> Result<(u32, usize), AsmError> {
+fn lex_char(
+    chars: &[char],
+    start: usize,
+    line: usize,
+    column: usize,
+) -> Result<(u32, usize), AsmError> {
     let mut i = start + 1;
     if i >= chars.len() {
-        return Err(AsmError::new(line, "unterminated character literal"));
+        return Err(AsmError::at(line, column, "unterminated character literal"));
     }
     let value = if chars[i] == '\\' {
-        let (byte, next) = lex_escape(chars, i, line)?;
+        let (byte, next) = lex_escape(chars, i, line, column)?;
         i = next;
         byte as u32
     } else {
@@ -301,19 +340,25 @@ fn lex_char(chars: &[char], start: usize, line: usize) -> Result<(u32, usize), A
         c as u32
     };
     if i >= chars.len() || chars[i] != '\'' {
-        return Err(AsmError::new(
+        return Err(AsmError::at(
             line,
+            column,
             "character literal must contain exactly one character",
         ));
     }
     Ok((value, i + 1))
 }
 
-fn lex_escape(chars: &[char], start: usize, line: usize) -> Result<(char, usize), AsmError> {
+fn lex_escape(
+    chars: &[char],
+    start: usize,
+    line: usize,
+    column: usize,
+) -> Result<(char, usize), AsmError> {
     debug_assert_eq!(chars[start], '\\');
     let mut i = start + 1;
     if i >= chars.len() {
-        return Err(AsmError::new(line, "incomplete escape sequence"));
+        return Err(AsmError::at(line, column, "incomplete escape sequence"));
     }
     let c = chars[i];
     i += 1;
@@ -332,14 +377,15 @@ fn lex_escape(chars: &[char], start: usize, line: usize) -> Result<(char, usize)
                 i += 1;
             }
             if digits.is_empty() {
-                return Err(AsmError::new(line, "\\x escape requires hex digits"));
+                return Err(AsmError::at(line, column, "\\x escape requires hex digits"));
             }
             char::from_u32(u32::from_str_radix(&digits, 16).unwrap())
-                .ok_or_else(|| AsmError::new(line, "invalid \\x escape"))?
+                .ok_or_else(|| AsmError::at(line, column, "invalid \\x escape"))?
         }
         _ => {
-            return Err(AsmError::new(
+            return Err(AsmError::at(
                 line,
+                column,
                 format!("unsupported escape sequence: \\{c}"),
             ));
         }
@@ -368,6 +414,14 @@ impl Parser {
         self.cur().line
     }
 
+    fn column(&self) -> usize {
+        self.cur().column
+    }
+
+    fn error(&self, message: impl Into<String>) -> AsmError {
+        AsmError::at(self.line(), self.column(), message)
+    }
+
     fn advance(&mut self) -> Token {
         let token = self.tokens[self.pos.min(self.tokens.len() - 1)].clone();
         if self.pos + 1 < self.tokens.len() {
@@ -390,10 +444,7 @@ impl Parser {
         if self.at_end_of_statement() {
             Ok(())
         } else {
-            Err(AsmError::new(
-                self.line(),
-                format!("expected end of line, got {:?}", self.cur().kind),
-            ))
+            Err(self.error(format!("expected end of line, got {:?}", self.cur().kind)))
         }
     }
 
@@ -414,24 +465,28 @@ impl Parser {
                     (TokenKind::Ident(name), Some(TokenKind::Colon)) => {
                         let label = name.clone();
                         let line = self.line();
+                        let column = self.column();
                         self.advance();
                         self.advance();
                         statements.push(Statement {
                             kind: StatementKind::Label(Label::Named(label)),
                             line,
+                            column,
                         });
                         emitted_label = true;
                     }
                     (TokenKind::Number(number), Some(TokenKind::Colon)) => {
                         let line = self.line();
+                        let column = self.column();
                         let number = u32::try_from(*number).map_err(|_| {
-                            AsmError::new(line, "numeric local label must be non-negative")
+                            AsmError::at(line, column, "numeric local label must be non-negative")
                         })?;
                         self.advance();
                         self.advance();
                         statements.push(Statement {
                             kind: StatementKind::Label(Label::Local(number)),
                             line,
+                            column,
                         });
                         emitted_label = true;
                     }
@@ -451,19 +506,21 @@ impl Parser {
             }
 
             let line = self.line();
+            let column = self.column();
             let kind = match self.cur().kind.clone() {
                 TokenKind::Ident(name) if name.starts_with('.') => {
                     StatementKind::Directive(self.parse_directive(name)?)
                 }
                 TokenKind::Ident(name) => StatementKind::Instruction(self.parse_instruction(name)?),
                 other => {
-                    return Err(AsmError::new(
+                    return Err(AsmError::at(
                         line,
+                        column,
                         format!("expected directive or instruction, got {other:?}"),
                     ));
                 }
             };
-            statements.push(Statement { kind, line });
+            statements.push(Statement { kind, line, column });
             self.expect_end_of_statement()?;
         }
         Ok(statements)
@@ -483,10 +540,7 @@ impl Parser {
                     TokenKind::Ident(name) => name,
                     TokenKind::StringLit(name) => name,
                     other => {
-                        return Err(AsmError::new(
-                            self.line(),
-                            format!("expected section name, got {other:?}"),
-                        ));
+                        return Err(self.error(format!("expected section name, got {other:?}")));
                     }
                 };
                 self.skip_to_end_of_statement();
@@ -498,10 +552,7 @@ impl Parser {
                     match self.advance().kind {
                         TokenKind::Ident(name) => names.push(name),
                         other => {
-                            return Err(AsmError::new(
-                                self.line(),
-                                format!("expected symbol name, got {other:?}"),
-                            ));
+                            return Err(self.error(format!("expected symbol name, got {other:?}")));
                         }
                     }
                     if !self.eat_comma() {
@@ -509,7 +560,7 @@ impl Parser {
                     }
                 }
                 if names.is_empty() {
-                    return Err(AsmError::new(self.line(), "expected symbol name"));
+                    return Err(self.error("expected symbol name"));
                 }
                 Ok(Directive::Global(names))
             }
@@ -548,10 +599,7 @@ impl Parser {
                 let symbol = match self.advance().kind {
                     TokenKind::Ident(name) => name,
                     other => {
-                        return Err(AsmError::new(
-                            self.line(),
-                            format!("expected symbol name, got {other:?}"),
-                        ));
+                        return Err(self.error(format!("expected symbol name, got {other:?}")));
                     }
                 };
                 if !self.eat_comma() {
@@ -583,10 +631,7 @@ impl Parser {
                 self.skip_to_end_of_statement();
                 Ok(Directive::Ignored)
             }
-            _ => Err(AsmError::new(
-                self.line(),
-                format!("unsupported RISC-V directive `{name}`"),
-            )),
+            _ => Err(self.error(format!("unsupported RISC-V directive `{name}`"))),
         }
     }
 
@@ -612,7 +657,7 @@ impl Parser {
             }
         }
         if values.is_empty() {
-            return Err(AsmError::new(self.line(), "expected expression"));
+            return Err(self.error("expected expression"));
         }
         Ok(values)
     }
@@ -623,10 +668,7 @@ impl Parser {
             match self.advance().kind {
                 TokenKind::StringLit(value) => values.push(value),
                 other => {
-                    return Err(AsmError::new(
-                        self.line(),
-                        format!("expected string literal, got {other:?}"),
-                    ));
+                    return Err(self.error(format!("expected string literal, got {other:?}")));
                 }
             }
             if !self.eat_comma() {
@@ -709,12 +751,14 @@ impl Parser {
 
     fn parse_register_operand(&mut self) -> Result<Reg, AsmError> {
         let line = self.line();
+        let column = self.column();
         match self.advance().kind {
-            TokenKind::Ident(name) => parse_register(&name)
-                .map(Reg)
-                .ok_or_else(|| AsmError::new(line, format!("expected register, got `{name}`"))),
-            other => Err(AsmError::new(
+            TokenKind::Ident(name) => parse_register(&name).map(Reg).ok_or_else(|| {
+                AsmError::at(line, column, format!("expected register, got `{name}`"))
+            }),
+            other => Err(AsmError::at(
                 line,
+                column,
                 format!("expected register, got {other:?}"),
             )),
         }
@@ -779,10 +823,7 @@ impl Parser {
         if self.eat_kind(kind) {
             Ok(())
         } else {
-            Err(AsmError::new(
-                self.line(),
-                format!("expected {kind:?}, got {:?}", self.cur().kind),
-            ))
+            Err(self.error(format!("expected {kind:?}, got {:?}", self.cur().kind)))
         }
     }
 
@@ -838,10 +879,9 @@ impl Parser {
         self.expression_depth += 1;
         if self.expression_depth > MAX_EXPRESSION_DEPTH {
             self.expression_depth -= 1;
-            return Err(AsmError::new(
-                self.line(),
-                format!("expression nesting exceeds {MAX_EXPRESSION_DEPTH} levels"),
-            ));
+            return Err(self.error(format!(
+                "expression nesting exceeds {MAX_EXPRESSION_DEPTH} levels"
+            )));
         }
         let result = self.parse_unary_inner();
         self.expression_depth -= 1;
@@ -872,6 +912,7 @@ impl Parser {
         match self.advance().kind {
             TokenKind::Number(value) => Ok(Expr::Const(value)),
             TokenKind::LocalRef { number, forward } => Ok(Expr::Local { number, forward }),
+            TokenKind::Ident(name) if name == "." => Ok(Expr::CurrentLocation),
             TokenKind::Ident(name) => Ok(Expr::Symbol(name)),
             TokenKind::LParen => {
                 let value = self.parse_expr()?;
@@ -880,11 +921,13 @@ impl Parser {
             }
             TokenKind::Percent => {
                 let line = self.line();
+                let column = self.column();
                 let name = match self.advance().kind {
                     TokenKind::Ident(name) => name.to_ascii_lowercase(),
                     other => {
-                        return Err(AsmError::new(
+                        return Err(AsmError::at(
                             line,
+                            column,
                             format!("expected relocation name after `%`, got {other:?}"),
                         ));
                     }
@@ -895,8 +938,9 @@ impl Parser {
                     "pcrel_hi" => RelocKind::PcrelHi,
                     "pcrel_lo" => RelocKind::PcrelLo,
                     _ => {
-                        return Err(AsmError::new(
+                        return Err(AsmError::at(
                             line,
+                            column,
                             format!("unsupported relocation operator `%{name}`"),
                         ));
                     }
@@ -909,10 +953,7 @@ impl Parser {
                     value: Box::new(value),
                 })
             }
-            other => Err(AsmError::new(
-                self.line(),
-                format!("expected expression, got {other:?}"),
-            )),
+            other => Err(self.error(format!("expected expression, got {other:?}"))),
         }
     }
 

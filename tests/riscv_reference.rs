@@ -1187,7 +1187,7 @@ fn compressed_instruction_errors() {
 }
 
 #[test]
-fn code_alignment_padding_and_text_end_padding() {
+fn code_alignment_padding_does_not_pad_text_end() {
     let output = assemble(".text\n.byte 1\n.align 3\nnop\n", &config("rv32i", 0)).unwrap();
     assert_eq!(
         output.text_bytes(),
@@ -1196,16 +1196,41 @@ fn code_alignment_padding_and_text_end_padding() {
         ]
     );
 
-    let output = assemble(".text\n.byte 1\n", &config("rv32i", 0)).unwrap();
-    assert_eq!(output.text_bytes(), [0x01, 0x00, 0x01, 0x00]);
-    let output = assemble(".text\n.byte 1\n", &config("rv32ic", 0)).unwrap();
-    assert_eq!(output.text_bytes(), [0x01, 0x00]);
+    for march in ["rv32i", "rv32ic"] {
+        let output = assemble(".text\n.byte 1\n", &config(march, 0)).unwrap();
+        assert_eq!(
+            output.text_bytes(),
+            [0x01],
+            "end of .text must not be padded for {march}"
+        );
+    }
 
     let output = assemble(".text\n.byte 1\n.align 3\nc.nop\n", &config("rv32ic", 0)).unwrap();
     assert_eq!(
         output.text_bytes(),
         [0x01, 0x00, 0x01, 0x00, 0x13, 0x00, 0x00, 0x00, 0x01, 0x00]
     );
+}
+
+#[test]
+fn current_location_expression() {
+    check_linked(
+        ".text\nstart:\n  .word .\n  .word . + 4\n  c.j .\n",
+        "rv32ic",
+        0x1000,
+        &[],
+    );
+    check_raw(".text\nc.j .\n", "rv32ic");
+}
+
+#[test]
+fn errors_report_source_columns() {
+    let error = assemble(".text\n  addi a0, a1, 9999\n", &config("rv32i", 0)).unwrap_err();
+    assert_eq!((error.line, error.column), (2, 3), "{error}");
+    assert!(error.to_string().contains("column 3"), "{error}");
+
+    let error = assemble(".text\n  @\n", &config("rv32i", 0)).unwrap_err();
+    assert_eq!((error.line, error.column), (2, 3), "{error}");
 }
 
 #[test]

@@ -12,6 +12,8 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
     Const(i128),
+    /// `.` evaluates to the current address in the active section.
+    CurrentLocation,
     Symbol(String),
     /// Numeric local label reference, e.g. `1f` (`forward == true`) or `1b`.
     Local {
@@ -132,4 +134,6 @@ pub enum StatementKind {
 pub struct Statement {
     pub kind: StatementKind,
     pub line: usize,
+    /// 1-based source column of the statement, when known.
+    pub column: usize,
 }

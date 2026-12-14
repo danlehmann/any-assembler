@@ -106,7 +106,7 @@ struct Layout {
 impl Layout {
     fn new(target: RiscVTarget, config: &AsmConfig) -> Result<Self, AsmError> {
         let base = config.section_base(".text");
-        check_base(base, target.xlen)?;
+        check_base(base, target.xlen, 0, 0)?;
         Ok(Self {
             sections: vec![SectionLayout {
                 name: ".text".into(),
@@ -141,7 +141,7 @@ impl Layout {
             .ok_or_else(|| AsmError::new(0, "section address overflows u64"))
     }
 
-    fn switch_section(&mut self, name: &str, line: usize) -> Result<(), AsmError> {
+    fn switch_section(&mut self, name: &str, line: usize, column: usize) -> Result<(), AsmError> {
         if let Some(index) = self.sections.iter().position(|s| s.name == name) {
             self.current_section = index;
             return Ok(());
@@ -151,15 +151,16 @@ impl Layout {
         } else if name == ".text" {
             self.text_base
         } else {
-            return Err(AsmError::new(
+            return Err(AsmError::at(
                 line,
+                column,
                 format!(
                     "section `{name}` requires a configured base address; \
                      use `AsmConfig::with_section_base`"
                 ),
             ));
         };
-        check_base(base, self.xlen)?;
+        check_base(base, self.xlen, line, column)?;
         self.sections.push(SectionLayout {
             name: name.to_string(),
             base,
@@ -169,22 +170,28 @@ impl Layout {
         Ok(())
     }
 
-    fn advance(&mut self, amount: u64, line: usize) -> Result<(), AsmError> {
+    fn advance(&mut self, amount: u64, line: usize, column: usize) -> Result<(), AsmError> {
         self.sections[self.current_section]
             .size
             .checked_add(amount)
-            .ok_or_else(|| AsmError::new(line, "section size overflows u64"))?;
+            .ok_or_else(|| AsmError::at(line, column, "section size overflows u64"))?;
         self.sections[self.current_section].size += amount;
         Ok(())
     }
 
-    fn add_label(&mut self, label: &Label, order: usize, line: usize) -> Result<(), AsmError> {
+    fn add_label(
+        &mut self,
+        label: &Label,
+        order: usize,
+        line: usize,
+        column: usize,
+    ) -> Result<(), AsmError> {
         let section = self.current_section;
         let offset = self.current_offset();
         let address = self.sections[section]
             .base
             .checked_add(offset)
-            .ok_or_else(|| AsmError::new(line, "label address overflows u64"))?;
+            .ok_or_else(|| AsmError::at(line, column, "label address overflows u64"))?;
 
         let info = LabelInfo {
             section,
@@ -195,7 +202,11 @@ impl Layout {
         match label {
             Label::Named(name) => {
                 if self.labels.contains_key(name) {
-                    return Err(AsmError::new(line, format!("duplicate label `{name}`")));
+                    return Err(AsmError::at(
+                        line,
+                        column,
+                        format!("duplicate label `{name}`"),
+                    ));
                 }
                 self.labels.insert(name.clone(), info);
                 self.symbol_order.push(name.clone());
@@ -217,10 +228,11 @@ impl Layout {
     }
 }
 
-fn check_base(base: u64, xlen: Xlen) -> Result<(), AsmError> {
+fn check_base(base: u64, xlen: Xlen, line: usize, column: usize) -> Result<(), AsmError> {
     if xlen == Xlen::X32 && base > u32::MAX as u64 {
-        return Err(AsmError::new(
-            0,
+        return Err(AsmError::at(
+            line,
+            column,
             format!("section base address {base:#x} exceeds the RV32 address space"),
         ));
     }
@@ -239,10 +251,16 @@ fn check_section_end(base: u64, size: u64, xlen: Xlen) -> Result<(), String> {
     Ok(())
 }
 
-fn check_instruction_address(address: u64, alignment: u64, line: usize) -> Result<(), AsmError> {
+fn check_instruction_address(
+    address: u64,
+    alignment: u64,
+    line: usize,
+    column: usize,
+) -> Result<(), AsmError> {
     if !address.is_multiple_of(alignment) {
-        return Err(AsmError::new(
+        return Err(AsmError::at(
             line,
+            column,
             format!("instruction at address {address:#x} is not {alignment}-byte aligned"),
         ));
     }
@@ -257,7 +275,9 @@ fn layout_pass(
     let mut sizes = vec![0u64; statements.len()];
     for (index, statement) in statements.iter().enumerate() {
         match &statement.kind {
-            StatementKind::Label(label) => layout.add_label(label, index, statement.line)?,
+            StatementKind::Label(label) => {
+                layout.add_label(label, index, statement.line, statement.column)?
+            }
             StatementKind::Instruction(instruction) => {
                 let address = layout.address()?;
                 check_instruction_address(
@@ -268,6 +288,7 @@ fn layout_pass(
                         INSN_SIZE
                     },
                     statement.line,
+                    statement.column,
                 )?;
                 let size = instruction_size(
                     instruction,
@@ -277,40 +298,24 @@ fn layout_pass(
                     address,
                     index,
                     statement.line,
+                    statement.column,
                 )?;
                 if size == 0 {
-                    return Err(AsmError::new(
+                    return Err(AsmError::at(
                         statement.line,
+                        statement.column,
                         "instruction expanded to zero bytes",
                     ));
                 }
-                layout.advance(size, statement.line)?;
+                layout.advance(size, statement.line, statement.column)?;
                 sizes[index] = size;
             }
             StatementKind::Directive(directive) => {
-                apply_layout_directive(directive, layout, index, statement.line)?;
+                apply_layout_directive(directive, layout, index, statement.line, statement.column)?;
             }
         }
     }
 
-    // Code sections are aligned to the instruction alignment.  The padding
-    // itself is emitted as NOPs in `emit_pass`, matching LLVM.
-    if let Some(text) = layout
-        .sections
-        .iter_mut()
-        .find(|section| section.name == ".text")
-    {
-        let alignment = if layout.c_enabled {
-            C_INSN_SIZE
-        } else {
-            INSN_SIZE
-        };
-        let padding = padding_for(text.size, alignment);
-        text.size = text
-            .size
-            .checked_add(padding)
-            .ok_or_else(|| AsmError::new(0, "section size overflows u64"))?;
-    }
     Ok(sizes)
 }
 
@@ -319,54 +324,57 @@ fn apply_layout_directive(
     layout: &mut Layout,
     order: usize,
     line: usize,
+    column: usize,
 ) -> Result<(), AsmError> {
     match directive {
-        Directive::Section(name) => layout.switch_section(name, line)?,
+        Directive::Section(name) => layout.switch_section(name, line, column)?,
         Directive::Global(names) => {
             for name in names {
                 layout.globals.insert(name.clone());
             }
         }
         Directive::Align { power, fill: _ } => {
-            let power = eval_in_layout(layout, power, order, line)?;
+            let power = eval_in_layout(layout, power, order, line, column)?;
             let power = u32::try_from(power)
                 .ok()
                 .filter(|p| *p < 64)
-                .ok_or_else(|| AsmError::new(line, ".align power must be in 0..63"))?;
+                .ok_or_else(|| AsmError::at(line, column, ".align power must be in 0..63"))?;
             let alignment = 1u64 << power;
             let padding = padding_for(layout.current_offset(), alignment);
-            layout.advance(padding, line)?;
+            layout.advance(padding, line, column)?;
         }
         Directive::Balign { alignment, fill: _ } => {
-            let alignment = eval_in_layout(layout, alignment, order, line)?;
+            let alignment = eval_in_layout(layout, alignment, order, line, column)?;
             let alignment = u64::try_from(alignment)
                 .ok()
                 .filter(|a| *a > 0)
-                .ok_or_else(|| AsmError::new(line, ".balign alignment must be positive"))?;
+                .ok_or_else(|| AsmError::at(line, column, ".balign alignment must be positive"))?;
             let padding = padding_for(layout.current_offset(), alignment);
-            layout.advance(padding, line)?;
+            layout.advance(padding, line, column)?;
         }
-        Directive::Byte(values) => layout.advance(values.len() as u64, line)?,
+        Directive::Byte(values) => layout.advance(values.len() as u64, line, column)?,
         Directive::Short(values) => {
-            layout.advance((values.len() as u64).saturating_mul(2), line)?
+            layout.advance((values.len() as u64).saturating_mul(2), line, column)?
         }
-        Directive::Word(values) => layout.advance((values.len() as u64).saturating_mul(4), line)?,
+        Directive::Word(values) => {
+            layout.advance((values.len() as u64).saturating_mul(4), line, column)?
+        }
         Directive::Dword(values) => {
-            layout.advance((values.len() as u64).saturating_mul(8), line)?
+            layout.advance((values.len() as u64).saturating_mul(8), line, column)?
         }
         Directive::Space { size, .. } => {
-            let size = eval_in_layout(layout, size, order, line)?;
+            let size = eval_in_layout(layout, size, order, line, column)?;
             let size = u64::try_from(size)
-                .map_err(|_| AsmError::new(line, ".space size must be non-negative"))?;
-            layout.advance(size, line)?;
+                .map_err(|_| AsmError::at(line, column, ".space size must be non-negative"))?;
+            layout.advance(size, line, column)?;
         }
         Directive::Ascii(strings) => {
             let size = strings.iter().map(|s| s.len() as u64).sum::<u64>();
-            layout.advance(size, line)?;
+            layout.advance(size, line, column)?;
         }
         Directive::Asciz(strings) => {
             let size = strings.iter().map(|s| s.len() as u64 + 1).sum::<u64>();
-            layout.advance(size, line)?;
+            layout.advance(size, line, column)?;
         }
         Directive::Equ { .. } | Directive::Ignored | Directive::OptionC => {}
     }
@@ -409,6 +417,7 @@ struct EvalContext<'a> {
     pc: u64,
     order: usize,
     line: usize,
+    column: usize,
     allow_labels: bool,
     pcrel_records: Option<&'a HashMap<(usize, u64), PcrelRecord>>,
     last_pcrel: Option<&'a HashMap<usize, PcrelRecord>>,
@@ -425,6 +434,7 @@ fn eval_in_layout(
     expr: &Expr,
     order: usize,
     line: usize,
+    column: usize,
 ) -> Result<i128, AsmError> {
     let ctx = EvalContext {
         layout,
@@ -432,6 +442,7 @@ fn eval_in_layout(
         pc: layout.address()?,
         order,
         line,
+        column,
         allow_labels: true,
         pcrel_records: None,
         last_pcrel: None,
@@ -446,6 +457,7 @@ fn eval_expr(
 ) -> Result<i128, AsmError> {
     match expr {
         Expr::Const(value) => Ok(*value),
+        Expr::CurrentLocation => Ok(ctx.pc as i128),
         Expr::Symbol(name) => resolve_symbol(ctx, name, resolving),
         Expr::Local { number, forward } => resolve_local(ctx, *number, *forward),
         Expr::Unary { op, value } => {
@@ -454,7 +466,7 @@ fn eval_expr(
                 UnaryOp::Plus => Ok(value),
                 UnaryOp::Neg => value
                     .checked_neg()
-                    .ok_or_else(|| AsmError::new(ctx.line, "expression overflows i128")),
+                    .ok_or_else(|| AsmError::at(ctx.line, ctx.column, "expression overflows i128")),
             }
         }
         Expr::Binary { op, lhs, rhs } => {
@@ -463,19 +475,24 @@ fn eval_expr(
             match op {
                 BinaryOp::Add => lhs
                     .checked_add(rhs)
-                    .ok_or_else(|| AsmError::new(ctx.line, "expression overflows i128")),
+                    .ok_or_else(|| AsmError::at(ctx.line, ctx.column, "expression overflows i128")),
                 BinaryOp::Sub => lhs
                     .checked_sub(rhs)
-                    .ok_or_else(|| AsmError::new(ctx.line, "expression overflows i128")),
+                    .ok_or_else(|| AsmError::at(ctx.line, ctx.column, "expression overflows i128")),
                 BinaryOp::Mul => lhs
                     .checked_mul(rhs)
-                    .ok_or_else(|| AsmError::new(ctx.line, "expression overflows i128")),
+                    .ok_or_else(|| AsmError::at(ctx.line, ctx.column, "expression overflows i128")),
                 BinaryOp::Div => {
                     if rhs == 0 {
-                        Err(AsmError::new(ctx.line, "division by zero in expression"))
+                        Err(AsmError::at(
+                            ctx.line,
+                            ctx.column,
+                            "division by zero in expression",
+                        ))
                     } else {
-                        lhs.checked_div(rhs)
-                            .ok_or_else(|| AsmError::new(ctx.line, "division overflows i128"))
+                        lhs.checked_div(rhs).ok_or_else(|| {
+                            AsmError::at(ctx.line, ctx.column, "division overflows i128")
+                        })
                     }
                 }
             }
@@ -507,16 +524,18 @@ fn resolve_symbol(
         if ctx.allow_labels {
             return Ok(label.address as i128);
         }
-        return Err(AsmError::new(
+        return Err(AsmError::at(
             ctx.line,
+            ctx.column,
             format!("symbol `{name}` has no absolute value at layout time"),
         ));
     }
 
     if let Some(value) = ctx.layout.equs.get(name) {
         if resolving.iter().any(|n| n == name) {
-            return Err(AsmError::new(
+            return Err(AsmError::at(
                 ctx.line,
+                ctx.column,
                 format!("recursive `.equ` definition involving `{name}`"),
             ));
         }
@@ -526,16 +545,18 @@ fn resolve_symbol(
         return result;
     }
 
-    Err(AsmError::new(
+    Err(AsmError::at(
         ctx.line,
+        ctx.column,
         format!("undefined symbol `{name}`"),
     ))
 }
 
 fn resolve_local(ctx: &EvalContext<'_>, number: u32, forward: bool) -> Result<i128, AsmError> {
     if !ctx.allow_labels {
-        return Err(AsmError::new(
+        return Err(AsmError::at(
             ctx.line,
+            ctx.column,
             format!(
                 "local label `{number}{}` is not a constant",
                 if forward { "f" } else { "b" }
@@ -543,8 +564,9 @@ fn resolve_local(ctx: &EvalContext<'_>, number: u32, forward: bool) -> Result<i1
         ));
     }
     let candidates = ctx.layout.local_labels.get(&number).ok_or_else(|| {
-        AsmError::new(
+        AsmError::at(
             ctx.line,
+            ctx.column,
             format!(
                 "undefined local label `{number}{}`",
                 if forward { "f" } else { "b" }
@@ -565,8 +587,9 @@ fn resolve_local(ctx: &EvalContext<'_>, number: u32, forward: bool) -> Result<i1
     };
 
     chosen.map(|label| label.address as i128).ok_or_else(|| {
-        AsmError::new(
+        AsmError::at(
             ctx.line,
+            ctx.column,
             format!(
                 "undefined local label `{number}{}` (wrong direction or section)",
                 if forward { "f" } else { "b" }
@@ -581,9 +604,13 @@ fn eval_pcrel_lo(
     resolving: &mut Vec<String>,
 ) -> Result<i128, AsmError> {
     let anchor = eval_expr(ctx, value, resolving)?;
-    let records = ctx
-        .pcrel_records
-        .ok_or_else(|| AsmError::new(ctx.line, "%pcrel_lo is not valid in this context"))?;
+    let records = ctx.pcrel_records.ok_or_else(|| {
+        AsmError::at(
+            ctx.line,
+            ctx.column,
+            "%pcrel_lo is not valid in this context",
+        )
+    })?;
 
     if let Ok(anchor_u64) = u64::try_from(anchor)
         && let Some(record) = records.get(&(ctx.section, anchor_u64))
@@ -600,8 +627,9 @@ fn eval_pcrel_lo(
         return Ok(low_part(last.target - last.pc as i128));
     }
 
-    Err(AsmError::new(
+    Err(AsmError::at(
         ctx.line,
+        ctx.column,
         format!("%pcrel_lo operand resolves to {anchor:#x}, which has no matching %pcrel_hi"),
     ))
 }
@@ -627,6 +655,7 @@ fn instruction_size(
     address: u64,
     order: usize,
     line: usize,
+    column: usize,
 ) -> Result<u64, AsmError> {
     if is_compressed_mnemonic(&instruction.mnemonic) {
         return Ok(C_INSN_SIZE);
@@ -634,26 +663,31 @@ fn instruction_size(
     match instruction.mnemonic.as_str() {
         "li" => {
             if instruction.operands.len() != 2 {
-                return Err(AsmError::new(line, "`li` expects two operands"));
+                return Err(AsmError::at(line, column, "`li` expects two operands"));
             }
-            let expr = expect_expr(&instruction.operands[1], line)?;
+            let expr = expect_expr(&instruction.operands[1], line, column)?;
             let ctx = EvalContext {
                 layout,
                 section,
                 pc: address,
                 order,
                 line,
+                column,
                 allow_labels: false,
                 pcrel_records: None,
                 last_pcrel: None,
             };
             let value = eval_expr(&ctx, expr, &mut Vec::new()).map_err(|_| {
-                AsmError::new(line, "`li` requires an absolute constant expression")
+                AsmError::at(
+                    line,
+                    column,
+                    "`li` requires an absolute constant expression",
+                )
             })?;
-            check_li_range(value, target.xlen, line)?;
+            check_li_range(value, target.xlen, line, column)?;
             let value = normalize_constant(value, target.xlen);
             Ok(load_const_ops(
-                reg_from_operand(&instruction.operands[0], line)?,
+                reg_from_operand(&instruction.operands[0], line, column)?,
                 value,
                 target.xlen,
                 true,
@@ -663,15 +697,16 @@ fn instruction_size(
         }
         "la" | "lla" => {
             if instruction.operands.len() != 2 {
-                return Err(AsmError::new(line, "`la` expects two operands"));
+                return Err(AsmError::at(line, column, "`la` expects two operands"));
             }
-            let expr = expect_expr(&instruction.operands[1], line)?;
+            let expr = expect_expr(&instruction.operands[1], line, column)?;
             let ctx = EvalContext {
                 layout,
                 section,
                 pc: address,
                 order,
                 line,
+                column,
                 allow_labels: false,
                 pcrel_records: None,
                 last_pcrel: None,
@@ -679,7 +714,7 @@ fn instruction_size(
             if let Ok(value) = eval_expr(&ctx, expr, &mut Vec::new()) {
                 let value = normalize_constant(value, target.xlen);
                 Ok(load_const_ops(
-                    reg_from_operand(&instruction.operands[0], line)?,
+                    reg_from_operand(&instruction.operands[0], line, column)?,
                     value,
                     target.xlen,
                     false,
@@ -700,10 +735,11 @@ fn instruction_size(
     }
 }
 
-fn check_li_range(value: i128, xlen: Xlen, line: usize) -> Result<(), AsmError> {
+fn check_li_range(value: i128, xlen: Xlen, line: usize, column: usize) -> Result<(), AsmError> {
     if xlen == Xlen::X32 && !(-(1i128 << 31)..=(i128::from(u32::MAX))).contains(&value) {
-        return Err(AsmError::new(
+        return Err(AsmError::at(
             line,
+            column,
             format!("RV32 `li` constant {value} is out of range (-2147483648..=4294967295)"),
         ));
     }
@@ -813,6 +849,7 @@ fn emit_pass(
                     layout,
                     index,
                     statement.line,
+                    statement.column,
                     target.extensions.contains(Extensions::C),
                 )?;
             }
@@ -820,14 +857,18 @@ fn emit_pass(
                 let base = sections[current_section].base_address;
                 let offset = sections[current_section].data.len() as u64;
                 let address = base.checked_add(offset).ok_or_else(|| {
-                    AsmError::new(statement.line, "instruction address overflows u64")
+                    AsmError::at(
+                        statement.line,
+                        statement.column,
+                        "instruction address overflows u64",
+                    )
                 })?;
                 let alignment = if target.extensions.contains(Extensions::C) {
                     C_INSN_SIZE
                 } else {
                     INSN_SIZE
                 };
-                check_instruction_address(address, alignment, statement.line)?;
+                check_instruction_address(address, alignment, statement.line, statement.column)?;
 
                 let mut encoder = Encoder {
                     layout,
@@ -835,14 +876,16 @@ fn emit_pass(
                     section: current_section,
                     order: index,
                     line: statement.line,
+                    column: statement.column,
                     records: &mut records,
                     last_pcrel: &mut last_pcrel,
                 };
                 let bytes = encoder.encode_bytes(instruction, address)?;
                 let actual_size = bytes.len() as u64;
                 if actual_size != instruction_sizes[index] {
-                    return Err(AsmError::new(
+                    return Err(AsmError::at(
                         statement.line,
+                        statement.column,
                         format!(
                             "internal error: instruction `{}` predicted {} bytes but encoded {}",
                             instruction.mnemonic, instruction_sizes[index], actual_size
@@ -851,20 +894,6 @@ fn emit_pass(
                 }
                 sections[current_section].data.extend_from_slice(&bytes);
             }
-        }
-    }
-
-    // Pad `.text` to the target instruction alignment with NOPs.
-    if let Some(text) = sections.iter_mut().find(|section| section.name == ".text") {
-        let expected = layout
-            .sections
-            .iter()
-            .find(|section| section.name == ".text")
-            .map(|section| section.size)
-            .unwrap_or(0);
-        if (text.data.len() as u64) < expected {
-            let padding = expected - text.data.len() as u64;
-            append_code_padding(&mut text.data, padding);
         }
     }
 
@@ -895,6 +924,7 @@ fn emit_directive(
     layout: &Layout,
     order: usize,
     line: usize,
+    column: usize,
     c_enabled: bool,
 ) -> Result<(), AsmError> {
     match directive {
@@ -903,12 +933,13 @@ fn emit_directive(
                 .sections
                 .iter()
                 .position(|section| section.name == *name)
-                .ok_or_else(|| AsmError::new(line, format!("unknown section `{name}`")))?;
+                .ok_or_else(|| AsmError::at(line, column, format!("unknown section `{name}`")))?;
         }
         Directive::OptionC => {
             if !c_enabled {
-                return Err(AsmError::new(
+                return Err(AsmError::at(
                     line,
+                    column,
                     "`.option rvc`/`.option arch, +c` requires a target with the C extension",
                 ));
             }
@@ -923,13 +954,14 @@ fn emit_directive(
             let pc = sections[*current_section]
                 .base_address
                 .checked_add(offset)
-                .ok_or_else(|| AsmError::new(line, "directive address overflows u64"))?;
+                .ok_or_else(|| AsmError::at(line, column, "directive address overflows u64"))?;
             let ctx = EvalContext {
                 layout,
                 section: *current_section,
                 pc,
                 order,
                 line,
+                column,
                 allow_labels: true,
                 pcrel_records: None,
                 last_pcrel: None,
@@ -940,13 +972,15 @@ fn emit_directive(
                 let power = u32::try_from(value)
                     .ok()
                     .filter(|p| *p < 64)
-                    .ok_or_else(|| AsmError::new(line, ".align power must be in 0..63"))?;
+                    .ok_or_else(|| AsmError::at(line, column, ".align power must be in 0..63"))?;
                 1u64 << power
             } else {
                 u64::try_from(value)
                     .ok()
                     .filter(|a| *a > 0)
-                    .ok_or_else(|| AsmError::new(line, ".balign alignment must be positive"))?
+                    .ok_or_else(|| {
+                        AsmError::at(line, column, ".balign alignment must be positive")
+                    })?
             };
             let padding = padding_for(offset, alignment);
             let explicit_fill = if let Some(fill) = fill {
@@ -968,17 +1002,17 @@ fn emit_directive(
         }
         Directive::Byte(values) => {
             for value in values {
-                let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+                let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
                 let value = eval_expr(&ctx, value, &mut Vec::new())?;
-                check_data_range(value, 8, ".byte", line)?;
+                check_data_range(value, 8, ".byte", line, column)?;
                 sections[*current_section].data.push(value as u8);
             }
         }
         Directive::Short(values) => {
             for value in values {
-                let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+                let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
                 let value = eval_expr(&ctx, value, &mut Vec::new())?;
-                check_data_range(value, 16, ".half", line)?;
+                check_data_range(value, 16, ".half", line, column)?;
                 sections[*current_section]
                     .data
                     .extend_from_slice(&(value as u16).to_le_bytes());
@@ -986,9 +1020,9 @@ fn emit_directive(
         }
         Directive::Word(values) => {
             for value in values {
-                let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+                let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
                 let value = eval_expr(&ctx, value, &mut Vec::new())?;
-                check_data_range(value, 32, ".word", line)?;
+                check_data_range(value, 32, ".word", line, column)?;
                 sections[*current_section]
                     .data
                     .extend_from_slice(&(value as u32).to_le_bytes());
@@ -996,19 +1030,19 @@ fn emit_directive(
         }
         Directive::Dword(values) => {
             for value in values {
-                let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+                let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
                 let value = eval_expr(&ctx, value, &mut Vec::new())?;
-                check_data_range(value, 64, ".dword", line)?;
+                check_data_range(value, 64, ".dword", line, column)?;
                 sections[*current_section]
                     .data
                     .extend_from_slice(&(value as u64).to_le_bytes());
             }
         }
         Directive::Space { size, fill } => {
-            let ctx = directive_ctx(layout, sections, *current_section, order, line)?;
+            let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
             let size = eval_expr(&ctx, size, &mut Vec::new())?;
             let size = usize::try_from(size)
-                .map_err(|_| AsmError::new(line, ".space size must be non-negative"))?;
+                .map_err(|_| AsmError::at(line, column, ".space size must be non-negative"))?;
             let fill = if let Some(fill) = fill {
                 eval_expr(&ctx, fill, &mut Vec::new())? as u8
             } else {
@@ -1043,32 +1077,41 @@ fn directive_ctx<'a>(
     section: usize,
     order: usize,
     line: usize,
+    column: usize,
 ) -> Result<EvalContext<'a>, AsmError> {
     let offset = sections[section].data.len() as u64;
     let pc = sections[section]
         .base_address
         .checked_add(offset)
-        .ok_or_else(|| AsmError::new(line, "directive address overflows u64"))?;
+        .ok_or_else(|| AsmError::at(line, column, "directive address overflows u64"))?;
     Ok(EvalContext {
         layout,
         section,
         pc,
         order,
         line,
+        column,
         allow_labels: true,
         pcrel_records: None,
         last_pcrel: None,
     })
 }
 
-fn check_data_range(value: i128, bits: u32, directive: &str, line: usize) -> Result<(), AsmError> {
+fn check_data_range(
+    value: i128,
+    bits: u32,
+    directive: &str,
+    line: usize,
+    column: usize,
+) -> Result<(), AsmError> {
     let signed_min = -(1i128 << (bits - 1));
     let unsigned_max = (1i128 << bits) - 1;
     if (signed_min..=unsigned_max).contains(&value) {
         Ok(())
     } else {
-        Err(AsmError::new(
+        Err(AsmError::at(
             line,
+            column,
             format!("{directive} value {value} is out of range ({signed_min}..={unsigned_max})"),
         ))
     }
@@ -1080,13 +1123,14 @@ struct Encoder<'a> {
     section: usize,
     order: usize,
     line: usize,
+    column: usize,
     records: &'a mut HashMap<(usize, u64), PcrelRecord>,
     last_pcrel: &'a mut HashMap<usize, PcrelRecord>,
 }
 
 impl Encoder<'_> {
     fn err(&self, message: impl Into<String>) -> AsmError {
-        AsmError::new(self.line, message)
+        AsmError::at(self.line, self.column, message)
     }
 
     fn eval(&self, expr: &Expr, pc: u64) -> Result<i128, AsmError> {
@@ -1096,6 +1140,7 @@ impl Encoder<'_> {
             pc,
             order: self.order,
             line: self.line,
+            column: self.column,
             allow_labels: true,
             pcrel_records: Some(self.records),
             last_pcrel: Some(self.last_pcrel),
@@ -1110,6 +1155,7 @@ impl Encoder<'_> {
             pc: 0,
             order: self.order,
             line: self.line,
+            column: self.column,
             allow_labels: false,
             pcrel_records: None,
             last_pcrel: None,
@@ -1570,7 +1616,7 @@ impl Encoder<'_> {
         let value = self
             .eval_constant(expr)
             .map_err(|_| self.err("`li` requires an absolute constant expression"))?;
-        check_li_range(value, self.target.xlen, self.line)?;
+        check_li_range(value, self.target.xlen, self.line, self.column)?;
         let value = normalize_constant(value, self.target.xlen);
         Ok(load_const_ops(rd, value, self.target.xlen, true))
     }
@@ -2523,21 +2569,23 @@ impl Encoder<'_> {
 // Low-level encoders and operand helpers
 // ---------------------------------------------------------------------------
 
-fn reg_from_operand(operand: &Operand, line: usize) -> Result<u8, AsmError> {
+fn reg_from_operand(operand: &Operand, line: usize, column: usize) -> Result<u8, AsmError> {
     match operand {
         Operand::Reg(reg) => Ok(reg.0),
-        other => Err(AsmError::new(
+        other => Err(AsmError::at(
             line,
+            column,
             format!("expected a register operand, got {other:?}"),
         )),
     }
 }
 
-fn expect_expr(operand: &Operand, line: usize) -> Result<&Expr, AsmError> {
+fn expect_expr(operand: &Operand, line: usize, column: usize) -> Result<&Expr, AsmError> {
     match operand {
         Operand::Expr(expr) => Ok(expr),
-        other => Err(AsmError::new(
+        other => Err(AsmError::at(
             line,
+            column,
             format!("expected an expression operand, got {other:?}"),
         )),
     }
