@@ -1212,7 +1212,7 @@ fn encode_branch_a32(
     }
 
     let imm = disp >> 2;
-    if imm < -(1 << 23) || imm >= (1 << 23) {
+    if !(-(1 << 23)..(1 << 23)).contains(&imm) {
         return Err(AsmError::new(line, "branch target out of range"));
     }
 
@@ -1266,7 +1266,7 @@ fn encode_push_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_pre(true)
                     .with_writeback(true)
                     .with_rn(u4::new(13))
-                    .with_reglist(*mask as u16);
+                    .with_reglist(*mask);
                 Ok(emit32(enc.raw_value()))
             }
         }
@@ -1297,7 +1297,7 @@ fn encode_pop_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_writeback(true)
                     .with_load(true)
                     .with_rn(u4::new(13))
-                    .with_reglist(*mask as u16);
+                    .with_reglist(*mask);
                 Ok(emit32(enc.raw_value()))
             }
         }
@@ -1944,7 +1944,7 @@ fn encode_bfi_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let msb = *lsb as u8 + *width as u8 - 1;
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
-                .with_op1(u7::new(0b0111_110))
+                .with_op1(u7::new(0b011_1110))
                 .with_msb_or_width(u5::new(msb))
                 .with_rd(*rd)
                 .with_lsb(u5::new(*lsb as u8))
@@ -1963,7 +1963,7 @@ fn encode_bfc_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let msb = *lsb as u8 + *width as u8 - 1;
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
-                .with_op1(u7::new(0b0111_110))
+                .with_op1(u7::new(0b011_1110))
                 .with_msb_or_width(u5::new(msb))
                 .with_rd(*rd)
                 .with_lsb(u5::new(*lsb as u8))
@@ -1986,9 +1986,9 @@ fn encode_bfx_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         ] => {
             let widthm1 = *width as u8 - 1;
             let op1 = if inst.mnemonic == Mnemonic::Sbfx {
-                0b0111_101u8
+                0b011_1101_u8
             } else {
-                0b0111_111
+                0b011_1111
             };
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))

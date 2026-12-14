@@ -51,7 +51,7 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>, AsmError> {
             // Collapse multiple newlines and don't emit if last token was newline
             if tokens
                 .last()
-                .map_or(true, |t: &Token| t.kind != TokenKind::Newline)
+                .is_none_or(|t: &Token| t.kind != TokenKind::Newline)
             {
                 tokens.push(Token {
                     kind: TokenKind::Newline,
@@ -211,7 +211,7 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>, AsmError> {
     }
 
     // Ensure we end with newline + eof
-    if tokens.last().map_or(true, |t| t.kind != TokenKind::Newline) {
+    if tokens.last().is_none_or(|t| t.kind != TokenKind::Newline) {
         tokens.push(Token {
             kind: TokenKind::Newline,
             line,

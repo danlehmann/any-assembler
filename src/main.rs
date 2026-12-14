@@ -59,8 +59,6 @@ fn main() {
     let default_isa = isa.unwrap_or_else(|| {
         if source.contains(".thumb") {
             Isa::Thumb
-        } else if source.contains(".arm") {
-            Isa::A32
         } else {
             Isa::A32
         }

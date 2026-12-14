@@ -152,54 +152,51 @@ impl<'a> Parser<'a> {
 
     fn parse_line(&mut self, stmts: &mut Vec<Statement>) -> Result<(), AsmError> {
         // Check for label: ident followed by colon
-        if let TokenKind::Ident(ref name) = self.peek_kind().clone() {
-            if !name.starts_with('.') {
-                if let Some(Token {
-                    kind: TokenKind::Colon,
-                    ..
-                }) = self.tokens.get(self.pos + 1)
-                {
-                    let label = name.clone();
-                    let line = self.line();
-                    self.advance(); // ident
-                    self.advance(); // colon
-                    stmts.push(Statement::Label(label, line));
-
-                    if self.at_end_of_statement() {
-                        return Ok(());
-                    }
-                    // Fall through to parse instruction/directive on same line
-                }
-            }
-        }
-
-        // Check for numeric (local) label: number followed by colon
-        if let TokenKind::Number(n) = *self.peek_kind() {
-            if let Some(Token {
+        if let TokenKind::Ident(ref name) = self.peek_kind().clone()
+            && !name.starts_with('.')
+            && let Some(Token {
                 kind: TokenKind::Colon,
                 ..
             }) = self.tokens.get(self.pos + 1)
-            {
-                let label = n.to_string();
-                let line = self.line();
-                self.advance(); // number
-                self.advance(); // colon
-                stmts.push(Statement::Label(label, line));
+        {
+            let label = name.clone();
+            let line = self.line();
+            self.advance(); // ident
+            self.advance(); // colon
+            stmts.push(Statement::Label(label, line));
 
-                if self.at_end_of_statement() {
-                    return Ok(());
-                }
+            if self.at_end_of_statement() {
+                return Ok(());
+            }
+            // Fall through to parse instruction/directive on same line
+        }
+
+        // Check for numeric (local) label: number followed by colon
+        if let TokenKind::Number(n) = *self.peek_kind()
+            && let Some(Token {
+                kind: TokenKind::Colon,
+                ..
+            }) = self.tokens.get(self.pos + 1)
+        {
+            let label = n.to_string();
+            let line = self.line();
+            self.advance(); // number
+            self.advance(); // colon
+            stmts.push(Statement::Label(label, line));
+
+            if self.at_end_of_statement() {
+                return Ok(());
             }
         }
 
         // Check for directive
-        if let TokenKind::Ident(ref name) = self.peek_kind().clone() {
-            if name.starts_with('.') {
-                let line = self.line();
-                let dir = self.parse_directive()?;
-                stmts.push(Statement::Directive(dir, line));
-                return Ok(());
-            }
+        if let TokenKind::Ident(ref name) = self.peek_kind().clone()
+            && name.starts_with('.')
+        {
+            let line = self.line();
+            let dir = self.parse_directive()?;
+            stmts.push(Statement::Directive(dir, line));
+            return Ok(());
         }
 
         // Parse instruction
@@ -280,7 +277,7 @@ impl<'a> Parser<'a> {
             ".arm" | ".code32" => Ok(Directive::Arm),
             ".syntax" => {
                 let syntax = self.parse_ident()?;
-                if syntax.to_ascii_lowercase() == "unified" {
+                if syntax.eq_ignore_ascii_case("unified") {
                     Ok(Directive::SyntaxUnified)
                 } else {
                     Err(AsmError::new(
@@ -477,19 +474,19 @@ impl<'a> Parser<'a> {
             operands.push(op);
 
             // Check for ! (writeback) after a register operand (for LDM/STM)
-            if let Some(&Operand::Reg(_)) = operands.last() {
-                if self.eat(&TokenKind::Bang) {
-                    writeback = true;
-                }
+            if let Some(&Operand::Reg(_)) = operands.last()
+                && self.eat(&TokenKind::Bang)
+            {
+                writeback = true;
             }
 
             // Check for shift suffix on the last register operand
-            if let Some(&Operand::Reg(reg)) = operands.last() {
-                if self.peek_is_comma_shift() {
-                    self.advance(); // consume comma
-                    let shifted = self.parse_shift(reg)?;
-                    *operands.last_mut().unwrap() = shifted;
-                }
+            if let Some(&Operand::Reg(reg)) = operands.last()
+                && self.peek_is_comma_shift()
+            {
+                self.advance(); // consume comma
+                let shifted = self.parse_shift(reg)?;
+                *operands.last_mut().unwrap() = shifted;
             }
         }
 
@@ -510,10 +507,10 @@ impl<'a> Parser<'a> {
         if !matches!(self.peek_kind(), TokenKind::Comma) {
             return false;
         }
-        if let Some(t) = self.tokens.get(self.pos + 1) {
-            if let TokenKind::Ident(ref s) = t.kind {
-                return is_shift_type(s);
-            }
+        if let Some(t) = self.tokens.get(self.pos + 1)
+            && let TokenKind::Ident(ref s) = t.kind
+        {
+            return is_shift_type(s);
         }
         false
     }
@@ -846,13 +843,13 @@ impl<'a> Parser<'a> {
                     kind: TokenKind::Ident(dir),
                     ..
                 }) = self.tokens.get(self.pos + 1)
+                    && (dir == "f" || dir == "b")
+                    && n >= 0
                 {
-                    if (dir == "f" || dir == "b") && n >= 0 {
-                        let is_forward = dir == "f";
-                        self.advance(); // number
-                        self.advance(); // f/b
-                        return Ok(Expr::LocalLabel(n as u32, is_forward));
-                    }
+                    let is_forward = dir == "f";
+                    self.advance(); // number
+                    self.advance(); // f/b
+                    return Ok(Expr::LocalLabel(n as u32, is_forward));
                 }
                 self.advance();
                 Ok(Expr::Num(n))
@@ -885,15 +882,15 @@ impl<'a> Parser<'a> {
                     TokenKind::Number(int_part) => {
                         self.advance();
                         // Check if next token is a dot-suffix like ".0", ".5", etc.
-                        if let TokenKind::Ident(ref s) = self.peek_kind().clone() {
-                            if s.starts_with('.') {
-                                // Try to parse as float: combine int_part + suffix
-                                let float_str = format!("{}{}", int_part, s);
-                                if let Ok(val) = float_str.parse::<f64>() {
-                                    self.advance(); // consume the dot-suffix ident
-                                    let val = if neg { -val } else { val };
-                                    return Ok(Operand::FpImm(val));
-                                }
+                        if let TokenKind::Ident(ref s) = self.peek_kind().clone()
+                            && s.starts_with('.')
+                        {
+                            // Try to parse as float: combine int_part + suffix
+                            let float_str = format!("{}{}", int_part, s);
+                            if let Ok(val) = float_str.parse::<f64>() {
+                                self.advance(); // consume the dot-suffix ident
+                                let val = if neg { -val } else { val };
+                                return Ok(Operand::FpImm(val));
                             }
                         }
                         // Plain integer immediate
@@ -1226,20 +1223,16 @@ fn parse_fp_suffix(tail: &str) -> Option<FpSuffix> {
     }
 }
 
-fn parse_mnemonic(
-    raw: &str,
-    line: usize,
-) -> Result<
-    (
-        Mnemonic,
-        Option<Condition>,
-        bool,
-        bool,
-        Option<FpSize>,
-        Option<VcvtKind>,
-    ),
-    AsmError,
-> {
+type ParsedMnemonic = (
+    Mnemonic,
+    Option<Condition>,
+    bool,
+    bool,
+    Option<FpSize>,
+    Option<VcvtKind>,
+);
+
+fn parse_mnemonic(raw: &str, line: usize) -> Result<ParsedMnemonic, AsmError> {
     let upper = raw.to_ascii_uppercase();
 
     // Split width suffix (.W, .N) — but only if not a VFP suffix.
@@ -1351,10 +1344,9 @@ fn parse_dreg(s: &str) -> Option<u8> {
 fn parse_cpsr_spsr(name: &str) -> Option<u8> {
     let (base, rest) = if let Some(suffix) = name.strip_prefix("CPSR") {
         (0x80u8, suffix) // R=0
-    } else if let Some(suffix) = name.strip_prefix("SPSR") {
-        (0x90u8, suffix) // R=1
     } else {
-        return None;
+        let suffix = name.strip_prefix("SPSR")?;
+        (0x90u8, suffix) // R=1
     };
 
     if rest.is_empty() {

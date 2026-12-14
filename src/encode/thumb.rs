@@ -569,7 +569,7 @@ fn thumb_expand_imm_encoding(value: u32) -> Option<u16> {
     // Case 5: rotated 1:imm7
     for rot in 8u32..=31 {
         let unrotated = value.rotate_left(rot);
-        if unrotated >= 0x80 && unrotated <= 0xFF {
+        if (0x80..=0xFF).contains(&unrotated) {
             let imm12 = (rot << 7) | (unrotated & 0x7F);
             return Some(imm12 as u16);
         }
@@ -659,13 +659,21 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                         let v = *imm as u32;
                         if rd.value() == 13 && rn.value() == 13 {
                             // ADD/SUB SP, SP, #imm7*4 (Format 13: 0..508)
-                            if v % 4 == 0 && v <= 508 { 2 } else { 4 }
+                            if v.is_multiple_of(4) && v <= 508 {
+                                2
+                            } else {
+                                4
+                            }
                         } else if rn.value() == 13
                             && rd.value() <= 7
                             && matches!(inst.mnemonic, Add)
                         {
                             // ADD Rd, SP, #imm8*4 (Format 12: 0..1020)
-                            if v % 4 == 0 && v <= 1020 { 2 } else { 4 }
+                            if v.is_multiple_of(4) && v <= 1020 {
+                                2
+                            } else {
+                                4
+                            }
                         } else if (inst.set_flags || inst.condition.is_some())
                             && rd.value() <= 7
                             && rn == rd
@@ -743,14 +751,14 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                 }
                 match inst.mnemonic {
                     Ldr | Str if base.value() == 13 => {
-                        if *imm < 0 || *imm > 1020 || (*imm as u32) % 4 != 0 {
+                        if *imm < 0 || *imm > 1020 || !(*imm as u32).is_multiple_of(4) {
                             4
                         } else {
                             2
                         }
                     }
                     Ldr | Str => {
-                        if *imm < 0 || *imm > 124 || (*imm as u32) % 4 != 0 {
+                        if *imm < 0 || *imm > 124 || !(*imm as u32).is_multiple_of(4) {
                             4
                         } else {
                             2
@@ -763,13 +771,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                             2
                         }
                     }
-                    Ldrh | Strh => {
-                        if *imm < 0 || *imm > 62 || (*imm as u32) % 2 != 0 {
-                            4
-                        } else {
-                            2
-                        }
-                    }
+                    Ldrh | Strh if (*imm < 0 || *imm > 62 || !(*imm as u32).is_multiple_of(2)) => 4,
                     _ => 2,
                 }
             }
@@ -902,10 +904,10 @@ pub fn encode_thumb(
             // If narrow ADR failed for a low register, don't fall through to wide
             // (size was predicted as 2 bytes, wide would produce 4)
             if result.is_err() {
-                if let [Operand::Reg(rd), _] = inst.operands.as_slice() {
-                    if rd.value() <= 7 {
-                        return result;
-                    }
+                if let [Operand::Reg(rd), _] = inst.operands.as_slice()
+                    && rd.value() <= 7
+                {
+                    return result;
                 }
                 // High register: use wide encoding
                 return encode_adr_wide(inst, offset, symbols, equs, local_labels, section);
@@ -1203,7 +1205,7 @@ fn require_lo(r: u4, line: usize, ctx: &str) -> Result<u3, AsmError> {
 }
 
 fn imm_u8(val: i64, line: usize) -> Result<u8, AsmError> {
-    if val < 0 || val > 255 {
+    if !(0..=255).contains(&val) {
         Err(AsmError::new(
             line,
             format!("immediate {val} out of range 0..255"),
@@ -1268,7 +1270,7 @@ fn encode_add(
         // ADD Rd, SP, #imm8 (Format 12)
         [Operand::Reg(rd), Operand::Reg(SP), Operand::Imm(imm)] if rd.value() <= 7 => {
             let scaled = *imm as u32;
-            if scaled % 4 != 0 || scaled > 1020 {
+            if !scaled.is_multiple_of(4) || scaled > 1020 {
                 return Err(AsmError::new(
                     line,
                     "ADD Rd, SP, #imm: immediate must be 0..1020, word-aligned",
@@ -1285,7 +1287,7 @@ fn encode_add(
         [Operand::Reg(SP), Operand::Reg(SP), Operand::Imm(imm)]
         | [Operand::Reg(SP), Operand::Imm(imm)] => {
             let scaled = *imm as u32;
-            if scaled % 4 != 0 || scaled > 508 {
+            if !scaled.is_multiple_of(4) || scaled > 508 {
                 return Err(AsmError::new(
                     line,
                     "ADD SP, #imm: immediate must be 0..508, word-aligned",
@@ -1399,7 +1401,7 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         [Operand::Reg(SP), Operand::Reg(SP), Operand::Imm(imm)]
         | [Operand::Reg(SP), Operand::Imm(imm)] => {
             let scaled = *imm as u32;
-            if scaled % 4 != 0 || scaled > 508 {
+            if !scaled.is_multiple_of(4) || scaled > 508 {
                 return Err(AsmError::new(
                     line,
                     "SUB SP, #imm: immediate must be 0..508, word-aligned",
@@ -1649,7 +1651,7 @@ fn encode_ldr(
             },
         ] if rt.value() <= 7 && base.value() <= 7 && base.value() != 13 => {
             let val = *imm as u32;
-            if val % 4 != 0 || val > 124 {
+            if !val.is_multiple_of(4) || val > 124 {
                 return Err(AsmError::new(
                     line,
                     "LDR [Rn, #imm]: offset must be 0..124, word-aligned",
@@ -1673,7 +1675,7 @@ fn encode_ldr(
             },
         ] if rt.value() <= 7 => {
             let val = *imm as u32;
-            if val % 4 != 0 || val > 1020 {
+            if !val.is_multiple_of(4) || val > 1020 {
                 return Err(AsmError::new(
                     line,
                     "LDR [SP, #imm]: offset must be 0..1020, word-aligned",
@@ -1741,7 +1743,7 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             },
         ] if rt.value() <= 7 && base.value() <= 7 && base.value() != 13 => {
             let val = *imm as u32;
-            if val % 4 != 0 || val > 124 {
+            if !val.is_multiple_of(4) || val > 124 {
                 return Err(AsmError::new(
                     line,
                     "STR [Rn, #imm]: offset must be 0..124, word-aligned",
@@ -1764,7 +1766,7 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             },
         ] if rt.value() <= 7 => {
             let val = *imm as u32;
-            if val % 4 != 0 || val > 1020 {
+            if !val.is_multiple_of(4) || val > 1020 {
                 return Err(AsmError::new(
                     line,
                     "STR [SP, #imm]: offset must be 0..1020, word-aligned",
@@ -1899,7 +1901,7 @@ fn encode_ldrh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             },
         ] if rt.value() <= 7 && base.value() <= 7 => {
             let val = *imm as u32;
-            if val % 2 != 0 || val > 62 {
+            if !val.is_multiple_of(2) || val > 62 {
                 return Err(AsmError::new(
                     line,
                     "LDRH: offset must be 0..62, halfword-aligned",
@@ -1945,7 +1947,7 @@ fn encode_strh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             },
         ] if rt.value() <= 7 && base.value() <= 7 => {
             let val = *imm as u32;
-            if val % 2 != 0 || val > 62 {
+            if !val.is_multiple_of(2) || val > 62 {
                 return Err(AsmError::new(
                     line,
                     "STRH: offset must be 0..62, halfword-aligned",
@@ -2043,7 +2045,7 @@ fn encode_branch(
             return Err(AsmError::new(line, "branch target not halfword-aligned"));
         }
         let imm = disp / 2;
-        if imm < -128 || imm > 127 {
+        if !(-128..=127).contains(&imm) {
             return Err(AsmError::new(
                 line,
                 format!("conditional branch out of range: offset {disp}"),
@@ -2061,7 +2063,7 @@ fn encode_branch(
             return Err(AsmError::new(line, "branch target not halfword-aligned"));
         }
         let imm = disp / 2;
-        if imm < -1024 || imm > 1023 {
+        if !(-1024..=1023).contains(&imm) {
             return Err(AsmError::new(
                 line,
                 format!("unconditional branch out of range: offset {disp}"),
@@ -2097,7 +2099,7 @@ fn encode_bl(
     }
 
     // 25-bit signed range: +-16MB
-    if disp < -(1 << 24) || disp >= (1 << 24) {
+    if !(-(1 << 24)..(1 << 24)).contains(&disp) {
         return Err(AsmError::new(line, "BL target out of range"));
     }
 
@@ -2340,7 +2342,7 @@ fn encode_cbz_cbnz(
         .with_op(inst.mnemonic == Mnemonic::Cbnz)
         .with_i(i != 0)
         .with_imm5(u5::new(imm5 as u8))
-        .with_rn(u3::new(rn.value() as u8));
+        .with_rn(u3::new(rn.value()));
     Ok(emit16(hw.raw_value()))
 }
 
@@ -2790,7 +2792,7 @@ fn encode_t2_ldr_str(
             let rn = *base;
             let imm_val = *imm;
 
-            if *pre_index && !*writeback && imm_val >= 0 && imm_val <= 4095 {
+            if *pre_index && !*writeback && (0..=4095).contains(&imm_val) {
                 // T3 encoding: positive offset, imm12
                 let hw1 = T2Hw1Rn::ZERO.with_prefix(t3_prefix).with_rn(rn);
                 let hw2 = T2RtImm12::ZERO
@@ -3063,7 +3065,7 @@ fn encode_t2_branch(
     if let Some(cond) = inst.condition {
         // Conditional B.W: ±1MB range (20-bit signed offset)
         let imm = disp >> 1;
-        if imm < -(1 << 19) || imm >= (1 << 19) {
+        if !(-(1 << 19)..(1 << 19)).contains(&imm) {
             return Err(AsmError::new(
                 line,
                 "conditional B.W: target out of range (±1MB)",
@@ -3090,7 +3092,7 @@ fn encode_t2_branch(
     } else {
         // Unconditional B.W: ±16MB range (24-bit signed offset)
         let imm = disp >> 1;
-        if imm < -(1 << 23) || imm >= (1 << 23) {
+        if !(-(1 << 23)..(1 << 23)).contains(&imm) {
             return Err(AsmError::new(line, "B.W: target out of range (±16MB)"));
         }
         let offset_u = disp as u32;
@@ -3821,7 +3823,7 @@ fn encode_t2_ldr_str_unpriv(inst: &Instruction) -> Result<EncodedInst, AsmError>
             ));
         }
     };
-    if imm < 0 || imm > 255 {
+    if !(0..=255).contains(&imm) {
         return Err(AsmError::new(
             line,
             "unprivileged LDR/STR: offset must be 0..255",
@@ -3872,13 +3874,13 @@ fn encode_t2_preload(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     } else {
         0xF91
     };
-    if imm >= 0 && imm <= 4095 {
+    if (0..=4095).contains(&imm) {
         let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(pos_prefix)).with_rn(rn);
         let hw2 = T2RtImm12::ZERO
             .with_rt(u4::new(0xF))
             .with_imm12(u12::new(imm as u16));
         Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
-    } else if imm >= -255 && imm < 0 {
+    } else if (-255..0).contains(&imm) {
         let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(neg_prefix)).with_rn(rn);
         let hw2 = T2RtPuwImm8::ZERO
             .with_rt(u4::new(0xF))

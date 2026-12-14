@@ -593,6 +593,7 @@ pub fn resolve_expr_u32(
     resolve_expr(expr, symbols, equs, local_labels, section, offset, line).map(|v| v as u32)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn encode_instruction(
     inst: &Instruction,
     isa: Isa,
