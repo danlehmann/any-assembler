@@ -46,13 +46,7 @@ fn gnu_assemble(source: &str, cpu: Cpu) -> Vec<u8> {
 fn check_thumb(source: &str, cpu: Cpu) {
     let full_source = format!(".syntax unified\n.thumb\n{source}\n");
     let expected = gnu_assemble(&full_source, cpu);
-    let output = assemble(
-        &full_source,
-        &AsmConfig {
-            default_isa: Isa::Thumb,
-        },
-    )
-    .unwrap();
+    let output = assemble(&full_source, &AsmConfig::new(Isa::Thumb)).unwrap();
     let actual = output.text_bytes();
     assert_eq!(
         actual,
@@ -64,18 +58,112 @@ fn check_thumb(source: &str, cpu: Cpu) {
 fn check_a32(source: &str, cpu: Cpu) {
     let full_source = format!(".syntax unified\n.arm\n{source}\n");
     let expected = gnu_assemble(&full_source, cpu);
-    let output = assemble(
-        &full_source,
-        &AsmConfig {
-            default_isa: Isa::A32,
-        },
-    )
-    .unwrap();
+    let output = assemble(&full_source, &AsmConfig::new(Isa::A32)).unwrap();
     let actual = output.text_bytes();
     assert_eq!(
         actual,
         &expected[..],
         "mismatch for A32:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
+    );
+}
+
+/// Assemble with GNU as, link at the given base addresses, and extract raw .text bytes.
+fn gnu_assemble_linked(
+    source: &str,
+    cpu: Cpu,
+    text_base: u32,
+    section_bases: &[(&str, u32)],
+) -> Vec<u8> {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let asm_path = dir.path().join("input.s");
+    let obj_path = dir.path().join("output.o");
+    let elf_path = dir.path().join("output.elf");
+    let bin_path = dir.path().join("output.bin");
+
+    std::fs::File::create(&asm_path)
+        .unwrap()
+        .write_all(source.as_bytes())
+        .unwrap();
+
+    let status = Command::new("arm-none-eabi-as")
+        .args([
+            &format!("-mcpu={}", cpu.gnu_name()),
+            "-o",
+            obj_path.to_str().unwrap(),
+            asm_path.to_str().unwrap(),
+        ])
+        .status()
+        .expect("failed to run arm-none-eabi-as");
+    assert!(status.success(), "arm-none-eabi-as failed");
+
+    let mut ld = Command::new("arm-none-eabi-ld");
+    ld.args([
+        "-e",
+        "0",
+        &format!("-Ttext=0x{text_base:08x}"),
+        "-o",
+        elf_path.to_str().unwrap(),
+        obj_path.to_str().unwrap(),
+    ]);
+    for (name, base) in section_bases {
+        ld.arg(format!("--section-start={name}=0x{base:08x}"));
+    }
+    let status = ld.status().expect("failed to run arm-none-eabi-ld");
+    assert!(status.success(), "arm-none-eabi-ld failed");
+
+    let status = Command::new("arm-none-eabi-objcopy")
+        .args([
+            "-O",
+            "binary",
+            "-j",
+            ".text",
+            elf_path.to_str().unwrap(),
+            bin_path.to_str().unwrap(),
+        ])
+        .status()
+        .expect("failed to run arm-none-eabi-objcopy");
+    assert!(status.success(), "arm-none-eabi-objcopy failed");
+
+    std::fs::read(&bin_path).unwrap_or_default()
+}
+
+fn check_thumb_base(source: &str, cpu: Cpu, base: u32) {
+    check_thumb_base_sections(source, cpu, base, &[]);
+}
+
+fn check_thumb_base_sections(source: &str, cpu: Cpu, base: u32, section_bases: &[(&str, u32)]) {
+    let full_source = format!(".syntax unified\n.thumb\n{source}\n");
+    let expected = gnu_assemble_linked(&full_source, cpu, base, section_bases);
+    let mut config = AsmConfig::new(Isa::Thumb).with_base_address(base);
+    for (name, section_base) in section_bases {
+        config = config.with_section_base(*name, *section_base);
+    }
+    let output = assemble(&full_source, &config).unwrap();
+    let actual = output.text_bytes();
+    assert_eq!(
+        actual,
+        &expected[..],
+        "mismatch for Thumb at base {base:#010x}:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
+    );
+}
+
+fn check_a32_base(source: &str, cpu: Cpu, base: u32) {
+    check_a32_base_sections(source, cpu, base, &[]);
+}
+
+fn check_a32_base_sections(source: &str, cpu: Cpu, base: u32, section_bases: &[(&str, u32)]) {
+    let full_source = format!(".syntax unified\n.arm\n{source}\n");
+    let expected = gnu_assemble_linked(&full_source, cpu, base, section_bases);
+    let mut config = AsmConfig::new(Isa::A32).with_base_address(base);
+    for (name, section_base) in section_bases {
+        config = config.with_section_base(*name, *section_base);
+    }
+    let output = assemble(&full_source, &config).unwrap();
+    let actual = output.text_bytes();
+    assert_eq!(
+        actual,
+        &expected[..],
+        "mismatch for A32 at base {base:#010x}:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
     );
 }
 
@@ -3226,4 +3314,120 @@ fn thumb_neg_no_s_uses_wide() {
 #[test]
 fn thumb_negs_uses_narrow() {
     check_thumb("negs r0, r1", Cpu::CortexM4);
+}
+
+// ---------------------------------------------------------------------------
+// Base addresses
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a32_base_absolute_labels() {
+    for base in [0, 0x0800_0000, 0x2000_0000] {
+        check_a32_base("1: nop\n.word 1b", Cpu::CortexA7, base);
+        check_a32_base(".word 1f\n1: nop", Cpu::CortexA7, base);
+    }
+}
+
+#[test]
+fn thumb_base_absolute_labels() {
+    for base in [0, 0x0800_0000, 0x2000_0000] {
+        check_thumb_base("nop\n1: nop\n.word 1b", Cpu::CortexM4, base);
+        check_thumb_base(".word 1f\n1: nop", Cpu::CortexM4, base);
+    }
+}
+
+#[test]
+fn a32_base_ldr_pool_label() {
+    check_a32_base(
+        "ldr r0, =target\nb 1f\n1: nop\ntarget: .word 42\n.pool",
+        Cpu::CortexA7,
+        0x0800_0000,
+    );
+}
+
+#[test]
+fn thumb_base_ldr_pool_label() {
+    check_thumb_base(
+        "ldr r0, =target\nb 1f\n1: nop\nnop\ntarget: .word 42\n.pool",
+        Cpu::CortexM4,
+        0x0800_0000,
+    );
+    check_thumb_base(
+        "ldr r0, =target\nb 1f\n1: nop\nnop\ntarget: .word 42\n.pool",
+        Cpu::CortexM4,
+        0x2000_0000,
+    );
+}
+
+#[test]
+fn a32_base_equ_label() {
+    check_a32_base(
+        ".equ FOO, target\n.word FOO\n.word target\nnop\ntarget: .word 1",
+        Cpu::CortexA7,
+        0x0800_0000,
+    );
+}
+
+#[test]
+fn base_local_labels_resolve_to_absolute_addresses() {
+    let source = "1: nop\n.word 1b\n.word 1f\n1: nop";
+    check_a32_base(source, Cpu::CortexA7, 0x0800_0000);
+    check_thumb_base(
+        "nop\n1: nop\n.word 1b\n.word 1f\n1: nop",
+        Cpu::CortexM4,
+        0x0800_0000,
+    );
+}
+
+#[test]
+fn base_keeps_relative_encodings_unchanged() {
+    let a32 = "b target\nbl target\nadr r0, target\nldr r1, target\nnop\nnop\ntarget: nop";
+    for base in [0, 0x0800_0000, 0x2000_0000] {
+        check_a32_base(a32, Cpu::CortexA7, base);
+    }
+
+    let thumb = "b target\nbl target\nadr r0, target\nnop\nnop\ntarget: nop";
+    for base in [0, 0x0800_0000, 0x2000_0000] {
+        check_thumb_base(thumb, Cpu::CortexM4, base);
+    }
+}
+
+#[test]
+fn base_section_references_use_section_base() {
+    let a32 = ".word mydata\n.section .data\nmydata: .word 7";
+    check_a32_base_sections(a32, Cpu::CortexA7, 0x0800_0000, &[(".data", 0x2000_0000)]);
+
+    let thumb = ".word mydata\n.section .data\nmydata: .word 7";
+    check_thumb_base_sections(thumb, Cpu::CortexM4, 0x0800_0000, &[(".data", 0x2000_0000)]);
+}
+
+#[test]
+fn base_address_is_exposed_on_symbols_and_sections() {
+    let source = ".syntax unified\n.arm\nstart: nop\nnext: nop\n";
+    let config = AsmConfig::new(Isa::A32).with_base_address(0x0800_0000);
+    let output = assemble(source, &config).unwrap();
+
+    assert_eq!(output.sections[0].base_address, 0x0800_0000);
+    assert_eq!(output.symbol_address("start"), Some(0x0800_0000));
+    assert_eq!(output.symbol_address("next"), Some(0x0800_0004));
+    assert_eq!(output.symbol_address("missing"), None);
+}
+
+#[test]
+fn base_address_overflow_is_rejected() {
+    let source = ".syntax unified\n.arm\n.word 0x11111111\n";
+    let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFE);
+    let error = assemble(source, &config).unwrap_err();
+    assert!(
+        error.message.contains("32-bit address space"),
+        "unexpected error: {error}"
+    );
+
+    let source = ".syntax unified\n.arm\n.word 0\nlabel: nop\n";
+    let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFC);
+    let error = assemble(source, &config).unwrap_err();
+    assert!(
+        error.message.contains("label `label` overflows"),
+        "unexpected error: {error}"
+    );
 }
