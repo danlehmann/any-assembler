@@ -669,6 +669,11 @@ impl Parser {
                     [(None, word)] if word == "norvc" => Ok(Directive::OptionC(false)),
                     [(None, word)] if word == "push" => Ok(Directive::OptionPush),
                     [(None, word)] if word == "pop" => Ok(Directive::OptionPop),
+                    [(None, word)]
+                        if matches!(word.as_str(), "relax" | "norelax" | "pic" | "nopic") =>
+                    {
+                        Ok(Directive::Ignored)
+                    }
                     [(None, arch), (Some('+'), ext)] if arch == "arch" && ext == "c" => {
                         Ok(Directive::OptionC(true))
                     }

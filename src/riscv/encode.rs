@@ -79,6 +79,24 @@ fn bind_current_location(expr: &Expr, address: u64) -> Expr {
     }
 }
 
+fn expression_uses_current_location_equ(expr: &Expr, layout: &Layout, order: usize) -> bool {
+    match expr {
+        Expr::CurrentLocation => true,
+        Expr::Symbol(name) => layout
+            .equs
+            .get(name)
+            .and_then(|defs| select_equ(defs, order))
+            .is_some_and(|def| def.current_location),
+        Expr::Const(_) | Expr::Local { .. } => false,
+        Expr::Unary { value, .. } => expression_uses_current_location_equ(value, layout, order),
+        Expr::Binary { lhs, rhs, .. } => {
+            expression_uses_current_location_equ(lhs, layout, order)
+                || expression_uses_current_location_equ(rhs, layout, order)
+        }
+        Expr::Reloc { value, .. } => expression_uses_current_location_equ(value, layout, order),
+    }
+}
+
 fn reject_current_location(
     expr: &Expr,
     line: usize,
@@ -113,6 +131,7 @@ pub fn assemble(
                 // A definition containing `.` cannot be evaluated until its
                 // address is known during layout.
                 bound: !contains_current_location(value),
+                current_location: contains_current_location(value),
             });
         }
     }
@@ -163,6 +182,7 @@ struct EquDef {
     order: usize,
     value: Expr,
     bound: bool,
+    current_location: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -381,7 +401,7 @@ fn layout_pass(
                 let address = layout.address(statement.line, statement.column)?;
                 check_instruction_address(
                     address,
-                    if layout.c_enabled {
+                    if layout.c_available {
                         C_INSN_SIZE
                     } else {
                         INSN_SIZE
@@ -496,16 +516,19 @@ fn apply_layout_directive(
                 ));
             }
             let address = layout.address(line, column)?;
+            let current_location = contains_current_location(value);
             let value = bind_current_location(value, address);
             let defs = layout.equs.entry(name.clone()).or_default();
             if let Some(def) = defs.iter_mut().find(|def| def.order == order) {
                 def.value = value;
                 def.bound = true;
+                def.current_location = current_location;
             } else {
                 defs.push(EquDef {
                     order,
                     value,
                     bound: true,
+                    current_location,
                 });
             }
         }
@@ -894,7 +917,9 @@ fn instruction_size(
                 return Err(AsmError::at(line, column, "`la` expects two operands"));
             }
             let expr = expect_expr(&instruction.operands[1], line, column)?;
-            if contains_current_location(expr) {
+            if contains_current_location(expr)
+                || expression_uses_current_location_equ(expr, layout, order)
+            {
                 return Ok(2 * INSN_SIZE);
             }
             let ctx = EvalContext {
@@ -1089,7 +1114,11 @@ fn emit_pass(
                         "instruction address overflows u64",
                     )
                 })?;
-                let alignment = if c_enabled { C_INSN_SIZE } else { INSN_SIZE };
+                let alignment = if target.extensions.contains(Extensions::C) {
+                    C_INSN_SIZE
+                } else {
+                    INSN_SIZE
+                };
                 check_instruction_address(address, alignment, statement.line, statement.column)?;
 
                 let mut encoder = Encoder {
@@ -1855,6 +1884,7 @@ impl Encoder<'_> {
         let rd = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
         if !contains_current_location(expr)
+            && !expression_uses_current_location_equ(expr, self.layout, self.order)
             && let Ok(value) = self.eval_constant(expr)
         {
             let value = normalize_constant(value, self.target.xlen);

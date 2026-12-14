@@ -1273,6 +1273,13 @@ fn current_location_in_equ_and_set_is_bound_at_definition() {
         0x1000,
         &[],
     );
+    check_linked(".text\nnop\n.equ y, .\nla a0, y\n", "rv32i", 0, &[]);
+    check_linked(
+        ".text\nnop\n.equ y, .\nla a0, y\n",
+        "rv32i",
+        0x8000_0000,
+        &[],
+    );
 }
 
 #[test]
@@ -1324,6 +1331,16 @@ fn current_location_and_options_reject_unsupported_forms() {
 
     let output = assemble(".text\n.option arch, -c\nc.nop\n", &config("rv32imac", 0)).unwrap();
     assert_eq!(output.text_bytes(), [0x01, 0x00]);
+
+    for option in ["relax", "norelax", "pic", "nopic"] {
+        assemble(
+            &format!(".text\n.option {option}\nnop\n"),
+            &config("rv32i", 0),
+        )
+        .unwrap();
+    }
+
+    check_raw(".text\nc.nop\n.option norvc\nnop\n", "rv32ic");
 }
 
 #[test]
