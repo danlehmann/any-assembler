@@ -27,6 +27,59 @@ const B_IMM_MAX: i128 = 4094;
 const J_IMM_MIN: i128 = -1_048_576;
 const J_IMM_MAX: i128 = 1_048_574;
 
+fn contains_current_location(expr: &Expr) -> bool {
+    match expr {
+        Expr::CurrentLocation => true,
+        Expr::Const(_) | Expr::Symbol(_) | Expr::Local { .. } => false,
+        Expr::Unary { value, .. } => contains_current_location(value),
+        Expr::Binary { lhs, rhs, .. } => {
+            contains_current_location(lhs) || contains_current_location(rhs)
+        }
+        Expr::Reloc { value, .. } => contains_current_location(value),
+    }
+}
+
+fn bind_current_location(expr: &Expr, address: u64) -> Expr {
+    match expr {
+        Expr::CurrentLocation => Expr::Const(address as i128),
+        Expr::Const(value) => Expr::Const(*value),
+        Expr::Symbol(name) => Expr::Symbol(name.clone()),
+        Expr::Local { number, forward } => Expr::Local {
+            number: *number,
+            forward: *forward,
+        },
+        Expr::Unary { op, value } => Expr::Unary {
+            op: *op,
+            value: Box::new(bind_current_location(value, address)),
+        },
+        Expr::Binary { op, lhs, rhs } => Expr::Binary {
+            op: *op,
+            lhs: Box::new(bind_current_location(lhs, address)),
+            rhs: Box::new(bind_current_location(rhs, address)),
+        },
+        Expr::Reloc { kind, value } => Expr::Reloc {
+            kind: *kind,
+            value: Box::new(bind_current_location(value, address)),
+        },
+    }
+}
+
+fn reject_current_location(
+    expr: &Expr,
+    line: usize,
+    column: usize,
+    directive: &str,
+) -> Result<(), AsmError> {
+    if contains_current_location(expr) {
+        return Err(AsmError::at(
+            line,
+            column,
+            format!("`.` is not valid in a `{directive}` operand"),
+        ));
+    }
+    Ok(())
+}
+
 pub fn assemble(
     statements: &[Statement],
     target: RiscVTarget,
@@ -38,7 +91,12 @@ pub fn assemble(
     // them first so a constant may be referenced before its definition.
     for statement in statements {
         if let StatementKind::Directive(Directive::Equ { name, value }) = &statement.kind {
-            layout.equs.insert(name.clone(), value.clone());
+            // An `.equ` containing `.` is bound when its definition is
+            // visited during layout.  Pre-binding it at a use site would use
+            // the wrong address, so leave it out until then.
+            if !contains_current_location(value) {
+                layout.equs.insert(name.clone(), value.clone());
+            }
         }
     }
 
@@ -78,6 +136,9 @@ struct SectionLayout {
     name: String,
     base: u64,
     size: u64,
+    /// Location of the last source statement that contributed bytes.
+    line: usize,
+    column: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -100,7 +161,9 @@ struct Layout {
     globals: HashSet<String>,
     equs: HashMap<String, Expr>,
     symbol_order: Vec<String>,
+    c_available: bool,
     c_enabled: bool,
+    option_stack: Vec<bool>,
 }
 
 impl Layout {
@@ -112,6 +175,8 @@ impl Layout {
                 name: ".text".into(),
                 base,
                 size: 0,
+                line: 0,
+                column: 0,
             }],
             current_section: 0,
             xlen: target.xlen,
@@ -122,7 +187,9 @@ impl Layout {
             globals: HashSet::new(),
             equs: HashMap::new(),
             symbol_order: Vec::new(),
+            c_available: target.extensions.contains(Extensions::C),
             c_enabled: target.extensions.contains(Extensions::C),
+            option_stack: Vec::new(),
         })
     }
 
@@ -165,6 +232,8 @@ impl Layout {
             name: name.to_string(),
             base,
             size: 0,
+            line,
+            column,
         });
         self.current_section = self.sections.len() - 1;
         Ok(())
@@ -176,6 +245,8 @@ impl Layout {
             .checked_add(amount)
             .ok_or_else(|| AsmError::at(line, column, "section size overflows u64"))?;
         self.sections[self.current_section].size += amount;
+        self.sections[self.current_section].line = line;
+        self.sections[self.current_section].column = column;
         Ok(())
     }
 
@@ -221,7 +292,11 @@ impl Layout {
     fn check_sections(&self, target: RiscVTarget) -> Result<Vec<SectionLayout>, AsmError> {
         for section in &self.sections {
             check_section_end(section.base, section.size, target.xlen).map_err(|message| {
-                AsmError::new(0, format!("section `{}`: {message}", section.name))
+                AsmError::at(
+                    section.line,
+                    section.column,
+                    format!("section `{}`: {message}", section.name),
+                )
             })?;
         }
         Ok(self.sections.clone())
@@ -334,6 +409,7 @@ fn apply_layout_directive(
             }
         }
         Directive::Align { power, fill: _ } => {
+            reject_current_location(power, line, column, ".align")?;
             let power = eval_in_layout(layout, power, order, line, column)?;
             let power = u32::try_from(power)
                 .ok()
@@ -344,6 +420,7 @@ fn apply_layout_directive(
             layout.advance(padding, line, column)?;
         }
         Directive::Balign { alignment, fill: _ } => {
+            reject_current_location(alignment, line, column, ".balign")?;
             let alignment = eval_in_layout(layout, alignment, order, line, column)?;
             let alignment = u64::try_from(alignment)
                 .ok()
@@ -363,6 +440,7 @@ fn apply_layout_directive(
             layout.advance((values.len() as u64).saturating_mul(8), line, column)?
         }
         Directive::Space { size, .. } => {
+            reject_current_location(size, line, column, ".space")?;
             let size = eval_in_layout(layout, size, order, line, column)?;
             let size = u64::try_from(size)
                 .map_err(|_| AsmError::at(line, column, ".space size must be non-negative"))?;
@@ -376,7 +454,33 @@ fn apply_layout_directive(
             let size = strings.iter().map(|s| s.len() as u64 + 1).sum::<u64>();
             layout.advance(size, line, column)?;
         }
-        Directive::Equ { .. } | Directive::Ignored | Directive::OptionC => {}
+        Directive::Equ { name, value } => {
+            let address = layout.address()?;
+            layout
+                .equs
+                .insert(name.clone(), bind_current_location(value, address));
+        }
+        Directive::OptionC(enable) => {
+            if *enable && !layout.c_available {
+                return Err(AsmError::at(
+                    line,
+                    column,
+                    "`.option rvc`/`.option arch, +c` requires a target with the C extension",
+                ));
+            }
+            layout.c_enabled = *enable;
+        }
+        Directive::OptionPush => layout.option_stack.push(layout.c_enabled),
+        Directive::OptionPop => {
+            layout.c_enabled = layout.option_stack.pop().ok_or_else(|| {
+                AsmError::at(
+                    line,
+                    column,
+                    "`.option pop` without a matching `.option push`",
+                )
+            })?;
+        }
+        Directive::Ignored => {}
     }
     Ok(())
 }
@@ -658,6 +762,16 @@ fn instruction_size(
     column: usize,
 ) -> Result<u64, AsmError> {
     if is_compressed_mnemonic(&instruction.mnemonic) {
+        if !layout.c_enabled {
+            return Err(AsmError::at(
+                line,
+                column,
+                format!(
+                    "compressed instruction `{}` requires `.option rvc` or a target with the C extension",
+                    instruction.mnemonic
+                ),
+            ));
+        }
         return Ok(C_INSN_SIZE);
     }
     match instruction.mnemonic.as_str() {
@@ -700,6 +814,9 @@ fn instruction_size(
                 return Err(AsmError::at(line, column, "`la` expects two operands"));
             }
             let expr = expect_expr(&instruction.operands[1], line, column)?;
+            if contains_current_location(expr) {
+                return Ok(2 * INSN_SIZE);
+            }
             let ctx = EvalContext {
                 layout,
                 section,
@@ -726,7 +843,7 @@ fn instruction_size(
             }
         }
         "call" | "tail" => Ok(2 * INSN_SIZE),
-        "unimp" => Ok(if target.extensions.contains(Extensions::C) {
+        "unimp" => Ok(if layout.c_enabled {
             C_INSN_SIZE
         } else {
             INSN_SIZE
@@ -837,11 +954,41 @@ fn emit_pass(
     let mut current_section = 0usize;
     let mut records: HashMap<(usize, u64), PcrelRecord> = HashMap::new();
     let mut last_pcrel: HashMap<usize, PcrelRecord> = HashMap::new();
+    let mut c_enabled = target.extensions.contains(Extensions::C);
+    let mut option_stack: Vec<bool> = Vec::new();
 
     for (index, statement) in statements.iter().enumerate() {
         match &statement.kind {
             StatementKind::Label(_) => {}
             StatementKind::Directive(directive) => {
+                match directive {
+                    Directive::OptionC(enable) => {
+                        if *enable && !target.extensions.contains(Extensions::C) {
+                            return Err(AsmError::at(
+                                statement.line,
+                                statement.column,
+                                "`.option rvc`/`.option arch, +c` requires a target with the C extension",
+                            ));
+                        }
+                        c_enabled = *enable;
+                        continue;
+                    }
+                    Directive::OptionPush => {
+                        option_stack.push(c_enabled);
+                        continue;
+                    }
+                    Directive::OptionPop => {
+                        c_enabled = option_stack.pop().ok_or_else(|| {
+                            AsmError::at(
+                                statement.line,
+                                statement.column,
+                                "`.option pop` without a matching `.option push`",
+                            )
+                        })?;
+                        continue;
+                    }
+                    _ => {}
+                }
                 emit_directive(
                     directive,
                     &mut sections,
@@ -850,7 +997,6 @@ fn emit_pass(
                     index,
                     statement.line,
                     statement.column,
-                    target.extensions.contains(Extensions::C),
                 )?;
             }
             StatementKind::Instruction(instruction) => {
@@ -863,17 +1009,15 @@ fn emit_pass(
                         "instruction address overflows u64",
                     )
                 })?;
-                let alignment = if target.extensions.contains(Extensions::C) {
-                    C_INSN_SIZE
-                } else {
-                    INSN_SIZE
-                };
+                let alignment = if c_enabled { C_INSN_SIZE } else { INSN_SIZE };
                 check_instruction_address(address, alignment, statement.line, statement.column)?;
 
                 let mut encoder = Encoder {
                     layout,
                     target,
                     section: current_section,
+                    c_enabled,
+                    pc: address,
                     order: index,
                     line: statement.line,
                     column: statement.column,
@@ -925,7 +1069,6 @@ fn emit_directive(
     order: usize,
     line: usize,
     column: usize,
-    c_enabled: bool,
 ) -> Result<(), AsmError> {
     match directive {
         Directive::Section(name) => {
@@ -935,16 +1078,12 @@ fn emit_directive(
                 .position(|section| section.name == *name)
                 .ok_or_else(|| AsmError::at(line, column, format!("unknown section `{name}`")))?;
         }
-        Directive::OptionC => {
-            if !c_enabled {
-                return Err(AsmError::at(
-                    line,
-                    column,
-                    "`.option rvc`/`.option arch, +c` requires a target with the C extension",
-                ));
-            }
-        }
-        Directive::Global(_) | Directive::Equ { .. } | Directive::Ignored => {}
+        Directive::Global(_)
+        | Directive::Equ { .. }
+        | Directive::Ignored
+        | Directive::OptionC(_)
+        | Directive::OptionPush
+        | Directive::OptionPop => {}
         Directive::Align { power, fill }
         | Directive::Balign {
             alignment: power,
@@ -1121,6 +1260,8 @@ struct Encoder<'a> {
     layout: &'a Layout,
     target: RiscVTarget,
     section: usize,
+    c_enabled: bool,
+    pc: u64,
     order: usize,
     line: usize,
     column: usize,
@@ -1152,7 +1293,9 @@ impl Encoder<'_> {
         let ctx = EvalContext {
             layout: self.layout,
             section: self.section,
-            pc: 0,
+            pc: self.pc,
+            // `eval_constant` is used for `li`/`la`, where `.` is the
+            // current instruction address.
             order: self.order,
             line: self.line,
             column: self.column,
@@ -1193,11 +1336,17 @@ impl Encoder<'_> {
 
     fn encode_bytes(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u8>, AsmError> {
         if is_compressed_mnemonic(&instruction.mnemonic) {
+            if !self.c_enabled {
+                return Err(self.err(format!(
+                    "compressed instruction `{}` requires `.option rvc` or a target with the C extension",
+                    instruction.mnemonic
+                )));
+            }
             let halfword = self.encode_compressed(instruction, pc)?;
             return Ok(halfword.to_le_bytes().to_vec());
         }
         if instruction.mnemonic == "unimp" {
-            if self.target.extensions.contains(Extensions::C) {
+            if self.c_enabled {
                 return Ok(0u16.to_le_bytes().to_vec());
             }
             return Ok(0xc000_1073u32.to_le_bytes().to_vec());
@@ -1355,7 +1504,7 @@ impl Encoder<'_> {
                     );
                 }
                 let expr = self.expr_operand(instruction, 1)?;
-                let value = self.eval(expr, 0)?;
+                let value = self.eval(expr, self.pc)?;
                 let in_range = (1..=31).contains(&value) || (0xfffe0..=0xfffff).contains(&value);
                 if !in_range {
                     return Err(self.err(format!(
@@ -1625,7 +1774,9 @@ impl Encoder<'_> {
         self.expect_operands(instruction, 2)?;
         let rd = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
-        if let Ok(value) = self.eval_constant(expr) {
+        if !contains_current_location(expr)
+            && let Ok(value) = self.eval_constant(expr)
+        {
             let value = normalize_constant(value, self.target.xlen);
             return Ok(load_const_ops(rd, value, self.target.xlen, false));
         }
@@ -1643,6 +1794,12 @@ impl Encoder<'_> {
     ) -> Result<Vec<u32>, AsmError> {
         self.expect_operands(instruction, 1)?;
         let target_expr = self.expr_operand(instruction, 0)?;
+        if contains_current_location(target_expr) {
+            return Err(self.err(format!(
+                "`.` is not a valid target for `{}`",
+                instruction.mnemonic
+            )));
+        }
         let (target, high, low) = self.pcrel_parts(target_expr, pc)?;
         self.record_pcrel(pc, target);
         let dest = if temp_reg == 1 { 1 } else { 0 };
@@ -2001,7 +2158,7 @@ impl Encoder<'_> {
             _ => unreachable!(),
         };
         let shamt_expr = self.expr_operand(instruction, 2)?;
-        let shamt = self.eval(shamt_expr, 0)?;
+        let shamt = self.eval(shamt_expr, self.pc)?;
         let shamt = u32::try_from(shamt)
             .ok()
             .filter(|value| *value <= max_shamt)
@@ -2076,7 +2233,7 @@ impl Encoder<'_> {
         max: i128,
         step: u32,
     ) -> Result<i32, AsmError> {
-        let value = self.eval(expr, 0)?;
+        let value = self.eval(expr, self.pc)?;
         if value < min || value > max || value.rem_euclid(step as i128) != 0 {
             return Err(self.err(format!(
                 "{description} {value} is out of range ({min}..={max}, multiple of {step})"
@@ -2123,10 +2280,10 @@ impl Encoder<'_> {
                 kind: RelocKind::Hi | RelocKind::PcrelHi,
                 ..
             } => {
-                let value = self.eval(expr, 0)?;
+                let value = self.eval(expr, self.pc)?;
                 ((value >> 12) & 0xfffff) as u32
             }
-            _ => u32::try_from(self.eval(expr, 0)?)
+            _ => u32::try_from(self.eval(expr, self.pc)?)
                 .ok()
                 .filter(|value| *value <= 0xfffff)
                 .ok_or_else(|| self.err("`lui` immediate must be in 0..=1048575"))?,
@@ -2324,7 +2481,7 @@ impl Encoder<'_> {
                 Ok(mask)
             }
             Operand::Expr(expr) => {
-                let value = self.eval(expr, 0)?;
+                let value = self.eval(expr, self.pc)?;
                 u32::try_from(value)
                     .ok()
                     .filter(|value| *value <= 15)
@@ -2483,7 +2640,7 @@ impl Encoder<'_> {
     }
 
     fn i12_value(&mut self, expr: &Expr) -> Result<i32, AsmError> {
-        let value = self.eval(expr, 0)?;
+        let value = self.eval(expr, self.pc)?;
         let value =
             i64::try_from(value).map_err(|_| self.err("immediate does not fit in 64 bits"))?;
         if !(-2048..=2047).contains(&value) {
@@ -2517,11 +2674,11 @@ impl Encoder<'_> {
             if let Some(number) = csr_number(name) {
                 number as i128
             } else {
-                self.eval(expr, 0)
+                self.eval(expr, self.pc)
                     .map_err(|_| self.err(format!("unknown CSR `{name}`")))?
             }
         } else {
-            self.eval(expr, 0)?
+            self.eval(expr, self.pc)?
         };
         i32::try_from(value)
             .ok()
@@ -2531,7 +2688,7 @@ impl Encoder<'_> {
 
     fn zimm_operand(&mut self, instruction: &Instruction, index: usize) -> Result<u8, AsmError> {
         let value = match instruction.operands.get(index) {
-            Some(Operand::Expr(expr)) => self.eval(expr, 0)?,
+            Some(Operand::Expr(expr)) => self.eval(expr, self.pc)?,
             Some(Operand::Reg(reg)) => reg.0 as i128,
             Some(other) => {
                 return Err(self.err(format!(

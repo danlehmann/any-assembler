@@ -1224,6 +1224,83 @@ fn current_location_expression() {
 }
 
 #[test]
+fn current_location_in_immediates_and_relocations() {
+    // `%hi` uses the address of its own instruction; `%lo` likewise.  With one
+    // preceding nop the low half of the `addi` is 8, not 0.
+    check_linked(
+        ".text\nnop\nlui a0, %hi(.)\naddi a0, a0, %lo(.)\n",
+        "rv32i",
+        0,
+        &[],
+    );
+    check_linked(
+        ".text\nnop\nlui a0, %hi(.)\naddi a0, a0, %lo(.)\n",
+        "rv32i",
+        0x8000_0000,
+        &[],
+    );
+
+    // `li` uses the instruction address; `la` and `lla` must use a PC-relative
+    // auipc/addi sequence, not collapse `.` to an absolute `addi` with pc 0.
+    // LLVM rejects a bare `.` in `li`, so this checks our documented
+    // evaluate-everywhere behavior rather than diffing against LLVM.
+    let output = assemble(
+        ".text\nli a0, .\nla a1, .\nlla a2, . + 4\n",
+        &config("rv64i", 0x8000_0000),
+    )
+    .unwrap();
+    assert_eq!(
+        output.text_bytes(),
+        [
+            0x1b, 0x05, 0x10, 0x00, 0x13, 0x15, 0xf5, 0x01, 0x97, 0x05, 0x00, 0x00, 0x93, 0x85,
+            0x05, 0x00, 0x17, 0x06, 0x00, 0x00, 0x13, 0x06, 0x46, 0x00,
+        ]
+    );
+}
+
+#[test]
+fn current_location_in_equ_and_set_is_bound_at_definition() {
+    check_linked(".text\nnop\n.equ y, .\nnop\nj y\n", "rv32i", 0, &[]);
+    check_linked(
+        ".text\nnop\n.set y, . + 8\n.word y, y\n",
+        "rv32i",
+        0x1000,
+        &[],
+    );
+    check_linked(
+        ".text\n.equ y, .\nnop\nbeq a0, a1, y\n",
+        "rv32i",
+        0x1000,
+        &[],
+    );
+}
+
+#[test]
+fn current_location_and_options_reject_unsupported_forms() {
+    for source in [
+        ".text\ncall .\n",
+        ".text\ntail .\n",
+        ".text\n.space . - 4\n",
+        ".text\n.balign .\n",
+    ] {
+        assert!(
+            assemble(source, &config("rv32i", 0)).is_err(),
+            "accepted {source:?}"
+        );
+    }
+
+    let output = assemble(".text\n.option norvc\nunimp\n", &config("rv32imac", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x73, 0x10, 0x00, 0xc0]);
+
+    assert!(assemble(".text\n.option norvc\nc.nop\n", &config("rv32imac", 0)).is_err());
+    assert!(assemble(".text\n.option pop\n", &config("rv32imac", 0)).is_err());
+    assert!(assemble(".text\n.option arch, rv32i\n", &config("rv32imac", 0)).is_err());
+
+    let output = assemble(".text\n.option arch, -c\nc.nop\n", &config("rv32imac", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x01, 0x00]);
+}
+
+#[test]
 fn errors_report_source_columns() {
     let error = assemble(".text\n  addi a0, a1, 9999\n", &config("rv32i", 0)).unwrap_err();
     assert_eq!((error.line, error.column), (2, 3), "{error}");
@@ -1231,6 +1308,12 @@ fn errors_report_source_columns() {
 
     let error = assemble(".text\n  @\n", &config("rv32i", 0)).unwrap_err();
     assert_eq!((error.line, error.column), (2, 3), "{error}");
+
+    let error = assemble(".globl 5\n", &config("rv32i", 0)).unwrap_err();
+    assert_eq!((error.line, error.column), (1, 8), "{error}");
+
+    let error = assemble(".text\n.space 0xffffffff\n.space 2\n", &config("rv32i", 0)).unwrap_err();
+    assert_eq!((error.line, error.column), (3, 1), "{error}");
 }
 
 #[test]
