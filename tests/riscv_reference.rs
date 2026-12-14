@@ -1,6 +1,7 @@
 //! Differential tests for the RISC-V backend against LLVM's integrated
 //! assembler.  The reference bytes are produced with `rustc`/`rust-lld`/
-//! `rust-objcopy`; no GNU binutils are required.
+//! `rust-objcopy`; no GNU binutils are required.  Missing targets or tools
+//! fail the suite with installation instructions rather than skipping it.
 
 use any_assembler::{AsmConfig, RiscVTarget, Xlen, assemble};
 use std::path::{Path, PathBuf};
@@ -37,12 +38,8 @@ struct LlvmEnv {
     objcopy: PathBuf,
 }
 
-fn ci_mode() -> bool {
-    std::env::var_os("CI").is_some()
-}
-
-fn llvm_env() -> Option<&'static LlvmEnv> {
-    static ENV: OnceLock<Option<LlvmEnv>> = OnceLock::new();
+fn llvm_env() -> &'static LlvmEnv {
+    static ENV: OnceLock<LlvmEnv> = OnceLock::new();
     ENV.get_or_init(|| {
         let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
         let manifest = std::env::var("CARGO_MANIFEST_DIR").ok();
@@ -60,12 +57,10 @@ fn llvm_env() -> Option<&'static LlvmEnv> {
             .filter(|output| output.status.success())
             .map(|output| PathBuf::from(String::from_utf8_lossy(&output.stdout).trim()));
         let Some(toolchain_sysroot) = toolchain_sysroot else {
-            let message = format!("RISC-V LLVM differential tests need a working `{rustc}`");
-            if ci_mode() {
-                panic!("{message}");
-            }
-            eprintln!("SKIP: {message}");
-            return None;
+            panic!(
+                "RISC-V LLVM reference tests require a working `{rustc}`. \
+                 Install a Rust toolchain or set RUSTC."
+            );
         };
         let host = Command::new(&rustc)
             .arg("-vV")
@@ -78,12 +73,7 @@ fn llvm_env() -> Option<&'static LlvmEnv> {
                     .find_map(|line| line.strip_prefix("host: ").map(str::to_string))
             });
         let Some(host) = host else {
-            let message = format!("could not determine the host triple from `{rustc} -vV`");
-            if ci_mode() {
-                panic!("{message}");
-            }
-            eprintln!("SKIP: {message}");
-            return None;
+            panic!("could not determine the host triple from `{rustc} -vV`");
         };
         let bin = toolchain_sysroot
             .join("lib")
@@ -93,27 +83,21 @@ fn llvm_env() -> Option<&'static LlvmEnv> {
         let lld = bin.join("rust-lld");
         let objcopy = bin.join("rust-objcopy");
         if !lld.is_file() || !objcopy.is_file() {
-            let message = format!(
-                "RISC-V LLVM differential tests need rust-lld and rust-objcopy under {} \
-                 (install the `llvm-tools-preview` component)",
-                bin.display()
+            panic!(
+                "RISC-V LLVM reference tests require rust-lld and rust-objcopy under {}. \
+                 Install them with `rustup component add llvm-tools-preview`.",
+                bin.display(),
             );
-            if ci_mode() {
-                panic!("{message}");
-            }
-            eprintln!("SKIP: {message}");
-            return None;
         }
-        Some(LlvmEnv {
+        LlvmEnv {
             rustc,
             toolchain_sysroot,
             requested_sysroot,
             local_sysroot,
             lld,
             objcopy,
-        })
+        }
     })
-    .as_ref()
 }
 
 fn llvm_target(march: &str) -> &'static str {
@@ -149,13 +133,13 @@ fn target_sysroot<'a>(env: &'a LlvmEnv, march: &str) -> Option<&'a Path> {
     None
 }
 
-/// Report and skip a differential test when LLVM or the target sysroot is absent.
-fn skipped_without_llvm(march: &str) -> bool {
-    let Some(env) = llvm_env() else {
-        return true;
-    };
+/// Verify the requested target is installed.  Reference tests must not pass
+/// silently when their oracle is unavailable, so this fails with an actionable
+/// message instead of skipping.
+fn require_llvm(march: &str) {
+    let env = llvm_env();
     if target_sysroot(env, march).is_some() {
-        return false;
+        return;
     }
     let target = llvm_target(march);
     let searched = env
@@ -170,11 +154,7 @@ fn skipped_without_llvm(march: &str) -> bool {
         "RISC-V LLVM differential test for {target}: target libcore not found in {searched} \
          (set RUST_SYSROOT or run `rustup target add {target}`)"
     );
-    if ci_mode() {
-        panic!("{message}");
-    }
-    eprintln!("SKIP: {message}");
-    true
+    panic!("{message}");
 }
 
 fn is_instruction_line(line: &str) -> bool {
@@ -236,7 +216,7 @@ fn llvm_bytes(
     link_base: Option<u64>,
     section_bases: &[(&str, u64)],
 ) -> Vec<u8> {
-    let env = llvm_env().expect("LLVM environment checked before comparison");
+    let env = llvm_env();
     let sysroot = target_sysroot(env, march).expect("target sysroot checked before comparison");
     let dir = tempfile::tempdir().expect("tempdir");
     let obj = dir.path().join("input.o");
@@ -324,9 +304,7 @@ fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
 }
 
 fn check_raw(source: &str, march: &str) {
-    if skipped_without_llvm(march) {
-        return;
-    }
+    require_llvm(march);
     let expected = llvm_bytes(source, march, None, &[]);
     let output = assemble(source, &config(march, 0)).unwrap();
     assert_eq!(
@@ -338,9 +316,7 @@ fn check_raw(source: &str, march: &str) {
 }
 
 fn check_linked(source: &str, march: &str, base: u64, section_bases: &[(&str, u64)]) {
-    if skipped_without_llvm(march) {
-        return;
-    }
+    require_llvm(march);
     let expected = llvm_bytes(source, march, Some(base), section_bases);
     let mut cfg = config(march, base);
     for (name, address) in section_bases {
@@ -1146,9 +1122,7 @@ fn cj_offset_sweep(mnemonic: &str) -> (String, Vec<(i32, usize)>) {
 }
 
 fn check_cj_offset_sweep(mnemonic: &str, march: &str) {
-    if skipped_without_llvm(march) {
-        return;
-    }
+    require_llvm(march);
     let (source, starts) = cj_offset_sweep(mnemonic);
     let base = 0x8000_0000;
     let expected = llvm_bytes(&source, march, Some(base), &[]);
