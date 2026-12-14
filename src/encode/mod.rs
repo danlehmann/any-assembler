@@ -85,6 +85,20 @@ impl SectionBuilder {
 }
 
 pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, AsmError> {
+    for (name, base) in std::iter::once((".text", config.base_address)).chain(
+        config
+            .section_bases
+            .iter()
+            .map(|(name, base)| (name.as_str(), *base)),
+    ) {
+        if !base.is_multiple_of(4) {
+            return Err(AsmError::new(
+                0,
+                format!("{name} base address {base:#010x} must be 4-byte aligned"),
+            ));
+        }
+    }
+
     let mut state = AsmState {
         sections: vec![SectionBuilder::new(".text", config.section_base(".text"))],
         current_section: 0,
@@ -181,12 +195,16 @@ fn pass1(stmts: &[Statement], state: &mut AsmState, config: &AsmConfig) -> Resul
                 handle_directive_pass1(dir, state, config)?;
             }
         }
+        check_section_bounds(state)?;
     }
     // Auto-flush remaining pool entries at end of assembly
     flush_pool(state);
+    check_section_bounds(state)
+}
 
+fn check_section_bounds(state: &AsmState) -> Result<(), AsmError> {
     for sec in &state.sections {
-        if sec.base as u64 + sec.offset as u64 > u32::MAX as u64 + 1 {
+        if sec.base as u64 + sec.offset as u64 > u32::MAX as u64 {
             return Err(AsmError::new(
                 0,
                 format!(

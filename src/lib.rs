@@ -19,11 +19,15 @@ pub struct AsmConfig {
     /// This is the address the first byte of `.text` will have at runtime. It is
     /// added to labels and other absolute values (`.word label`, `ldr r0, =label`,
     /// the symbol table), while PC-relative encodings are unaffected.
+    ///
+    /// ARM section bases must be 4-byte aligned.
     pub base_address: u32,
     /// Per-section base address overrides, keyed by section name (e.g. `".data"`).
     ///
     /// Sections not listed here use 0, except `.text`, which uses
     /// [`base_address`](Self::base_address).
+    ///
+    /// ARM section bases must be 4-byte aligned.
     pub section_bases: HashMap<String, u32>,
 }
 

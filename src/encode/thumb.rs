@@ -1375,7 +1375,7 @@ fn encode_add(
         [Operand::Reg(rd), Operand::Expr(expr)] if rd.value() <= 7 => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-            let pc = (offset + 4) & !3; // Thumb PC is aligned
+            let pc = offset.wrapping_add(4) & !3; // Thumb PC is aligned
             let disp = target.wrapping_sub(pc);
             if disp % 4 != 0 || disp > 1020 {
                 return Err(AsmError::new(line, "ADD PC-relative: offset out of range"));
@@ -1709,7 +1709,7 @@ fn encode_ldr(
         [Operand::Reg(rt), Operand::Expr(expr)] if rt.value() <= 7 => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-            let pc = (offset + 4) & !3;
+            let pc = offset.wrapping_add(4) & !3;
             let disp = target.wrapping_sub(pc);
             if disp % 4 != 0 || disp > 1020 {
                 return Err(AsmError::new(
@@ -2036,11 +2036,11 @@ fn encode_branch(
     };
 
     let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-    let pc = offset + 4; // Thumb PC = current + 4
+    let pc = offset.wrapping_add(4); // Thumb PC = current + 4
 
     if let Some(cond) = inst.condition {
         // Conditional branch (Format 16): signed 8-bit offset * 2
-        let disp = target as i32 - pc as i32;
+        let disp = target.wrapping_sub(pc) as i32;
         if disp % 2 != 0 {
             return Err(AsmError::new(line, "branch target not halfword-aligned"));
         }
@@ -2058,7 +2058,7 @@ fn encode_branch(
         Ok(emit16(hw.raw_value()))
     } else {
         // Unconditional branch (Format 18): signed 11-bit offset * 2
-        let disp = target as i32 - pc as i32;
+        let disp = target.wrapping_sub(pc) as i32;
         if disp % 2 != 0 {
             return Err(AsmError::new(line, "branch target not halfword-aligned"));
         }
@@ -2091,8 +2091,8 @@ fn encode_bl(
     };
 
     let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-    let pc = offset + 4;
-    let disp = target as i32 - pc as i32;
+    let pc = offset.wrapping_add(4);
+    let disp = target.wrapping_sub(pc) as i32;
 
     if disp % 2 != 0 {
         return Err(AsmError::new(line, "BL target not halfword-aligned"));
@@ -2181,9 +2181,9 @@ fn encode_adr(
         [Operand::Reg(rd), Operand::Expr(expr)] if rd.value() <= 7 => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-            let pc = (offset + 4) & !3;
+            let pc = offset.wrapping_add(4) & !3;
             let disp = target.wrapping_sub(pc);
-            let signed_disp = target as i32 - pc as i32;
+            let signed_disp = target.wrapping_sub(pc) as i32;
             if signed_disp < 0 || disp % 4 != 0 || disp > 1020 {
                 return Err(AsmError::new(
                     line,
@@ -2214,12 +2214,12 @@ fn encode_adr_wide(
         _ => return Err(AsmError::new(line, "ADR: need Rd, label")),
     };
     let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-    let pc = (offset + 4) & !3; // Thumb PC is word-aligned
-    let disp = target as i32 - pc as i32;
+    let pc = offset.wrapping_add(4) & !3; // Thumb PC is word-aligned
+    let disp = target.wrapping_sub(pc) as i32;
     let (hw1_base, abs_disp) = if disp >= 0 {
         (0xF20Fu16, disp as u32) // ADDW Rd, PC, #imm12
     } else {
-        (0xF2AFu16, (-disp) as u32) // SUBW Rd, PC, #imm12
+        (0xF2AFu16, disp.unsigned_abs()) // SUBW Rd, PC, #imm12
     };
     if abs_disp > 4095 {
         return Err(AsmError::new(line, "ADR.W: offset out of range (±4095)"));
@@ -2326,7 +2326,7 @@ fn encode_cbz_cbnz(
         return Err(AsmError::new(line, "CBZ/CBNZ: register must be R0-R7"));
     }
     let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-    let pc = offset + 4;
+    let pc = offset.wrapping_add(4);
     let disp = target.wrapping_sub(pc);
     if disp > 126 || disp % 2 != 0 {
         return Err(AsmError::new(
@@ -2856,12 +2856,12 @@ fn encode_t2_ldr_str(
         [Operand::Reg(rt), Operand::Expr(expr)] if is_load => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-            let pc = (offset + 4) & !3;
-            let disp = target as i32 - pc as i32;
+            let pc = offset.wrapping_add(4) & !3;
+            let disp = target.wrapping_sub(pc) as i32;
             let (add, abs_disp) = if disp >= 0 {
                 (true, disp as u32)
             } else {
-                (false, (-disp) as u32)
+                (false, disp.unsigned_abs())
             };
             if abs_disp > 4095 {
                 return Err(AsmError::new(line, "LDR PC-relative: offset out of range"));
@@ -2938,12 +2938,12 @@ fn encode_t2_ldrd_strd(
         [Operand::Reg(rt), Operand::Reg(rt2), Operand::Expr(expr)] if load => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-            let pc = (offset + 4) & !3;
-            let disp = target as i32 - pc as i32;
+            let pc = offset.wrapping_add(4) & !3;
+            let disp = target.wrapping_sub(pc) as i32;
             let (add, abs_disp) = if disp >= 0 {
                 (true, disp as u32)
             } else {
-                (false, (-disp) as u32)
+                (false, disp.unsigned_abs())
             };
             if abs_disp % 4 != 0 || abs_disp > 1020 {
                 return Err(AsmError::new(line, "LDRD literal: offset out of range"));
@@ -3056,8 +3056,8 @@ fn encode_t2_branch(
         _ => return Err(AsmError::new(line, "B.W requires a label")),
     };
     let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-    let pc = offset + 4;
-    let disp = target as i32 - pc as i32;
+    let pc = offset.wrapping_add(4);
+    let disp = target.wrapping_sub(pc) as i32;
     if disp % 2 != 0 {
         return Err(AsmError::new(line, "branch target not halfword-aligned"));
     }

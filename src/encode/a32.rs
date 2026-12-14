@@ -1076,12 +1076,12 @@ fn encode_ldr_a32(
         [Operand::Reg(rt), Operand::Expr(expr)] => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-            let pc = offset + 8; // ARM PC = current + 8
-            let disp = target as i32 - pc as i32;
+            let pc = offset.wrapping_add(8); // ARM PC = current + 8
+            let disp = target.wrapping_sub(pc) as i32;
             let (add, abs_disp) = if disp > 0 {
                 (true, disp as u32)
             } else {
-                (false, (-disp) as u32)
+                (false, disp.unsigned_abs())
             };
             if abs_disp > 4095 {
                 return Err(AsmError::new(line, "LDR PC-relative: offset out of range"));
@@ -1204,8 +1204,8 @@ fn encode_branch_a32(
     };
 
     let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-    let pc = offset + 8; // ARM PC = current + 8
-    let disp = target as i32 - pc as i32;
+    let pc = offset.wrapping_add(8); // ARM PC = current + 8
+    let disp = target.wrapping_sub(pc) as i32;
 
     if disp % 4 != 0 {
         return Err(AsmError::new(line, "branch target not word-aligned"));
@@ -1519,12 +1519,12 @@ fn encode_ldr_half_a32(
         [Operand::Reg(rt), Operand::Expr(expr)] => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-            let pc = offset + 8;
-            let disp = target as i32 - pc as i32;
+            let pc = offset.wrapping_add(8);
+            let disp = target.wrapping_sub(pc) as i32;
             let (add, abs) = if disp >= 0 {
                 (true, disp as u32)
             } else {
-                (false, (-disp) as u32)
+                (false, disp.unsigned_abs())
             };
             if abs > 255 {
                 return Err(AsmError::new(
@@ -1770,8 +1770,8 @@ fn encode_blx_a32(
         [Operand::Expr(expr)] => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-            let pc = offset + 8;
-            let disp = target as i32 - pc as i32;
+            let pc = offset.wrapping_add(8);
+            let disp = target.wrapping_sub(pc) as i32;
             // H bit is bit 1 of the displacement (half-word alignment for Thumb target)
             let h = ((disp >> 1) & 1) as u32;
             let imm24 = ((disp >> 2) & 0x00FF_FFFF) as u32;
@@ -2792,14 +2792,14 @@ fn encode_adr_a32(
         _ => return Err(AsmError::new(line, "ADR: need Rd, label")),
     };
     let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
-    let pc = offset + 8; // ARM PC = current + 8
-    let disp = target as i32 - pc as i32;
+    let pc = offset.wrapping_add(8); // ARM PC = current + 8
+    let disp = target.wrapping_sub(pc) as i32;
     let c = cond_bits(inst);
     // ADR is ADD Rd, PC, #imm or SUB Rd, PC, #imm
     let (opcode, abs_disp) = if disp >= 0 {
         (0x4u32, disp as u32) // ADD
     } else {
-        (0x2u32, (-disp) as u32) // SUB
+        (0x2u32, disp.unsigned_abs()) // SUB
     };
     let (imm8, rot) = encode_imm12(abs_disp)
         .ok_or_else(|| AsmError::new(line, "ADR: offset not representable as immediate"))?;

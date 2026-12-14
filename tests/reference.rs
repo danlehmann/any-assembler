@@ -3416,7 +3416,7 @@ fn base_address_is_exposed_on_symbols_and_sections() {
 #[test]
 fn base_address_overflow_is_rejected() {
     let source = ".syntax unified\n.arm\n.word 0x11111111\n";
-    let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFE);
+    let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFC);
     let error = assemble(source, &config).unwrap_err();
     assert!(
         error.message.contains("32-bit address space"),
@@ -3427,7 +3427,85 @@ fn base_address_overflow_is_rejected() {
     let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFC);
     let error = assemble(source, &config).unwrap_err();
     assert!(
-        error.message.contains("label `label` overflows"),
+        error.message.contains("32-bit address space"),
         "unexpected error: {error}"
     );
+}
+
+#[test]
+fn unaligned_base_addresses_are_rejected() {
+    let source = ".syntax unified\n.thumb\nldr r0, =0x12345678\n.pool\n";
+    for base in [0x2000_0002, 0x2000_0001, 0x0000_0003] {
+        let config = AsmConfig {
+            default_isa: Isa::Thumb,
+            base_address: base,
+            ..Default::default()
+        };
+        let error = assemble(source, &config).unwrap_err();
+        assert!(
+            error.message.contains("4-byte aligned"),
+            "base {base:#x}: unexpected error: {error}"
+        );
+    }
+
+    let config = AsmConfig {
+        default_isa: Isa::A32,
+        section_bases: [(".data".to_string(), 0x2000_0002)].into(),
+        ..Default::default()
+    };
+    let error = assemble(".syntax unified\n.arm\nnop\n", &config).unwrap_err();
+    assert!(
+        error.message.contains("4-byte aligned"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn top_of_address_space_pc_wraps_without_panicking() {
+    let source = ".syntax unified\n.arm\ntarget: b target\n";
+    let config = AsmConfig {
+        default_isa: Isa::A32,
+        base_address: 0xFFFF_FFF8,
+        ..Default::default()
+    };
+    let output = assemble(source, &config).unwrap();
+    assert_eq!(output.text_bytes(), &[0xFE, 0xFF, 0xFF, 0xEA]);
+
+    let source = ".syntax unified\n.thumb\ntarget: b target\n";
+    let config = AsmConfig {
+        default_isa: Isa::Thumb,
+        base_address: 0xFFFF_FFFC,
+        ..Default::default()
+    };
+    let output = assemble(source, &config).unwrap();
+    assert_eq!(output.text_bytes(), &[0xFE, 0xE7]);
+}
+
+#[test]
+fn cross_section_branch_reports_out_of_range() {
+    let source = ".syntax unified\n.arm\nb datalabel\n.section .data\ndatalabel: .word 0\n";
+    let config = AsmConfig {
+        default_isa: Isa::A32,
+        section_bases: [(".data".to_string(), 0x8000_0000)].into(),
+        ..Default::default()
+    };
+    let error = assemble(source, &config).unwrap_err();
+    assert!(
+        error.message.contains("out of range"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn section_data_symbol_address_uses_section_base() {
+    let source = ".syntax unified\n.arm\n.section .data\nmydata: .word 7\n";
+    let config = AsmConfig {
+        default_isa: Isa::A32,
+        section_bases: [(".data".to_string(), 0x2000_0000)].into(),
+        ..Default::default()
+    };
+    let output = assemble(source, &config).unwrap();
+    let data = output.sections.iter().find(|s| s.name == ".data").unwrap();
+    assert_eq!(data.base_address, 0x2000_0000);
+    assert_eq!(output.symbol_address("mydata"), Some(0x2000_0000));
 }
