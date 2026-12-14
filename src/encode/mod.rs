@@ -208,7 +208,7 @@ fn check_section_bounds(state: &AsmState) -> Result<(), AsmError> {
             return Err(AsmError::new(
                 0,
                 format!(
-                    "section `{}` extends past the 32-bit address space (base {:#010x}, size {})",
+                    "section `{}` would end at or past 2^32 (base {:#010x}, size {})",
                     sec.name, sec.base, sec.offset
                 ),
             ));

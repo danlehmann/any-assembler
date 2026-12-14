@@ -21,6 +21,9 @@ pub struct AsmConfig {
     /// the symbol table), while PC-relative encodings are unaffected.
     ///
     /// ARM section bases must be 4-byte aligned.
+    ///
+    /// Sections must end below 2^32; a section ending exactly at 2^32 is
+    /// rejected because addresses are 32-bit.
     pub base_address: u32,
     /// Per-section base address overrides, keyed by section name (e.g. `".data"`).
     ///

@@ -3419,7 +3419,7 @@ fn base_address_overflow_is_rejected() {
     let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFC);
     let error = assemble(source, &config).unwrap_err();
     assert!(
-        error.message.contains("32-bit address space"),
+        error.message.contains("end at or past 2^32"),
         "unexpected error: {error}"
     );
 
@@ -3427,7 +3427,7 @@ fn base_address_overflow_is_rejected() {
     let config = AsmConfig::new(Isa::A32).with_base_address(0xFFFF_FFFC);
     let error = assemble(source, &config).unwrap_err();
     assert!(
-        error.message.contains("32-bit address space"),
+        error.message.contains("end at or past 2^32"),
         "unexpected error: {error}"
     );
 }
@@ -3492,6 +3492,28 @@ fn cross_section_branch_reports_out_of_range() {
     let error = assemble(source, &config).unwrap_err();
     assert!(
         error.message.contains("out of range"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn blx_rejects_out_of_range_and_misaligned_targets() {
+    let source = ".syntax unified\n.arm\nblx datalabel\n.section .data\ndatalabel: .word 0\n";
+    let config = AsmConfig {
+        default_isa: Isa::A32,
+        section_bases: [(".data".to_string(), 0x8000_0000)].into(),
+        ..Default::default()
+    };
+    let error = assemble(source, &config).unwrap_err();
+    assert!(
+        error.message.contains("BLX target out of range"),
+        "unexpected error: {error}"
+    );
+
+    let source = ".syntax unified\n.arm\nblx target\n.byte 0\ntarget: nop\n";
+    let error = assemble(source, &AsmConfig::new(Isa::A32)).unwrap_err();
+    assert!(
+        error.message.contains("BLX target not halfword-aligned"),
         "unexpected error: {error}"
     );
 }

@@ -1772,6 +1772,12 @@ fn encode_blx_a32(
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset.wrapping_add(8);
             let disp = target.wrapping_sub(pc) as i32;
+            if disp % 2 != 0 {
+                return Err(AsmError::new(line, "BLX target not halfword-aligned"));
+            }
+            if !(-(1 << 27)..(1 << 27)).contains(&disp) {
+                return Err(AsmError::new(line, "BLX target out of range"));
+            }
             // H bit is bit 1 of the displacement (half-word alignment for Thumb target)
             let h = ((disp >> 1) & 1) as u32;
             let imm24 = ((disp >> 2) & 0x00FF_FFFF) as u32;
