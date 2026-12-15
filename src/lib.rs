@@ -1,16 +1,23 @@
+mod aarch64;
 mod ast;
 mod encode;
 mod error;
 mod lexer;
+mod mips;
 mod parser;
+mod powerpc;
 mod riscv;
 mod target;
+mod x86;
 
 use std::collections::HashMap;
 
 pub use ast::{Cpu, Isa};
 pub use error::AsmError;
-pub use target::{ArmTarget, Extensions, RiscVTarget, Target, Xlen};
+pub use target::{
+    AArch64Target, ArmTarget, Endian, Extensions, MipsTarget, PowerPcTarget, RiscVTarget, Target,
+    X86Target, Xlen,
+};
 
 /// Largest section the assembler produces, in bytes.  Larger sections (for
 /// example from `.space` or `.fill` with huge sizes) are an error, checked
@@ -143,23 +150,43 @@ impl AsmOutput {
 
 /// Assemble source code for the target selected in `config`.
 pub fn assemble(code: &str, config: &AsmConfig) -> Result<AsmOutput, AsmError> {
+    // RISC-V checks its base addresses itself, with its own messages.
+    if !matches!(config.target, Target::RiscV(_)) {
+        validate_addresses(config)?;
+    }
     match config.target {
         Target::Arm(arm) => {
-            validate_arm_addresses(config)?;
             let tokens = lexer::tokenize(code)?;
             let statements = parser::parse(&tokens)?;
             encode::assemble(&statements, arm, config)
         }
         Target::RiscV(target) => riscv::assemble(code, target, config),
+        Target::AArch64(target) => aarch64::assemble(code, target, config),
+        Target::X86_64(target) => x86::assemble(code, target, config),
+        Target::Mips(target) => mips::assemble(code, target, config),
+        Target::PowerPc(target) => powerpc::assemble(code, target, config),
     }
 }
 
-fn validate_arm_addresses(config: &AsmConfig) -> Result<(), AsmError> {
+/// Reject base addresses outside the target's address space.
+fn validate_addresses(config: &AsmConfig) -> Result<(), AsmError> {
+    let max = config.target.max_address();
+    let arch = match config.target {
+        Target::Arm(_) => "ARM",
+        Target::RiscV(_) => "RISC-V",
+        Target::AArch64(_) => "AArch64",
+        Target::X86_64(_) => "x86-64",
+        Target::Mips(_) => "MIPS",
+        Target::PowerPc(_) => "PowerPC",
+    };
+    let bits = config.target.address_width().bits();
     let check = |name: &str, address: u64| {
-        if address > u32::MAX as u64 {
+        if address > max {
             return Err(AsmError::new(
                 0,
-                format!("{name} base address {address:#x} exceeds the ARM 32-bit address space"),
+                format!(
+                    "{name} base address {address:#x} exceeds the {arch} {bits}-bit address space"
+                ),
             ));
         }
         Ok(())

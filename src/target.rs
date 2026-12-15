@@ -1,6 +1,10 @@
 //! Architecture/target selection shared by every backend.
 
+pub use crate::aarch64::AArch64Target;
 use crate::ast::{Cpu, Isa};
+pub use crate::mips::MipsTarget;
+pub use crate::powerpc::PowerPcTarget;
+pub use crate::x86::X86Target;
 
 /// Address width of a target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +26,13 @@ impl Xlen {
     pub fn bytes(self) -> u8 {
         self.bits() / 8
     }
+}
+
+/// Byte order of a target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Endian {
+    Little,
+    Big,
 }
 
 /// RISC-V ISA extensions.
@@ -334,6 +345,10 @@ impl RiscVTarget {
 pub enum Target {
     Arm(ArmTarget),
     RiscV(RiscVTarget),
+    AArch64(AArch64Target),
+    X86_64(X86Target),
+    Mips(MipsTarget),
+    PowerPc(PowerPcTarget),
 }
 
 impl Target {
@@ -342,6 +357,18 @@ impl Target {
         match self {
             Self::Arm(_) => Xlen::X32,
             Self::RiscV(target) => target.xlen,
+            Self::AArch64(_) | Self::X86_64(_) => Xlen::X64,
+            Self::Mips(target) => target.xlen,
+            Self::PowerPc(target) => target.xlen,
+        }
+    }
+
+    /// Byte order of the target.
+    pub fn endian(self) -> Endian {
+        match self {
+            Self::Arm(_) | Self::RiscV(_) | Self::AArch64(_) | Self::X86_64(_) => Endian::Little,
+            Self::Mips(target) => target.endian,
+            Self::PowerPc(target) => target.endian,
         }
     }
 
@@ -357,7 +384,8 @@ impl Target {
     pub fn instruction_alignment(self) -> u64 {
         match self {
             Self::Arm(_) => 2,
-            Self::RiscV(_) => 4,
+            Self::RiscV(_) | Self::AArch64(_) | Self::Mips(_) | Self::PowerPc(_) => 4,
+            Self::X86_64(_) => 1,
         }
     }
 }

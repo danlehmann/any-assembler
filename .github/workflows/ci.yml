@@ -3,8 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # All pull requests, not only those against main, so that every PR in a
+  # stack gets checked.
   pull_request:
-    branches: [main]
 
 env:
   CARGO_TERM_COLOR: always
