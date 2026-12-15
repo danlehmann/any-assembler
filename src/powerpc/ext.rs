@@ -162,6 +162,15 @@ fn simple_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
         {
             trap_alias(base, ops)?
         }
+        "mtocrf" | "mfocrf" if dot.is_empty() => {
+            tryit!(arity(2));
+            let fxm = &ops[if base == "mtocrf" { 0 } else { 1 }];
+            let v = tryit!(constant(fxm, "FXM"));
+            if !(0..=255).contains(&v) || v.count_ones() != 1 {
+                return Some(Err("FXM must select exactly one CR field".into()));
+            }
+            table(base, ops)
+        }
         "mr" | "not" => {
             tryit!(arity(2));
             let real = if base == "mr" { "or" } else { "nor" };
@@ -269,7 +278,7 @@ fn simple_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
             let spr = match (base, ops.len()) {
                 ("mftb", 1) | ("mftbl", 1) => 268,
                 ("mftbu", 1) => 269,
-                ("mftb", 2) => tryit!(uimm(&ops[1], "SPR", 1023)),
+                ("mftb", 2) => tryit!(constant(&ops[1], "SPR")),
                 _ => return Some(Err(format!("invalid operands for `{name}`"))),
             };
             table("mfspr", &[ops[0], num(spr)])
@@ -617,8 +626,8 @@ fn branch_field(ctx: &InsnCtx<'_>, target: &Opd, absolute: bool, bits: u32) -> R
     let value = if absolute {
         val.v
     } else if val.section.is_none() {
-        // A plain constant is an offset into the section, as in LLVM.
-        val.v - ctx.pc_offset()
+        // A plain constant is the displacement itself, as in LLVM.
+        val.v
     } else {
         val.v - ctx.pc()
     };
@@ -665,7 +674,7 @@ fn register_branch(name: &str, ops: &[Opd]) -> Result<u32, String> {
         _ => return Err(format!("`{name}` takes two or three operands")),
     };
     let bh = match bh {
-        Some(bh) => field(bh, "BH", 3)?,
+        Some(bh) => constant(bh, "BH")? as u32 & 3,
         None => 0,
     };
     let xo = if name.starts_with("bclr") { 16 } else { 528 };

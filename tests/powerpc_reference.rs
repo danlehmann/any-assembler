@@ -11,7 +11,7 @@
 mod common;
 
 use any_assembler::{AsmConfig, Endian, PowerPcCpu, PowerPcTarget, Target, Xlen, assemble};
-use common::{LlcTarget, llc_bytes};
+use common::{LlcTarget, llc_bytes, remap_text_section};
 
 struct Variant {
     name: &'static str,
@@ -74,7 +74,7 @@ fn mine(v: &Variant, source: &str, base: u64) -> Vec<u8> {
 
 /// Assemble `source` with both assemblers at `base` and compare.
 fn check_at(v: &Variant, source: &str, base: u64) {
-    let expected = llc_bytes(source, &v.llc, base, &[]);
+    let expected = llc_bytes(&remap_text_section(source), &v.llc, base, &[]);
     let actual = mine(v, source, base);
     if expected != actual {
         // Pinpoint the first differing word.
@@ -173,4 +173,262 @@ fn alias_corpus() {
     for v in &VARIANTS {
         check_lines(v, &lines);
     }
+}
+
+#[test]
+fn branches_to_labels() {
+    check(
+        "start:
+        b end
+        bl end
+        beq end
+        bne- cr1, end
+        blt+ cr2, start
+        bdnz start
+        bdnz+ start
+        bdz- end
+        bdnzt 4*cr1+eq, end
+        bdzf 2, start
+        bt 2, end
+        bf- 4*cr3+so, end
+        bc 12, 2, end
+        bcl 20, 31, end
+        bcl 20, 31, .+4
+        beql end
+        bnel cr7, start
+        bdnzl end
+        blr
+        blrl
+        bctr
+        bctrl
+        beqlr
+        bnelr cr2
+        bgtlr+ cr3
+        bltlr- cr1
+        bdnzlr
+        bdzlrl
+        bdnzflr 3
+        bdnztlr 4
+        beqctr
+        bgectrl cr4
+        btlr 5
+        bflr 6
+        btctr 7
+        bfctrl 8
+        bclr 12, 2
+        bclr 12, 2, 1
+        bclrl 4, 6, 3
+        bcctr 12, 2
+        bcctr 20, 0, 3
+        bcctrl 4, 2
+end:
+        blr",
+    );
+}
+
+#[test]
+fn branches_at_a_base_address() {
+    for v in &VARIANTS {
+        check_at(
+            v,
+            "start: b end\n bl start\n beq end\n bdnz start\nend: blr",
+            0x1000,
+        );
+        check_at(v, "b 8\nbl 12\nbeq 16\nbeq cr3, 32\nblr", 0x4000);
+    }
+}
+
+#[test]
+fn absolute_branches() {
+    check("ba 8\nbla 0x1000\nbca 12, 2, 0x100\nbcla 20, 0, 0x2000\nbeqa 0x100\nbnela cr2, 0x40\nbdnza 0x100\nbdnzla 0x80\nbta 4, 0x100\nbfla 5, 0x44");
+    check("ba 0x1fffffc\nbca 12,2,0x7ffc\nba 0\nbca 12, 2, 0");
+}
+
+#[test]
+fn branch_range_limits() {
+    for v in &VARIANTS {
+        let far = "b far\n.space 0x1fffff8\nfar: nop";
+        check_at(v, far, 0);
+        check_at(v, "far: nop\n.space 0x1fffff8\nb far", 0);
+    }
+    check_error("b far\n.space 0x2000000\nfar: nop", "out of range");
+    check_error("far: nop\n.space 0x2000000\nb far", "out of range");
+    check_error("beq far\n.space 0x8000\nfar: nop", "out of range");
+    check_error("b .+2", "multiple of 4");
+    check_error("ba 0x2000000", "out of range");
+}
+
+#[test]
+fn local_labels_and_symbols() {
+    check(
+        "1: b 1b
+        b 1f
+        nop
+1:      bne 1b
+        beq 2f
+2:      bl 2b
+        .equ target, 12
+        b target
+        .set other, target + 8
+        bl other
+        b .
+        b . + 8
+        b . - 4",
+    );
+}
+
+#[test]
+fn address_operators() {
+    check(
+        "lis 3, 0x12345678@ha
+        addi 3, 3, 0x12345678@l
+        lis 4, 0x12348765@ha
+        ori 4, 4, 0x12348765@l
+        lis 5, 0x1234fff8@h
+        lis 5, 0x1234fff8@ha
+        li 6, 0x1234fff8@l
+        lis 7, 0x123456789abcdef0@highest
+        ori 7, 7, 0x123456789abcdef0@higher
+        lis 8, 0xffffffffffff8000@highesta
+        ori 8, 8, 0xffffffffffff8000@highera
+        lwz 3, 0x12345678@l(4)
+        ld 3, 0x1234@l(4)
+        stw 3, (0x12348000)@l(1)
+        addis 3, 0, 0x7fff8000@ha
+        addi 3, 3, -1@l",
+    );
+    check(
+        "foo: lis 3, foo@ha
+        addi 3, 3, foo@l
+        lis 4, bar@h
+        ori 4, 4, bar@l
+        lwz 5, bar@l(4)
+bar:    nop",
+    );
+}
+
+#[test]
+fn labels_at_a_base_address() {
+    for v in &VARIANTS {
+        check_at(
+            v,
+            "foo: lis 3, foo@ha\naddi 3, 3, foo@l\nlis 4, bar@ha\nlwz 5, bar@l(4)\nbar: .long bar\n.long foo + 4\n",
+            0x1234_8000,
+        );
+    }
+}
+
+#[test]
+fn data_directives() {
+    check(
+        ".byte 1, 2, 255, -128
+        .short 0x1234, -1, 65535
+        .long 0x12345678, -1, 0xffffffff
+        .quad 0x123456789abcdef0, -1, 0xffffffffffffffff
+        .int 7
+        .word 9
+        .2byte 3
+        .4byte 4
+        .8byte 5
+        .ascii \"abc\"
+        .asciz \"de\"
+        .string \"f\\n\\t\\x41\\101\"
+        .space 3
+        .space 2, 0xaa
+        .zero 1
+        .skip 2, 1
+        .fill 2, 2, 0x1234
+        .fill 3, 1, 7
+        .fill 1, 4, 0xdeadbeef
+        .fill 1, 8, 0x1122334455667788",
+    );
+}
+
+#[test]
+fn expression_operators() {
+    check(
+        ".long 1+2*3, 7-8, 1<<4, 100/7, 100%7, ~0, !0, 5&3, 5|3, 5^1, 3==3, 3<4, 3>4, 3!=3, 2<=2, 2>=3
+        .long (1+2)*3, -(-5), +5, 0x10 + 0b101 + 010, 'a', 1 && 0, 1 || 0
+        .long 6 >> 1, 1 << 31, 0xffffffffffffffff, -1 << 1",
+    );
+}
+
+#[test]
+fn alignment_in_code_and_data() {
+    check(
+        "nop
+        .align 4
+        nop
+        .balign 8
+        .byte 1
+        .p2align 3
+        nop
+        .byte 2
+        .align 2, 0x11
+        .byte 3
+        .balign 16, 0xff
+        .p2align 4, , 8
+        .byte 4
+        .p2align 5, 0xcc, 2
+        nop",
+    );
+    check(".byte 1\n.p2align 3\n.byte 2\n.balign 4\n.long 5\n.align 3\nnop");
+}
+
+#[test]
+fn sections() {
+    check(
+        ".text
+        nop
+        .data
+        .long 1
+        .text
+        nop
+        .section .rodata,\"a\"
+        .long 2
+        .text
+        blr",
+    );
+}
+
+#[test]
+fn rept() {
+    check(".rept 3\nnop\n.endr\n.rept 2\nli 3, 1\n.rept 2\nblr\n.endr\n.endr");
+}
+
+#[test]
+fn comments_and_separators() {
+    check("nop # comment\n/* block\n comment */ blr ; nop\n li 3, 1 ; li 4, 2 # more\n");
+    check("  \n\n label: nop\nlabel2: label3: blr\n");
+}
+
+#[test]
+fn register_syntax() {
+    check(
+        "add 3, 4, 5
+        add %r3, %r4, %r5
+        add 3, %r4, 5
+        addi 3, 0, 5
+        addi %r3, %r0, 5
+        lwz 3, 4(5)
+        lwz %r3, 4(%r5)
+        lwz 3, 4(0)
+        fadd 1, 2, 3
+        fadd %f1, %f2, %f3
+        vaddubm %v1, %v2, %v3
+        xxlor %vs1, %vs2, %vs3
+        xxlor 33, 34, 35
+        cmpw cr1, 3, 4
+        cmpw %cr1, 3, 4
+        cmpw 1, 3, 4
+        mfspr 3, %lr
+        mtspr %ctr, 3
+        mfspr 3, %vrsave
+        crand 4*cr1+lt, 2, 3
+        crand lt, gt, eq
+        crand so, un, cr1
+        crand 4*cr7+so, 4*cr2+eq, 4*cr3+gt
+        isel 3, 4, 5, 4*cr1+eq
+        isel 3, 4, 5, 2",
+    );
 }

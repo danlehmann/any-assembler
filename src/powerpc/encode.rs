@@ -303,7 +303,7 @@ impl Assembler<'_> {
                         1 => (-128i128, 255i128),
                         2 => (-32768, 65535),
                         4 => (-(1 << 31), (1 << 32) - 1),
-                        _ => (-(1 << 63), (1 << 64) - 1),
+                        _ => (i128::from(i64::MIN), i128::from(i64::MAX)),
                     };
                     if val.v < min || val.v > max {
                         return Err(err_at(
@@ -414,7 +414,12 @@ impl Assembler<'_> {
         }
         let ev = |e: &Expr| self.eval_depth(e, pos, depth + 1);
         match expr {
-            Expr::Const(v) => Ok(Val::abs(*v)),
+            Expr::Const(v) => {
+                if *v > i128::from(u64::MAX) {
+                    return Err("number is too large".into());
+                }
+                Ok(Val::abs(i128::from(*v as u64 as i64)))
+            }
             Expr::CurrentLocation => Ok(Val {
                 v: self.section_address(pos.section, pos.offset),
                 section: Some(pos.section),
@@ -449,8 +454,8 @@ impl Assembler<'_> {
                     UnaryOp::Neg | UnaryOp::Not | UnaryOp::LogicalNot if a.section.is_some() => {
                         Err("invalid operation on a relocatable value".into())
                     }
-                    UnaryOp::Neg => Ok(Val::abs(a.v.wrapping_neg())),
-                    UnaryOp::Not => Ok(Val::abs(!a.v)),
+                    UnaryOp::Neg => Ok(Val::abs(i128::from((a.v as i64).wrapping_neg()))),
+                    UnaryOp::Not => Ok(Val::abs(i128::from(!(a.v as i64)))),
                     UnaryOp::LogicalNot => Ok(Val::abs(i128::from(a.v == 0))),
                 }
             }
@@ -488,26 +493,28 @@ impl Assembler<'_> {
         match (op, a.section, b.section) {
             (Add, Some(s), None) | (Add, None, Some(s)) => {
                 return Ok(Val {
-                    v: a.v.wrapping_add(b.v),
+                    v: i128::from((a.v as i64).wrapping_add(b.v as i64)),
                     section: Some(s),
                     sliced: false,
                 });
             }
             (Sub, Some(s), None) => {
                 return Ok(Val {
-                    v: a.v.wrapping_sub(b.v),
+                    v: i128::from((a.v as i64).wrapping_sub(b.v as i64)),
                     section: Some(s),
                     sliced: false,
                 });
             }
-            (Sub, Some(s), Some(t)) if s == t => return Ok(Val::abs(a.v.wrapping_sub(b.v))),
+            (Sub, Some(s), Some(t)) if s == t => {
+                return Ok(Val::abs(i128::from((a.v as i64).wrapping_sub(b.v as i64))));
+            }
             (Sub, Some(_), Some(_)) => {
                 return Err("difference of labels in different sections".into());
             }
             (_, None, None) => {}
             _ => return Err("invalid operation on a relocatable value".into()),
         }
-        let (x, y) = (a.v, b.v);
+        let (x, y) = (a.v as i64, b.v as i64);
         let truth = |t: bool| if t { -1 } else { 0 };
         let v = match op {
             Add => x.wrapping_add(y),
@@ -516,18 +523,9 @@ impl Assembler<'_> {
             Div | Mod if y == 0 => return Err("division by zero".into()),
             Div => x.wrapping_div(y),
             Mod => x.wrapping_rem(y),
-            Shl => {
-                if !(0..128).contains(&y) {
-                    return Err("shift count out of range".into());
-                }
-                x.wrapping_shl(y as u32)
-            }
-            Shr => {
-                if !(0..128).contains(&y) {
-                    return Err("shift count out of range".into());
-                }
-                x.wrapping_shr(y as u32)
-            }
+            // Shifts act on 64-bit values, `>>` as a logical shift, as in LLVM.
+            Shl => x.wrapping_shl(y as u32),
+            Shr => ((x as u64).wrapping_shr(y as u32)) as i64,
             And => x & y,
             Or => x | y,
             OrNot => x | !y,
@@ -538,9 +536,10 @@ impl Assembler<'_> {
             Gt => truth(x > y),
             Le => truth(x <= y),
             Ge => truth(x >= y),
-            LogicalAnd => truth(x != 0 && y != 0),
-            LogicalOr => truth(x != 0 || y != 0),
+            LogicalAnd => i64::from(x != 0 && y != 0),
+            LogicalOr => i64::from(x != 0 || y != 0),
         };
+        let v = i128::from(v);
         Ok(Val::abs(v))
     }
 
@@ -612,24 +611,13 @@ impl InsnCtx<'_> {
         })
     }
 
-    /// Evaluate an operand expression.  Constants in `2^63..2^64` wrap to
-    /// negative values, as LLVM's 64-bit immediates do.
     fn value(&self, expr: &Expr) -> Result<Val, String> {
-        let mut val = self.asm.eval(expr, self.pos)?;
-        if val.section.is_none() && val.v > i128::from(i64::MAX) && val.v <= i128::from(u64::MAX) {
-            val.v -= 1 << 64;
-        }
-        Ok(val)
+        self.asm.eval(expr, self.pos)
     }
 
     /// Address of the instruction being encoded.
     pub fn pc(&self) -> i128 {
         self.asm.section_address(self.pos.section, self.pos.offset)
-    }
-
-    /// Offset of the instruction in its section.
-    pub fn pc_offset(&self) -> i128 {
-        i128::from(self.pos.offset)
     }
 }
 

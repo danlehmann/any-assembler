@@ -36,6 +36,8 @@ pub struct OperandSpec {
     pub hi: i64,
     pub step: i64,
     pub slot: Slot,
+    /// Subtracted from the value before it is split into segments.
+    bias: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -49,6 +51,7 @@ pub struct Entry {
 impl OperandSpec {
     /// Scatter `value` into the instruction word.
     pub fn place(&self, value: i64) -> u32 {
+        let value = value - self.bias;
         let mut word = 0u32;
         for seg in &self.segments {
             let mask = (1u64 << seg.width) - 1;
@@ -102,12 +105,17 @@ fn parse_line(line: &'static str) -> Option<(&'static str, Entry)> {
             "b" => Slot::Base,
             _ => Slot::Plain,
         };
+        let bias = match fields.next() {
+            Some(bias) => bias.parse().ok()?,
+            None => 0,
+        };
         operands.push(OperandSpec {
             segments,
             lo,
             hi,
             step,
             slot,
+            bias,
         });
     }
     Some((

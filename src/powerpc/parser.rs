@@ -800,8 +800,8 @@ impl Parser {
                 })
             }
             ".byte" => data(1, self),
-            ".short" | ".2byte" | ".value" => data(2, self),
-            ".word" | ".long" | ".int" | ".4byte" => data(4, self),
+            ".short" | ".word" | ".2byte" | ".value" => data(2, self),
+            ".long" | ".int" | ".4byte" => data(4, self),
             ".quad" | ".8byte" => data(8, self),
             ".space" | ".skip" | ".zero" => {
                 let size = self.parse_expr()?;
@@ -1151,7 +1151,7 @@ impl Parser {
             }
         };
         // `@l`, `@ha`, ...
-        while self.cur().kind == TokenKind::At {
+        if self.cur().kind == TokenKind::At {
             let (line, column) = (self.line(), self.column());
             self.advance();
             let TokenKind::Ident(name) = self.advance().kind else {
@@ -1211,9 +1211,6 @@ fn named_constant(name: &str) -> Option<i128> {
         "gt" => Some(1),
         "eq" => Some(2),
         "so" | "un" => Some(3),
-        "lr" => Some(8),
-        "ctr" => Some(9),
-        "vrsave" => Some(256),
         _ => lower
             .strip_prefix("cr")
             .filter(|d| d.len() == 1 && d.as_bytes()[0] < b'8' && d.as_bytes()[0] >= b'0')
