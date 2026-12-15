@@ -50,7 +50,7 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "isb" => isb(a),
         "svc" => exception(a, 0xd4000001, true),
         "hvc" => exception(a, 0xd4000002, true),
-        "smc" => exception(a, 0xd4000003, true),
+        "smc" => a.need_feat(Features::EL3).and_then(|_| exception(a, 0xd4000003, true)),
         "brk" => exception(a, 0xd4200000, true),
         "hlt" => exception(a, 0xd4400000, true),
         "dcps1" => exception(a, 0xd4a00001, false),

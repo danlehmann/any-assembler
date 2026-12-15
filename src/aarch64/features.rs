@@ -55,13 +55,18 @@ features! {
     (DIT, 36, "dit"),
     (NMI, 37, "nmi"),
     (FRINTTS, 38, "fptoint"),
+    (EL3, 39, "el3"),
+    (EL2VMSA, 40, "el2vmsa"),
 }
 
 impl Features {
     /// No features.
     pub const NONE: Features = Features(0);
     /// The default feature set: Armv8.0-A with floating point and Advanced SIMD.
-    pub const BASELINE: Features = Features(Self::FP.0 | Self::NEON.0);
+    /// Unlike LLVM's `generic` CPU it also enables `el3` (`smc`) and `el2vmsa`
+    /// (the EL2 translation table registers), which bare-metal code needs.
+    pub const BASELINE: Features =
+        Features(Self::FP.0 | Self::NEON.0 | Self::EL3.0 | Self::EL2VMSA.0);
     /// Armv8.1-A.
     const V8_1: Features = Features(
         Self::CRC.0 | Self::LSE.0 | Self::RDM.0 | Self::PAN.0 | Self::LOR.0 | Self::VH.0,
