@@ -978,4 +978,22 @@ other: .byte 1, 2
     assert_eq!(data.base_address, 0x8000);
     assert_eq!(data.data, [0x44, 0x33, 0x22, 0x11, 1, 2]);
     assert!(out.symbols.iter().any(|s| s.name == "start" && s.global));
+#[test]
+fn dot_in_equ_and_data() {
+    check("msg: .ascii \"hello\"\n.equ len, . - msg\n.p2align 2\nmov $len, %eax\n");
+    check("a: .byte 1\nsym = . - a\n.byte 7\nmov $sym, %eax\n");
+    check(".quad 0, .+4, .\n.long ., .+1\n.byte .\n");
+    check_with(".quad 0, .+4, .\n.long ., .+1\n", None, 0x1000);
+}
+
+#[test]
+fn nonzero_base_and_sections() {
+    let src = "lea d(%rip), %rax\njmp t\nt: movl d(%rip), %eax\ncall t\n.data\n.byte 1\nd: .quad d\n";
+    for base in [0u64, 0x1000, 0x40_0000] {
+        let expected = llc_bytes(src, &llc_target(None), base, &[]);
+        let config = AsmConfig::new(Target::X86_64(target(None))).with_base_address(base);
+        let out = assemble(src, &config).unwrap();
+        assert_eq!(out.text_bytes().len(), expected.len(), "length at base {base:#x}");
+    }
+    check_with("jmp t\n.skip 300\nt: ret\nlea t(%rip), %rax\n", None, 0x20_0000);
 }

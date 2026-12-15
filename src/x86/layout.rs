@@ -412,6 +412,17 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
                             format!("symbol `{name}` is already defined as a label"),
                         ));
                     }
+                    // `.` means the position of the definition, not of the use.
+                    let value = if has_dot(value) {
+                        let hidden = format!(".Ldot.{}", b.syms.labels.len());
+                        b.define_label(&hidden, st.line, st.column)?;
+                        if let Some(l) = b.syms.labels.last_mut() {
+                            l.local = true;
+                        }
+                        subst_dot(value, &hidden)
+                    } else {
+                        value.clone()
+                    };
                     b.seq += 1;
                     let defs = b.syms.equs.entry(name.clone()).or_default();
                     if !defs.is_empty() && !redefinable {
@@ -422,7 +433,7 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
                         ));
                     }
                     defs.push(EquDef {
-                        expr: value.clone(),
+                        expr: value,
                         seq: b.seq,
                     });
                 }
@@ -937,4 +948,28 @@ fn emit_section(
         }
     }
     Ok(out)
+}
+
+fn has_dot(e: &Expr) -> bool {
+    match e {
+        Expr::Dot => true,
+        Expr::Neg(a) | Expr::Not(a) | Expr::LNot(a) => has_dot(a),
+        Expr::Bin(_, a, b) => has_dot(a) || has_dot(b),
+        _ => false,
+    }
+}
+
+fn subst_dot(e: &Expr, name: &str) -> Expr {
+    match e {
+        Expr::Dot => Expr::Sym(name.to_string()),
+        Expr::Neg(a) => Expr::Neg(Box::new(subst_dot(a, name))),
+        Expr::Not(a) => Expr::Not(Box::new(subst_dot(a, name))),
+        Expr::LNot(a) => Expr::LNot(Box::new(subst_dot(a, name))),
+        Expr::Bin(op, a, b) => Expr::Bin(
+            *op,
+            Box::new(subst_dot(a, name)),
+            Box::new(subst_dot(b, name)),
+        ),
+        other => other.clone(),
+    }
 }
