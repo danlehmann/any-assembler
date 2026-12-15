@@ -18,8 +18,10 @@ use super::ast::{
 /// Width of an uncompressed RISC-V instruction.
 #[path = "fp_encode.rs"]
 mod fp_encode;
+#[path = "vector_encode.rs"]
+mod vector_encode;
 
-use super::fp;
+use super::{fp, vector};
 
 const INSN_SIZE: u64 = 4;
 /// Width of a compressed (C extension) instruction.
@@ -1456,6 +1458,7 @@ fn compressible_operands(instruction: &Instruction, layout: &Layout, order: usiz
     }
     instruction.operands.iter().all(|operand| match operand {
         Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) => true,
+        Operand::VReg(_) | Operand::VMask => false,
         Operand::Expr(expr) | Operand::Mem { offset: expr, .. } => constant(expr, layout, order),
     })
 }
@@ -1605,6 +1608,9 @@ fn raw_instruction_size(
             Ok(2 * INSN_SIZE)
         }
         _ if fp_encode::is_symbolic_fp_memory(instruction) => Ok(2 * INSN_SIZE),
+        _ if vector::is_vmsge_vx(&instruction.mnemonic) => {
+            Ok(vector_encode::vmsge_vx_words(instruction) * INSN_SIZE)
+        }
         "unimp" => Ok(if layout.options.c_enabled() {
             C_INSN_SIZE
         } else {
@@ -2797,6 +2803,7 @@ impl Encoder<'_> {
         let mnemonic = instruction.mnemonic.as_str();
         match mnemonic {
             _ if fp::is_fp_mnemonic(mnemonic) => self.encode_fp(instruction),
+            _ if vector::is_vector_mnemonic(mnemonic) => self.encode_vector(instruction),
             "nop" => {
                 self.expect_operands(instruction, 0)?;
                 Ok(vec![enc_i(0x13, 0, 0, 0, 0)])
@@ -4006,9 +4013,12 @@ impl Encoder<'_> {
                     .filter(|value| *value <= 15)
                     .ok_or_else(|| self.err("fence mask must be in 0..=15"))
             }
-            Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) | Operand::Mem { .. } => {
-                Err(self.err("fence operands must be masks such as `rw`"))
-            }
+            Operand::Reg(_)
+            | Operand::FpReg(_)
+            | Operand::VReg(_)
+            | Operand::VMask
+            | Operand::Real(_)
+            | Operand::Mem { .. } => Err(self.err("fence operands must be masks such as `rw`")),
         }
     }
 
@@ -4482,6 +4492,13 @@ fn csr_number(name: &str) -> Option<u16> {
         "fflags" => 0x001,
         "frm" => 0x002,
         "fcsr" => 0x003,
+        "vstart" => 0x008,
+        "vxsat" => 0x009,
+        "vxrm" => 0x00a,
+        "vcsr" => 0x00f,
+        "vl" => 0xc20,
+        "vtype" => 0xc21,
+        "vlenb" => 0xc22,
         "uie" => 0x004,
         "utvec" => 0x005,
         "uscratch" => 0x040,

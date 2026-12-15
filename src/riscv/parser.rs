@@ -15,6 +15,7 @@ use super::ast::{
     StatementKind, UnaryOp,
 };
 use super::fp::{parse_fp_register, parse_real_literal};
+use super::vector::{is_mask_operand, parse_vector_register};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TokenKind {
@@ -1087,6 +1088,16 @@ impl Parser {
         {
             self.advance();
             return Ok(Operand::FpReg(Reg(reg)));
+        }
+        if let TokenKind::Ident(name) = &self.cur().kind {
+            if is_mask_operand(name) {
+                self.advance();
+                return Ok(Operand::VMask);
+            }
+            if let Some(reg) = parse_vector_register(name) {
+                self.advance();
+                return Ok(Operand::VReg(Reg(reg)));
+            }
         }
         // Floating-point literals (`fli.*`), optionally negated.
         if let TokenKind::Real(bits) = self.cur().kind {

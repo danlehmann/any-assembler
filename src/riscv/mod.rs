@@ -3,9 +3,37 @@
 //! The backend covers the base integer ISA (RV32I/RV64I), the M
 //! (multiply/divide, or its Zmmul subset), A (atomics), Zicsr and Zifencei
 //! extensions, explicit `c.*` compressed instructions (C/Zca), the
-//! floating-point extensions, and the common standard pseudo-instructions.
-//! Vector instructions are out of scope, and ISA strings naming other
-//! extensions are rejected.
+//! floating-point extensions, the vector extensions, and the common standard
+//! pseudo-instructions.  ISA strings naming other extensions are rejected.
+//!
+//! The vector extensions are `V` (1.0) and the embedded subsets `Zve32x`,
+//! `Zve32f`, `Zve64x`, `Zve64f` and `Zve64d`, with `Zvl*b` accepted (and
+//! recorded, but it does not change the encoding); `Zvfh`, `Zvfhmin`,
+//! `Zvfbfmin`, `Zvfbfwma`; and the vector cryptography extensions `Zvbb`,
+//! `Zvbc`, `Zvkb`, `Zvkg`, `Zvkned`, `Zvknha`, `Zvknhb`, `Zvksed`, `Zvksh`,
+//! `Zvkt` and the `Zvkn`/`Zvknc`/`Zvkng`/`Zvks`/`Zvksc`/`Zvksg` bundles.
+//! Implications follow LLVM (`V` implies `Zve64d` and `Zvl128b`, `Zve64d`
+//! implies `D`, `Zve32f` implies `F`, `Zvfh` implies `Zfhmin`, ...), and
+//! `Zvl*b` without `V` or a `Zve*` is an error.  Vector registers are
+//! `v0`-`v31` and the mask operand is `v0.t` (both matched case-sensitively).
+//! All integer, fixed-point, floating-point, reduction, mask and permutation
+//! instructions with their `.vv`/`.vx`/`.vi`/`.vf`/`.wv`/`.wx`/`.wi`/`.wf`/
+//! `.vvm`/`.vxm`/`.vim`/`.vfm`/`.vs`/`.mm` forms are supported, as are all
+//! vector loads and stores (unit-stride, strided, indexed, segment,
+//! fault-only-first, whole-register and mask), `vsetvli`/`vsetivli`/`vsetvl`
+//! (with LLVM's `vtype` syntax, `e8alt`/`e16alt` and numeric forms), the
+//! `vstart`/`vxsat`/`vxrm`/`vcsr`/`vl`/`vtype`/`vlenb` CSR names, and LLVM's
+//! aliases and macros (`vnot.v`, `vneg.v`, `vwcvt.x.x.v`, `vncvt.x.x.w`,
+//! `vmmv.m`, `vmclr.m`, `vmset.m`, `vmnot.m`, `vfneg.v`, `vfabs.v`, `vmsgt.vv`
+//! and friends, `vmslt.vi`/`vmsge.vi` with their immediate adjustment,
+//! `vmsge{u}.vx` with and without a mask and temporary, `vl<n>r.v`, `vle1.v`,
+//! `vpopc.m`, ...).  The register-overlap rules LLVM checks while parsing
+//! (destination against `vs2`/`vs1`, against `v0` when masked, index against
+//! the destination tuple of segment loads, `vmv<n>r.v` and `vl<n>r.v`
+//! alignment) are errors here as well, as are 64-bit loads and stores without
+//! `Zve64x` and 64-bit index elements on RV32.  Not supported: vendor vector
+//! extensions (`XSfvcp` and the like) and the alternate-format instruction
+//! variants (`Zvfbfa`).
 //!
 //! The floating-point extensions are `F`, `D` and `Q`; `Zfh`/`Zfhmin` (half
 //! precision), `Zfbfmin` (BF16 conversions) and `Zfa`; the integer-register
@@ -49,6 +77,7 @@ mod ast;
 mod encode;
 mod fp;
 mod parser;
+mod vector;
 
 use crate::target::{Extensions, RiscVTarget, Xlen};
 use crate::{AsmConfig, AsmError, AsmOutput};

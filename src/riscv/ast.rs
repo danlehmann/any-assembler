@@ -89,6 +89,10 @@ pub enum Operand {
     Reg(Reg),
     /// A floating-point register `f0`..`f31` (`ft0`, `fa0`, `fs0`, ...).
     FpReg(Reg),
+    /// A vector register `v0`..`v31`.
+    VReg(Reg),
+    /// The mask operand `v0.t`.
+    VMask,
     /// A floating-point literal such as `1.0` or `-0x1p-16` (the bits of
     /// its `f64` value); only `fli.*` accepts one.
     Real(u64),
