@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""fixture2.py VARIANT CPU OUTDIR INPUT... -- classify every candidate line.
+
+Writes OUTDIR/insns_CPU.s (LLVM accepts, we match), OUTDIR/rejects_CPU.s (LLVM rejects
+and so do we; a deterministic sample) and OUTDIR/allow_CPU.txt (kind<TAB>reason<TAB>line)
+for lines where we deliberately differ.  Unclassified differences are printed and cause
+a non-zero exit.
+"""
+import subprocess, sys, re, os, tempfile, shutil, atexit
+HERE=os.path.dirname(os.path.abspath(__file__))
+REPO=os.path.abspath(os.path.join(HERE,'..','..'))
+# Assembler under test; override with MIPS_FIXTURE_BIN.
+BIN=os.environ.get('MIPS_FIXTURE_BIN',os.path.join(REPO,'target','debug','any-assembler'))
+variant, cpu, outdir = sys.argv[1:4]
+T={'be32':'mips','le32':'mipsel','be64':'mips64','le64':'mips64el'}[variant]
+FOOT=["foo:", ".word 0x7f7f7f7f", "bar:", ".word 0x7e7e7e7e"]
+tmp=tempfile.mkdtemp(prefix='mips_fx_')
+atexit.register(shutil.rmtree,tmp,True)
+def ref(ls):
+    p=os.path.join(tmp,'r.s'); open(p,'w').write('\n'.join(ls+FOOT)+'\n')
+    return subprocess.run([os.path.join(HERE,'llc_link.sh'),variant,cpu,p],capture_output=True,text=True)
+def mine(ls):
+    p=os.path.join(tmp,'m.s'); open(p,'w').write('\n'.join(ls+FOOT)+'\n')
+    r=subprocess.run([BIN,p,'-o',tmp+'/m.bin','--target',T,'--cpu',cpu,'--base','0x1000'],capture_output=True,text=True)
+    if r.returncode!=0: return None
+    return open(tmp+'/m.bin','rb').read().hex()
+def find_bad(ls):
+    if ref(ls).returncode==0: return []
+    if len(ls)==1: return list(ls)
+    h=len(ls)//2
+    return find_bad(ls[:h])+find_bad(ls[h:])
+def refhex(ls):
+    r=ref(ls)
+    return r.stdout.strip().split('\n')[-1] if r.returncode==0 else None
+lines=[]; seen=set()
+for f in sys.argv[4:]:
+    for l in open(f).read().split('\n'):
+        l=l.strip()
+        if l and l not in seen and not l.startswith('.') and not l.startswith('#'):
+            seen.add(l); lines.append(l)
+def classify(lines):
+    cur=lines; rejected=[]
+    while True:
+        r=ref(cur)
+        if r.returncode==0: break
+        errs=sorted({int(m) for m in re.findall(r'<inline asm>:(\d+):\d+: error',r.stderr)})
+        # module asm line numbers are relative to the asm blob (1-based)
+        bad_idx={e-2 for e in errs}
+        if not errs or not any(0<=i<len(cur) for i in bad_idx):
+            bad=find_bad(cur)
+            if not bad: print('ref failed and no culprit found'); sys.exit(2)
+            rejected+=bad
+            bs=set(bad)
+            cur=[l for l in cur if l not in bs]
+            continue
+        rejected+=[cur[i] for i in sorted(bad_idx) if 0<=i<len(cur)]
+        cur=[l for i,l in enumerate(cur) if i not in bad_idx]
+    we_accept=[l for l in rejected if mine([l]) is not None]
+    rejected_ok=[l for l in rejected if l not in we_accept]
+    keep=[]; we_reject=[]
+    for l in cur:
+        (we_reject if mine([l]) is None else keep).append(l)
+    diff=[]
+    MARK=0xdeadbeef
+    le=variant.startswith('le')
+    mark_hex=(MARK.to_bytes(4,'little' if le else 'big')).hex()
+    def segments(h,n):
+        words=[h[i:i+8] for i in range(0,len(h),8)]
+        segs=[[]]
+        for w in words:
+            if w==mark_hex: segs.append([])
+            else: segs[-1].append(w)
+        return segs
+    while keep:
+        inter=[]
+        for l in keep: inter+= [l,'.word 0xdeadbeef']
+        rh=refhex(inter); mh=mine(inter)
+        if rh is None or mh is None:
+            print('interleaved compile failed',rh is None,mh is None); sys.exit(2)
+        rs=segments(rh,len(keep)); ms=segments(mh,len(keep))
+        if len(rs)!=len(ms) or len(rs)!=len(keep)+1:
+            print('marker mismatch',len(rs),len(ms),len(keep)); sys.exit(2)
+        new=[l for i,l in enumerate(keep) if rs[i]!=ms[i]]
+        # A branch to a label only differs when something before it changed
+        # the layout; remove the layout-changing lines first.
+        firm=[l for i,l in enumerate(keep) if rs[i]!=ms[i] and (len(rs[i])!=len(ms[i]) or ('foo' not in l and 'bar' not in l))]
+        if firm: new=firm
+        if os.environ.get('FXDEBUG'):
+            for l in new[:3]: print('DBG',l)
+        if not new: break
+        diff+=new
+        ns=set(new)
+        keep=[l for l in keep if l not in ns]
+    return keep,rejected,we_accept,we_reject,diff,rejected_ok
+
+keep=[];rejected=[];we_accept=[];we_reject=[];diff=[];rejected_ok=[]
+CH=350
+for i in range(0,len(lines),CH):
+    r=classify(lines[i:i+CH])
+    for acc,x in zip((keep,rejected,we_accept,we_reject,diff,rejected_ok),r): acc+=x
+sys.path.insert(0,HERE)
+from reasons import reason
+allow=[]; unclassified=[]
+for kind,ls in (('reject',we_reject),('differ',diff),('accept',we_accept)):
+    for l in ls:
+        r=reason(kind,l)
+        if r is None: unclassified.append((kind,l))
+        else: allow.append((kind,r,l))
+os.makedirs(outdir,exist_ok=True)
+open(f'{outdir}/insns_{cpu}.s','w').write('\n'.join(keep)+'\n')
+step=max(1,len(rejected_ok)//150)
+open(f'{outdir}/rejects_{cpu}.s','w').write('\n'.join(rejected_ok[::step])+'\n')
+open(f'{outdir}/allow_{cpu}.txt','w').write(''.join(f'{k}\t{r}\t{l}\n' for k,r,l in allow))
+print(f'{variant} {cpu}: kept={len(keep)} llvm-rejected={len(rejected)} (sampled {len(rejected_ok[::step])}) allow={len(allow)} unclassified={len(unclassified)}')
+for k,l in unclassified: print('  UNCLASSIFIED',k,l)
+shutil.rmtree(tmp,ignore_errors=True)
+sys.exit(1 if unclassified else 0)

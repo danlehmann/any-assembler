@@ -1,0 +1,9 @@
+dli $4, 0x80000001
+dli $4, 0x9abc1234
+dli $4, 0xffff1234
+dli $4, 0xfffe0000
+dli $4, 0xc0000000
+dli $4, 0xffff8000
+dli $4, 0xffff0000
+dli $4, 0x80008000
+dli $4, 0xfffffffe
