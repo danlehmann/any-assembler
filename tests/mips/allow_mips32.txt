@@ -4,8 +4,6 @@ reject	li of a symbol or relocation: LLVM silently encodes 0, error here	li $4, 
 reject	li of a symbol or relocation: LLVM silently encodes 0, error here	li $4, %lo(foo)
 reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 3.14159
 reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 3.14159
-reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 1
-reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 2
 reject	odd FP register for a double with 32-bit FPRs is an error here	add.d $f1, $f2, $f4
 reject	odd FP register for a double with 32-bit FPRs is an error here	add.d $f0, $f1, $f4
 reject	odd FP register for a double with 32-bit FPRs is an error here	ldc1 $f1, 0($5)
@@ -41,6 +39,100 @@ reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.s $f
 reject	odd FP register for a double with 32-bit FPRs is an error here	c.eq.d $f1, $f2
 reject	odd FP register for a double with 32-bit FPRs is an error here	mov.d $f1, $f3
 reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.w $f3, $f1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f2, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f2, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $5, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $5, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $31, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $31, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f2, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f2, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $5, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $5, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0x1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 3
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 7
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 65536
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2147483648
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0x80000000
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 4294967295
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 4294967296
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $31, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $31, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -256
 reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 32768
 reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 32768
 reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 32768
@@ -178,52 +270,36 @@ reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits n
 differ	li.s of -1.0: LLVM emits -4.0	li.s $f2, -1.0
 differ	li.s/li.d of -0.0: LLVM emits +0.0	li.s $f2, -0.0
 differ	li.s/li.d of -0.0: LLVM emits +0.0	li.d $f2, -0.0
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lw $0, 32768($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lb $0, 32768($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lh $0, 32768($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lhu $0, 32768($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lbu $0, 32768($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lw $0, 65535($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lb $0, 65535($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lh $0, 65535($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lhu $0, 65535($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lbu $0, 65535($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lw $0, 65536($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lb $0, 65536($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lh $0, 65536($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lhu $0, 65536($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lbu $0, 65536($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lw $0, 2147483647($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lb $0, 2147483647($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lh $0, 2147483647($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lhu $0, 2147483647($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lbu $0, 2147483647($4)
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, -32768
-differ	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, -32768
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lw $0, -32769($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lb $0, -32769($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lh $0, -32769($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lhu $0, -32769($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lbu $0, -32769($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lw $0, -2147483648($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lb $0, -2147483648($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lh $0, -2147483648($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lhu $0, -2147483648($4)
-differ	load into $zero through a symbol: LLVM uses $zero as the temporary, $at here	lbu $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, -2147483648($4)
 accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 2147483648
 accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 2147483648
 accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 2147483649

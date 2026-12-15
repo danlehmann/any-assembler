@@ -832,12 +832,25 @@ impl Asm<'_> {
             }
             return Ok(true);
         }
-        let v = if matches!(m, "sub" | "subu") && !self.is_64bit_gpr() {
-            i128::from((-v) as u32 as i32)
-        } else {
-            -v
-        };
-        self.add_value(add, d, s, v)
+        if matches!(m, "sub" | "subu") && !self.is_64bit_gpr() {
+            let narrowed = i128::from((-v) as u32 as i32);
+            if !fits_i16(-v) {
+                // LLVM tests the 16-bit form before narrowing to 32 bits.
+                if self.opts.arch.is_r6() && m == "sub" {
+                    return self.err("instruction requires a CPU feature not currently enabled");
+                }
+                let tmp = self.tmp_for(d, s)?;
+                self.load_li32(tmp, narrowed, None)?;
+                if tmp == d {
+                    self.op(add, vec![g(d), g(tmp), g(s)])?;
+                } else {
+                    self.op(add, vec![g(d), g(s), g(tmp)])?;
+                }
+                return Ok(true);
+            }
+            return self.add_value(add, d, s, narrowed);
+        }
+        self.add_value(add, d, s, -v)
     }
 
     fn logic_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
@@ -1361,8 +1374,16 @@ impl Asm<'_> {
     /// takes 16-bit values (and, for the 64-bit forms, no negative ones).
     fn rotate_amount(&self, e: &Expr, dword: bool) -> Result<i128, AsmError> {
         let v = self.require_const(e, "rotate amount")?;
-        let low = if dword { 0 } else { -32768 };
-        if !(low..=32767).contains(&v) {
+        // LLVM crashes on negative doubleword amounts unless they mask to zero (or to 32
+        // with a native rotate).
+        let ok = if dword {
+            (0..=32767).contains(&v)
+                || ((-32768..0).contains(&v)
+                    && (v & 63 == 0 || (v & 63 == 32 && self.opts.arch.has_r2())))
+        } else {
+            (-32768..=32767).contains(&v)
+        };
+        if !ok {
             return self.err("rotate amount out of range");
         }
         Ok(v & if dword { 63 } else { 31 })
@@ -1391,8 +1412,10 @@ impl Asm<'_> {
         match rhs {
             Operand::Expr(e) => {
                 let v = self.rotate_amount(e, dword)?;
+                // LLVM only short-cuts a literal zero for the 32-bit forms.
+                let raw_zero = self.require_const(e, "rotate amount")? == 0;
                 if !dword {
-                    if v == 0 {
+                    if raw_zero {
                         return self.op("srl", vec![g(d), g(s), c(0)]);
                     }
                     let (first, second) = if left { ("sll", "srl") } else { ("srl", "sll") };
@@ -1446,8 +1469,15 @@ impl Asm<'_> {
             Operand::Gpr(r) => (*r, true),
             _ => return self.err("invalid operand"),
         };
-        let Some(value) = self.float_value(e)? else {
-            return self.err(pool);
+        let value = match self.float_value(e)? {
+            Some(v) => v,
+            // LLVM converts a non-negative integer to the float; negative ones
+            // (and symbols) go through a literal pool.
+            None => match self.const_value(e)? {
+                // LLVM misreads integers from 2^52 up as raw bits.
+                Some(v) if (0..1 << 52).contains(&v) => v as f64,
+                _ => return self.err(pool),
+            },
         };
         let fpr = |r: u8| Operand::Fpr(r);
         if m == "li.s" {
@@ -1471,6 +1501,11 @@ impl Asm<'_> {
         }
         let bits = value.to_bits();
         if to_gpr {
+            // LLVM loads a double into a register pair from the literal pool
+            // unless the low word is zero.
+            if bits & 0xffff_ffff != 0 {
+                return self.err(pool);
+            }
             if self.is_64bit_gpr() {
                 return self.load_imm(fd, bits as i64, false, false, None);
             }

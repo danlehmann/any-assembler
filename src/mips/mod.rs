@@ -65,9 +65,10 @@
 //!   correct address is formed here.  `lw rt, big(rt)` on 64-bit targets:
 //!   LLVM clobbers the base while forming the address; `$at` is used here.
 //! * `li.s`/`li.d $f2, -0.0` give +0.0 in LLVM; the sign is kept here.
-//! * `li.s`/`li.d` constants that LLVM places in a literal pool (including
-//!   integer operands such as `li.d $f2, -1` and values that are not exact
-//!   in single precision) are errors.
+//! * `li.s`/`li.d` constants that LLVM places in a literal pool (negative
+//!   integer operands such as `li.d $f2, -1`, and values that are not exact
+//!   in single precision) are errors.  Non-negative integers are converted
+//!   to the float first, like LLVM.
 //! * With 32-bit FP registers (FR=0), `add.d $f1, ...` and other doubles in an
 //!   odd register are errors; LLVM warns and silently encodes the even
 //!   register.
@@ -82,7 +83,8 @@
 //! * `.set fp=32` and `fp=xx` on N64, the vendor CPUs `octeon`, `octeon+` and
 //!   `r5900`, and CPU names LLVM does not know are rejected.
 //! * Operands that LLVM accepts although they alias another instruction are
-//!   rejected: `beqzc`/`bnezc`/`bgezc`/`blezc`/`bgtzc`/`bltzc` on `$zero`.
+//!   rejected: `beqzc`/`bnezc`/`bgezc`/`blezc`/`bgtzc`/`bltzc` and the `*alc`
+//!   forms (`beqzalc`, `bnezalc`, `blezalc`, `bgezalc`, `bgtzalc`, `bltzalc`) on `$zero`.
 //! * `s.d` of a symbol on MIPS I (LLVM emits nothing), `.org`, and the unusual
 //!   `dmfc0`/`dmtc0` forms on MIPS I that LLVM accepts are not supported.
 //! * `sgeu`/`sgtu`/`sleu` with a negative constant are rejected on 32-bit CPUs

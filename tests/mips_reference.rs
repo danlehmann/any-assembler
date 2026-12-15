@@ -282,7 +282,15 @@ fn check_fixture_set(
             llc_bytes(&source, &llc_target(v, cpu), 0x1000, &[]);
         }
         if !differing.is_empty() {
-            let source = format!("{differing}{FOOTER}");
+            // A marker word between the lines lets each line be compared on its own, so
+            // a stale entry cannot hide behind another line that still differs.
+            let marker = ".word 0xdeadbeef";
+            let lines: Vec<&str> = differing.lines().collect();
+            let mut body = String::new();
+            for line in &lines {
+                body.push_str(&format!("{line}\n{marker}\n"));
+            }
+            let source = format!("{body}{FOOTER}");
             let ours =
                 assemble(&source, &config(v, cpu, 0x1000)).expect("differing lines assemble");
             let theirs = llc_bytes(
@@ -291,12 +299,30 @@ fn check_fixture_set(
                 0x1000,
                 &[],
             );
-            assert_ne!(
-                ours.text_bytes(),
-                theirs.as_slice(),
-                "{} {cpu}: the `differ` allow-list entries now match LLVM",
-                v.name
-            );
+            let marker_bytes = assemble(&format!("{marker}\n"), &config(v, cpu, 0x1000))
+                .expect("marker assembles")
+                .text_bytes()
+                .to_vec();
+            let split = |bytes: &[u8]| -> Vec<Vec<u8>> {
+                let mut out = vec![Vec::new()];
+                for word in bytes.chunks(4) {
+                    if word == marker_bytes.as_slice() {
+                        out.push(Vec::new());
+                    } else if let Some(last) = out.last_mut() {
+                        last.extend_from_slice(word);
+                    }
+                }
+                out
+            };
+            let (ours, theirs) = (split(ours.text_bytes()), split(&theirs));
+            for (n, line) in lines.iter().enumerate() {
+                assert_ne!(
+                    ours.get(n),
+                    theirs.get(n),
+                    "{} {cpu}: the `differ` entry `{line}` now matches LLVM",
+                    v.name
+                );
+            }
         }
     }
 }
@@ -1116,8 +1142,13 @@ fn release6_compact_branches_on_zero_are_rejected() {
         check_error(&format!("lwupc $4, foo{FOOTER}"), v, "mips32r6", "");
         check_error("rem $4, $5, 0", v, "mips32r6", "");
         check_error("rem $4, $5, $6", v, "mips32r6", "");
-        // The `$zero` forms of the *al* branches are accepted by LLVM.
-        check("blezalc $0, foo\nbeqzalc $0, foo", v, "mips32r6");
+        // The `*alc` forms on `$zero` would encode as other instructions.
+        for m in [
+            "beqzalc", "bnezalc", "blezalc", "bgezalc", "bgtzalc", "bltzalc",
+        ] {
+            check_stricter_than_llvm(&format!("{m} $0, foo{FOOTER}"), v, "mips32r6", "zero");
+            check(&format!("{m} $4, foo"), v, "mips32r6");
+        }
     }
 }
 
@@ -1188,5 +1219,61 @@ fn less_common_forms() {
         );
         check("dmfc0 $4, $5, 1\ndmtc0 $4, $5, 1", v, "mips3");
         check(".set mips3\nnop\n.set mips0\nnop", v, "mips4");
+    }
+}
+
+#[test]
+fn integer_operands_of_li_s_and_li_d() {
+    for v in ALL {
+        {
+            let cpu = if v.xlen == Xlen::X64 {
+                "mips64r2"
+            } else {
+                "mips32r2"
+            };
+            check(
+                "li.s $f2, 0\nli.s $f2, 1\nli.d $f2, 0\nli.d $f2, 1\nli.s $f2, 0x3f800000\n\
+                 li.s $4, 2\nli.d $4, 2",
+                v,
+                cpu,
+            );
+            // Negative integers and inexact ones need a literal pool.
+            check_stricter_than_llvm("li.s $f2, -1", v, cpu, "literal pool");
+            check_stricter_than_llvm("li.d $f2, -1", v, cpu, "literal pool");
+            check_stricter_than_llvm("li.s $f2, 16777217", v, cpu, "literal pool");
+        }
+    }
+}
+
+#[test]
+fn negative_subtrahends_and_rotate_amounts_match_llvm() {
+    for v in BE_LE_32 {
+        check(
+            "sub $4, $5, -0xffffffff\nsubu $4, $5, -0xffff8000\nsub $4, $5, -0xffff7fff\n\
+             sub $4, $5, -0x8000\nsubu $4, $4, -0xffff8000",
+            v,
+            "mips32r2",
+        );
+        for cpu in ["mips32", "mips32r2"] {
+            check(
+                "rol $4, $5, -32768\nror $4, $5, -32768\nrol $4, $5, 32",
+                v,
+                cpu,
+            );
+        }
+    }
+    for v in BE_LE_64 {
+        check(
+            "drol $4, $5, -64\ndror $4, $5, -0x8000\ndrol $4, $5, 64",
+            v,
+            "mips64",
+        );
+        check(
+            "drol $4, $5, -32\ndror $4, $5, -96\ndrol $4, $5, -128",
+            v,
+            "mips64r2",
+        );
+        check_error("drol $4, $5, -1", v, "mips64r2", "rotate");
+        check_error("drol $4, $5, -33", v, "mips64r2", "rotate");
     }
 }
