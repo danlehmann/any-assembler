@@ -638,6 +638,12 @@ fn single_register_multiple(inst: &Instruction) -> Option<Instruction> {
         return None;
     }
     let rt = u4::new(mask.trailing_zeros() as u8);
+    // Leave invalid lists (SP; PC in a store; the base with write-back) to
+    // the multiple-register encoders, which reject them.
+    let base_written_back = load && rt == rn && !matches!(inst.mnemonic, Push | Pop);
+    if rt == SP || (!load && rt == PC) || base_written_back || (load && rn == SP && rt == SP) {
+        return None;
+    }
     if !inst.wide {
         let narrow = match inst.mnemonic {
             Push => rt.value() <= 7 || rt.value() == 14,
@@ -742,7 +748,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                             } else {
                                 4
                             }
-                        } else if (inst.set_flags || inst.condition.is_some())
+                        } else if (inst.set_flags != inst.condition.is_some())
                             && rd.value() <= 7
                             && rn == rd
                             && *imm >= 0
@@ -886,12 +892,12 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
         Lsl | Lsr | Asr | Ror => match inst.operands.as_slice() {
             [Operand::Reg(rd), Operand::Reg(rm), ..] if rd.value() > 7 || rm.value() > 7 => 4,
             // Narrow shift encodings always set flags
-            _ if !inst.set_flags && inst.condition.is_none() => 4,
+            _ if inst.set_flags == inst.condition.is_some() => 4,
             _ => 2,
         },
         Mul => match inst.operands.as_slice() {
             [Operand::Reg(rd), Operand::Reg(_), Operand::Reg(rd2)]
-                if (inst.set_flags || inst.condition.is_some())
+                if (inst.set_flags != inst.condition.is_some())
                     && rd.value() <= 7
                     && rd2.value() <= 7
                     && rd == rd2 =>
@@ -899,7 +905,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                 2
             }
             [Operand::Reg(rd), Operand::Reg(rm)]
-                if (inst.set_flags || inst.condition.is_some())
+                if (inst.set_flags != inst.condition.is_some())
                     && rd.value() <= 7
                     && rm.value() <= 7 =>
             {
@@ -919,7 +925,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
         Neg => match inst.operands.as_slice() {
             [Operand::Reg(rd), Operand::Reg(rm)] if rd.value() > 7 || rm.value() > 7 => 4,
             // Narrow NEG always sets flags
-            _ if !inst.set_flags && inst.condition.is_none() => 4,
+            _ if inst.set_flags == inst.condition.is_some() => 4,
             _ => 2,
         },
         Adr => match inst.operands.as_slice() {
@@ -1325,7 +1331,7 @@ fn encode_mov(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         // MOVS Rd, #imm8 (Rd low) -- narrow only when S flag set or inside IT block
         [Operand::Reg(rd), Operand::Imm(imm)]
-            if rd.value() <= 7 && (inst.set_flags || inst.condition.is_some()) =>
+            if rd.value() <= 7 && (inst.set_flags != inst.condition.is_some()) =>
         {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
@@ -1334,10 +1340,8 @@ fn encode_mov(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm8(imm_u8(*imm, line)?);
             Ok(emit16(hw.raw_value()))
         }
-        // MOV Rd, Rm (any registers, format 5)
-        [Operand::Reg(rd), Operand::Reg(rm)]
-            if !inst.set_flags || rd.value() > 7 || rm.value() > 7 =>
-        {
+        // MOV Rd, Rm (any registers, format 5); it never sets flags
+        [Operand::Reg(rd), Operand::Reg(rm)] if !inst.set_flags => {
             let hw = HiRegOp::ZERO
                 .with_prefix(u6::new(0b010001))
                 .with_op(u2::new(0b10))
@@ -1345,8 +1349,11 @@ fn encode_mov(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rm(*rm);
             Ok(emit16(hw.raw_value()))
         }
-        // MOVS Rd, Rm (low registers only, encoded as LSL Rd, Rm, #0)
-        [Operand::Reg(rd), Operand::Reg(rm)] => {
+        // MOVS Rd, Rm (low registers only, encoded as LSL Rd, Rm, #0, which
+        // is not allowed inside an IT block)
+        [Operand::Reg(rd), Operand::Reg(rm)]
+            if rd.value() <= 7 && rm.value() <= 7 && inst.condition.is_none() =>
+        {
             let hw = ShiftImm::ZERO
                 .with_op(u2::new(0b00))
                 .with_imm5(u5::new(0))
@@ -1368,8 +1375,10 @@ fn encode_add(
 ) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        // ADD Rd, SP, #imm8 (Format 12)
-        [Operand::Reg(rd), Operand::Reg(SP), Operand::Imm(imm)] if rd.value() <= 7 => {
+        // ADD Rd, SP, #imm8 (Format 12); it never sets flags
+        [Operand::Reg(rd), Operand::Reg(SP), Operand::Imm(imm)]
+            if rd.value() <= 7 && !inst.set_flags =>
+        {
             let scaled = *imm as u32;
             if !scaled.is_multiple_of(4) || scaled > 1020 {
                 return Err(AsmError::new(
@@ -1384,9 +1393,11 @@ fn encode_add(
                 .with_imm8((scaled / 4) as u8);
             Ok(emit16(hw.raw_value()))
         }
-        // ADD SP, SP, #imm7 (Format 13)
+        // ADD SP, SP, #imm7 (Format 13); it never sets flags
         [Operand::Reg(SP), Operand::Reg(SP), Operand::Imm(imm)]
-        | [Operand::Reg(SP), Operand::Imm(imm)] => {
+        | [Operand::Reg(SP), Operand::Imm(imm)]
+            if !inst.set_flags =>
+        {
             let scaled = *imm as u32;
             if !scaled.is_multiple_of(4) || scaled > 508 {
                 return Err(AsmError::new(
@@ -1404,7 +1415,7 @@ fn encode_add(
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         // LLVM prefers the 3-bit immediate form (below) for #0..#7.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
-            if (inst.set_flags || inst.condition.is_some())
+            if (inst.set_flags != inst.condition.is_some())
                 && rd.value() <= 7
                 && rd == rn
                 && *imm > 7
@@ -1420,7 +1431,7 @@ fn encode_add(
         // ADDS Rd, Rn, #imm3 (Format 2)
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
-            if (inst.set_flags || inst.condition.is_some())
+            if (inst.set_flags != inst.condition.is_some())
                 && rd.value() <= 7
                 && rn.value() <= 7
                 && *imm >= 0
@@ -1438,7 +1449,7 @@ fn encode_add(
         // ADDS Rd, Rn, Rm (Format 2)
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]
-            if (inst.set_flags || inst.condition.is_some())
+            if (inst.set_flags != inst.condition.is_some())
                 && rd.value() <= 7
                 && rn.value() <= 7
                 && rm.value() <= 7 =>
@@ -1455,7 +1466,7 @@ fn encode_add(
         // ADDS Rd, #imm8 (Format 3)
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Imm(imm)]
-            if (inst.set_flags || inst.condition.is_some()) && rd.value() <= 7 =>
+            if (inst.set_flags != inst.condition.is_some()) && rd.value() <= 7 =>
         {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
@@ -1512,9 +1523,11 @@ fn encode_add(
 fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        // SUB SP, SP, #imm7 (Format 13)
+        // SUB SP, SP, #imm7 (Format 13); it never sets flags
         [Operand::Reg(SP), Operand::Reg(SP), Operand::Imm(imm)]
-        | [Operand::Reg(SP), Operand::Imm(imm)] => {
+        | [Operand::Reg(SP), Operand::Imm(imm)]
+            if !inst.set_flags =>
+        {
             let scaled = *imm as u32;
             if !scaled.is_multiple_of(4) || scaled > 508 {
                 return Err(AsmError::new(
@@ -1532,7 +1545,7 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         // LLVM prefers the 3-bit immediate form (below) for #0..#7.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
-            if (inst.set_flags || inst.condition.is_some())
+            if (inst.set_flags != inst.condition.is_some())
                 && rd.value() <= 7
                 && rd == rn
                 && *imm > 7
@@ -1548,7 +1561,7 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         // SUBS Rd, Rn, #imm3
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
-            if (inst.set_flags || inst.condition.is_some())
+            if (inst.set_flags != inst.condition.is_some())
                 && rd.value() <= 7
                 && rn.value() <= 7
                 && *imm >= 0
@@ -1566,7 +1579,7 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         // SUBS Rd, Rn, Rm
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]
-            if (inst.set_flags || inst.condition.is_some())
+            if (inst.set_flags != inst.condition.is_some())
                 && rd.value() <= 7
                 && rn.value() <= 7
                 && rm.value() <= 7 =>
@@ -1583,7 +1596,7 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         // SUBS Rd, #imm8
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Imm(imm)]
-            if (inst.set_flags || inst.condition.is_some()) && rd.value() <= 7 =>
+            if (inst.set_flags != inst.condition.is_some()) && rd.value() <= 7 =>
         {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
@@ -1638,10 +1651,11 @@ fn encode_cmp(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_alu(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
-    // Narrow ALU encodings always set flags. In unified syntax, require set_flags
-    // (or IT block condition) unless the instruction inherently sets flags (TST, CMN).
+    // Narrow ALU encodings set the flags exactly when outside an IT block, so
+    // they need the S suffix outside one and no S inside one (TST and CMN
+    // always set flags).
     let always_sets_flags = matches!(inst.mnemonic, Mnemonic::Tst | Mnemonic::Cmn);
-    if !always_sets_flags && !inst.set_flags && inst.condition.is_none() {
+    if !always_sets_flags && inst.set_flags == inst.condition.is_some() {
         return Err(AsmError::new(
             line,
             "narrow ALU requires S flag in unified syntax",
@@ -1694,7 +1708,7 @@ fn encode_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             // Narrow encoding always sets flags; require set_flags for unified syntax.
             return match inst.operands.as_slice() {
                 [Operand::Reg(rd), Operand::Reg(rm)]
-                    if inst.set_flags || inst.condition.is_some() =>
+                    if inst.set_flags != inst.condition.is_some() =>
                 {
                     let hw = AluOp::ZERO
                         .with_prefix(true)
@@ -1716,7 +1730,7 @@ fn encode_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         // LSL/LSR/ASR Rd, Rm, #imm5 (Format 1)
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rm), Operand::Imm(imm)]
-            if inst.set_flags || inst.condition.is_some() =>
+            if inst.set_flags != inst.condition.is_some() =>
         {
             // ARM encodes LSR #32 and ASR #32 as imm5=0
             let imm5 = (*imm as u8) & 0x1F;
@@ -1729,7 +1743,7 @@ fn encode_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         // LSL/LSR/ASR Rd, Rm (Format 4, register shift)
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
-        [Operand::Reg(rd), Operand::Reg(rm)] if inst.set_flags || inst.condition.is_some() => {
+        [Operand::Reg(rd), Operand::Reg(rm)] if inst.set_flags != inst.condition.is_some() => {
             let alu_op = match inst.mnemonic {
                 Mnemonic::Lsl => 0b0010,
                 Mnemonic::Lsr => 0b0011,
@@ -1810,6 +1824,22 @@ fn encode_ldr(
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
                 .with_imm5(u5::new((val / 4) as u8));
+            Ok(emit16(hw.raw_value()))
+        }
+        // LDR Rt, [PC, #imm] (literal, Format 6)
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base: PC,
+                offset: MemOffset::Imm(imm),
+                pre_index: true,
+                writeback: false,
+            },
+        ] if rt.value() <= 7 && (0..=1020).contains(imm) && imm % 4 == 0 => {
+            let hw = PcRelLdr::ZERO
+                .with_prefix(u5::new(0b01001))
+                .with_rt(lo(*rt))
+                .with_imm8((*imm / 4) as u8);
             Ok(emit16(hw.raw_value()))
         }
         // LDR Rt, [SP, #imm] (Format 11)
@@ -2133,7 +2163,7 @@ fn encode_push(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::RegList(mask)] => {
             let lr = (*mask >> 14) & 1 != 0;
             let lo_mask = (*mask & 0xFF) as u8;
-            if *mask & 0x1F00 != 0 {
+            if *mask & !0x40FF != 0 || *mask == 0 {
                 return Err(AsmError::new(line, "PUSH: only R0-R7 and LR allowed"));
             }
             let hw = PushPop::ZERO
@@ -2153,7 +2183,7 @@ fn encode_pop(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::RegList(mask)] => {
             let pc = (*mask >> 15) & 1 != 0;
             let lo_mask = (*mask & 0xFF) as u8;
-            if *mask & 0x7F00 != 0 {
+            if *mask & !0x80FF != 0 || *mask == 0 {
                 return Err(AsmError::new(line, "POP: only R0-R7 and PC allowed"));
             }
             let hw = PushPop::ZERO
@@ -2802,7 +2832,16 @@ fn encode_t2_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        // MUL Rd, Rn, Rm: 11111011 0000 Rn | 1111 Rd 0000 Rm
+        // MUL Rd, Rn, Rm: 11111011 0000 Rn | 1111 Rd 0000 Rm.  MULS has only
+        // the 16-bit form (Rd equal to Rm, low registers).
+        [Operand::Reg(_), Operand::Reg(_), Operand::Reg(_)]
+            if inst.mnemonic == Mnemonic::Mul && inst.set_flags =>
+        {
+            Err(AsmError::new(
+                line,
+                "MULS needs low registers with Rd equal to Rm (it has no 32-bit form)",
+            ))
+        }
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]
             if inst.mnemonic == Mnemonic::Mul =>
         {
@@ -2944,6 +2983,30 @@ fn encode_t2_ldr_str(
         ] => {
             let rn = *base;
             let imm_val = *imm;
+
+            // [PC, #imm] is the literal form: an add/subtract bit and imm12.
+            if rn == PC && *pre_index && !*writeback && is_load {
+                if imm_val.unsigned_abs() > 4095 {
+                    return Err(AsmError::new(
+                        line,
+                        "PC-relative offset must be -4095..4095",
+                    ));
+                }
+                let up: u16 = if imm_val >= 0 { 0x008 } else { 0 };
+                let base_prefix: u16 = up
+                    | match m {
+                        Mnemonic::Ldrb => 0xF81,
+                        Mnemonic::Ldrh => 0xF83,
+                        Mnemonic::Ldrsb => 0xF91,
+                        Mnemonic::Ldrsh => 0xF93,
+                        _ => 0xF85,
+                    };
+                let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(base_prefix)).with_rn(PC);
+                let hw2 = T2RtImm12::ZERO
+                    .with_rt(*rt)
+                    .with_imm12(u12::new(imm_val.unsigned_abs() as u16));
+                return Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()));
+            }
 
             if *pre_index && !*writeback && (0..=4095).contains(&imm_val) {
                 // T3 encoding: positive offset, imm12
@@ -3217,6 +3280,7 @@ fn encode_t2_push(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         [Operand::RegList(mask)] => {
+            check_t2_register_list(inst, SP, *mask, false)?;
             // PUSH = STMDB SP!, {reglist}
             let hw1 = T2LdmStmHw1::ZERO
                 .with_prefix(u7::new(0b1110100))
@@ -3234,6 +3298,7 @@ fn encode_t2_pop(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         [Operand::RegList(mask)] => {
+            check_t2_register_list(inst, SP, *mask, true)?;
             // POP = LDMIA SP!, {reglist}
             let hw1 = T2LdmStmHw1::ZERO
                 .with_prefix(u7::new(0b1110100))
@@ -3544,6 +3609,15 @@ fn encode_t2_mrs(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Imm(sysm)] => (*rd, *sysm as u16),
         _ => return Err(AsmError::new(line, "MRS: need Rd, sysreg")),
     };
+    // A-profile CPSR/SPSR (bit 7 set, bit 4 = SPSR): MRS Rd, CPSR is
+    // F3EF 8000|Rd<<8, SPSR F3FF.  It reads the whole register.
+    if sysm & 0x80 != 0 {
+        if sysm & 0x0F != 0x0F {
+            return Err(AsmError::new(line, "MRS: CPSR/SPSR takes no field suffix"));
+        }
+        let hw1: u16 = if sysm & 0x10 != 0 { 0xF3FF } else { 0xF3EF };
+        return Ok(emit32_thumb(hw1, 0x8000 | (u16::from(rd.value()) << 8)));
+    }
     // MRS: hw1 = F3EF (fixed, Rn=PC), hw2 = 1000 Rd sysm[7:0]
     let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF3E)).with_rn(PC);
     let hw2 = T2MulHw2::ZERO
@@ -3561,6 +3635,16 @@ fn encode_t2_msr(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Imm(sysm), Operand::Reg(rn)] => (*sysm as u16, *rn),
         _ => return Err(AsmError::new(line, "MSR: need sysreg, Rn")),
     };
+    // A-profile CPSR/SPSR_<fields>: F380|Rn (F390 for SPSR), 8000|mask<<8.
+    // A bare name writes the control and flags fields, as in LLVM.
+    if sysm & 0x80 != 0 {
+        let mask = if sysm & 0x20 != 0 { 0x9 } else { sysm & 0x0F };
+        let hw1: u16 = if sysm & 0x10 != 0 { 0xF390 } else { 0xF380 };
+        return Ok(emit32_thumb(
+            hw1 | u16::from(rn.value()),
+            0x8000 | (mask << 8),
+        ));
+    }
     // MSR: hw1 = F380|Rn, hw2 = 1000 1000 sysm[7:0]
     let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF38)).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
@@ -3608,9 +3692,22 @@ fn encode_t2_tb(inst: &Instruction, half: bool) -> Result<EncodedInst, AsmError>
 // Saturation: SSAT, USAT
 // ---------------------------------------------------------------------------
 
+/// Thumb SSAT/USAT shift ASR by 32 is not encodable (the encoding is
+/// SSAT16/USAT16).
+fn check_t2_sat_shift(shift_type: u8, amount: u8, line: usize) -> Result<(), AsmError> {
+    if shift_type == 1 && !(1..=31).contains(&amount) {
+        return Err(AsmError::new(
+            line,
+            "SSAT/USAT: Thumb ASR shift must be 1..31",
+        ));
+    }
+    Ok(())
+}
+
 fn encode_t2_ssat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (rd, sat, rn, shift_type, shift_amt) = parse_sat_operands(inst)?;
     let sat = super::saturate_bits(sat, 1, 32, inst.line)?;
+    check_t2_sat_shift(shift_type, shift_amt, inst.line)?;
     // SSAT: 11110 0 11 00 sh 0 Rn | 0 imm3 Rd imm2 0 sat_imm
     let sh = shift_type == 1; // ASR=1, LSL=0
     let hw1 = T2Hw1Rn::ZERO
@@ -3627,6 +3724,7 @@ fn encode_t2_ssat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_usat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (rd, sat, rn, shift_type, shift_amt) = parse_sat_operands(inst)?;
     let sat = super::saturate_bits(sat, 0, 31, inst.line)?;
+    check_t2_sat_shift(shift_type, shift_amt, inst.line)?;
     // USAT: 11110 0 11 10 sh 0 Rn | 0 imm3 Rd imm2 0 sat_imm
     let sh = shift_type == 1;
     let hw1 = T2Hw1Rn::ZERO

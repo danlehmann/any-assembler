@@ -4103,3 +4103,74 @@ fn shift_and_immediate_edges_match_llvm() {
         check_arm_error(source, cpu, isa, "");
     }
 }
+
+#[test]
+fn review_findings_match_llvm() {
+    // Thumb: flag-setting 16-bit forms only outside IT blocks, SP forms
+    // without S, PC literals, IT-block branches, single-register lists.
+    for source in [
+        "adds sp, #4",
+        "subs sp, #8",
+        "adds r0, sp, #4",
+        "adds sp, sp, #8",
+        "movs r8, r9",
+        "ldr r0, [pc, #-4]",
+        "ldrb r0, [pc, #-4]",
+        "ldr r0, [pc, #4]",
+        "it eq\naddseq r0, r0, r1",
+        "it eq\naddeq r0, r0, r1",
+        "it eq\naddeq r0, r1, r0",
+        "it eq\nmovseq r0, r1",
+        "it eq\nandseq r0, r1, r0",
+        "it eq\nbeq z\nz: nop",
+        "it eq\nbeq z\n.space 3000\nz: nop",
+        "ldr r0, x\nnop\nldr r0, x\n.space 1016\nx: .word 0",
+        "add.w r0, r1, #-1",
+        "sub r0, pc, #-4",
+        "addw r0, r1, #-1",
+        "subs r0, r1",
+        "lsls r0, r0, r1",
+        "ands r0, r1, r0",
+        "adcs r0, r1, r0",
+        "movs r0, r1, lsl #2",
+        "ldr r0, =0x100000000\n.pool",
+        "push {r8}",
+        "pop {lr}",
+    ] {
+        check_thumb(source, Cpu::CortexM4);
+    }
+    for source in [
+        "msr cpsr, r0",
+        "msr spsr, r1",
+        "msr cpsr_c, r0",
+        "mrs r0, cpsr",
+        "mrs r3, spsr",
+    ] {
+        check_thumb(source, Cpu::CortexA7);
+        check_a32(source, Cpu::CortexA7);
+    }
+    check_a32("movs r0, #-1\naddseq r0, r1, r2", Cpu::CortexA7);
+
+    for (cpu, source, needle) in [
+        (Cpu::Arm7Tdmi, "b x\n.space 4000\nx: nop", "out of range"),
+        (
+            Cpu::Arm7Tdmi,
+            "ldr r0, =0x12345678\n.space 2000",
+            "out of range",
+        ),
+        (Cpu::Arm7Tdmi, "add r0, r1, #4096", "Thumb-2"),
+        (Cpu::CortexM4, "push {pc}", "PC not allowed"),
+        (Cpu::CortexM4, "push {sp}", "SP not allowed"),
+        (Cpu::CortexM4, "pop {sp}", "SP not allowed"),
+        (Cpu::CortexM4, "ldm r0!, {r0}", "base register"),
+        (Cpu::CortexM4, "pop {lr, pc}", "PC and LR"),
+        (Cpu::CortexM4, "muls r0, r1, r2", "MULS"),
+        (Cpu::CortexM4, "ssat r0, #1, r1, asr #32", "ASR"),
+        (Cpu::CortexM4, "ite eq\nbeq z\nbne z\nz: nop", "IT block"),
+        (Cpu::CortexM4, ".rept 5000000\nnop\n.endr", ".rept"),
+    ] {
+        check_arm_error(source, cpu, Isa::Thumb, needle);
+    }
+    // Thumb BL is 32-bit on ARMv4T too.
+    check_thumb("bl x\n.space 4000\nx: nop", Cpu::Arm7Tdmi);
+}

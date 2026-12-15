@@ -37,6 +37,8 @@ struct AsmState {
     current_section: usize,
     isa: Isa,
     cpu: Cpu,
+    /// Instructions (by statement index) inside an IT block.
+    in_it_block: HashSet<usize>,
     /// Instructions (by statement index) that LLVM assembles as a different
     /// instruction: `ldr Rt, =constant` that fits a move, and `nop` on cores
     /// without the NOP hint.
@@ -137,6 +139,7 @@ pub fn assemble(
     // Like LLVM's relaxation, any that turn out not to fit (a branch or
     // literal load whose target is out of range or misaligned) are widened
     // and the layout is redone until it is stable.
+    let in_it_block = it_block_members(stmts)?;
     let mut widened = HashSet::new();
     loop {
         let mut state = AsmState {
@@ -148,6 +151,7 @@ pub fn assemble(
             current_section: 0,
             isa: target.isa,
             cpu: target.cpu,
+            in_it_block: in_it_block.clone(),
             replacements: HashMap::new(),
             symbols: HashMap::new(),
             globals: Vec::new(),
@@ -193,8 +197,9 @@ pub fn assemble(
         state.next_pool_emission = 0;
 
         // Pass 2: encode
-        if let Some(index) = pass2(stmts, &mut state, &widened)? {
-            widened.insert(index);
+        let widen = pass2(stmts, &mut state, &widened)?;
+        if !widen.is_empty() {
+            widened.extend(widen);
             continue;
         }
 
@@ -236,7 +241,48 @@ fn effective_instruction(
     if widened.contains(&index) {
         inst.wide = true;
     }
+    // Inside an IT block the condition of a branch comes from the IT
+    // instruction, so it uses the unconditional B encodings (T2/T4).
+    if inst.mnemonic == Mnemonic::B && state.in_it_block.contains(&index) {
+        inst.condition = None;
+    }
     inst
+}
+
+/// Statement indices of the instructions each IT instruction covers.  A
+/// branch inside an IT block must be its last instruction.
+fn it_block_members(stmts: &[Statement]) -> Result<HashSet<usize>, AsmError> {
+    let mut members = HashSet::new();
+    let mut remaining = 0u32;
+    for (index, stmt) in stmts.iter().enumerate() {
+        let Statement::Instruction(inst) = stmt else {
+            continue;
+        };
+        if remaining > 0 {
+            members.insert(index);
+            remaining -= 1;
+            let branch = matches!(
+                inst.mnemonic,
+                Mnemonic::B
+                    | Mnemonic::Bl
+                    | Mnemonic::Bx
+                    | Mnemonic::Blx
+                    | Mnemonic::Cbz
+                    | Mnemonic::Cbnz
+            );
+            if branch && remaining > 0 {
+                return Err(AsmError::new(
+                    inst.line,
+                    "a branch must be outside an IT block or its last instruction",
+                ));
+            }
+        } else if inst.mnemonic == Mnemonic::It
+            && let [Operand::Imm(mask)] = inst.operands.as_slice()
+        {
+            remaining = 4 - (*mask as u8 & 0xF).trailing_zeros().min(4);
+        }
+    }
+    Ok(members)
 }
 
 fn pass1(
@@ -345,7 +391,7 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         })
     };
     let reg_low = |operand: &Operand| matches!(operand, Operand::Reg(r) if r.value() <= 7);
-    let narrow_context = (inst.set_flags || inst.condition.is_some()) && !inst.wide;
+    let narrow_context = (inst.set_flags != inst.condition.is_some()) && !inst.wide;
 
     // Register forms.
     match (inst.mnemonic, inst.operands.as_slice()) {
@@ -358,7 +404,11 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         // ADD Rdn, Rdn, Rm without flags has a 16-bit form.
         // (ADD is commutative, so Rd may equal either source.)
         (Add, [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)])
-            if isa == Isa::Thumb && !inst.set_flags && !inst.wide && (rd == rn || rd == rm) =>
+            if isa == Isa::Thumb
+                && !inst.set_flags
+                && !inst.wide
+                && inst.condition.is_none()
+                && (rd == rn || rd == rm) =>
         {
             let other = if rd == rn { rm } else { rn };
             return replace(Add, vec![Operand::Reg(*rd), Operand::Reg(*other)]);
@@ -370,6 +420,49 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             return replace(Neg, vec![rd.clone(), rm.clone()]);
         }
         _ => {}
+    }
+
+    // 16-bit Thumb data-processing forms, which set the flags exactly when
+    // outside an IT block.
+    let flags_match_it = inst.set_flags == inst.condition.is_none();
+    if isa == Isa::Thumb && !inst.wide && flags_match_it {
+        match (inst.mnemonic, inst.operands.as_slice()) {
+            // SUBS Rdn, Rm is SUBS Rd, Rn, Rm with Rn = Rd.
+            (Sub, [rd, rm]) if reg_low(rd) && reg_low(rm) => {
+                return replace(Sub, vec![rd.clone(), rd.clone(), rm.clone()]);
+            }
+            // Register shifts and the commutative ALU operations take
+            // Rd as their first source.
+            (Lsl | Lsr | Asr | Ror | And | Orr | Eor | Adc, [rd, rn, rm])
+                if reg_low(rd) && reg_low(rn) && reg_low(rm) && rd == rn =>
+            {
+                return replace(inst.mnemonic, vec![rd.clone(), rm.clone()]);
+            }
+            (And | Orr | Eor | Adc, [rd, rn, rm])
+                if reg_low(rd) && reg_low(rn) && reg_low(rm) && rd == rm =>
+            {
+                return replace(inst.mnemonic, vec![rd.clone(), rn.clone()]);
+            }
+            // MOVS Rd, Rm, <shift> #n is the 16-bit shift by immediate.
+            (Mov, [rd, Operand::Shifted(rm, shift, amount)])
+                if reg_low(rd)
+                    && rm.value() <= 7
+                    && matches!(shift, ShiftType::Lsl | ShiftType::Lsr | ShiftType::Asr) =>
+            {
+                if let Operand::Imm(n) = amount.as_ref() {
+                    let mnemonic = match shift {
+                        ShiftType::Lsl => Lsl,
+                        ShiftType::Lsr => Lsr,
+                        _ => Asr,
+                    };
+                    return replace(
+                        mnemonic,
+                        vec![rd.clone(), Operand::Reg(*rm), Operand::Imm(*n)],
+                    );
+                }
+            }
+            _ => {}
+        }
     }
 
     let Some(Operand::Imm(value)) = inst.operands.last() else {
@@ -405,12 +498,20 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
     let negated = bits.wrapping_neg();
     let inverted = !bits;
 
+    if isa == Isa::Thumb && matches!(inst.mnemonic, Addw | Subw) && (-4095..=-1).contains(&signed) {
+        let other = if inst.mnemonic == Addw { Subw } else { Addw };
+        return with_imm(other, negated);
+    }
     if isa == Isa::Thumb && matches!(inst.mnemonic, Add | Sub) {
         let rn = match inst.operands.as_slice() {
             [_, Operand::Reg(rn), _] | [Operand::Reg(rn), _] => *rn,
             _ => return None,
         };
         if !inst.set_flags {
+            // An explicit .W form keeps an immediate that encodes as written.
+            if inst.wide && fits(bits) {
+                return None;
+            }
             // Small negative immediates use the other instruction.
             let (mnemonic, imm) = if (-4095..=-1).contains(&signed) {
                 (flip(inst.mnemonic), negated)
@@ -420,7 +521,7 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             let wide_form = if mnemonic == Add { Addw } else { Subw };
             // ADD with PC is always ADR.W (ADDW); SUB with PC uses SUB.W
             // when the immediate allows.
-            if rn.value() == 15 && mnemonic == Add {
+            if rn.value() == 15 && mnemonic == Add && inst.mnemonic == Add {
                 return with_imm(wide_form, imm);
             }
             let candidate = with_imm(mnemonic, imm)?;
@@ -473,7 +574,10 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         Add | Sub | Cmp | Cmn if fits(negated) => with_imm(flip(inst.mnemonic), negated),
         Adc | Sbc | And | Bic if fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
         Orr | Orn if isa == Isa::Thumb && fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
-        Mov | Mvn if !inst.set_flags && fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
+        // (Thumb has no flag-setting form of this alias.)
+        Mov | Mvn if (isa == Isa::A32 || !inst.set_flags) && fits(inverted) => {
+            with_imm(flip(inst.mnemonic), inverted)
+        }
         Mov if !inst.set_flags && has_v6t2(cpu) && (0..=0xFFFF).contains(value) => {
             with_imm(Movw, bits)
         }
@@ -522,9 +626,8 @@ fn ldr_constant_replacement(inst: &Instruction, state: &AsmState) -> Option<Inst
     if inst.mnemonic != Mnemonic::Ldr || matches!(rt.value(), 13 | 15) {
         return None;
     }
-    let value = u32::try_from(*value)
-        .ok()
-        .or_else(|| i32::try_from(*value).ok().map(|value| value as u32))?;
+    // As in LLVM, only the low 32 bits of the constant count.
+    let value = *value as u32;
     let fits = |value: u32| match state.isa {
         Isa::A32 => a32::encode_imm12(value).is_some(),
         Isa::Thumb => thumb::thumb_expand_imm_encoding(value).is_some(),
@@ -592,14 +695,17 @@ fn flush_pool(state: &mut AsmState, line: usize) -> Result<(), AsmError> {
     Ok(())
 }
 
-/// Encode everything.  Returns the index of a Thumb instruction that needs
-/// its 32-bit form but was laid out as 16 bits; the caller then redoes the
-/// layout with that instruction widened.
+/// Encode everything.  Returns the indices of Thumb instructions that need
+/// their 32-bit form but were laid out as 16 bits; the caller then redoes the
+/// layout with them widened.  As in LLVM's relaxation, every instruction is
+/// checked against the same layout: one that does not fit keeps its
+/// predicted size for the rest of this pass.
 fn pass2(
     stmts: &[Statement],
     state: &mut AsmState,
     widened: &HashSet<usize>,
-) -> Result<Option<usize>, AsmError> {
+) -> Result<Vec<usize>, AsmError> {
+    let mut widen = Vec::new();
     for (index, stmt) in stmts.iter().enumerate() {
         match stmt {
             Statement::Label(_, _) => {}
@@ -618,8 +724,25 @@ fn pass2(
                     &state.pool_map,
                 )?;
                 let predicted = instruction_size(inst, state.isa);
+                // Before ARMv6T2 only BL/BLX have a 32-bit Thumb encoding.
+                if state.isa == Isa::Thumb
+                    && !has_v6t2(state.cpu)
+                    && enc.len() == 4
+                    && !matches!(inst.mnemonic, Mnemonic::Bl | Mnemonic::Blx)
+                {
+                    let message = if predicted == 2 {
+                        "target out of range for a 16-bit Thumb instruction (ARMv4T has no 32-bit forms)"
+                    } else {
+                        "instruction needs a 32-bit Thumb-2 encoding, which ARMv4T does not have"
+                    };
+                    return Err(AsmError::new(inst.line, message));
+                }
                 if state.isa == Isa::Thumb && predicted == 2 && enc.len() == 4 {
-                    return Ok(Some(index));
+                    widen.push(index);
+                    let sec = &mut state.sections[state.current_section];
+                    sec.data.extend_from_slice(&[0, 0]);
+                    sec.offset += 2;
+                    continue;
                 }
                 if enc.len() != predicted {
                     return Err(AsmError::new(
@@ -641,7 +764,7 @@ fn pass2(
     }
     // Emit any remaining pools at end of assembly
     emit_pool(state)?;
-    Ok(None)
+    Ok(widen)
 }
 
 /// Emit the next pending pool emission in pass2.

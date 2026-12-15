@@ -263,15 +263,20 @@ pub fn assemble(
     loop {
         match assemble_with_relaxation(statements, target, config, &relax)? {
             Emitted::Done(output) => return Ok(output),
-            Emitted::Relax(index) => *relax.entry(index).or_insert(0) += 1,
+            Emitted::Relax(indices) => {
+                for index in indices {
+                    *relax.entry(index).or_insert(0) += 1;
+                }
+            }
         }
     }
 }
 
 enum Emitted<T> {
     Done(T),
-    /// The branch at this statement index must be relaxed one more level.
-    Relax(usize),
+    /// The branches at these statement indices must be relaxed one more
+    /// level.
+    Relax(Vec<usize>),
 }
 
 fn assemble_with_relaxation(
@@ -334,7 +339,7 @@ fn assemble_with_relaxation(
     let output_sections =
         match emit_pass(statements, &layout, target, &instruction_sizes, sections)? {
             Emitted::Done(sections) => sections,
-            Emitted::Relax(index) => return Ok(Emitted::Relax(index)),
+            Emitted::Relax(indices) => return Ok(Emitted::Relax(indices)),
         };
 
     let symbols = symbol_order
@@ -1250,9 +1255,7 @@ fn instruction_size(
     column: usize,
 ) -> Result<u64, AsmError> {
     let compressing = layout.options.c_enabled();
-    if compressing
-        && let Some(branch) = auto_compressed_branch(instruction, layout, order, target.xlen)
-    {
+    if compressing && let Some(branch) = auto_compressed_branch(instruction, target.xlen) {
         let level = layout.relax.get(&order).copied().unwrap_or(0);
         return Ok(compressed_branch_size(&branch.mnemonic, level));
     }
@@ -1319,12 +1322,7 @@ fn compressed_branch_size(mnemonic: &str, level: u8) -> u64 {
 
 /// The 16-bit branch or jump LLVM emits (and relaxes as needed) for a
 /// branch or jump to a label when compression is enabled.
-fn auto_compressed_branch(
-    instruction: &Instruction,
-    layout: &Layout,
-    order: usize,
-    xlen: Xlen,
-) -> Option<Instruction> {
+fn auto_compressed_branch(instruction: &Instruction, xlen: Xlen) -> Option<Instruction> {
     let compressed_reg = |reg: &Reg| (8..=15).contains(&reg.0);
     let (mnemonic, operands): (&str, Vec<Operand>) = match (
         instruction.mnemonic.as_str(),
@@ -1362,13 +1360,42 @@ fn auto_compressed_branch(
     let Some(Operand::Expr(target)) = operands.last() else {
         return None;
     };
-    if !expr_is_address(target, layout, order, &mut Vec::new()) {
-        return None;
+    // As in LLVM, a bare symbol (relaxed later if out of range) or a
+    // constant offset that fits; other expressions keep the 32-bit form.
+    match target {
+        Expr::Symbol(_) | Expr::Local { .. } => {}
+        _ => {
+            let offset = constant_value(target)?;
+            let (min, max) = if mnemonic.starts_with("c.b") {
+                (-256, 254)
+            } else {
+                (-2048, 2046)
+            };
+            if !(min..=max).contains(&offset) || offset % 2 != 0 {
+                return None;
+            }
+        }
     }
     Some(Instruction {
         mnemonic: mnemonic.to_string(),
         operands,
     })
+}
+
+/// The value of an expression made only of literals.
+fn constant_value(expr: &Expr) -> Option<i128> {
+    match expr {
+        Expr::Const(value) => Some(*value),
+        Expr::Unary {
+            op: UnaryOp::Neg,
+            value,
+        } => constant_value(value).map(|value| -value),
+        Expr::Unary {
+            op: UnaryOp::Plus,
+            value,
+        } => constant_value(value),
+        _ => None,
+    }
 }
 
 /// Whether every immediate is a constant when the instruction is parsed,
@@ -1557,14 +1584,14 @@ fn check_li_range(value: i128, xlen: Xlen, line: usize, column: usize) -> Result
         return Err(AsmError::at(
             line,
             column,
-            format!("RV32 `li` constant {value} is out of range (-2147483648..=4294967295)"),
+            format!("RV32 constant {value} is out of range (-2147483648..=4294967295)"),
         ));
     }
     if xlen == Xlen::X64 && !(-(1i128 << 63)..=((1i128 << 64) - 1)).contains(&value) {
         return Err(AsmError::at(
             line,
             column,
-            format!("RV64 `li` constant {value} does not fit in 64 bits"),
+            format!("RV64 constant {value} does not fit in 64 bits"),
         ));
     }
     Ok(())
@@ -1787,6 +1814,7 @@ fn emit_pass(
     let mut records: HashMap<(usize, u64), PcrelRecord> = HashMap::new();
     let mut last_pcrel: HashMap<usize, PcrelRecord> = HashMap::new();
     let mut options = OptionState::new(target);
+    let mut relax = Vec::new();
 
     for (index, statement) in statements.iter().enumerate() {
         match &statement.kind {
@@ -1839,7 +1867,13 @@ fn emit_pass(
                 };
                 let bytes = match encoder.encode_bytes(instruction, address) {
                     Ok(bytes) => bytes,
-                    Err(_) if encoder.relax_request => return Ok(Emitted::Relax(index)),
+                    // As in LLVM, every branch is checked against the same
+                    // layout: one that does not fit keeps its size for the
+                    // rest of this pass and is relaxed afterwards.
+                    Err(_) if encoder.relax_request => {
+                        relax.push(index);
+                        vec![0; instruction_sizes[index] as usize]
+                    }
                     Err(error) => return Err(error),
                 };
                 let actual_size = bytes.len() as u64;
@@ -1874,6 +1908,9 @@ fn emit_pass(
         }
     }
 
+    if !relax.is_empty() {
+        return Ok(Emitted::Relax(relax));
+    }
     Ok(Emitted::Done(sections))
 }
 
@@ -2202,10 +2239,7 @@ impl Encoder<'_> {
 
     fn encode_bytes(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u8>, AsmError> {
         let compressing = self.extensions.has_compressed();
-        if compressing
-            && let Some(branch) =
-                auto_compressed_branch(instruction, self.layout, self.order, self.target.xlen)
-        {
+        if compressing && let Some(branch) = auto_compressed_branch(instruction, self.target.xlen) {
             return self.encode_bytes(&branch, pc);
         }
         if self.relax_level > 0
@@ -2852,6 +2886,7 @@ impl Encoder<'_> {
             && !expression_uses_current_location_equ(expr, self.layout, self.order)
             && let Ok(value) = self.eval_constant(expr)
         {
+            check_li_range(value, self.target.xlen, self.line, self.column)?;
             let value = normalize_constant(value, self.target.xlen);
             return Ok(load_const_ops(rd, value, self.target.xlen, true));
         }

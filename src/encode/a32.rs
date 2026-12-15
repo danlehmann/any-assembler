@@ -2289,7 +2289,12 @@ fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (r_bit, mask): (u32, u32) = if sysm & 0x80 != 0 {
         // A-profile: bit 4 = R, bits 3:0 = field mask
         let r = if sysm & 0x10 != 0 { 1u32 } else { 0u32 };
-        let m = (sysm & 0x0F) as u32;
+        // A bare CPSR/SPSR writes the control and flags fields, as in LLVM.
+        let m = if sysm & 0x20 != 0 {
+            0x9
+        } else {
+            (sysm & 0x0F) as u32
+        };
         (r, m)
     } else {
         // M-profile: APSR → flags only

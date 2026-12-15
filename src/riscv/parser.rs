@@ -201,7 +201,8 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                         base = 16;
                         i += 2;
                     }
-                    'b' => {
+                    // `0b` alone is a backward reference to local label 0.
+                    'b' if chars.get(i + 2).is_some_and(|c| *c == '0' || *c == '1') => {
                         base = 2;
                         i += 2;
                     }

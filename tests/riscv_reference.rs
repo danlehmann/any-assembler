@@ -2359,3 +2359,21 @@ fn oversized_sections_are_errors() {
     let error = assemble(".text\n.space 0x40000001\n", &config("rv32i", 0)).unwrap_err();
     assert!(error.message.contains("too large"), "{error}");
 }
+
+#[test]
+fn review_findings_match_llvm() {
+    // Only bare symbols and constant offsets that fit are compressed.
+    for source in [
+        ".text\nbeqz a0, . + 4\n",
+        ".text\nj . + 4\n",
+        ".text\nx:\nbeqz a0, x + 2\n",
+        ".text\nbeqz a0, 8\nbnez a0, -8\nj 8\njal 8\njal ra, 8\njal zero, 8\n",
+        ".text\nbeqz a0, 300\nj 4000\n",
+        ".text\n0: j 0b\n0: nop\nbeqz a0, 0b\n",
+        // Relaxation checks every branch against the same layout.
+        ".text\nbeqz a0, 1f\nbeqz a0, 1f\n.space 250\n1: nop\n",
+    ] {
+        check_raw(source, "rv32imac");
+    }
+    check_error(".text\nla a0, 0x123456789\n", "rv32i", "out of range");
+}

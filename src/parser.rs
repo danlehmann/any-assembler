@@ -6,6 +6,10 @@ use crate::ast::*;
 use crate::error::AsmError;
 use crate::lexer::{Token, TokenKind};
 
+/// Upper bound on the statements `.rept` may expand to, so that a huge
+/// repeat count is an error rather than exhausting memory.
+const MAX_STATEMENTS: usize = 1 << 22;
+
 pub fn parse(tokens: &[Token]) -> Result<Vec<Statement>, AsmError> {
     let mut parser = Parser {
         tokens,
@@ -145,6 +149,12 @@ impl<'a> Parser<'a> {
         for _ in 0..count {
             self.pos = body_start;
             self.parse_block(body_end, stmts)?;
+            if stmts.len() > MAX_STATEMENTS {
+                return Err(AsmError::new(
+                    line,
+                    format!(".rept expands to more than {MAX_STATEMENTS} statements"),
+                ));
+            }
         }
         self.pos = body_end + 1; // skip `.endr`
         Ok(())
@@ -1525,6 +1535,12 @@ fn parse_mnemonic(raw: &str, line: usize) -> Result<ParsedMnemonic, AsmError> {
             if let Some(mnemonic) = lookup_mnemonic(base) {
                 return Ok((mnemonic, Some(cond), false, wide, fp_size, vcvt_kind));
             }
+            // Unified syntax: base + S + cond (e.g. ANDSEQ)
+            if let Some(without_s) = base.strip_suffix('S')
+                && let Some(mnemonic) = lookup_mnemonic(without_s)
+            {
+                return Ok((mnemonic, Some(cond), true, wide, fp_size, vcvt_kind));
+            }
         }
     }
 
@@ -1606,8 +1622,9 @@ fn parse_cpsr_spsr(name: &str) -> Option<u8> {
     };
 
     if rest.is_empty() {
-        // Bare CPSR/SPSR — all fields
-        return Some(base | 0x0F);
+        // Bare CPSR/SPSR: MRS reads all of it; MSR writes the control and
+        // flags fields (bit 5 marks the bare name).
+        return Some(base | 0x20 | 0x0F);
     }
 
     // Must have underscore then field letters: _f, _fs, _cxsf, etc.
