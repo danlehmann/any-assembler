@@ -102,6 +102,13 @@ pub enum Operand {
         base: Reg,
         offset: Expr,
     },
+    /// `{ra, s0-s2}`: a Zcmp register list.  Each entry is a register or a
+    /// `first-last` range; `numeric` is whether the registers were written as
+    /// `x1`, `x8-x9` rather than by ABI name (the two cannot be mixed).
+    RegList {
+        items: Vec<(Reg, Option<Reg>)>,
+        numeric: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,6 +205,7 @@ impl std::fmt::Display for Operand {
             Self::Real(_) => write!(f, "a floating-point constant"),
             Self::Expr(_) => write!(f, "an expression"),
             Self::Mem { .. } => write!(f, "a memory operand"),
+            Self::RegList { .. } => write!(f, "a register list"),
         }
     }
 }

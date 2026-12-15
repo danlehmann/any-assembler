@@ -33,6 +33,8 @@ enum TokenKind {
     RParen,
     LBracket,
     RBracket,
+    LBrace,
+    RBrace,
     Percent,
     Colon,
     Plus,
@@ -387,6 +389,8 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             ')' => TokenKind::RParen,
             '[' => TokenKind::LBracket,
             ']' => TokenKind::RBracket,
+            '{' => TokenKind::LBrace,
+            '}' => TokenKind::RBrace,
             '%' => TokenKind::Percent,
             ':' => TokenKind::Colon,
             '+' => TokenKind::Plus,
@@ -1148,6 +1152,32 @@ impl Parser {
             });
         }
 
+        if self.eat_kind(&TokenKind::LBrace) {
+            let mut items = Vec::new();
+            let mut styles = Vec::new();
+            loop {
+                let (first, numeric) = self.parse_list_register()?;
+                styles.push(numeric);
+                let last = if self.eat_kind(&TokenKind::Minus) {
+                    let (last, numeric) = self.parse_list_register()?;
+                    styles.push(numeric);
+                    Some(last)
+                } else {
+                    None
+                };
+                items.push((first, last));
+                if !self.eat_comma() {
+                    break;
+                }
+            }
+            self.expect_kind(&TokenKind::RBrace)?;
+            let numeric = styles[0];
+            if styles.iter().any(|style| *style != numeric) {
+                return Err(self.error("a register list cannot mix `xN` and ABI register names"));
+            }
+            return Ok(Operand::RegList { items, numeric });
+        }
+
         if self.eat_lbracket() {
             // Accept `[base]`, `[base, offset]`, and `[offset, base]`.
             if let TokenKind::Ident(name) = &self.cur().kind
@@ -1178,6 +1208,13 @@ impl Parser {
         } else {
             Ok(Operand::Expr(offset))
         }
+    }
+
+    /// A register in a `{...}` list, and whether it was spelled `xN`.
+    fn parse_list_register(&mut self) -> Result<(Reg, bool), AsmError> {
+        let numeric = matches!(&self.cur().kind, TokenKind::Ident(name)
+            if name.len() > 1 && name.starts_with(['x', 'X']) && name[1..].bytes().all(|b| b.is_ascii_digit()));
+        Ok((self.parse_register_operand()?, numeric))
     }
 
     fn parse_register_operand(&mut self) -> Result<Reg, AsmError> {

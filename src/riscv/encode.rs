@@ -8,7 +8,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::target::{Extensions, RiscVTarget, Xlen};
+
 use crate::{AsmConfig, AsmError, AsmOutput, Section, Symbol};
+use matint::load_const_ops;
 
 use super::ast::{
     BinaryOp, Directive, Expr, Instruction, Label, Operand, Reg, RelocKind, Statement,
@@ -22,6 +24,13 @@ mod fp_encode;
 mod vector_encode;
 
 use super::{fp, vector};
+mod bitmanip;
+mod crypto;
+mod csr;
+mod ext;
+mod matint;
+mod misc;
+mod zc;
 
 const INSN_SIZE: u64 = 4;
 /// Width of a compressed (C extension) instruction.
@@ -438,6 +447,26 @@ impl OptionState {
         }
     }
 
+    fn check_scalar_extensions(
+        &self,
+        xlen: Xlen,
+        line: usize,
+        column: usize,
+    ) -> Result<(), AsmError> {
+        // `Zcd`/`Zcf` that `C` implies count here even after `-zcd`.
+        let implied = self.extensions.with_implied_for(xlen);
+        implied
+            .scalar_conflicts()
+            .and_then(|()| implied.scalar_xlen_check(xlen))
+            .map_err(|message| {
+                AsmError::at(
+                    line,
+                    column,
+                    format!("`.option arch` is invalid: {message}"),
+                )
+            })
+    }
+
     fn c_enabled(&self) -> bool {
         self.extensions.has_compressed()
     }
@@ -506,6 +535,7 @@ impl OptionState {
                         format!("`.option arch` is invalid: {message}"),
                     ));
                 }
+                self.check_scalar_extensions(target_xlen, line, column)?;
                 if let Some(message) = self.extensions.missing_dependency() {
                     return Err(AsmError::at(
                         line,
@@ -527,6 +557,7 @@ impl OptionState {
                     ));
                 }
                 self.extensions = *extensions;
+                self.check_scalar_extensions(target_xlen, line, column)?;
             }
             Directive::OptionPush => self.stack.push(self.extensions),
             Directive::OptionPop => {
@@ -917,7 +948,7 @@ fn padding_for(offset: u64, alignment: u64) -> u64 {
 }
 
 fn is_compressed_mnemonic(mnemonic: &str) -> bool {
-    mnemonic.starts_with("c.")
+    mnemonic.starts_with("c.") || mnemonic.starts_with("cm.")
 }
 
 /// Append alignment bytes for code.  LLVM fills code alignment with the
@@ -1333,7 +1364,10 @@ fn instruction_size(
             return Ok(words
                 .into_iter()
                 .map(|word| {
-                    if encoder.compress_word(word).is_some() {
+                    if encoder
+                        .compress_instruction_word(instruction, word)
+                        .is_some()
+                    {
                         C_INSN_SIZE
                     } else {
                         INSN_SIZE
@@ -1457,7 +1491,7 @@ fn compressible_operands(instruction: &Instruction, layout: &Layout, order: usiz
         }
     }
     instruction.operands.iter().all(|operand| match operand {
-        Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) => true,
+        Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) | Operand::RegList { .. } => true,
         Operand::VReg(_) | Operand::VMask => false,
         Operand::Expr(expr) | Operand::Mem { offset: expr, .. } => constant(expr, layout, order),
     })
@@ -1526,7 +1560,7 @@ fn raw_instruction_size(
                 reg_from_operand(&instruction.operands[0], line, column)?,
                 value,
                 target.xlen,
-                true,
+                layout.options.extensions,
             )
             .len() as u64
                 * INSN_SIZE)
@@ -1562,7 +1596,7 @@ fn raw_instruction_size(
                         reg_from_operand(&instruction.operands[0], line, column)?,
                         value,
                         target.xlen,
-                        true,
+                        layout.options.extensions,
                     )
                     .len() as u64
                         * INSN_SIZE);
@@ -1585,7 +1619,7 @@ fn raw_instruction_size(
                     reg_from_operand(&instruction.operands[0], line, column)?,
                     value,
                     target.xlen,
-                    true,
+                    layout.options.extensions,
                 )
                 .len() as u64
                     * INSN_SIZE)
@@ -1594,7 +1628,18 @@ fn raw_instruction_size(
             }
         }
         "call" | "tail" | "jump" => Ok(2 * INSN_SIZE),
-        "zext.h" | "zext.w" | "sext.b" | "sext.h" => Ok(2 * INSN_SIZE),
+        "zext.h" | "zext.w" | "sext.b" | "sext.h" => {
+            let enabled =
+                layout
+                    .options
+                    .extensions
+                    .intersects(match instruction.mnemonic.as_str() {
+                        "zext.h" => Extensions::ZBB | Extensions::ZBKB,
+                        "zext.w" => Extensions::ZBA,
+                        _ => Extensions::ZBB,
+                    });
+            Ok(if enabled { INSN_SIZE } else { 2 * INSN_SIZE })
+        }
         "lw" | "lh" | "lb" | "lhu" | "lbu" | "ld" | "lwu"
             if instruction.operands.len() == 2
                 && matches!(instruction.operands[1], Operand::Expr(_)) =>
@@ -1651,167 +1696,6 @@ fn normalize_constant(value: i128, xlen: Xlen) -> i64 {
         }
         Xlen::X64 => value as u64 as i64,
     }
-}
-
-fn sign_extend_12(value: i64) -> i64 {
-    ((value & 0xfff) ^ 0x800) - 0x800
-}
-
-/// One step of a constant-materialization sequence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MatOp {
-    Lui(i64),
-    Addi(i64),
-    Addiw(i64),
-    Slli(u32),
-    Srli(u32),
-    Xori(i64),
-}
-
-/// Expand a constant exactly like LLVM's `RISCVMatInt::generateInstSeq`
-/// (without the Zba/Zbb/Zbs forms, which this backend does not support).
-/// Both `li` and `la`/`lla` of a constant use it.
-fn load_const_ops(reg: u8, value: i64, xlen: Xlen, _top_level: bool) -> Vec<u32> {
-    let value = match xlen {
-        Xlen::X32 => value as i32 as i64,
-        Xlen::X64 => value,
-    };
-    let rv64 = xlen == Xlen::X64;
-    let mut source = 0u8;
-    mat_sequence(value, rv64)
-        .into_iter()
-        .map(|op| {
-            let word = match op {
-                MatOp::Lui(imm) => (((imm as u32) & 0xfffff) << 12) | ((reg as u32) << 7) | 0x37,
-                MatOp::Addi(imm) => enc_i(0x13, 0, reg, source, imm as i32),
-                MatOp::Addiw(imm) => enc_i(0x1b, 0, reg, source, imm as i32),
-                MatOp::Slli(shift) => enc_i(0x13, 1, reg, source, shift as i32),
-                MatOp::Srli(shift) => enc_i(0x13, 5, reg, source, shift as i32),
-                MatOp::Xori(imm) => enc_i(0x13, 4, reg, source, imm as i32),
-            };
-            source = reg;
-            word
-        })
-        .collect()
-}
-
-fn is_int_bits(value: i64, bits: u32) -> bool {
-    let min = -(1i64 << (bits - 1));
-    let max = (1i64 << (bits - 1)) - 1;
-    (min..=max).contains(&value)
-}
-
-fn mat_impl(value: i64, rv64: bool, seq: &mut Vec<MatOp>) {
-    if is_int_bits(value, 32) {
-        let hi20 = ((value + 0x800) >> 12) & 0xfffff;
-        let lo12 = sign_extend_12(value);
-        if hi20 != 0 {
-            seq.push(MatOp::Lui(hi20));
-        }
-        if lo12 != 0 || hi20 == 0 {
-            // ADDIW only where ADDI would not give the sign-extended
-            // 32-bit result.
-            let lui_result = (((hi20 << 12) as u32) as i32) as i64;
-            let needs_w = rv64 && hi20 != 0 && !is_int_bits(lui_result + lo12, 32);
-            seq.push(if needs_w {
-                MatOp::Addiw(lo12)
-            } else {
-                MatOp::Addi(lo12)
-            });
-        }
-        return;
-    }
-
-    // Process the constant from the least significant bits, emitting from
-    // the most significant: remove the low 12 bits, shift out trailing
-    // zeros, materialize the rest, then shift back and add.
-    let lo12 = sign_extend_12(value);
-    let mut rest = (value as u64).wrapping_sub(lo12 as u64) as i64;
-    let mut shift = 0u32;
-    if !is_int_bits(rest, 32) {
-        shift = (rest as u64).trailing_zeros();
-        rest >>= shift;
-        // Reduce the shift so the remainder can use LUI's zero low bits.
-        if shift > 12 && !is_int_bits(rest, 12) && is_int_bits(((rest as u64) << 12) as i64, 32) {
-            shift -= 12;
-            rest = ((rest as u64) << 12) as i64;
-        }
-    }
-    mat_impl(rest, rv64, seq);
-    if shift != 0 {
-        seq.push(MatOp::Slli(shift));
-    }
-    if lo12 != 0 {
-        seq.push(MatOp::Addi(lo12));
-    }
-}
-
-fn mat_leading_zeros(value: i64, rv64: bool, best: &mut Vec<MatOp>) {
-    let leading = (value as u64).leading_zeros();
-    let fill = if leading == 0 {
-        0
-    } else {
-        u64::MAX >> (64 - leading)
-    };
-    // Shift the constant up and fill the vacated bits with ones, then with
-    // zeros; a final SRLI restores it.
-    let shifted = ((value as u64) << leading) | fill;
-    for candidate in [shifted, shifted & !fill] {
-        let mut seq = Vec::new();
-        mat_impl(candidate as i64, rv64, &mut seq);
-        if seq.len() + 1 < best.len() || best.is_empty() {
-            seq.push(MatOp::Srli(leading));
-            *best = seq;
-        }
-    }
-}
-
-fn mat_sequence(value: i64, rv64: bool) -> Vec<MatOp> {
-    let mut seq = Vec::new();
-    mat_impl(value, rv64, &mut seq);
-
-    // With non-zero low bits and trailing zeros, try materializing the
-    // shifted-down constant and restoring the zeros with a final SLLI.
-    if (value & 0xfff) != 0 && (value & 1) == 0 && seq.len() >= 2 {
-        let zeros = (value as u64).trailing_zeros();
-        let shifted = value >> zeros;
-        let compressible = is_int_bits(shifted, 6);
-        let mut candidate = Vec::new();
-        mat_impl(shifted, rv64, &mut candidate);
-        if candidate.len() + 1 < seq.len() || (compressible && candidate.len() + 1 == seq.len()) {
-            candidate.push(MatOp::Slli(zeros));
-            seq = candidate;
-        }
-    }
-    if seq.len() <= 2 {
-        return seq;
-    }
-
-    // Low 13 bits like 0x17ff: add 1 to reach 0x1800, subtract it at the end.
-    if (value & 0xfff) != 0 && (value & 0x1800) == 0x1000 {
-        let imm12 = -(0x800 - (value & 0xfff));
-        let adjusted = value.wrapping_sub(imm12);
-        let mut candidate = Vec::new();
-        mat_impl(adjusted, rv64, &mut candidate);
-        if candidate.len() + 1 < seq.len() {
-            candidate.push(MatOp::Addi(imm12));
-            seq = candidate;
-        }
-    }
-
-    if value > 0 && seq.len() > 2 {
-        mat_leading_zeros(value, rv64, &mut seq);
-    }
-
-    if value < 0 && seq.len() > 3 {
-        let mut candidate = Vec::new();
-        mat_leading_zeros(!value, rv64, &mut candidate);
-        if !candidate.is_empty() && candidate.len() + 1 < seq.len() {
-            candidate.push(MatOp::Xori(-1));
-            seq = candidate;
-        }
-    }
-    seq
 }
 
 // ---------------------------------------------------------------------------
@@ -2279,6 +2163,9 @@ impl Encoder<'_> {
     }
 
     fn encode_bytes(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u8>, AsmError> {
+        if self.extensions.contains(Extensions::E) {
+            self.check_embedded_registers(instruction)?;
+        }
         let compressing = self.extensions.has_compressed();
         if compressing && let Some(branch) = auto_compressed_branch(instruction, self.target.xlen) {
             return self.encode_bytes(&branch, pc);
@@ -2308,7 +2195,10 @@ impl Encoder<'_> {
         let compress = compressing && compressible_operands(instruction, self.layout, self.order);
         let mut bytes = Vec::with_capacity(words.len() * 4);
         for word in words {
-            match compress.then(|| self.compress_word(word)).flatten() {
+            match compress
+                .then(|| self.compress_instruction_word(instruction, word))
+                .flatten()
+            {
                 Some(halfword) => bytes.extend_from_slice(&halfword.to_le_bytes()),
                 None => bytes.extend_from_slice(&word.to_le_bytes()),
             }
@@ -2316,9 +2206,33 @@ impl Encoder<'_> {
         Ok(bytes)
     }
 
+    /// RV32E/RV64E have only `x0`-`x15`.
+    fn check_embedded_registers(&self, instruction: &Instruction) -> Result<(), AsmError> {
+        let high = |reg: &Reg| reg.0 >= 16;
+        let bad = instruction.operands.iter().any(|operand| match operand {
+            Operand::Reg(reg) => high(reg),
+            Operand::Mem { base, .. } => high(base),
+            Operand::RegList { items, .. } => items
+                .iter()
+                .any(|(first, last)| high(first) || last.as_ref().is_some_and(high)),
+            Operand::Expr(_)
+            | Operand::FpReg(_)
+            | Operand::Real(_)
+            | Operand::VReg(_)
+            | Operand::VMask => false,
+        });
+        if bad {
+            return Err(self.err("register x16-x31 does not exist on RV32E/RV64E"));
+        }
+        Ok(())
+    }
+
     /// The 16-bit encoding LLVM's compression patterns give a 32-bit
     /// instruction word, if any.
     fn compress_word(&mut self, word: u32) -> Option<u16> {
+        if let Some(candidate) = self.zcb_candidate(word) {
+            return self.encode_compressed(&candidate, self.pc).ok();
+        }
         let opcode = word & 0x7f;
         if matches!(opcode, 0x07 | 0x27) {
             return self.compress_fp_word(word);
@@ -2331,8 +2245,13 @@ impl Encoder<'_> {
         let imm_i = i128::from((word as i32) >> 20);
         let imm_s = i128::from((((word & 0xfe00_0000) as i32) >> 20) | ((word >> 7) & 31) as i32);
         let shamt = i128::from((word >> 20) & 0x3f);
+        // The function field of the shift-immediate encodings.
+        let top6 = word >> 26;
         let rv64 = self.target.xlen == Xlen::X64;
         let c = |r: u8| (8..=15).contains(&r);
+        // `ld`/`sd` exist on RV32 as even-register pairs with Zclsd.
+        let pair =
+            |r: u8| rv64 || (self.extensions.contains(Extensions::ZCLSD) && r.is_multiple_of(2));
         let reg = |r: u8| Operand::Reg(Reg(r));
         let imm = |v: i128| Operand::Expr(Expr::Const(v));
         let mem = |base: u8, offset: i128| Operand::Mem {
@@ -2377,11 +2296,19 @@ impl Encoder<'_> {
                 }
                 ("c.lui", vec![reg(rd), imm(upper)])
             }
-            (0x13, 1, _) if rd != 0 && rd == rs1 && shamt != 0 && (rv64 || shamt < 32) => {
+            (0x13, 1, _)
+                if top6 == 0 && rd != 0 && rd == rs1 && shamt != 0 && (rv64 || shamt < 32) =>
+            {
                 ("c.slli", vec![reg(rd), imm(shamt)])
             }
-            (0x13, 5, f) if c(rd) && rd == rs1 && shamt != 0 && (rv64 || shamt < 32) => {
-                let name = if f & 0x20 != 0 { "c.srai" } else { "c.srli" };
+            (0x13, 5, _)
+                if (top6 == 0 || top6 == 0x10)
+                    && c(rd)
+                    && rd == rs1
+                    && shamt != 0
+                    && (rv64 || shamt < 32) =>
+            {
+                let name = if top6 != 0 { "c.srai" } else { "c.srli" };
                 (name, vec![reg(rd), imm(shamt)])
             }
             (0x13, 7, _) if c(rd) && rd == rs1 && simm6(imm_i) => {
@@ -2426,10 +2353,10 @@ impl Encoder<'_> {
             (0x03, 2, _) if rd != 0 && rs1 == 2 && fits(imm_i, 252, 4) => {
                 ("c.lwsp", vec![reg(rd), mem(2, imm_i)])
             }
-            (0x03, 3, _) if rv64 && c(rd) && c(rs1) && fits(imm_i, 248, 8) => {
+            (0x03, 3, _) if pair(rd) && c(rd) && c(rs1) && fits(imm_i, 248, 8) => {
                 ("c.ld", vec![reg(rd), mem(rs1, imm_i)])
             }
-            (0x03, 3, _) if rv64 && rd != 0 && rs1 == 2 && fits(imm_i, 504, 8) => {
+            (0x03, 3, _) if pair(rd) && rd != 0 && rs1 == 2 && fits(imm_i, 504, 8) => {
                 ("c.ldsp", vec![reg(rd), mem(2, imm_i)])
             }
             (0x23, 2, _) if c(rs2) && c(rs1) && fits(imm_s, 124, 4) => {
@@ -2438,10 +2365,10 @@ impl Encoder<'_> {
             (0x23, 2, _) if rs1 == 2 && fits(imm_s, 252, 4) => {
                 ("c.swsp", vec![reg(rs2), mem(2, imm_s)])
             }
-            (0x23, 3, _) if rv64 && c(rs2) && c(rs1) && fits(imm_s, 248, 8) => {
+            (0x23, 3, _) if pair(rs2) && c(rs2) && c(rs1) && fits(imm_s, 248, 8) => {
                 ("c.sd", vec![reg(rs2), mem(rs1, imm_s)])
             }
-            (0x23, 3, _) if rv64 && rs1 == 2 && fits(imm_s, 504, 8) => {
+            (0x23, 3, _) if pair(rs2) && rs1 == 2 && fits(imm_s, 504, 8) => {
                 ("c.sdsp", vec![reg(rs2), mem(2, imm_s)])
             }
             (0x67, 0, _) if imm_i == 0 && rs1 != 0 && rd <= 1 => {
@@ -2458,6 +2385,9 @@ impl Encoder<'_> {
     }
 
     fn encode_compressed(&mut self, instruction: &Instruction, pc: u64) -> Result<u16, AsmError> {
+        if let Some(result) = self.encode_zc(instruction) {
+            return result;
+        }
         let mnemonic = instruction.mnemonic.as_str();
         match mnemonic {
             "c.nop" => {
@@ -2507,9 +2437,9 @@ impl Encoder<'_> {
                     | (reg as u16) << 2)
             }
             "c.ld" | "c.sd" => {
-                self.require_rv64(mnemonic)?;
                 self.expect_operands(instruction, 2)?;
                 let reg = self.compressed_reg_operand(instruction, 0)?;
+                self.require_rv64_or_pair(mnemonic, reg + 8)?;
                 let base_raw = self.mem_operand(instruction, 1)?.1;
                 let base = compressed_reg(base_raw).ok_or_else(|| {
                     self.err("memory base must be a compressed register (x8..x15)")
@@ -2731,11 +2661,11 @@ impl Encoder<'_> {
                 Ok(base | (rd as u16) << 7 | (rs as u16) << 2)
             }
             "c.lwsp" | "c.ldsp" => {
-                if mnemonic == "c.ldsp" {
-                    self.require_rv64(mnemonic)?;
-                }
                 self.expect_operands(instruction, 2)?;
                 let rd = self.reg_operand(instruction, 0)?;
+                if mnemonic == "c.ldsp" {
+                    self.require_rv64_or_pair(mnemonic, rd)?;
+                }
                 if rd == 0 {
                     return Err(self.err(format!("`{mnemonic}` destination must be non-zero")));
                 }
@@ -2764,11 +2694,11 @@ impl Encoder<'_> {
                 }
             }
             "c.swsp" | "c.sdsp" => {
-                if mnemonic == "c.sdsp" {
-                    self.require_rv64(mnemonic)?;
-                }
                 self.expect_operands(instruction, 2)?;
                 let rs = self.reg_operand(instruction, 0)?;
+                if mnemonic == "c.sdsp" {
+                    self.require_rv64_or_pair(mnemonic, rs)?;
+                }
                 self.stack_base(instruction, 1)?;
                 let (max, step, funct3) = if mnemonic == "c.swsp" {
                     (252, 4, 6u16)
@@ -2800,6 +2730,9 @@ impl Encoder<'_> {
         instruction: &Instruction,
         pc: u64,
     ) -> Result<Vec<u32>, AsmError> {
+        if let Some(word) = self.encode_ext(instruction) {
+            return word.map(|word| vec![word]);
+        }
         let mnemonic = instruction.mnemonic.as_str();
         match mnemonic {
             _ if fp::is_fp_mnemonic(mnemonic) => self.encode_fp(instruction),
@@ -2857,7 +2790,15 @@ impl Encoder<'_> {
             "li" => self.encode_li(instruction),
             "la" | "lla" => self.encode_la(instruction, pc),
             "call" => self.encode_call(instruction, pc, 1),
-            "tail" => self.encode_call(instruction, pc, 6),
+            "tail" => {
+                // With Zicfilp, indirect tail calls must use `t2` (x7).
+                let temp = if self.extensions.contains(Extensions::ZICFILP) {
+                    7
+                } else {
+                    6
+                };
+                self.encode_call(instruction, pc, temp)
+            }
             "jump" => self.encode_jump(instruction, pc),
             "beqz" | "bnez" | "blez" | "bgez" | "bltz" | "bgtz" => {
                 self.encode_branch_zero(instruction, pc)
@@ -2896,7 +2837,7 @@ impl Encoder<'_> {
             .map_err(|_| self.err("`li` requires an absolute constant expression"))?;
         check_li_range(value, self.target.xlen, self.line, self.column)?;
         let value = normalize_constant(value, self.target.xlen);
-        Ok(load_const_ops(rd, value, self.target.xlen, true))
+        Ok(load_const_ops(rd, value, self.target.xlen, self.extensions))
     }
 
     fn encode_la(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u32>, AsmError> {
@@ -2917,7 +2858,7 @@ impl Encoder<'_> {
                 return Ok(ops);
             }
             let value = normalize_constant(value, self.target.xlen);
-            let mut ops = load_const_ops(rd, value, self.target.xlen, true);
+            let mut ops = load_const_ops(rd, value, self.target.xlen, self.extensions);
             let expected = self.expected_size as usize;
             if ops.len() * INSN_SIZE as usize > expected {
                 return Err(self.err(format!(
@@ -2936,7 +2877,7 @@ impl Encoder<'_> {
         {
             check_li_range(value, self.target.xlen, self.line, self.column)?;
             let value = normalize_constant(value, self.target.xlen);
-            return Ok(load_const_ops(rd, value, self.target.xlen, true));
+            return Ok(load_const_ops(rd, value, self.target.xlen, self.extensions));
         }
 
         let (target, high, low) = self.pcrel_parts(expr, pc)?;
@@ -3687,11 +3628,13 @@ impl Encoder<'_> {
             "lwu" => 6,
             _ => unreachable!(),
         };
-        if matches!(mnemonic, "ld" | "lwu") {
-            self.require_rv64(mnemonic)?;
-        }
         self.expect_operands(instruction, 2)?;
         let rd = self.reg_operand(instruction, 0)?;
+        if mnemonic == "ld" {
+            self.require_rv64_or_zilsd(mnemonic, rd)?;
+        } else if mnemonic == "lwu" {
+            self.require_rv64(mnemonic)?;
+        }
         let (offset, base) = self.mem_operand(instruction, 1)?;
         let immediate = self.i12_value(offset)?;
         Ok(enc_i(0x03, funct3, rd, base, immediate))
@@ -3706,11 +3649,11 @@ impl Encoder<'_> {
             "sd" => 3,
             _ => unreachable!(),
         };
-        if mnemonic == "sd" {
-            self.require_rv64(mnemonic)?;
-        }
         self.expect_operands(instruction, 2)?;
         let source = self.reg_operand(instruction, 0)?;
+        if mnemonic == "sd" {
+            self.require_rv64_or_zilsd(mnemonic, source)?;
+        }
         let (offset, base) = self.mem_operand(instruction, 1)?;
         let immediate = self.i12_value(offset)?;
         Ok(enc_s(0x23, funct3, source, base, immediate))
@@ -3943,6 +3886,7 @@ impl Encoder<'_> {
                         let immediate = self.i12_value(expr)?;
                         Ok(enc_i(0x67, 0, 1, rd, immediate))
                     }
+                    Operand::RegList { .. } => Err(self.err("`jalr` takes no register list")),
                     other => Err(self.err(format!(
                         "operand 2 of `jalr` must be a register or memory operand, got {other}"
                     ))),
@@ -4018,7 +3962,8 @@ impl Encoder<'_> {
             | Operand::VReg(_)
             | Operand::VMask
             | Operand::Real(_)
-            | Operand::Mem { .. } => Err(self.err("fence operands must be masks such as `rw`")),
+            | Operand::Mem { .. }
+            | Operand::RegList { .. } => Err(self.err("fence operands must be masks such as `rw`")),
         }
     }
 
@@ -4215,6 +4160,11 @@ impl Encoder<'_> {
                 return Err(self.err(format!("unknown CSR `{name}`")));
             }
             if let Some(number) = csr_number(name) {
+                number as i128
+            } else if let Some((number, rv32_only)) = csr::lookup(name) {
+                if rv32_only && self.target.xlen == Xlen::X64 {
+                    return Err(self.err(format!("unknown CSR `{name}`")));
+                }
                 number as i128
             } else {
                 self.eval(expr, self.pc)
@@ -4499,13 +4449,11 @@ fn csr_number(name: &str) -> Option<u16> {
         "vl" => 0xc20,
         "vtype" => 0xc21,
         "vlenb" => 0xc22,
-        "uie" => 0x004,
-        "utvec" => 0x005,
-        "uscratch" => 0x040,
-        "uepc" => 0x041,
-        "ucause" => 0x042,
-        "utval" => 0x043,
-        "uip" => 0x044,
+        // Legacy aliases LLVM still accepts.
+        "sbadaddr" => 0x143,
+        "mbadaddr" => 0x343,
+        "sptbr" => 0x180,
+        "dscratch" => 0x7b2,
         "sstatus" => 0x100,
         "sie" => 0x104,
         "stvec" => 0x105,
@@ -4533,8 +4481,8 @@ fn csr_number(name: &str) -> Option<u16> {
         "mtval" => 0x343,
         "mip" => 0x344,
         "mcountinhibit" => 0x320,
-        "mtval2" => 0x34a,
-        "mtinst" => 0x34b,
+        "mtval2" => 0x34b,
+        "mtinst" => 0x34a,
         "mcycle" => 0xb00,
         "minstret" => 0xb02,
         "mcycleh" => 0xb80,
