@@ -89,7 +89,19 @@ impl Asm<'_> {
             }
             _ => false,
         };
+        if let ([Operand::Gpr(r)], "neg" | "negu" | "not" | "dneg" | "dnegu") = (ops.as_slice(), m)
+        {
+            ops.push(Operand::Gpr(*r));
+        }
         if two_operand {
+            if matches!(m, "ddiv" | "ddivu") && ops[0] == Operand::Gpr(0) {
+                // LLVM expands this form (with the zero check) instead of
+                // taking the hardware instruction.
+                if let Operand::Gpr(t) = ops[1] {
+                    self.require_64()?;
+                    return self.divrem(m, 0, 0, &Operand::Gpr(t));
+                }
+            }
             ops.insert(1, ops[0].clone());
         }
         if self.macros(m, &ops)? {
@@ -242,7 +254,7 @@ impl Asm<'_> {
             }
             ("jal", [Gpr(s)]) => self.op("jalr", vec![g(*s)])?,
             ("jal", [Gpr(d), Gpr(s)]) => self.op("jalr", vec![g(*d), g(*s)])?,
-            ("beq" | "bne", [Gpr(s), Expr(imm), Expr(_)]) => {
+            ("beq" | "bne" | "beql" | "bnel", [Gpr(s), Expr(imm), Expr(_)]) => {
                 let target = ops[2].clone();
                 match self.const_value(imm)? {
                     Some(0) => self.op(m, vec![g(*s), g(0), target])?,
@@ -290,26 +302,61 @@ impl Asm<'_> {
                 self.op("dmultu", vec![g(*s), g(*t)])?;
                 self.op("mflo", vec![g(*d)])?;
             }
+            ("dmul", [Gpr(d), Gpr(s), Expr(e)]) if !self.opts.arch.is_r6() => {
+                self.require_64()?;
+                let at = self.at()?;
+                let v = self.require_imm32(e, "multiplier")?;
+                self.load_li32(at, v, None)?;
+                self.op("dmult", vec![g(*s), g(at)])?;
+                self.op("mflo", vec![g(*d)])?;
+            }
             ("mul", [Gpr(d), Gpr(s), Expr(e)]) => {
                 let at = self.at()?;
-                let v = self.require_const(e, "multiplier")?;
-                self.load_imm32(at, v, None)?;
+                let v = self.require_imm32(e, "multiplier")?;
+                self.load_li32(at, v, None)?;
                 self.op("mult", vec![g(*s), g(at)])?;
                 self.op("mflo", vec![g(*d)])?;
             }
             ("mulo" | "mulou", [Gpr(d), Gpr(s), Gpr(t)]) => self.mulo(m, *d, *s, *t)?,
+            ("dmulo" | "dmulou", [Gpr(d), Gpr(s), Gpr(t)]) if !self.opts.arch.is_r6() => {
+                self.require_64()?;
+                self.mulo(m, *d, *s, *t)?
+            }
             (
                 "div" | "divu" | "ddiv" | "ddivu" | "rem" | "remu" | "drem" | "dremu",
                 [Gpr(d), Gpr(s), rhs @ (Gpr(_) | Expr(_))],
             ) => {
-                if self.opts.arch.is_r6() && matches!(m, "div" | "divu" | "ddiv" | "ddivu") {
-                    return Ok(false);
+                if self.opts.arch.is_r6() {
+                    if matches!(m, "div" | "divu" | "ddiv" | "ddivu") {
+                        return Ok(false);
+                    }
+                    return self.err("instruction requires a CPU feature not currently enabled");
                 }
-                if matches!(m, "div" | "divu" | "ddiv" | "ddivu")
-                    && *d == 0
-                    && matches!(rhs, Gpr(_))
+                if *d == 0
+                    && matches!(rhs, Gpr(t) if *t != 0 || matches!(m, "div" | "divu" | "ddiv" | "ddivu"))
                 {
-                    return Ok(false);
+                    // Writing the result to $zero leaves only the division.
+                    if matches!(m, "div" | "divu" | "ddiv" | "ddivu") {
+                        return Ok(false);
+                    }
+                    let hw = match m {
+                        "rem" => "div",
+                        "remu" => "divu",
+                        "drem" => "ddiv",
+                        _ => "ddivu",
+                    };
+                    if m.starts_with("drem") {
+                        self.require_64()?;
+                    }
+                    self.op(hw, vec![g(0), g(*s), ops[2].clone()])?;
+                    return Ok(true);
+                }
+                if matches!(rhs, Gpr(0)) {
+                    if m.starts_with("ddiv") || m.starts_with("drem") {
+                        self.require_64()?;
+                    }
+                    self.op("break", vec![c(7)])?;
+                    return Ok(true);
                 }
                 self.divrem(m, *d, *s, rhs)?
             }
@@ -346,12 +393,57 @@ impl Asm<'_> {
             }
             self.load_imm(rd, v as i64, false, false, None)
         } else {
-            self.load_imm32(rd, v, None)
+            self.load_li32(rd, v, None)
         }
     }
 
-    /// Load a 32-bit immediate (`li`).
+    /// A constant macro operand.  Where the operation is 32 bits wide (or the
+    /// register file is), LLVM accepts values from -2^32 up to 2^33 and keeps
+    /// the low 32 bits as a signed number.
+    fn require_imm(&self, e: &Expr, what: &str) -> Result<i128, AsmError> {
+        if self.is_64bit_gpr() {
+            self.require_const(e, what)
+        } else {
+            self.require_imm32(e, what)
+        }
+    }
+
+    /// Like `require_imm`, for the operations where LLVM only takes values
+    /// that fit 32 bits signed or unsigned.
+    fn require_imm_strict(&self, e: &Expr, what: &str) -> Result<i128, AsmError> {
+        let v = self.require_const(e, what)?;
+        if self.is_64bit_gpr() {
+            return Ok(v);
+        }
+        if !(-(1i128 << 31)..(1i128 << 32)).contains(&v) {
+            return self.err("expected 32-bit immediate");
+        }
+        Ok(i128::from(v as u32 as i32))
+    }
+
+    /// The immediate of an operation that LLVM expands with a 32-bit load.
+    fn require_imm32(&self, e: &Expr, what: &str) -> Result<i128, AsmError> {
+        let v = self.require_const(e, what)?;
+        if !(-(1i128 << 32)..(1i128 << 33)).contains(&v) {
+            return self.err("expected 32-bit immediate");
+        }
+        Ok(i128::from(v as u32 as i32))
+    }
+
+    /// Load a macro immediate: 32 bits, or the full 64 bits on a 64-bit
+    /// register file when the value does not fit a sign-extended 32-bit one.
     pub fn load_imm32(&mut self, rd: u8, v: i128, src: Option<u8>) -> Result<(), AsmError> {
+        if self.is_64bit_gpr() && !(-(1i128 << 31)..(1i128 << 31)).contains(&v) {
+            if !(-(1i128 << 63)..(1i128 << 64)).contains(&v) {
+                return self.err("expected 64-bit immediate");
+            }
+            return self.load_imm(rd, v as i64, false, false, src);
+        }
+        self.load_li32(rd, v, src)
+    }
+
+    /// The 32-bit immediate form of `li`.
+    pub fn load_li32(&mut self, rd: u8, v: i128, src: Option<u8>) -> Result<(), AsmError> {
         if !(-(1i128 << 31)..(1i128 << 32)).contains(&v) {
             return self.err("expected 32-bit immediate");
         }
@@ -563,7 +655,7 @@ impl Asm<'_> {
                 } else {
                     1i128 << 31
                 };
-                if !(-limit..limit.max(1i128 << 32)).contains(&v) {
+                if !(-limit..limit).contains(&v) {
                     return self.err("memory offset is out of range");
                 }
                 let tmp = self.mem_temp(is_load, rt_reg, base)?;
@@ -599,7 +691,7 @@ impl Asm<'_> {
                 } else {
                     1i128 << 31
                 };
-                if !(-limit..limit.max(1i128 << 32)).contains(&v) {
+                if !(-limit..limit).contains(&v) {
                     return self.err("memory offset is out of range");
                 }
                 let tmp = self.mem_temp(is_load, rt_reg, base)?;
@@ -675,7 +767,11 @@ impl Asm<'_> {
     }
 
     fn add_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
-        let v = self.require_const(e, "immediate")?;
+        let v = if matches!(m, "add" | "addu") {
+            self.require_imm32(e, "immediate")?
+        } else {
+            self.require_imm(e, "immediate")?
+        };
         self.add_value(m, d, s, v)
     }
 
@@ -697,7 +793,7 @@ impl Asm<'_> {
             return self.err("immediate does not fit in 16 bits");
         }
         let tmp = self.tmp_for(d, s)?;
-        self.load_imm32(tmp, v, None)?;
+        self.load_li32(tmp, v, None)?;
         if tmp == d {
             self.op(m, vec![g(d), g(tmp), g(s)])?;
         } else {
@@ -708,6 +804,12 @@ impl Asm<'_> {
 
     fn sub_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
         let v = self.require_const(e, "immediate")?;
+        if matches!(m, "sub" | "subu")
+            && !self.is_64bit_gpr()
+            && !(-(1i128 << 31)..(1i128 << 32)).contains(&-v)
+        {
+            return self.err("expected 32-bit immediate");
+        }
         // LLVM negates the immediate and emits the matching add.
         let add = match m {
             "sub" => "add",
@@ -715,11 +817,31 @@ impl Asm<'_> {
             "dsub" => "dadd",
             _ => "daddu",
         };
-        self.add_value(add, d, s, -v)
+        if self.is_64bit_gpr() && matches!(m, "sub" | "subu") && !fits_i16(-v) {
+            // LLVM negates at full width and loads the result without
+            // narrowing it.
+            if self.opts.arch.is_r6() && m == "sub" {
+                return self.err("instruction requires a CPU feature not currently enabled");
+            }
+            let tmp = self.tmp_for(d, s)?;
+            self.load_imm32(tmp, -v, None)?;
+            if tmp == d {
+                self.op(add, vec![g(d), g(tmp), g(s)])?;
+            } else {
+                self.op(add, vec![g(d), g(s), g(tmp)])?;
+            }
+            return Ok(true);
+        }
+        let v = if matches!(m, "sub" | "subu") && !self.is_64bit_gpr() {
+            i128::from((-v) as u32 as i32)
+        } else {
+            -v
+        };
+        self.add_value(add, d, s, v)
     }
 
     fn logic_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
-        let v = self.require_const(e, "immediate")?;
+        let v = self.require_imm(e, "immediate")?;
         if fits_u16(v) && m != "nor" {
             self.op(&format!("{m}i"), vec![g(d), g(s), c(v)])?;
             return Ok(true);
@@ -735,7 +857,7 @@ impl Asm<'_> {
     }
 
     fn slt_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
-        let v = self.require_const(e, "immediate")?;
+        let v = self.require_imm(e, "immediate")?;
         if fits_i16(v) {
             self.op(
                 if m == "slt" { "slti" } else { "sltiu" },
@@ -762,14 +884,8 @@ impl Asm<'_> {
         let left = m.ends_with("ol");
         match rhs {
             Operand::Expr(e) => {
-                let v = self.require_const(e, "rotate amount")?;
+                let v = self.rotate_amount(e, dword)?;
                 let width = if dword { 64 } else { 32 };
-                if !(0..width).contains(&v) {
-                    return self.err(format!(
-                        "expected {}-bit unsigned immediate",
-                        if dword { 6 } else { 5 }
-                    ));
-                }
                 let amount = if left { (width - v) % width } else { v };
                 if dword {
                     if amount < 32 {
@@ -784,7 +900,7 @@ impl Asm<'_> {
             Operand::Gpr(t) => {
                 let var = if dword { "drotrv" } else { "rotrv" };
                 if left {
-                    let tmp = if d == *t || d == s { self.at()? } else { d };
+                    let tmp = if d == s { self.at()? } else { d };
                     let neg = if dword { "dsubu" } else { "subu" };
                     self.op(neg, vec![g(tmp), g(0), g(*t)])?;
                     self.op(var, vec![g(d), g(s), g(tmp)])
@@ -798,22 +914,33 @@ impl Asm<'_> {
 
     fn mulo(&mut self, m: &str, d: u8, s: u8, t: u8) -> Result<(), AsmError> {
         let at = self.at()?;
+        let dword = m.starts_with('d');
+        let (mult, multu) = if dword {
+            ("dmult", "dmultu")
+        } else {
+            ("mult", "multu")
+        };
         // Skip over the `break`: one instruction, or two with a delay slot.
         let skip = if self.opts.reorder { 8 } else { 4 };
-        if m == "mulo" {
-            self.op("mult", vec![g(s), g(t)])?;
+        let signed = m.ends_with("mulo");
+        if signed {
+            self.op(mult, vec![g(s), g(t)])?;
             self.op("mflo", vec![g(d)])?;
-            self.op("sra", vec![g(d), g(d), c(31)])?;
+            if dword {
+                self.op("dsra32", vec![g(d), g(d), c(31)])?;
+            } else {
+                self.op("sra", vec![g(d), g(d), c(31)])?;
+            }
             self.op("mfhi", vec![g(at)])?;
             self.op("beq", vec![g(d), g(at), c(skip)])?;
         } else {
-            self.op("multu", vec![g(s), g(t)])?;
+            self.op(multu, vec![g(s), g(t)])?;
             self.op("mfhi", vec![g(at)])?;
             self.op("mflo", vec![g(d)])?;
             self.op("beq", vec![g(at), g(0), c(skip)])?;
         }
         self.op("break", vec![c(6)])?;
-        if m == "mulo" {
+        if signed {
             self.op("mflo", vec![g(d)])?;
         }
         Ok(())
@@ -834,7 +961,17 @@ impl Asm<'_> {
         let t = match rhs {
             Operand::Gpr(t) => *t,
             Operand::Expr(e) => {
-                let v = self.require_const(e, "divisor")?;
+                let raw = self.require_const(e, "divisor")?;
+                if !is_rem && !dword && (1i128 << 31..1i128 << 33).contains(&raw) {
+                    return self.err("expected a 32-bit signed divisor");
+                }
+                let v = if dword && matches!(m, "ddiv" | "ddivu") {
+                    self.require_imm(e, "divisor")?
+                } else if is_rem {
+                    self.require_imm32(e, "divisor")?
+                } else {
+                    self.require_imm_strict(e, "divisor")?
+                };
                 match v {
                     0 => return self.op("break", vec![c(7)]),
                     1 if !is_rem => return self.op("or", vec![g(d), g(s), g(0)]),
@@ -849,7 +986,11 @@ impl Asm<'_> {
                     _ => {}
                 }
                 let at = self.at()?;
-                self.load_imm32(at, v, None)?;
+                if matches!(m, "ddiv" | "ddivu") {
+                    self.load_imm32(at, v, None)?;
+                } else {
+                    self.load_li32(at, v, None)?;
+                }
                 at
             }
             _ => return self.err("invalid operand for division"),
@@ -872,11 +1013,31 @@ impl Asm<'_> {
             _ => None,
         };
         let imm = match rhs {
-            Operand::Expr(e) => Some(self.require_const(e, "immediate")?),
+            Operand::Expr(e) if matches!(kind, "seq" | "sne") => {
+                Some(self.require_imm32(e, "immediate")?)
+            }
+            Operand::Expr(e) => Some(self.require_imm_strict(e, "immediate")?),
             _ => None,
         };
         match kind {
             "seq" | "sne" => {
+                // Comparing with $zero needs no `xor`.
+                let (t, imm, s) = match t {
+                    Some(0) => (None, Some(0), s),
+                    Some(t) if s == 0 => (None, Some(0), t),
+                    _ => (t, imm, s),
+                };
+                if let (None, Some(v), 0) = (t, imm, s)
+                    && v != 0
+                {
+                    // $zero compared with a non-zero constant is known.
+                    return if kind == "seq" {
+                        let add = self.ptr_addu();
+                        self.op(add, vec![g(d), g(0), g(0)])
+                    } else {
+                        self.op("addiu", vec![g(d), g(0), c(1)])
+                    };
+                }
                 match (t, imm) {
                     (Some(t), _) => self.op("xor", vec![g(d), g(s), g(t)])?,
                     (None, Some(0)) => {
@@ -897,7 +1058,7 @@ impl Asm<'_> {
                     }
                     (None, Some(v)) => {
                         let at = self.at()?;
-                        self.load_imm32(at, v, None)?;
+                        self.load_li32(at, v, None)?;
                         self.op("xor", vec![g(d), g(s), g(at)])?;
                     }
                     _ => return self.err("invalid operand"),
@@ -909,6 +1070,13 @@ impl Asm<'_> {
                 }
             }
             "sge" | "sle" | "sgt" => {
+                if let Operand::Expr(e) = rhs
+                    && !unsigned
+                    && !self.is_64bit_gpr()
+                    && (1i128 << 31..1i128 << 32).contains(&self.require_const(e, "immediate")?)
+                {
+                    return self.err("expected a 32-bit signed immediate");
+                }
                 // sge: s >= t == !(s < t); sgt: s > t == t < s; sle: !(t < s).
                 let swap = kind != "sge";
                 match (t, imm) {
@@ -967,7 +1135,7 @@ impl Asm<'_> {
         let (b, is_imm) = match rhs {
             Operand::Gpr(b) => (*b, false),
             Operand::Expr(e) => {
-                let v = self.require_const(e, "comparison value")?;
+                let v = self.require_imm_strict(e, "comparison value")?;
                 self.load_imm32(at, v, None)?;
                 (at, true)
             }
@@ -977,7 +1145,7 @@ impl Asm<'_> {
         // Comparisons against $zero need no `slt`.  LLVM's choices are kept
         // as they are, including that the "likely" forms use ordinary
         // branches here.
-        if !is_imm && (a == 0 || b == 0) {
+        if (!is_imm && (a == 0 || b == 0)) || (is_imm && a == 0) {
             #[derive(Clone, Copy)]
             enum Z {
                 Nop,
@@ -1028,17 +1196,27 @@ impl Asm<'_> {
                 ("ble", true) => [EqZero, EqZero, Always][case],
                 _ => return self.err("invalid operand"),
             };
+            // With a constant the delay slot is left to the caller's constant
+            // load, as in LLVM.
+            let branch = |this: &mut Self, name: &str, ops: Vec<Operand>| {
+                if is_imm {
+                    this.op_raw(name, ops)
+                } else {
+                    this.op(name, ops)
+                }
+            };
             return match action {
+                Nop if is_imm => Ok(()),
                 Nop => self.emit(0, None),
-                Always => self.op("beq", vec![g(0), g(0), target]),
+                Always => branch(self, "beq", vec![g(0), g(0), target]),
                 NeZero => {
                     let r = if case == 2 { 0 } else { reg };
-                    self.op("bne", vec![g(r), g(0), target])
+                    branch(self, "bne", vec![g(r), g(0), target])
                 }
-                EqZero => self.op("beq", vec![g(reg), g(0), target]),
+                EqZero => branch(self, "beq", vec![g(reg), g(0), target]),
                 Br(name) => {
                     let r = if case == 2 { 0 } else { reg };
-                    self.op(name, vec![g(r), target])
+                    branch(self, name, vec![g(r), target])
                 }
             };
         }
@@ -1179,6 +1357,17 @@ impl Asm<'_> {
 
 impl Asm<'_> {
     /// `rol`/`ror` on MIPS32 release 1, built from shifts.
+    /// A constant rotate amount.  LLVM masks it to the register width but only
+    /// takes 16-bit values (and, for the 64-bit forms, no negative ones).
+    fn rotate_amount(&self, e: &Expr, dword: bool) -> Result<i128, AsmError> {
+        let v = self.require_const(e, "rotate amount")?;
+        let low = if dword { 0 } else { -32768 };
+        if !(low..=32767).contains(&v) {
+            return self.err("rotate amount out of range");
+        }
+        Ok(v & if dword { 63 } else { 31 })
+    }
+
     fn rotate_without_rotr(
         &mut self,
         m: &str,
@@ -1186,32 +1375,59 @@ impl Asm<'_> {
         s: u8,
         rhs: &Operand,
     ) -> Result<(), AsmError> {
-        // LLVM silently drops the instruction before MIPS32; refuse instead.
-        if m.starts_with('d') || self.opts.arch < super::MipsArch::Mips32 {
+        let dword = m.starts_with('d');
+        // LLVM silently drops the instruction before MIPS32 (and the 64-bit
+        // forms before MIPS64); refuse instead.
+        let min = if dword {
+            super::MipsArch::Mips64
+        } else {
+            super::MipsArch::Mips32
+        };
+        if self.opts.arch < min {
             return self.err("instruction requires a CPU feature not currently enabled");
         }
         let at = self.at()?;
-        let left = m == "rol";
+        let left = m.ends_with("ol");
         match rhs {
             Operand::Expr(e) => {
-                let v = self.require_const(e, "rotate amount")?;
-                if !(0..32).contains(&v) {
-                    return self.err("expected 5-bit unsigned immediate");
+                let v = self.rotate_amount(e, dword)?;
+                if !dword {
+                    if v == 0 {
+                        return self.op("srl", vec![g(d), g(s), c(0)]);
+                    }
+                    let (first, second) = if left { ("sll", "srl") } else { ("srl", "sll") };
+                    self.op(first, vec![g(at), g(s), c(v)])?;
+                    self.op(second, vec![g(d), g(s), c((32 - v) % 32)])?;
+                } else {
+                    if v == 0 {
+                        return self.op("dsrl", vec![g(d), g(s), c(0)]);
+                    }
+                    // Shifts of 32 or more use the `32` encodings.
+                    let shift = |this: &mut Self, name: &str, to: u8, amount: i128| {
+                        if amount >= 32 {
+                            this.op(&format!("{name}32"), vec![g(to), g(s), c(amount - 32)])
+                        } else {
+                            this.op(name, vec![g(to), g(s), c(amount)])
+                        }
+                    };
+                    let (first, second) = if left {
+                        ("dsll", "dsrl")
+                    } else {
+                        ("dsrl", "dsll")
+                    };
+                    shift(self, first, at, v)?;
+                    shift(self, second, d, 64 - v)?;
                 }
-                if v == 0 {
-                    return self.op("srl", vec![g(d), g(s), c(0)]);
-                }
-                let (first, second) = if left { ("sll", "srl") } else { ("srl", "sll") };
-                self.op(first, vec![g(at), g(s), c(v)])?;
-                self.op(second, vec![g(d), g(s), c((32 - v) % 32)])?;
             }
             Operand::Gpr(t) => {
-                let (first, second) = if left {
-                    ("srlv", "sllv")
-                } else {
-                    ("sllv", "srlv")
+                let (first, second) = match (dword, left) {
+                    (false, true) => ("srlv", "sllv"),
+                    (false, false) => ("sllv", "srlv"),
+                    (true, true) => ("dsrlv", "dsllv"),
+                    (true, false) => ("dsllv", "dsrlv"),
                 };
-                self.op("subu", vec![g(at), g(0), g(*t)])?;
+                let neg = if dword { "dsubu" } else { "subu" };
+                self.op(neg, vec![g(at), g(0), g(*t)])?;
                 self.op(first, vec![g(at), g(s), g(at)])?;
                 self.op(second, vec![g(d), g(s), g(*t)])?;
             }
@@ -1224,17 +1440,25 @@ impl Asm<'_> {
 impl Asm<'_> {
     /// `li.s`/`li.d` for values LLVM builds without a constant pool.
     fn li_fp(&mut self, m: &str, dst: &Operand, e: &Expr) -> Result<(), AsmError> {
-        let fd = match dst {
-            Operand::Fpr(r) | Operand::Gpr(r) => *r,
+        let pool = "this floating-point constant needs a literal pool, which is not supported";
+        let (fd, to_gpr) = match dst {
+            Operand::Fpr(r) => (*r, false),
+            Operand::Gpr(r) => (*r, true),
             _ => return self.err("invalid operand"),
         };
         let Some(value) = self.float_value(e)? else {
-            return self.err("floating-point immediate must be a constant");
+            return self.err(pool);
         };
-        let pool = "this floating-point constant needs a literal pool, which is not supported";
         let fpr = |r: u8| Operand::Fpr(r);
         if m == "li.s" {
-            let bits = (value as f32).to_bits();
+            let single = value as f32;
+            if f64::from(single) != value && !value.is_nan() {
+                return self.err(pool);
+            }
+            let bits = single.to_bits();
+            if to_gpr {
+                return self.load_li32(fd, i128::from(bits), None);
+            }
             if bits == 0 {
                 return self.op("mtc1", vec![g(0), fpr(fd)]);
             }
@@ -1246,6 +1470,17 @@ impl Asm<'_> {
             return self.op("mtc1", vec![g(at), fpr(fd)]);
         }
         let bits = value.to_bits();
+        if to_gpr {
+            if self.is_64bit_gpr() {
+                return self.load_imm(fd, bits as i64, false, false, None);
+            }
+            if fd >= 31 {
+                return self.err("invalid register pair for a double");
+            }
+            let (hi, lo) = (i128::from(bits >> 32), i128::from(bits & 0xffff_ffff));
+            self.load_li32(fd, hi, None)?;
+            return self.load_li32(fd + 1, lo, None);
+        }
         if self.opts.fp == FpMode::Fp64 && self.is_64bit_gpr() {
             if bits == 0 {
                 return self.op("dmtc1", vec![g(0), fpr(fd)]);
@@ -1261,14 +1496,32 @@ impl Asm<'_> {
         if bits & 0xffff_ffff != 0 || (bits >> 32) & 0xffff != 0 {
             return self.err(pool);
         }
-        if bits == 0 {
+        let fd = if self.opts.fp == FpMode::Fp64 {
+            fd
+        } else {
+            fd & !1
+        };
+        let hi_reg = (bits >> 48) as i128;
+        if self.opts.arch.has_r2() {
+            if bits == 0 {
+                self.op("mtc1", vec![g(0), fpr(fd)])?;
+                return self.op("mthc1", vec![g(0), fpr(fd)]);
+            }
+            let at = self.at()?;
+            self.op("lui", vec![g(at), c(hi_reg)])?;
             self.op("mtc1", vec![g(0), fpr(fd)])?;
-            return self.op("mthc1", vec![g(0), fpr(fd)]);
+            self.op("mthc1", vec![g(at), fpr(fd)])
+        } else {
+            // No `mthc1`: the pair is written as two single registers.
+            if bits == 0 {
+                self.op("mtc1", vec![g(0), fpr(fd + 1)])?;
+                return self.op("mtc1", vec![g(0), fpr(fd)]);
+            }
+            let at = self.at()?;
+            self.op("lui", vec![g(at), c(hi_reg)])?;
+            self.op("mtc1", vec![g(at), fpr(fd + 1)])?;
+            self.op("mtc1", vec![g(0), fpr(fd)])
         }
-        let at = self.at()?;
-        self.op("lui", vec![g(at), c((bits >> 48) as i128)])?;
-        self.op("mtc1", vec![g(0), fpr(fd)])?;
-        self.op("mthc1", vec![g(at), fpr(fd)])
     }
 }
 
@@ -1288,7 +1541,7 @@ impl Asm<'_> {
                     }
                 })
             }
-            other => self.const_value(&other)?.map(|v| v as f64),
+            _ => None,
         })
     }
 }

@@ -15,7 +15,7 @@
 //!   `la`/`dla`, `move`, `neg`, `not`, `abs`, `mul`/`mulo`/`div`/`rem` families,
 //!   `ulw`/`usw`/`ulh`/`ush`, `seq`/`sne`/`sge`/`sgt`/..., `bgt`/`bge`/`blt`/`ble`
 //!   (including immediates, `$zero` and branch-likely forms), `beqz`/`bnez`,
-//!   `rol`/`ror`, loads/stores with large or symbolic offsets, `ld`/`sd` on
+//!   `rol`/`ror`/`drol`/`dror`, `dmulo`/`dmulou`, loads/stores with large or symbolic offsets, `ld`/`sd` on
 //!   32-bit GPR CPUs, `li.s`/`li.d` for values that need no literal pool.
 //! * `%hi`/`%lo`/`%higher`/`%highest` with addends and carries.
 //! * Directives: sections, `.byte`/`.half`/`.word`/`.dword`/`.float`/`.double`,
@@ -56,11 +56,38 @@
 //!   `bnezl` on release 6; they are rejected here.
 //! * `slt`/`sltu` with a constant that does not fit 16 bits and a destination
 //!   different from the source: LLVM computes `imm < source` (a miscompile);
-//!   this is an error here.  `lw rt, big(rt)` on 64-bit targets: LLVM clobbers
-//!   the base while forming the address; `$at` is used here.
+//!   this is an error here.
+//! * `dsub`/`dsubu` with a constant that does not fit 16 bits: LLVM truncates
+//!   the immediate (a miscompile); an error here.  `daddu`/`dadd` with such a
+//!   constant are errors in both.
+//! * `lw $4, 0x7fff8000($5)` and the like on 64-bit targets: LLVM forms the
+//!   address with a sign-extending `lui` and reaches 0xffffffff7fff8000; the
+//!   correct address is formed here.  `lw rt, big(rt)` on 64-bit targets:
+//!   LLVM clobbers the base while forming the address; `$at` is used here.
+//! * `li.s`/`li.d $f2, -0.0` give +0.0 in LLVM; the sign is kept here.
+//! * `li.s`/`li.d` constants that LLVM places in a literal pool (including
+//!   integer operands such as `li.d $f2, -1` and values that are not exact
+//!   in single precision) are errors.
+//! * With 32-bit FP registers (FR=0), `add.d $f1, ...` and other doubles in an
+//!   odd register are errors; LLVM warns and silently encodes the even
+//!   register.
+//! * `ld`/`sd` macros on 32-bit GPR CPUs whose second offset does not fit:
+//!   LLVM emits nothing; an error here.
+//! * Out-of-range immediates: LLVM accepts and wraps or rejects them in a way
+//!   that differs per macro (values from -2^32 up to 2^33 for `add`, `and`,
+//!   `rem`, ...; only 32-bit signed or unsigned for `sge`, `div`, branches).
+//!   The same ranges are used here for the forms that were checked against
+//!   LLVM; a few unsigned comparisons with negative constants below -2^31 are
+//!   errors where LLVM wraps the value.
+//! * `.set fp=32` and `fp=xx` on N64, the vendor CPUs `octeon`, `octeon+` and
+//!   `r5900`, and CPU names LLVM does not know are rejected.
+//! * Operands that LLVM accepts although they alias another instruction are
+//!   rejected: `beqzc`/`bnezc`/`bgezc`/`blezc`/`bgtzc`/`bltzc` on `$zero`.
+//! * `s.d` of a symbol on MIPS I (LLVM emits nothing), `.org`, and the unusual
+//!   `dmfc0`/`dmtc0` forms on MIPS I that LLVM accepts are not supported.
 //! * `sgeu`/`sgtu`/`sleu` with a negative constant are rejected on 32-bit CPUs
-//!   (as LLVM does) and `daddu`/`dadd` with a constant over 16 bits are errors
-//!   (as in LLVM); `lwc1`-style instructions take only 16-bit offsets or symbols.
+//!   (as LLVM does); `lwc1`-style instructions take only 16-bit offsets or
+//!   symbols.
 
 mod asm;
 mod ast;
@@ -96,7 +123,9 @@ pub enum MipsArch {
 
 impl MipsArch {
     /// Parse an LLVM `-mcpu` style revision name (`mips32r2`, `mips64`, ...)
-    /// or the name of a generic CPU of that revision (`4kc`, `5kc`, ...).
+    /// or one of LLVM's named CPUs that matches a revision (`p5600`, `i6400`).
+    /// The vendor CPUs `octeon`, `octeon+` and `r5900` add instructions of
+    /// their own and are not supported.
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name.to_ascii_lowercase().as_str() {
             "mips1" => Self::Mips1,
@@ -104,13 +133,13 @@ impl MipsArch {
             "mips3" => Self::Mips3,
             "mips4" => Self::Mips4,
             "mips5" => Self::Mips5,
-            "mips32" | "4kc" | "4km" | "4kec" | "24kc" | "24kec" => Self::Mips32,
-            "mips32r2" | "24kc2" | "74kc" | "m4k" => Self::Mips32r2,
+            "mips32" | "generic" => Self::Mips32,
+            "mips32r2" => Self::Mips32r2,
             "mips32r3" => Self::Mips32r3,
             "mips32r5" | "p5600" => Self::Mips32r5,
             "mips32r6" => Self::Mips32r6,
-            "mips64" | "5kc" | "20kc" => Self::Mips64,
-            "mips64r2" | "octeon" => Self::Mips64r2,
+            "mips64" => Self::Mips64,
+            "mips64r2" => Self::Mips64r2,
             "mips64r3" => Self::Mips64r3,
             "mips64r5" => Self::Mips64r5,
             "mips64r6" | "i6400" | "i6500" => Self::Mips64r6,

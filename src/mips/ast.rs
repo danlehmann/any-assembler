@@ -122,6 +122,8 @@ pub enum SetOption {
     /// `.set at`/`.set noat`/`.set at=$reg`: the register macros may use.
     At(Option<u8>),
     Arch(MipsArch),
+    /// `.set mips0`: back to the architecture of the command line.
+    ResetArch,
     /// `.set fp=32|64|xx` and `.module fp=...`.
     Fp(FpMode),
     Push,

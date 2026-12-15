@@ -947,6 +947,7 @@ impl Parser {
             | "softfloat" | "singlefloat" | "nooddspreg" | "gp32" | "gp64" | "nogp64" => {
                 return unsupported("(unimplemented ISA extension) option");
             }
+            "mips0" => SetOption::ResetArch,
             other => match MipsArch::parse(other) {
                 Some(arch) => SetOption::Arch(arch),
                 None => return unsupported("`.set` option"),

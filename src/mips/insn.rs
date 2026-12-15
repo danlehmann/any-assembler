@@ -50,6 +50,8 @@ pub const PS: u16 = 4096;
 pub const F64: u16 = 8192;
 /// `recip`/`rsqrt`: like `IDX`, but release 6 keeps them.
 pub const RCP: u16 = 16384;
+/// Release 5 and later.
+pub const R5: u16 = 32768;
 /// Unaligned indexed FP accesses: not on MIPS IV/V.
 pub const LUX: u16 = 2048;
 
@@ -80,6 +82,7 @@ pub fn allowed(arch: MipsArch, fp: FpMode, caps: u16) -> bool {
         (LUX, !matches!(arch, Mips4 | Mips5)),
         (IDX, !arch.is_r6() && idx),
         (RCP, idx || arch.is_r6()),
+        (R5, matches!(arch, Mips32r5 | Mips64r5) || arch.is_r6()),
     ];
     checks.iter().all(|(cap, ok)| caps & cap == 0 || *ok)
 }
@@ -111,6 +114,7 @@ fn parse_caps(spec: &str) -> u16 {
             "ps" => PS,
             "f64" => F64,
             "rcp" => RCP,
+            "r5" => R5,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -193,6 +197,7 @@ drotrv d,t,s 00000056 r2+3
 movf d,s,f 00000001 4+!6
 movt d,s,f 00010001 4+!6
 jr.hb s 00000408 r2+!6
+jr.hb s 00000408 64+!6
 jalr.hb s 0000fc09 32+!6
 jalr.hb d,s 00000409 32+!6
 ssnop - 00000040 -
@@ -290,9 +295,9 @@ mtc0 t,d 40800000 -
 mtc0 t,d,E 40800000 -
 mtc0 t,d,e 40800000 32
 dmfc0 t,d 40200000 2
-dmfc0 t,d,e 40200000 3+32
+dmfc0 t,d,e 40200000 3
 dmtc0 t,d 40a00000 2
-dmtc0 t,d,e 40a00000 3+32
+dmtc0 t,d,e 40a00000 3
 mfc2 t,d 48000000 -
 mfc2 t,d,E 48000000 -
 mfc2 t,d,e 48000000 32
@@ -376,14 +381,14 @@ dati s,Y,u 041e0000 r6+3
 addiupc s,l ec000000 r6
 lapc s,l ec000000 r6
 lwpc s,l ec080000 r6
-lwupc s,l ec100000 r6
+lwupc s,l ec100000 r6+3
 ldpc s,L ec180000 r6+3
 auipc s,i ec1e0000 r6
 aluipc s,i ec1f0000 r6
 bc A c8000000 r6
 balc A e8000000 r6
-beqzc s,a d8000000 r6
-bnezc s,a f8000000 r6
+beqzc W,a d8000000 r6
+bnezc W,a f8000000 r6
 jic t,j d8000000 r6
 jialc t,j f8000000 r6
 jrc t d8000000 r6
@@ -392,10 +397,10 @@ blezalc t,b 18000000 r6
 bgezalc V,b 18000000 r6
 bgtzalc t,b 1c000000 r6
 bltzalc V,b 1c000000 r6
-blezc t,b 58000000 r6
-bgezc V,b 58000000 r6
-bgtzc t,b 5c000000 r6
-bltzc V,b 5c000000 r6
+blezc Z,b 58000000 r6
+bgezc x,b 58000000 r6
+bgtzc Z,b 5c000000 r6
+bltzc x,b 5c000000 r6
 beqzalc t,b 20000000 r6
 bnezalc t,b 60000000 r6
 bgec s,t,b 58000000 r6
@@ -420,7 +425,7 @@ sigrie - 04170000 r6
 sdbbp - 0000000e r6
 sdbbp c 0000000e r6
 sigrie u 04170000 r6
-eretnc - 42000058 r6
+eretnc - 42000058 r5
 nal - 04100000 -
 bal b 04110000 -
 jr.hb s 00000409 r6

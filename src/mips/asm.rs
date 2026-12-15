@@ -657,6 +657,10 @@ impl<'a> Asm<'a> {
                 self.opts.macros = *on;
             }
             SetOption::At(reg) => self.opts.at = *reg,
+            SetOption::ResetArch => {
+                self.opts.arch = self.target.arch;
+                self.opts.fp = self.target.fp;
+            }
             SetOption::Arch(arch) => {
                 if self.target.xlen == Xlen::X64 && !arch.is_64bit() {
                     return self.err("the N64 ABI cannot switch to a 32-bit instruction set");
@@ -667,7 +671,12 @@ impl<'a> Asm<'a> {
                     _ => self.opts.fp,
                 };
             }
-            SetOption::Fp(mode) => self.opts.fp = *mode,
+            SetOption::Fp(mode) => {
+                if self.target.xlen == Xlen::X64 && *mode != FpMode::Fp64 {
+                    return self.err("the N64 ABI requires 64-bit floating-point registers");
+                }
+                self.opts.fp = *mode
+            }
             SetOption::Push => self.stack.push(self.opts),
             SetOption::Pop => match self.stack.pop() {
                 Some(opts) => self.opts = opts,
@@ -945,7 +954,7 @@ fn expand_rept(statements: &[Statement]) -> Result<Vec<Statement>, AsmError> {
     Ok(out)
 }
 
-fn contains_reloc(expr: &Expr) -> bool {
+pub fn contains_reloc(expr: &Expr) -> bool {
     match expr {
         Expr::Reloc { .. } => true,
         Expr::Unary { value, .. } => contains_reloc(value),

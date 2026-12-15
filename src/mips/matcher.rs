@@ -34,14 +34,20 @@ impl Asm<'_> {
     /// of a constant) or a relocation operator applied to a symbolic value.
     pub fn imm_of(&self, expr: &Expr) -> Result<Imm, String> {
         let expr = self.subst(expr);
+        // A relocation operator stays a fixup even when its operand is a
+        // constant: the result is a 16-bit pattern that suits both signed and
+        // unsigned immediate fields.
+        if let Expr::Reloc { kind, value } = expr {
+            if super::asm::contains_reloc(&value) {
+                return Err("nested relocation operators are not supported".to_string());
+            }
+            return Ok(Imm::Fix(fix_kind(kind), *value));
+        }
         let constant = self.const_value(&expr).map_err(|e| e.message)?;
         if let Some(value) = constant {
             return Ok(Imm::Const(value));
         }
-        match expr {
-            Expr::Reloc { kind, value } => Ok(Imm::Fix(fix_kind(kind), *value)),
-            _ => Err("unsupported relocation type".to_string()),
-        }
+        Err("unsupported relocation type".to_string())
     }
 
     /// A relocation-free expression for PC-relative/absolute fixups.
@@ -141,11 +147,13 @@ impl Asm<'_> {
         };
         let fpr = |shift: u32, letter: u8, word: &mut u32| match op {
             Operand::Fpr(r) | Operand::Gpr(r) => {
-                let mut r = *r;
+                let r = *r;
                 // Without 64-bit FPRs a double lives in an even/odd pair named
                 // by its even register.
-                if self.opts.fp != super::FpMode::Fp64 && fpr_is_pair(name, letter) {
-                    r &= !1;
+                if self.opts.fp != super::FpMode::Fp64 && fpr_is_pair(name, letter) && r & 1 != 0 {
+                    return Err(Mismatch::Range(
+                        "odd-numbered FP register used for a double with 32-bit FPRs".to_string(),
+                    ));
                 }
                 *word |= u32::from(r) << shift;
                 Ok(())
@@ -355,6 +363,22 @@ impl Asm<'_> {
             b'Y' => match op {
                 Operand::Gpr(r) if u32::from(*r) == (*word >> 21) & 0x1f => {}
                 Operand::Gpr(_) => return Err(range("source and destination must match")),
+                _ => return Err(Mismatch::Shape),
+            },
+            b'W' | b'Z' | b'x' => match op {
+                Operand::Gpr(0) => {
+                    return Err(Mismatch::Range(
+                        "invalid operand ($zero) for instruction".into(),
+                    ));
+                }
+                Operand::Gpr(r) => {
+                    let r = u32::from(*r);
+                    *word |= match letter {
+                        b'W' => r << 21,
+                        b'Z' => r << 16,
+                        _ => (r << 21) | (r << 16),
+                    };
+                }
                 _ => return Err(Mismatch::Shape),
             },
             b'V' => match op {
