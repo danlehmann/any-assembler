@@ -2127,7 +2127,7 @@ fn unimplemented_extensions_are_rejected() {
     // Accepting these would silently assemble pseudo-instructions such as
     // `zext.h` differently from an assembler that implements them, or (for
     // RV32E) accept registers the target does not have.
-    for extension in ["zba", "zbb", "zbc", "zbs", "zcb", "zcd", "zcf", "zcmp", "e"] {
+    for extension in ["zba", "zbb", "zbc", "zbs", "zcb", "zcmp", "e"] {
         check_error(
             &format!(".text\n.option arch, +{extension}\nnop\n"),
             "rv32i",

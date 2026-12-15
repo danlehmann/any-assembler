@@ -14,13 +14,19 @@ use super::ast::{
     BinaryOp, Directive, Expr, Instruction, Label, Operand, Reg, RelocKind, Statement,
     StatementKind, UnaryOp,
 };
+use super::fp::{parse_fp_register, parse_real_literal};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TokenKind {
     Ident(String),
     Number(i128),
+    /// A floating-point literal (`1.5`, `.5`, `1e3`, `0x1.8p1`): `f64` bits.
+    Real(u64),
     StringLit(Vec<u8>),
-    LocalRef { number: u32, forward: bool },
+    LocalRef {
+        number: u32,
+        forward: bool,
+    },
     Comma,
     LParen,
     RParen,
@@ -171,6 +177,30 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             continue;
         }
 
+        // A real literal starting with the decimal point, such as `.5`.
+        // (`.2byte` and `.4byte` are directives, not literals.)
+        if ch == '.'
+            && chars.get(i + 1).is_some_and(char::is_ascii_digit)
+            && !chars
+                .get(real_literal_end(&chars, i))
+                .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '.' || *c == '$')
+        {
+            let start = i;
+            let column = i - line_start + 1;
+            let end = real_literal_end(&chars, i);
+            let text: String = chars[start..end].iter().collect();
+            let Some(bits) = parse_real_literal(&text) else {
+                return Err(AsmError::at(line, column, "invalid floating-point literal"));
+            };
+            tokens.push(Token {
+                kind: TokenKind::Real(bits),
+                line,
+                column,
+            });
+            i = end;
+            continue;
+        }
+
         if ch.is_ascii_alphabetic() || ch == '_' || ch == '.' || ch == '$' {
             let start = i;
             i += 1;
@@ -240,6 +270,21 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                     ),
                 )
             })?;
+
+            // A decimal or hexadecimal real literal (`1.5`, `1e3`, `0x1p-4`).
+            if let Some(end) = real_suffix_end(&chars, start, i, base) {
+                let text: String = chars[start..end].iter().collect();
+                let Some(bits) = parse_real_literal(&text) else {
+                    return Err(AsmError::at(line, column, "invalid floating-point literal"));
+                };
+                tokens.push(Token {
+                    kind: TokenKind::Real(bits),
+                    line,
+                    column,
+                });
+                i = end;
+                continue;
+            }
 
             // `1f` and `1b` are local-label references.  They are only formed
             // from decimal literals and only when no identifier character
@@ -361,6 +406,74 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
         column: i - line_start + 1,
     });
     Ok(tokens)
+}
+
+/// Where the real literal starting at `start` ends, given that `chars[start]`
+/// starts a literal with a decimal point or exponent in it.
+fn real_literal_end(chars: &[char], start: usize) -> usize {
+    let mut i = start;
+    while i < chars.len() && chars[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i < chars.len() && chars[i] == '.' {
+        i += 1;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+    }
+    exponent_end(chars, i, 'e')
+}
+
+/// The end of an optional exponent (`e5`, `E-3`, `p+2`) at `i`.
+fn exponent_end(chars: &[char], i: usize, marker: char) -> usize {
+    if i < chars.len() && chars[i].to_ascii_lowercase() == marker {
+        let mut j = i + 1;
+        if j < chars.len() && (chars[j] == '+' || chars[j] == '-') {
+            j += 1;
+        }
+        if j < chars.len() && chars[j].is_ascii_digit() {
+            while j < chars.len() && chars[j].is_ascii_digit() {
+                j += 1;
+            }
+            return j;
+        }
+    }
+    i
+}
+
+/// If the integer literal `chars[start..int_end]` continues as a real
+/// literal (a fraction and/or an exponent), the end of that literal.
+fn real_suffix_end(chars: &[char], start: usize, int_end: usize, base: u32) -> Option<usize> {
+    let next = chars.get(int_end).copied()?;
+    match base {
+        10 => {
+            let is_fraction = next == '.'
+                && chars
+                    .get(int_end + 1)
+                    .is_some_and(|c| c.is_ascii_digit() || c.eq_ignore_ascii_case(&'e'));
+            let is_exponent = next.eq_ignore_ascii_case(&'e');
+            if !is_fraction && !is_exponent {
+                return None;
+            }
+            let end = real_literal_end(chars, start);
+            (end > int_end).then_some(end)
+        }
+        16 => {
+            if next != '.' && !next.eq_ignore_ascii_case(&'p') {
+                return None;
+            }
+            let mut i = int_end;
+            if chars[i] == '.' {
+                i += 1;
+                while i < chars.len() && chars[i].is_ascii_hexdigit() {
+                    i += 1;
+                }
+            }
+            let end = exponent_end(chars, i, 'p');
+            (end > i).then_some(end)
+        }
+        _ => None,
+    }
 }
 
 fn lex_string(
@@ -924,6 +1037,25 @@ impl Parser {
             let reg = Reg(reg);
             self.advance();
             return Ok(Operand::Reg(reg));
+        }
+        if let TokenKind::Ident(name) = &self.cur().kind
+            && let Some(reg) = parse_fp_register(name)
+        {
+            self.advance();
+            return Ok(Operand::FpReg(Reg(reg)));
+        }
+        // Floating-point literals (`fli.*`), optionally negated.
+        if let TokenKind::Real(bits) = self.cur().kind {
+            self.advance();
+            return Ok(Operand::Real(bits));
+        }
+        if matches!(self.cur().kind, TokenKind::Minus)
+            && let Some(TokenKind::Real(bits)) = self.tokens.get(self.pos + 1).map(|t| &t.kind)
+        {
+            let bits = *bits;
+            self.advance();
+            self.advance();
+            return Ok(Operand::Real((-f64::from_bits(bits)).to_bits()));
         }
 
         // `(reg)` is a zero-offset memory operand.  A parenthesised

@@ -56,8 +56,8 @@ impl Extensions {
     pub const C: Self = Self(1 << 5);
     pub const ZICSR: Self = Self(1 << 6);
     pub const ZIFENCEI: Self = Self(1 << 7);
-    /// Integer subset of `C`.  The backend has no compressed floating-point
-    /// instructions, so `Zca` enables the same `c.*` mnemonics as `C`.
+    /// Integer subset of `C`: `Zca` enables the same integer `c.*` mnemonics
+    /// as `C` (the floating-point ones need `Zcf`/`Zcd`, or `C` with `F`/`D`).
     pub const ZCA: Self = Self(1 << 8);
     /// Multiplication subset of `M` (no division or remainder).
     pub const ZMMUL: Self = Self(1 << 9);
@@ -65,6 +65,33 @@ impl Extensions {
     pub const ZAAMO: Self = Self(1 << 10);
     /// Load-reserved/store-conditional subset of `A` (`lr.*`, `sc.*`).
     pub const ZALRSC: Self = Self(1 << 11);
+
+    // Floating point.
+    //
+    // These use the high bits so that they cannot collide with the
+    // constants other extension groups add above.
+    /// Quad-precision floating point (`Q`); implies `D`.
+    pub const Q: Self = Self(1 << 48);
+    /// Half-precision floating point; implies `Zfhmin`.
+    pub const ZFH: Self = Self(1 << 49);
+    /// Half-precision loads, stores, moves and conversions; implies `F`.
+    pub const ZFHMIN: Self = Self(1 << 50);
+    /// Additional floating-point instructions; implies `F`.
+    pub const ZFA: Self = Self(1 << 51);
+    /// BF16 conversions (`fcvt.bf16.s`, `fcvt.s.bf16`); implies `F`.
+    pub const ZFBFMIN: Self = Self(1 << 52);
+    /// Single-precision floating point in integer registers; implies `Zicsr`.
+    pub const ZFINX: Self = Self(1 << 53);
+    /// Double-precision floating point in integer registers; implies `Zfinx`.
+    pub const ZDINX: Self = Self(1 << 54);
+    /// Half-precision floating point in integer registers; implies `Zhinxmin`.
+    pub const ZHINX: Self = Self(1 << 55);
+    /// Half-precision conversions in integer registers; implies `Zfinx`.
+    pub const ZHINXMIN: Self = Self(1 << 56);
+    /// Compressed single-precision loads/stores (RV32 only); implies `Zca` and `F`.
+    pub const ZCF: Self = Self(1 << 57);
+    /// Compressed double-precision loads/stores; implies `Zca` and `D`.
+    pub const ZCD: Self = Self(1 << 58);
 
     /// The `G` shorthand: `IMAFD_Zicsr_Zifencei`.
     pub const G: Self = Self(
@@ -98,11 +125,44 @@ impl Extensions {
         self.0 &= !other.0;
     }
 
-    /// Add the subsets each enabled extension implies: `M` implies `Zmmul`,
-    /// `C` implies `Zca`, and `A` implies `Zaamo` and `Zalrsc`.
+    /// Add the subsets and dependencies each enabled extension implies: `M`
+    /// implies `Zmmul`, `C` implies `Zca`, `A` implies `Zaamo` and `Zalrsc`,
+    /// and, for floating point, `D` implies `F`, `Q` implies `D`, `Zfh`
+    /// implies `Zfhmin`, which (like `Zfa` and `Zfbfmin`) implies `F`, `Zdinx`
+    /// and `Zhinxmin` imply `Zfinx`, `Zhinx` implies `Zhinxmin`, `F` and
+    /// `Zfinx` imply `Zicsr`, and `Zcf`/`Zcd` imply `Zca` and `F`/`D`.
     #[must_use]
     pub const fn with_implied(self) -> Self {
         let mut bits = self.0;
+        // Floating point.  Ordered from the most to the least dependent
+        // extension, so a single pass reaches every implied one.
+        if self.contains(Self::ZCD) {
+            bits |= Self::ZCA.0 | Self::D.0;
+        }
+        if self.contains(Self::ZCF) {
+            bits |= Self::ZCA.0 | Self::F.0;
+        }
+        if bits & Self::Q.0 != 0 {
+            bits |= Self::D.0;
+        }
+        if bits & Self::D.0 != 0 {
+            bits |= Self::F.0;
+        }
+        if bits & Self::ZFH.0 != 0 {
+            bits |= Self::ZFHMIN.0;
+        }
+        if bits & (Self::ZFHMIN.0 | Self::ZFA.0 | Self::ZFBFMIN.0) != 0 {
+            bits |= Self::F.0;
+        }
+        if bits & Self::ZHINX.0 != 0 {
+            bits |= Self::ZHINXMIN.0;
+        }
+        if bits & (Self::ZDINX.0 | Self::ZHINXMIN.0) != 0 {
+            bits |= Self::ZFINX.0;
+        }
+        if bits & (Self::F.0 | Self::ZFINX.0) != 0 {
+            bits |= Self::ZICSR.0;
+        }
         if self.contains(Self::M) {
             bits |= Self::ZMMUL.0;
         }
@@ -120,6 +180,25 @@ impl Extensions {
         self.intersects(Self(Self::C.0 | Self::ZCA.0))
     }
 
+    /// Whether `fld`/`fsd` have 16-bit forms: `D` with `C` or `Zcd`.
+    pub const fn has_compressed_double(self) -> bool {
+        self.contains(Self::D) && self.intersects(Self(Self::C.0 | Self::ZCD.0))
+    }
+
+    /// Whether `flw`/`fsw` have 16-bit forms (on RV32): `F` with `C` or `Zcf`.
+    pub const fn has_compressed_single(self) -> bool {
+        self.contains(Self::F) && self.intersects(Self(Self::C.0 | Self::ZCF.0))
+    }
+
+    /// The first pair of enabled extensions that cannot be combined, as LLVM
+    /// words it, or `None`.  `F` (and everything that implies it) cannot
+    /// be combined with `Zfinx` (and everything that implies it).
+    pub fn conflict(self) -> Option<&'static str> {
+        let with = self.with_implied();
+        (with.contains(Self::F) && with.contains(Self::ZFINX))
+            .then_some("'f' and 'zfinx' extensions are incompatible")
+    }
+
     /// Parse a single extension letter (`i`, `m`, `a`, `f`, `d`, `c`, `g`).
     pub fn from_letter(c: char) -> Option<Self> {
         match c.to_ascii_lowercase() {
@@ -128,6 +207,7 @@ impl Extensions {
             'a' => Some(Self::A),
             'f' => Some(Self::F),
             'd' => Some(Self::D),
+            'q' => Some(Self::Q),
             'c' => Some(Self::C),
             'g' => Some(Self::G),
             _ => None,
@@ -143,6 +223,16 @@ impl Extensions {
             "zmmul" => Some(Self::ZMMUL),
             "zaamo" => Some(Self::ZAAMO),
             "zalrsc" => Some(Self::ZALRSC),
+            "zfh" => Some(Self::ZFH),
+            "zfhmin" => Some(Self::ZFHMIN),
+            "zfa" => Some(Self::ZFA),
+            "zfbfmin" => Some(Self::ZFBFMIN),
+            "zfinx" => Some(Self::ZFINX),
+            "zdinx" => Some(Self::ZDINX),
+            "zhinx" => Some(Self::ZHINX),
+            "zhinxmin" => Some(Self::ZHINXMIN),
+            "zcf" => Some(Self::ZCF),
+            "zcd" => Some(Self::ZCD),
             _ => None,
         }
     }
@@ -173,8 +263,7 @@ impl Extensions {
     fn is_unsupported_name(lower: &str) -> bool {
         matches!(
             lower,
-            "e" | "q"
-                | "v"
+            "e" | "v"
                 | "h"
                 | "b"
                 | "zba"
@@ -182,12 +271,8 @@ impl Extensions {
                 | "zbc"
                 | "zbs"
                 | "zcb"
-                | "zcd"
-                | "zcf"
                 | "zcmp"
                 | "zcmt"
-                | "zfh"
-                | "zfa"
                 | "zicond"
                 | "zawrs"
                 | "zacas"
@@ -214,14 +299,24 @@ impl Extensions {
             // is a run of single-letter extensions such as `imac`.
             if lower.len() > 1 && !lower.starts_with(['z', 's', 'x']) {
                 let mut buf = [0u8; 4];
-                for c in lower.chars() {
+                for (index, c) in lower.char_indices() {
+                    // A `z`, `s` or `x` ends the run of single letters: the
+                    // rest is one multi-letter name (`izfinx`, `imaczicsr`).
+                    if matches!(c, 'z' | 's' | 'x') {
+                        extensions.insert(Self::parse_one(&lower[index..])?);
+                        break;
+                    }
                     extensions.insert(Self::parse_one(c.encode_utf8(&mut buf))?);
                 }
             } else {
                 extensions.insert(Self::parse_one(&lower)?);
             }
         }
-        Ok(extensions.with_implied())
+        let extensions = extensions.with_implied();
+        match extensions.conflict() {
+            Some(message) => Err(message.to_string()),
+            None => Ok(extensions),
+        }
     }
 }
 
@@ -336,7 +431,11 @@ impl RiscVTarget {
             ));
         }
         let extensions = Extensions::parse_list(body)?;
-        Ok(Self::new(width, extensions))
+        if width == Xlen::X32 || !extensions.contains(Extensions::ZCF) {
+            Ok(Self::new(width, extensions))
+        } else {
+            Err(format!("'zcf' is only supported for 'rv32' (in `{march}`)"))
+        }
     }
 }
 
@@ -438,7 +537,7 @@ mod tests {
 
     #[test]
     fn reject_unknown_extension() {
-        assert!(RiscVTarget::from_march("rv64iq").is_err());
+        assert!(RiscVTarget::from_march("rv64iy").is_err());
         assert!(Extensions::parse_list("m,not-an-extension").is_err());
     }
 
