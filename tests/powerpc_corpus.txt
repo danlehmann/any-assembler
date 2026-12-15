@@ -1,0 +1,6112 @@
+add 24, 14, 29
+add 0, 0, 31
+add 19, 20, 0
+add 12, 0, 0
+add. 26, 9, 23
+add. 24, 0, 5
+add. 3, 0, 18
+add. 3, 0, 0
+addc 0, 0, 20
+addc 0, 9, 0
+addc 8, 27, 0
+addc 15, 0, 5
+addc. 0, 0, 0
+addc. 5, 0, 3
+addc. 0, 19, 0
+addc. 16, 5, 0
+addco 0, 4, 0
+addco 27, 0, 11
+addco 0, 28, 0
+addco 18, 0, 0
+addco. 28, 0, 0
+addco. 24, 0, 0
+addco. 0, 8, 19
+addco. 18, 13, 29
+adde 0, 3, 13
+adde 0, 5, 23
+adde 0, 0, 1
+adde 16, 0, 24
+adde. 8, 0, 0
+adde. 3, 0, 20
+adde. 24, 8, 25
+adde. 29, 0, 0
+addeo 19, 13, 25
+addeo 4, 14, 0
+addeo 10, 0, 31
+addeo 4, 0, 11
+addeo. 2, 0, 5
+addeo. 17, 21, 0
+addeo. 16, 26, 10
+addeo. 0, 0, 31
+addex 0, 7, 17, 3
+addex 1, 27, 0, 1
+addex 12, 13, 19, 3
+addex 28, 0, 0, 1
+addg6s 0, 24, 2
+addg6s 13, 19, 16
+addg6s 0, 11, 28
+addg6s 28, 0, 3
+addi 0, 24, -10603
+addi 0, 24, 527
+addi 7, 20, 30387
+addi 0, 19, 954
+addic 0, 0, 10185
+addic 27, 0, -4484
+addic 22, 21, -32542
+addic 0, 26, -21073
+addic. 0, 21, 14328
+addic. 7, 0, 1537
+addic. 0, 6, 1770
+addic. 15, 12, 5698
+addis 0, 29, 821
+addis 26, 22, 24140
+addis 0, 2, 645
+addis 0, 16, -1586
+addme 0, 14
+addme 5, 16
+addme 28, 24
+addme 15, 0
+addme. 0, 23
+addme. 0, 5
+addme. 22, 0
+addme. 13, 9
+addmeo 31, 25
+addmeo 26, 23
+addmeo 18, 2
+addmeo 2, 0
+addmeo. 0, 30
+addmeo. 0, 20
+addmeo. 18, 0
+addmeo. 29, 15
+addo 0, 30, 0
+addo 15, 29, 0
+addo 17, 0, 29
+addo 2, 0, 29
+addo. 0, 14, 23
+addo. 0, 22, 7
+addo. 20, 11, 2
+addo. 0, 0, 16
+addpcis 5, 832
+addpcis 24, 513
+addpcis 0, 675
+addpcis 25, 32703
+addze 0, 17
+addze 18, 8
+addze 8, 24
+addze 0, 3
+addze. 24, 31
+addze. 1, 0
+addze. 20, 0
+addze. 19, 9
+addzeo 16, 23
+addzeo 24, 0
+addzeo 0, 22
+addzeo 3, 29
+addzeo. 14, 0
+addzeo. 1, 0
+addzeo. 0, 23
+addzeo. 12, 30
+and 0, 30, 0
+and 12, 0, 18
+and 16, 20, 0
+and 3, 0, 0
+and. 0, 15, 0
+and. 10, 0, 0
+and. 0, 23, 0
+and. 12, 0, 0
+andc 0, 2, 15
+andc 0, 24, 2
+andc 0, 24, 23
+andc 26, 30, 0
+andc. 0, 17, 25
+andc. 6, 0, 31
+andc. 1, 13, 0
+andc. 10, 31, 0
+andi. 0, 16, 18889
+andi. 11, 1, 53812
+andi. 17, 24, 65489
+andi. 5, 0, 791
+andis. 0, 0, 53875
+andis. 8, 0, 62124
+andis. 10, 24, 392
+andis. 0, 0, 51426
+attn
+ba 0x1e0104
+ba 0x1597570
+ba 0x1a0f6e4
+ba 0xffffffffffc03934
+bca 24, 12, 0x460
+bca 1, 0, 0x428
+bca 28, 0, 0xffffffffffff8908
+bca 17, 0, 0xffffffffffffaa60
+bcctr 16, 0
+bcctr 0, 12
+bcctr 0, 8
+bcctr 30, 29
+bcctrl 12, 25
+bcctrl 2, 0
+bcctrl 0, 9
+bcctrl 19, 8
+bcdadd. 15, 0, 19, 0
+bcdadd. 26, 28, 0, 0
+bcdadd. 16, 22, 0, 0
+bcdadd. 20, 0, 0, 1
+bcdcfn. 11, 0, 1
+bcdcfn. 0, 20, 0
+bcdcfn. 15, 0, 0
+bcdcfn. 0, 4, 1
+bcdcfsq. 0, 1, 1
+bcdcfsq. 12, 29, 0
+bcdcfsq. 0, 18, 1
+bcdcfsq. 0, 3, 1
+bcdcfz. 5, 0, 1
+bcdcfz. 0, 0, 0
+bcdcfz. 0, 29, 1
+bcdcfz. 0, 0, 1
+bcdcpsgn. 25, 0, 0
+bcdcpsgn. 0, 20, 0
+bcdcpsgn. 18, 8, 0
+bcdcpsgn. 0, 10, 20
+bcdctn. 15, 0
+bcdctn. 28, 0
+bcdctn. 8, 0
+bcdctn. 0, 0
+bcdctsq. 27, 0
+bcdctsq. 0, 17
+bcdctsq. 0, 19
+bcdctsq. 8, 6
+bcdctz. 0, 0, 0
+bcdctz. 0, 0, 1
+bcdctz. 0, 15, 1
+bcdctz. 27, 17, 1
+bcds. 8, 9, 0, 0
+bcds. 0, 24, 8, 0
+bcds. 0, 17, 13, 0
+bcds. 13, 29, 16, 1
+bcdsetsgn. 0, 22, 1
+bcdsetsgn. 0, 0, 1
+bcdsetsgn. 0, 5, 1
+bcdsetsgn. 15, 19, 0
+bcdsr. 0, 21, 11, 1
+bcdsr. 7, 0, 7, 1
+bcdsr. 0, 0, 18, 1
+bcdsr. 23, 0, 22, 1
+bcdsub. 11, 0, 29, 1
+bcdsub. 24, 0, 24, 1
+bcdsub. 26, 5, 0, 1
+bcdsub. 0, 0, 7, 0
+bcdtrunc. 0, 27, 28, 0
+bcdtrunc. 0, 8, 0, 0
+bcdtrunc. 5, 8, 0, 0
+bcdtrunc. 0, 22, 8, 0
+bcdus. 0, 19, 3
+bcdus. 7, 30, 0
+bcdus. 0, 30, 7
+bcdus. 15, 0, 0
+bcdutrunc. 2, 28, 9
+bcdutrunc. 16, 0, 25
+bcdutrunc. 0, 1, 0
+bcdutrunc. 0, 15, 24
+bcla 30, 2, 0x164
+bcla 31, 0, 0x5f8
+bcla 23, 0, 0xffffffffffffcc3c
+bcla 11, 14, 0x6b0
+bclr 0, 28
+bclr 25, 14
+bclr 16, 0, 3
+bclr 31, 0
+bclrl 9, 25
+bclrl 29, 15
+bclrl 20, 24
+bclrl 0, 26
+bctr
+bctrl
+bdnza 0x7a4
+bdnza 0xf8
+bdnza 0x3dc4
+bdnza 0xdc8
+bdnza+ 0x3e4
+bdnza+ 0x230c
+bdnza+ 0x90
+bdnza+ 0x104
+bdnza- 0x4bf0
+bdnza- 0x2a4c
+bdnza- 0x2760
+bdnza- 0x47b0
+bdnzfa 30, 0x428
+bdnzfa 24, 0xffffffffffffa020
+bdnzfa 11, 0xfffffffffffff324
+bdnzfa 31, 0x7a10
+bdnzfla 0, 0x5bb0
+bdnzfla 4, 0x35c
+bdnzfla 12, 0x4704
+bdnzfla 0, 0xffffffffffffde74
+bdnzla 0xfffffffffffffa6c
+bdnzla 0x5860
+bdnzla 0x6e2c
+bdnzla 0x7684
+bdnzla+ 0x4fc0
+bdnzla+ 0x6a4
+bdnzla+ 0x41e8
+bdnzla+ 0xffffffffffffb890
+bdnzla- 0xffffffffffffa040
+bdnzla- 0x1e7c
+bdnzla- 0x1c4
+bdnzla- 0xffffffffffffafa4
+bdnzlr+
+bdnzlr-
+bdnzlrl
+bdnzlrl+
+bdnzlrl-
+bdnzta 4, 0x3cc
+bdnzta 5, 0x6f4
+bdnzta 0, 0xfffffffffffff838
+bdnzta 0, 0x514
+bdnztla 26, 0x290c
+bdnztla 0, 0xfffffffffffff590
+bdnztla 0, 0x510
+bdnztla 2, 0xffffffffffffabc4
+bdza 0xffffffffffffb950
+bdza 0x6504
+bdza 0xfffffffffffff5a4
+bdza 0xffffffffffff9154
+bdza+ 0x214
+bdza+ 0x708
+bdza+ 0x6e9c
+bdza+ 0x4c4
+bdza- 0x344
+bdza- 0xfffffffffffff748
+bdza- 0x66a8
+bdza- 0xffffffffffffc8ac
+bdzfa 0, 0xffffffffffffe574
+bdzfa 25, 0x728
+bdzfa 0, 0xb0
+bdzfa 17, 0x6e0
+bdzfla 0, 0x7d0
+bdzfla 0, 0x388c
+bdzfla 19, 0x3ec
+bdzfla 6, 0xffffffffffff8d94
+bdzla 0x55fc
+bdzla 0xffffffffffffd53c
+bdzla 0x78fc
+bdzla 0x3a8
+bdzla+ 0xffffffffffffc638
+bdzla+ 0x324
+bdzla+ 0x7c0
+bdzla+ 0xffffffffffff9804
+bdzla- 0x50d4
+bdzla- 0x600
+bdzla- 0x654
+bdzla- 0xffffffffffff8824
+bdzlr+
+bdzlr-
+bdzlrl
+bdzlrl+
+bdzta 27, 0x388
+bdzta 12, 0x70
+bdzta 11, 0x52c
+bdzta 0, 0xffffffffffffcb00
+bdztla 3, 0x4f7c
+bdztla 0, 0x62c
+bdztla 0, 0xffffffffffff87fc
+bdztla 30, 0x4f4
+bfa 0, 0x7e4
+bfa 6, 0x249c
+bfa 14, 0xfd0
+bfa 11, 0xffffffffffffcbf4
+bfa+ 0, 0x67a4
+bfa+ 26, 0x7b0
+bfa+ 4, 0xffffffffffff8c60
+bfa+ 31, 0x42c
+bfa- 2, 0xffffffffffffa35c
+bfa- 2, 0xffffffffffff93dc
+bfa- 0, 0xffffffffffffebf0
+bfa- 2, 0xffffffffffff80e0
+bfla 0, 0x67c
+bfla 0, 0x37c
+bfla 0, 0x240
+bfla 0, 0x4c24
+bfla+ 24, 0x290
+bfla+ 16, 0x634
+bfla+ 0, 0x7640
+bfla+ 0, 0x5c
+bfla- 0, 0x3c4
+bfla- 1, 0x1bc
+bfla- 0, 0x762c
+bfla- 6, 0x658
+bla 0xfffffffffe090238
+bla 0xffffffffff1e67b4
+bla 0x1207fd0
+bla 0xaf630
+blr
+blrl
+bpermd 14, 20, 2
+bpermd 4, 6, 0
+bpermd 0, 16, 0
+bpermd 0, 13, 23
+brd 22, 10
+brd 0, 30
+brd 0, 28
+brd 19, 25
+brh 0, 11
+brh 0, 10
+brh 19, 29
+brh 26, 28
+brw 10, 15
+brw 18, 24
+brw 0, 25
+brw 3, 0
+bta 5, 0x7fc
+bta 0, 0xffffffffffffabf4
+bta 25, 0xffffffffffffdb54
+bta 0, 0x6c0
+bta+ 0, 0xffffffffffffb4ec
+bta+ 0, 0x654
+bta+ 5, 0xffffffffffffc918
+bta+ 0, 0x798
+bta- 0, 0x3bac
+bta- 0, 0xffffffffffffabe8
+bta- 22, 0xffffffffffffd52c
+bta- 23, 0xffffffffffffd1b8
+btla 0, 0x584
+btla 27, 0x5c5c
+btla 0, 0x6564
+btla 5, 0xffffffffffff96d4
+btla+ 0, 0xe6c
+btla+ 0, 0x74f0
+btla+ 0, 0x4aac
+btla+ 0, 0x710
+btla- 0, 0xffffffffffff9164
+btla- 0, 0xffffffffffffac28
+btla- 0, 0x430
+btla- 16, 0x6bc
+cbcdtd 28, 0
+cbcdtd 0, 16
+cbcdtd 0, 31
+cbcdtd 27, 0
+cdtbcd 0, 2
+cdtbcd 10, 0
+cdtbcd 1, 17
+cdtbcd 0, 30
+cfuged 0, 13, 18
+cfuged 12, 7, 0
+cfuged 0, 21, 0
+cfuged 0, 20, 0
+clrbhrb
+clrldi 28, 12, 61
+clrldi 18, 10, 1
+clrldi 13, 0, 40
+clrldi 29, 0, 35
+clrldi. 4, 1, 60
+clrldi. 0, 10, 54
+clrldi. 9, 0, 58
+clrldi. 23, 0, 18
+clrlwi 22, 0, 24
+clrlwi 13, 5, 4
+clrlwi 0, 12, 15
+clrlwi 26, 0, 3
+clrlwi. 26, 0, 19
+clrlwi. 18, 0, 3
+clrlwi. 14, 4, 8
+clrlwi. 28, 0, 3
+cmpb 15, 3, 0
+cmpb 0, 6, 25
+cmpb 23, 20, 0
+cmpb 0, 6, 0
+cmpd 6, 27, 23
+cmpd 7, 11, 26
+cmpd 5, 0, 19
+cmpd 4, 22, 0
+cmpdi 3, 5, 1647
+cmpdi 5, 0, 408
+cmpdi 6, 0, 1271
+cmpdi 4, 9, 904
+cmpeqb 0, 12, 0
+cmpeqb 0, 0, 19
+cmpeqb 0, 0, 30
+cmpeqb 4, 0, 17
+cmpld 2, 0, 15
+cmpld 1, 8, 25
+cmpld 1, 11, 28
+cmpld 7, 21, 15
+cmpldi 7, 1127
+cmpldi 2, 0, 118
+cmpldi 6, 0, 27492
+cmpldi 5, 27, 63977
+cmplw 7, 2
+cmplw 6, 11
+cmplw 20, 5
+cmplw 6, 26, 7
+cmplwi 0, 52293
+cmplwi 21, 12624
+cmplwi 1, 12, 32134
+cmplwi 6, 545
+cmprb 0, 0, 14, 0
+cmprb 0, 0, 0, 22
+cmprb 0, 0, 30, 0
+cmprb 0, 0, 17, 23
+cmpw 19, 13
+cmpw 4, 19, 9
+cmpw 1, 13, 0
+cmpw 5, 0, 31
+cmpwi 24, 31994
+cmpwi 11, 11686
+cmpwi 0, -31492
+cmpwi 0, -22037
+cntlzd 0, 25
+cntlzd 25, 10
+cntlzd 21, 0
+cntlzd 17, 29
+cntlzd. 13, 9
+cntlzd. 8, 0
+cntlzd. 8, 31
+cntlzd. 30, 23
+cntlzdm 6, 27, 22
+cntlzdm 0, 0, 15
+cntlzdm 0, 24, 17
+cntlzdm 11, 0, 13
+cntlzw 25, 28
+cntlzw 20, 30
+cntlzw 0, 8
+cntlzw 26, 29
+cntlzw. 5, 19
+cntlzw. 13, 26
+cntlzw. 0, 22
+cntlzw. 14, 15
+cnttzd 25, 0
+cnttzd 30, 0
+cnttzd 8, 11
+cnttzd 23, 24
+cnttzd. 24, 0
+cnttzd. 9, 1
+cnttzd. 29, 16
+cnttzd. 25, 12
+cnttzdm 0, 0, 24
+cnttzdm 0, 5, 13
+cnttzdm 24, 5, 19
+cnttzdm 13, 0, 22
+cnttzw 31, 0
+cnttzw 0, 25
+cnttzw 2, 0
+cnttzw 0, 1
+cnttzw. 9, 0
+cnttzw. 8, 7
+cnttzw. 0, 29
+cnttzw. 17, 10
+copy 16, 7
+copy 14, 9
+copy 26, 0
+copy 25, 8
+cpabort
+crand 10, 0, 6
+crand 0, 3, 0
+crand 23, 0, 29
+crand 11, 23, 10
+crandc 12, 9, 0
+crandc 15, 4, 15
+crandc 29, 0, 17
+crandc 0, 7, 0
+crclr 0
+creqv 4, 31, 0
+creqv 20, 0, 24
+creqv 14, 0, 0
+creqv 0, 13, 16
+crmove 1, 0
+crmove 27, 0
+crmove 6, 0
+crmove 5, 0
+crnand 0, 10, 0
+crnand 19, 0, 0
+crnand 0, 16, 0
+crnand 0, 5, 0
+crnor 0, 0, 8
+crnor 23, 2, 0
+crnor 27, 0, 13
+crnor 29, 0, 13
+crnot 5, 0
+crnot 13, 0
+crnot 3, 0
+crnot 4, 0
+cror 2, 19, 5
+cror 5, 7, 0
+cror 11, 6, 0
+cror 18, 8, 0
+crorc 3, 31, 2
+crorc 13, 0, 3
+crorc 8, 5, 13
+crorc 0, 30, 22
+crset 0
+crxor 0, 16, 1
+crxor 0, 0, 5
+crxor 10, 0, 26
+crxor 28, 26, 14
+dadd 29, 30, 12
+dadd 0, 29, 5
+dadd 7, 28, 30
+dadd 26, 0, 0
+dadd. 18, 0, 0
+dadd. 0, 9, 21
+dadd. 1, 12, 26
+dadd. 3, 4, 0
+daddq 0, 20, 0
+daddq 0, 26, 0
+daddq 0, 16, 0
+daddq 24, 14, 10
+daddq. 22, 0, 0
+daddq. 0, 0, 12
+daddq. 0, 24, 0
+daddq. 4, 0, 0
+darn 21, 0
+darn 17, 0
+darn 18, 0
+darn 1, 0
+dcba 20, 17
+dcba 10, 0
+dcba 0, 17
+dcba 1, 18
+dcbf 0, 26
+dcbf 23, 0
+dcbf 0, 0
+dcbf 3, 0
+dcbfep 0, 28
+dcbfep 0, 14
+dcbfep 24, 0
+dcbfep 0, 7
+dcbfl 0, 0
+dcbfl 10, 0
+dcbfl 0, 24
+dcbflp 0, 0
+dcbflp 13, 0
+dcbflp 16, 24
+dcbfps 5, 31
+dcbfps 17, 29
+dcbfps 19, 0
+dcbfps 0, 0
+dcbi 20, 16
+dcbi 19, 1
+dcbi 0, 2
+dcbi 0, 12
+dcbst 30, 11
+dcbst 28, 0
+dcbst 27, 0
+dcbst 0, 1
+dcbstep 31, 13
+dcbstep 0, 0
+dcbstep 0, 27
+dcbstep 23, 0
+dcbstps 13, 11
+dcbstps 0, 0
+dcbstps 14, 11
+dcbstps 11, 25
+dcbt 0, 31, 29
+dcbt 22, 23
+dcbt 18, 26, 2
+dcbt 0, 28
+dcbtep 0, 16, 26
+dcbtep 31, 31, 0
+dcbtep 28, 0, 0
+dcbtep 25, 12, 0
+dcbtst 28, 14, 31
+dcbtst 1, 4
+dcbtst 15, 17
+dcbtst 10, 2, 2
+dcbtstep 12, 22, 0
+dcbtstep 28, 26, 0
+dcbtstep 2, 0, 12
+dcbtstep 15, 0, 11
+dcbtstt 2, 0
+dcbtstt 28, 0
+dcbtstt 14, 0
+dcbtstt 0, 0
+dcbtt 27, 0
+dcbtt 27, 4
+dcbtt 0, 0
+dcbz 1, 0
+dcbz 12, 7
+dcbz 29, 26
+dcbz 16, 18
+dcbzep 2, 0
+dcbzep 8, 5
+dcbzep 0, 18
+dcbzep 19, 21
+dcbzl 0, 5
+dcbzl 24, 0
+dcbzl 0, 0
+dcbzlep 5, 0
+dcbzlep 0, 31
+dcbzlep 0, 0
+dcbzlep 11, 1
+dccci 0, 12
+dccci 20, 0
+dccci 25, 11
+dccci 24, 0
+dcffix 23, 20
+dcffix 3, 12
+dcffix 26, 23
+dcffix 5, 27
+dcffix. 4, 0
+dcffix. 1, 19
+dcffix. 18, 16
+dcffix. 0, 25
+dcffixq 6, 14
+dcffixq 0, 5
+dcffixq 24, 14
+dcffixq 0, 12
+dcffixq. 20, 14
+dcffixq. 28, 0
+dcffixq. 12, 4
+dcffixq. 10, 0
+dcffixqq 0, 1
+dcffixqq 0, 28
+dcffixqq 22, 0
+dcffixqq 0, 23
+dcmpo 0, 0, 29
+dcmpo 0, 28, 0
+dcmpo 0, 0, 21
+dcmpo 0, 13, 10
+dcmpoq 0, 28, 0
+dcmpoq 3, 2, 10
+dcmpoq 2, 0, 28
+dcmpoq 0, 8, 28
+dcmpu 0, 11, 12
+dcmpu 0, 0, 3
+dcmpu 0, 4, 12
+dcmpu 0, 11, 0
+dcmpuq 0, 4, 0
+dcmpuq 0, 0, 18
+dcmpuq 3, 0, 0
+dcmpuq 0, 16, 22
+dctdp 11, 0
+dctdp 24, 28
+dctdp 19, 0
+dctdp 0, 21
+dctdp. 18, 0
+dctdp. 13, 23
+dctdp. 26, 0
+dctdp. 26, 30
+dctfix 0, 20
+dctfix 0, 26
+dctfix 0, 4
+dctfix 0, 11
+dctfix. 25, 24
+dctfix. 0, 18
+dctfix. 9, 22
+dctfix. 28, 0
+dctfixq 7, 12
+dctfixq 0, 10
+dctfixq 15, 24
+dctfixq 6, 0
+dctfixq. 20, 0
+dctfixq. 0, 14
+dctfixq. 30, 0
+dctfixq. 0, 6
+dctfixqq 23, 4
+dctqpq 12, 30
+dctqpq 0, 29
+dctqpq 20, 26
+dctqpq 8, 0
+dctqpq. 18, 0
+dctqpq. 2, 14
+dctqpq. 26, 18
+dctqpq. 0, 26
+ddedpd 0, 0, 16
+ddedpd 0, 12, 10
+ddedpd 2, 29, 0
+ddedpd 0, 0, 20
+ddedpd. 0, 31, 0
+ddedpd. 3, 10, 19
+ddedpd. 0, 0, 0
+ddedpd. 3, 3, 0
+ddedpdq 0, 0, 8
+ddedpdq 0, 0, 6
+ddedpdq 0, 0, 18
+ddedpdq 0, 10, 10
+ddedpdq. 0, 24, 8
+ddedpdq. 0, 18, 0
+ddedpdq. 0, 6, 0
+ddedpdq. 0, 0, 2
+ddiv 0, 19, 23
+ddiv 1, 19, 0
+ddiv 25, 0, 15
+ddiv 0, 9, 3
+ddiv. 16, 5, 28
+ddiv. 20, 5, 22
+ddiv. 0, 0, 0
+ddiv. 0, 4, 0
+ddivq 2, 0, 0
+ddivq 0, 12, 20
+ddivq 0, 0, 6
+ddivq 0, 12, 8
+ddivq. 0, 14, 0
+ddivq. 0, 0, 0
+ddivq. 0, 24, 30
+ddivq. 8, 30, 0
+denbcd 0, 0, 30
+denbcd 0, 31, 17
+denbcd 0, 6, 21
+denbcd 0, 2, 26
+denbcd. 0, 0, 1
+denbcd. 0, 4, 30
+denbcd. 0, 0, 5
+denbcd. 0, 0, 7
+denbcdq 0, 22, 28
+denbcdq 0, 0, 8
+denbcdq 0, 0, 2
+denbcdq 0, 0, 10
+denbcdq. 1, 0, 0
+denbcdq. 0, 2, 0
+denbcdq. 0, 12, 0
+denbcdq. 0, 6, 0
+diex 0, 13, 21
+diex 0, 24, 0
+diex 18, 25, 0
+diex 8, 0, 18
+diex. 0, 0, 13
+diex. 16, 4, 29
+diex. 0, 24, 18
+diex. 11, 0, 0
+diexq 10, 28, 0
+diexq 20, 26, 0
+diexq 0, 26, 0
+diexq 0, 1, 26
+diexq. 0, 0, 0
+diexq. 4, 4, 0
+diexq. 6, 3, 0
+diexq. 16, 26, 0
+divd 13, 13, 10
+divd 0, 0, 3
+divd 10, 7, 26
+divd 12, 0, 0
+divd. 18, 12, 6
+divd. 21, 0, 9
+divd. 17, 0, 0
+divd. 0, 20, 6
+divde 9, 0, 30
+divde 0, 13, 5
+divde 24, 0, 0
+divde 0, 26, 0
+divde. 0, 3, 0
+divde. 0, 21, 27
+divde. 15, 14, 0
+divde. 0, 8, 10
+divdeo 6, 2, 0
+divdeo 24, 0, 0
+divdeo 15, 11, 15
+divdeo 0, 20, 10
+divdeo. 0, 1, 0
+divdeo. 7, 12, 11
+divdeo. 0, 10, 5
+divdeo. 23, 7, 0
+divdeu 0, 3, 21
+divdeu 9, 28, 19
+divdeu 15, 3, 0
+divdeu 0, 0, 5
+divdeu. 15, 15, 0
+divdeu. 0, 16, 8
+divdeu. 20, 0, 16
+divdeu. 0, 24, 22
+divdeuo 21, 0, 10
+divdeuo 0, 23, 21
+divdeuo 15, 8, 0
+divdeuo 0, 12, 3
+divdeuo. 31, 2, 23
+divdeuo. 23, 0, 25
+divdeuo. 0, 0, 9
+divdeuo. 7, 25, 0
+divdo 0, 28, 0
+divdo 15, 5, 0
+divdo 11, 0, 25
+divdo 30, 2, 5
+divdo. 0, 0, 19
+divdo. 14, 20, 0
+divdo. 0, 0, 23
+divdo. 0, 6, 24
+divdu 8, 1, 11
+divdu 2, 0, 26
+divdu 0, 0, 24
+divdu 30, 16, 0
+divdu. 0, 0, 1
+divdu. 22, 25, 24
+divdu. 0, 0, 5
+divdu. 19, 22, 10
+divduo 0, 0, 18
+divduo 11, 17, 0
+divduo 0, 0, 6
+divduo 12, 27, 0
+divduo. 11, 6, 20
+divduo. 0, 27, 0
+divduo. 0, 0, 1
+divduo. 20, 27, 5
+divw 29, 12, 4
+divw 0, 13, 22
+divw 0, 22, 0
+divw 0, 5, 0
+divw. 0, 23, 0
+divw. 6, 0, 28
+divw. 20, 0, 10
+divw. 0, 17, 0
+divwe 0, 13, 25
+divwe 14, 0, 4
+divwe 19, 0, 0
+divwe 0, 21, 28
+divwe. 0, 0, 4
+divwe. 20, 0, 6
+divwe. 24, 0, 13
+divwe. 0, 0, 7
+divweo 31, 25, 28
+divweo 1, 14, 0
+divweo 17, 0, 27
+divweo 26, 0, 21
+divweo. 0, 0, 16
+divweo. 0, 31, 0
+divweo. 13, 0, 6
+divweo. 14, 0, 3
+divweu 0, 26, 11
+divweu 24, 14, 7
+divweu 5, 0, 13
+divweu 0, 4, 20
+divweu. 0, 22, 22
+divweu. 29, 0, 0
+divweu. 5, 11, 21
+divweu. 30, 15, 0
+divweuo 0, 17, 0
+divweuo 12, 28, 0
+divweuo 0, 0, 25
+divweuo 3, 0, 0
+divweuo. 9, 22, 11
+divweuo. 18, 0, 0
+divweuo. 23, 24, 3
+divweuo. 4, 8, 0
+divwo 0, 1, 26
+divwo 26, 22, 0
+divwo 12, 0, 23
+divwo 0, 0, 31
+divwo. 29, 26, 0
+divwo. 5, 0, 20
+divwo. 30, 0, 0
+divwo. 29, 0, 28
+divwu 13, 27, 0
+divwu 31, 23, 0
+divwu 0, 0, 26
+divwu 0, 29, 4
+divwu. 0, 9, 0
+divwu. 1, 7, 0
+divwu. 2, 1, 0
+divwu. 14, 13, 24
+divwuo 14, 21, 0
+divwuo 31, 0, 23
+divwuo 2, 0, 10
+divwuo 15, 0, 27
+divwuo. 0, 20, 7
+divwuo. 19, 20, 22
+divwuo. 2, 0, 28
+divwuo. 19, 14, 0
+dmsha256hash 0, 0
+dmsha256hash 0, 3
+dmsha3dw 0
+dmsha3hash 0, 18
+dmul 21, 9, 0
+dmul 0, 29, 0
+dmul 20, 10, 22
+dmul 23, 0, 6
+dmul. 10, 2, 8
+dmul. 3, 10, 11
+dmul. 31, 0, 0
+dmul. 0, 2, 0
+dmulq 0, 0, 24
+dmulq 0, 10, 12
+dmulq 8, 20, 4
+dmulq 0, 4, 0
+dmulq. 6, 2, 0
+dmulq. 22, 0, 6
+dmulq. 14, 12, 24
+dmulq. 22, 22, 10
+dqua 0, 1, 0, 1
+dqua 8, 28, 29, 3
+dqua 23, 0, 0, 1
+dqua 31, 23, 0, 0
+dqua. 8, 0, 4, 2
+dqua. 0, 10, 11, 0
+dqua. 10, 23, 15, 3
+dqua. 0, 27, 17, 2
+dquaq 0, 28, 0, 2
+dquaq 0, 0, 2, 3
+dquaq 0, 0, 26, 0
+dquaq 20, 4, 4, 2
+dquaq. 10, 0, 6, 3
+dquaq. 0, 28, 2, 3
+dquaq. 30, 0, 22, 1
+dquaq. 8, 0, 0, 3
+drdpq 6, 0
+drdpq 10, 6
+drdpq 30, 0
+drdpq 12, 12
+drdpq. 26, 0
+drdpq. 2, 0
+drdpq. 0, 0
+drdpq. 8, 4
+drintn 0, 4, 7, 2
+drintn 0, 24, 27, 1
+drintn 0, 11, 7, 0
+drintn 0, 3, 0, 1
+drintn. 0, 12, 0, 0
+drintn. 0, 12, 10, 2
+drintn. 0, 27, 10, 1
+drintn. 0, 20, 25, 3
+drintnq 0, 0, 8, 1
+drintnq 0, 20, 14, 0
+drintnq 0, 16, 18, 2
+drintnq 0, 22, 0, 1
+drintnq. 0, 8, 0, 2
+drintnq. 0, 28, 0, 1
+drintnq. 0, 8, 12, 1
+drintnq. 0, 30, 28, 1
+drintx 0, 0, 31, 3
+drintx 0, 20, 25, 3
+drintx 0, 22, 12, 0
+drintx 0, 0, 22, 0
+drintx. 1, 0, 16, 1
+drintx. 0, 1, 20, 0
+drintx. 0, 18, 13, 1
+drintx. 0, 0, 0, 1
+drintxq 0, 8, 0, 2
+drintxq 0, 0, 6, 1
+drintxq 1, 0, 0, 0
+drintxq 0, 16, 0, 1
+drintxq. 0, 0, 24, 1
+drintxq. 0, 10, 4, 0
+drintxq. 0, 0, 22, 1
+drintxq. 0, 22, 0, 0
+drrnd 8, 27, 9, 0
+drrnd 0, 0, 11, 0
+drrnd 22, 26, 8, 3
+drrnd 0, 23, 15, 3
+drrnd. 15, 29, 6, 3
+drrnd. 19, 0, 0, 3
+drrnd. 9, 0, 27, 1
+drrnd. 18, 0, 22, 0
+drrndq 0, 19, 30, 1
+drrndq 0, 0, 20, 0
+drrndq 0, 7, 20, 0
+drrndq 20, 0, 0, 1
+drrndq. 28, 0, 0, 2
+drrndq. 0, 0, 4, 3
+drrndq. 30, 19, 0, 0
+drrndq. 0, 22, 30, 1
+drsp 9, 6
+drsp 12, 1
+drsp 31, 0
+drsp 0, 15
+drsp. 0, 14
+drsp. 22, 0
+drsp. 7, 0
+drsp. 0, 21
+dscli 21, 2, 0
+dscli 0, 0, 19
+dscli 31, 0, 0
+dscli 16, 0, 58
+dscli. 0, 6, 34
+dscli. 6, 0, 0
+dscli. 27, 13, 30
+dscli. 3, 0, 55
+dscliq 0, 18, 40
+dscliq 0, 10, 40
+dscliq 8, 0, 47
+dscliq 6, 0, 0
+dscliq. 2, 30, 19
+dscliq. 2, 0, 41
+dscliq. 18, 0, 1
+dscliq. 2, 24, 59
+dscri 27, 0, 42
+dscri 0, 25, 1
+dscri 0, 23, 16
+dscri 10, 13, 34
+dscri. 30, 13, 1
+dscri. 22, 0, 1
+dscri. 23, 15, 27
+dscri. 16, 0, 0
+dscriq 20, 0, 44
+dscriq 0, 0, 58
+dscriq 12, 22, 48
+dscriq 0, 6, 52
+dscriq. 8, 0, 33
+dscriq. 22, 0, 2
+dscriq. 0, 24, 0
+dscriq. 0, 14, 26
+dss 0
+dss 1
+dssall
+dst 30, 8, 0
+dst 28, 20, 0
+dst 22, 9, 0
+dst 19, 0, 0
+dstst 0, 30, 1
+dstst 10, 30, 0
+dstst 30, 25, 0
+dstst 0, 25, 3
+dststt 6, 18, 1
+dststt 16, 0, 2
+dststt 20, 24, 2
+dststt 13, 0, 2
+dstt 0, 28, 2
+dstt 0, 0, 3
+dstt 0, 4, 3
+dstt 0, 0, 2
+dsub 19, 7, 21
+dsub 6, 22, 0
+dsub 0, 0, 24
+dsub 30, 0, 0
+dsub. 16, 3, 0
+dsub. 17, 0, 15
+dsub. 0, 0, 12
+dsub. 9, 1, 31
+dsubq 0, 0, 30
+dsubq 8, 12, 0
+dsubq 10, 0, 0
+dsubq 0, 4, 0
+dsubq. 20, 0, 10
+dsubq. 0, 0, 0
+dsubq. 0, 0, 4
+dsubq. 22, 26, 0
+dtstdc 0, 0, 7
+dtstdc 0, 0, 45
+dtstdc 5, 5, 1
+dtstdc 0, 4, 13
+dtstdcq 0, 28, 0
+dtstdcq 0, 6, 59
+dtstdcq 0, 8, 7
+dtstdcq 0, 28, 1
+dtstdg 0, 21, 0
+dtstdg 0, 0, 63
+dtstdg 5, 0, 22
+dtstdg 4, 0, 2
+dtstdgq 0, 14, 1
+dtstdgq 6, 0, 1
+dtstdgq 0, 0, 28
+dtstdgq 0, 22, 56
+dtstex 6, 19, 28
+dtstex 0, 0, 7
+dtstex 0, 16, 0
+dtstex 0, 0, 19
+dtstexq 0, 28, 12
+dtstexq 3, 0, 0
+dtstexq 7, 0, 0
+dtstexq 0, 0, 26
+dtstsf 0, 24, 7
+dtstsf 0, 19, 22
+dtstsf 0, 25, 3
+dtstsf 0, 11, 29
+dtstsfi 7, 15, 0
+dtstsfi 0, 0, 22
+dtstsfi 3, 29, 0
+dtstsfi 2, 32, 17
+dtstsfiq 0, 18, 0
+dtstsfiq 5, 0, 0
+dtstsfiq 4, 11, 0
+dtstsfiq 0, 0, 16
+dtstsfq 0, 26, 28
+dtstsfq 0, 16, 0
+dtstsfq 0, 29, 6
+dtstsfq 0, 23, 0
+dxex 22, 0
+dxex 6, 8
+dxex 0, 0
+dxex 18, 0
+dxex. 28, 5
+dxex. 0, 28
+dxex. 0, 9
+dxex. 0, 8
+dxexq 8, 22
+dxexq 16, 24
+dxexq 26, 0
+dxexq 20, 28
+dxexq. 1, 0
+dxexq. 6, 8
+dxexq. 0, 24
+dxexq. 4, 26
+eieio
+eqv 0, 6, 13
+eqv 0, 14, 0
+eqv 0, 16, 0
+eqv 0, 23, 7
+eqv. 22, 12, 0
+eqv. 9, 0, 0
+eqv. 0, 21, 20
+eqv. 19, 29, 16
+extsb 16, 3
+extsb 0, 18
+extsb 19, 0
+extsb 0, 6
+extsb. 12, 22
+extsb. 0, 0
+extsb. 12, 0
+extsb. 4, 4
+extsh 0, 25
+extsh 2, 22
+extsh 0, 5
+extsh 13, 26
+extsh. 0, 8
+extsh. 27, 11
+extsh. 30, 16
+extsh. 13, 0
+extsw 7, 0
+extsw 29, 26
+extsw 20, 9
+extsw 5, 11
+extsw. 5, 0
+extsw. 10, 15
+extsw. 0, 27
+extsw. 0, 30
+extswsli 0, 0, 42
+extswsli 7, 0, 0
+extswsli 3, 10, 31
+extswsli 0, 18, 5
+extswsli. 29, 0, 32
+extswsli. 0, 4, 3
+extswsli. 0, 17, 59
+extswsli. 0, 19, 1
+fabs 18, 0
+fabs 11, 0
+fabs 0, 6
+fabs 0, 8
+fabs. 0, 26
+fabs. 0, 3
+fabs. 6, 0
+fabs. 5, 27
+fadd 29, 15, 18
+fadd 16, 0, 0
+fadd 0, 0, 6
+fadd 18, 0, 0
+fadd. 0, 0, 14
+fadd. 1, 25, 13
+fadd. 26, 12, 0
+fadd. 26, 0, 29
+fadds 22, 26, 0
+fadds 0, 0, 22
+fadds 0, 0, 11
+fadds 30, 28, 0
+fadds. 0, 20, 8
+fadds. 7, 18, 24
+fadds. 23, 0, 26
+fadds. 0, 21, 0
+fcfid 12, 30
+fcfid 5, 3
+fcfid 27, 5
+fcfid 28, 24
+fcfid. 0, 30
+fcfid. 0, 29
+fcfid. 0, 20
+fcfid. 19, 28
+fcfids 22, 0
+fcfids 12, 25
+fcfids 29, 31
+fcfids 0, 24
+fcfids. 3, 4
+fcfids. 12, 0
+fcfids. 5, 26
+fcfids. 0, 12
+fcfidu 14, 0
+fcfidu 0, 15
+fcfidu 19, 13
+fcfidu 18, 8
+fcfidu. 0, 0
+fcfidu. 15, 0
+fcfidu. 27, 24
+fcfidu. 26, 19
+fcfidus 16, 13
+fcfidus 0, 29
+fcfidus 6, 22
+fcfidus 26, 7
+fcfidus. 0, 13
+fcfidus. 0, 16
+fcfidus. 20, 17
+fcfidus. 0, 1
+fcmpo 0, 0, 18
+fcmpo 0, 17, 1
+fcmpo 0, 19, 19
+fcmpo 0, 27, 0
+fcmpu 0, 0, 31
+fcmpu 2, 0, 28
+fcmpu 0, 0, 19
+fcmpu 0, 18, 19
+fcpsgn 25, 0, 5
+fcpsgn 26, 0, 22
+fcpsgn 19, 0, 25
+fcpsgn 6, 22, 7
+fcpsgn. 17, 2, 0
+fcpsgn. 19, 0, 30
+fcpsgn. 0, 0, 17
+fcpsgn. 0, 14, 18
+fctid 15, 15
+fctid 21, 26
+fctid 14, 10
+fctid 30, 24
+fctid. 12, 27
+fctid. 19, 30
+fctid. 2, 0
+fctid. 31, 8
+fctidu 0, 27
+fctidu 13, 15
+fctidu 0, 21
+fctidu 30, 0
+fctidu. 9, 0
+fctidu. 10, 0
+fctidu. 8, 0
+fctidu. 29, 0
+fctiduz 0, 12
+fctiduz 16, 0
+fctiduz 22, 15
+fctiduz 0, 31
+fctiduz. 0, 19
+fctiduz. 0, 6
+fctiduz. 31, 30
+fctiduz. 6, 29
+fctidz 0, 11
+fctidz 4, 0
+fctidz 3, 16
+fctidz 23, 12
+fctidz. 22, 31
+fctidz. 25, 0
+fctidz. 0, 10
+fctidz. 18, 0
+fctiw 23, 19
+fctiw 28, 12
+fctiw 0, 15
+fctiw 25, 0
+fctiw. 0, 3
+fctiw. 30, 9
+fctiw. 28, 0
+fctiw. 4, 6
+fctiwu 11, 21
+fctiwu 22, 24
+fctiwu 15, 0
+fctiwu 26, 7
+fctiwu. 10, 0
+fctiwu. 20, 16
+fctiwu. 0, 25
+fctiwu. 24, 5
+fctiwuz 0, 29
+fctiwuz 8, 0
+fctiwuz 25, 14
+fctiwuz 13, 0
+fctiwuz. 26, 0
+fctiwuz. 5, 5
+fctiwuz. 24, 29
+fctiwuz. 21, 10
+fctiwz 0, 30
+fctiwz 12, 0
+fctiwz 0, 15
+fctiwz 3, 1
+fctiwz. 0, 13
+fctiwz. 31, 12
+fctiwz. 24, 18
+fctiwz. 15, 6
+fdiv 16, 15, 20
+fdiv 0, 18, 30
+fdiv 15, 0, 0
+fdiv 0, 19, 9
+fdiv. 25, 30, 5
+fdiv. 0, 0, 28
+fdiv. 0, 0, 18
+fdiv. 14, 7, 14
+fdivs 0, 24, 0
+fdivs 28, 28, 17
+fdivs 8, 0, 19
+fdivs 12, 4, 0
+fdivs. 12, 0, 21
+fdivs. 7, 30, 19
+fdivs. 6, 17, 25
+fdivs. 0, 14, 9
+fmadd 10, 0, 29, 23
+fmadd 28, 11, 2, 0
+fmadd 21, 20, 24, 30
+fmadd 16, 28, 30, 31
+fmadd. 0, 7, 30, 8
+fmadd. 15, 31, 29, 0
+fmadd. 27, 9, 0, 0
+fmadd. 30, 12, 1, 0
+fmadds 30, 31, 10, 0
+fmadds 0, 0, 12, 18
+fmadds 26, 0, 21, 22
+fmadds 4, 9, 0, 0
+fmadds. 9, 18, 24, 13
+fmadds. 28, 13, 4, 12
+fmadds. 0, 4, 31, 0
+fmadds. 14, 17, 10, 13
+fmr 19, 29
+fmr 29, 0
+fmr 0, 2
+fmr 0, 4
+fmr. 0, 24
+fmr. 18, 0
+fmr. 22, 22
+fmr. 0, 14
+fmsub 0, 19, 11, 5
+fmsub 12, 8, 6, 0
+fmsub 0, 15, 25, 21
+fmsub 4, 0, 7, 31
+fmsub. 0, 12, 13, 4
+fmsub. 4, 3, 22, 24
+fmsub. 31, 6, 22, 14
+fmsub. 20, 0, 2, 0
+fmsubs 0, 0, 4, 2
+fmsubs 0, 30, 27, 16
+fmsubs 8, 9, 11, 0
+fmsubs 31, 23, 13, 4
+fmsubs. 10, 10, 22, 0
+fmsubs. 14, 23, 22, 30
+fmsubs. 12, 5, 25, 27
+fmsubs. 14, 0, 2, 15
+fmul 31, 0, 28
+fmul 0, 19, 16
+fmul 3, 22, 29
+fmul 15, 27, 23
+fmul. 0, 0, 31
+fmul. 11, 26, 8
+fmul. 0, 14, 22
+fmul. 20, 0, 27
+fmuls 21, 9, 31
+fmuls 4, 20, 7
+fmuls 23, 13, 14
+fmuls 0, 5, 5
+fmuls. 23, 0, 14
+fmuls. 4, 0, 11
+fmuls. 13, 0, 8
+fmuls. 8, 0, 30
+fnabs 0, 22
+fnabs 2, 0
+fnabs 0, 16
+fnabs 0, 31
+fnabs. 3, 21
+fnabs. 12, 0
+fnabs. 30, 0
+fnabs. 28, 0
+fneg 28, 13
+fneg 22, 7
+fneg 2, 15
+fneg 20, 0
+fneg. 6, 0
+fneg. 20, 30
+fneg. 28, 30
+fneg. 11, 31
+fnmadd 30, 9, 14, 0
+fnmadd 0, 8, 4, 11
+fnmadd 0, 4, 8, 0
+fnmadd 0, 27, 11, 0
+fnmadd. 14, 26, 20, 0
+fnmadd. 0, 0, 13, 30
+fnmadd. 0, 31, 7, 9
+fnmadd. 31, 0, 8, 0
+fnmadds 27, 0, 5, 6
+fnmadds 11, 25, 0, 31
+fnmadds 0, 27, 26, 0
+fnmadds 0, 0, 9, 10
+fnmadds. 22, 18, 23, 16
+fnmadds. 9, 0, 0, 21
+fnmadds. 0, 11, 24, 0
+fnmadds. 0, 26, 21, 12
+fnmsub 20, 4, 16, 18
+fnmsub 18, 11, 30, 15
+fnmsub 19, 13, 6, 0
+fnmsub 3, 0, 17, 0
+fnmsub. 17, 23, 0, 0
+fnmsub. 0, 21, 4, 13
+fnmsub. 21, 27, 16, 0
+fnmsub. 6, 0, 27, 0
+fnmsubs 23, 0, 24, 0
+fnmsubs 18, 0, 30, 4
+fnmsubs 0, 0, 22, 26
+fnmsubs 31, 0, 18, 12
+fnmsubs. 2, 21, 16, 0
+fnmsubs. 0, 0, 26, 27
+fnmsubs. 13, 0, 11, 0
+fnmsubs. 13, 0, 1, 29
+fre 4, 0
+fre 0, 15
+fre 26, 0
+fre 29, 5
+fre. 1, 25
+fre. 17, 11
+fre. 30, 19
+fre. 0, 9
+fres 30, 2
+fres 15, 14
+fres 25, 31
+fres 0, 19
+fres. 0, 18
+fres. 6, 18
+fres. 0, 23
+fres. 31, 0
+frim 22, 0
+frim 11, 0
+frim 29, 6
+frim 16, 12
+frim. 18, 16
+frim. 0, 16
+frim. 31, 30
+frim. 22, 8
+frin 1, 31
+frin 26, 14
+frin 0, 1
+frin 8, 2
+frin. 26, 22
+frin. 21, 26
+frin. 22, 3
+frin. 25, 0
+frip 8, 0
+frip 4, 30
+frip 31, 4
+frip 0, 8
+frip. 9, 0
+frip. 16, 30
+frip. 0, 16
+frip. 25, 15
+friz 0, 13
+friz 31, 30
+friz 0, 27
+friz 31, 0
+friz. 17, 13
+friz. 6, 0
+friz. 15, 12
+friz. 14, 8
+frsp 20, 15
+frsp 18, 0
+frsp 0, 15
+frsp 9, 0
+frsp. 0, 14
+frsp. 22, 18
+frsp. 2, 5
+frsp. 0, 20
+frsqrte 20, 0
+frsqrte 25, 24
+frsqrte 0, 17
+frsqrte 0, 15
+frsqrte. 30, 12
+frsqrte. 29, 0
+frsqrte. 27, 21
+frsqrte. 20, 0
+frsqrtes 6, 0
+frsqrtes 17, 5
+frsqrtes 0, 28
+frsqrtes 0, 21
+frsqrtes. 13, 0
+frsqrtes. 19, 18
+frsqrtes. 9, 11
+frsqrtes. 14, 12
+fsel 0, 24, 29, 0
+fsel 9, 0, 6, 0
+fsel 0, 12, 5, 11
+fsel 31, 0, 23, 14
+fsel. 8, 3, 1, 0
+fsel. 16, 6, 16, 22
+fsel. 0, 27, 6, 9
+fsel. 0, 0, 25, 25
+fsqrt 30, 3
+fsqrt 0, 26
+fsqrt 24, 0
+fsqrt 0, 2
+fsqrt. 10, 0
+fsqrt. 0, 9
+fsqrt. 30, 17
+fsqrt. 2, 19
+fsqrts 0, 27
+fsqrts 11, 13
+fsqrts 0, 1
+fsqrts 13, 0
+fsqrts. 14, 9
+fsqrts. 5, 0
+fsqrts. 0, 20
+fsqrts. 0, 24
+fsub 0, 21, 16
+fsub 0, 0, 28
+fsub 0, 17, 18
+fsub 0, 31, 0
+fsub. 28, 0, 0
+fsub. 10, 0, 3
+fsub. 0, 25, 11
+fsub. 0, 3, 0
+fsubs 23, 0, 0
+fsubs 9, 24, 16
+fsubs 17, 0, 2
+fsubs 10, 22, 4
+fsubs. 1, 0, 0
+fsubs. 30, 18, 29
+fsubs. 31, 0, 28
+fsubs. 0, 29, 7
+ftdiv 2, 0, 0
+ftdiv 2, 0, 8
+ftdiv 0, 0, 1
+ftdiv 0, 26, 2
+ftsqrt 1, 3
+ftsqrt 3, 0
+ftsqrt 0, 16
+ftsqrt 2, 0
+hrfid
+icbi 0, 8
+icbi 29, 20
+icbi 7, 0
+icbi 18, 12
+icbiep 0, 4
+icbiep 27, 13
+icbiep 8, 14
+icbiep 20, 3
+icblc 0, 0, 20
+icblc 3, 8, 1
+icblc 14, 15, 0
+icblc 0, 0, 2
+icblq. 6, 0, 20
+icblq. 0, 11, 3
+icblq. 10, 0, 22
+icblq. 2, 18, 28
+icbt 0, 9, 3
+icbt 4, 21, 9
+icbt 0, 0, 5
+icbt 0, 19, 24
+icbtls 0, 4, 31
+icbtls 0, 1, 0
+icbtls 11, 0, 2
+icbtls 0, 13, 0
+iccci 29, 0
+iccci 27, 29
+iccci 7, 0
+iccci 0, 24
+isel 0, 0, 18, 14
+isel 21, 0, 29, 31
+isel 0, 0, 1, 23
+isel 24, 4, 5, 30
+iseleq 16, 12, 11
+iseleq 18, 20, 24
+iseleq 0, 16, 0
+iseleq 25, 14, 17
+iselgt 27, 0, 0
+iselgt 0, 0, 7
+iselgt 0, 24, 0
+iselgt 0, 0, 10
+isellt 3, 0, 2
+isellt 31, 0, 0
+isellt 9, 0, 3
+isellt 0, 0, 26
+isync
+lbarx 0, 0, 16, 1
+lbarx 0, 11, 11, 1
+lbarx 0, 3, 13
+lbarx 6, 0, 0, 1
+lbepx 30, 0, 23
+lbepx 9, 0, 30
+lbepx 15, 0, 0
+lbepx 18, 21, 0
+lbz 3, 1295(12)
+lbz 0, -4207(0)
+lbz 28, 186(13)
+lbz 14, 1120(0)
+lbzcix 0, 2, 0
+lbzcix 0, 0, 31
+lbzcix 29, 0, 0
+lbzcix 0, 31, 2
+lbzu 20, 1555(0)
+lbzu 18, -6849(17)
+lbzu 31, -15868(0)
+lbzu 0, -8538(17)
+lbzux 23, 0, 5
+lbzux 13, 0, 20
+lbzux 31, 22, 1
+lbzux 3, 7, 0
+lbzx 0, 0, 24
+lbzx 7, 0, 0
+lbzx 25, 2, 0
+lbzx 0, 28, 29
+ld 0, 19216(19)
+ld 0, 14952(5)
+ld 0, -31768(23)
+ld 0, -3212(1)
+ldarx 14, 0, 9
+ldarx 0, 10, 0, 1
+ldarx 0, 3, 22
+ldarx 17, 16, 9
+ldbrx 4, 0, 27
+ldbrx 20, 0, 26
+ldbrx 30, 4, 31
+ldbrx 0, 25, 0
+ldcix 11, 26, 0
+ldcix 0, 29, 26
+ldcix 12, 20, 0
+ldcix 28, 0, 30
+ldu 0, 24404(0)
+ldu 4, -30696(18)
+ldu 6, 1928(13)
+ldu 0, 1032(17)
+ldux 0, 20, 6
+ldux 11, 0, 9
+ldux 26, 17, 0
+ldux 0, 0, 4
+ldx 0, 0, 5
+ldx 7, 4, 10
+ldx 30, 0, 0
+ldx 0, 0, 3
+lfd 0, -14827(5)
+lfd 14, -11753(0)
+lfd 0, -1185(0)
+lfd 18, 15862(0)
+lfdepx 17, 23, 31
+lfdepx 0, 0, 10
+lfdepx 4, 0, 8
+lfdepx 0, 2, 8
+lfdu 0, 9164(24)
+lfdu 0, 5946(22)
+lfdu 0, 7745(0)
+lfdu 20, 151(18)
+lfdux 0, 2, 18
+lfdux 30, 10, 0
+lfdux 16, 0, 4
+lfdux 0, 0, 13
+lfdx 8, 16, 0
+lfdx 12, 0, 0
+lfdx 23, 23, 12
+lfdx 28, 7, 24
+lfiwax 31, 28, 0
+lfiwax 22, 30, 0
+lfiwax 19, 7, 6
+lfiwax 0, 1, 24
+lfiwzx 0, 22, 0
+lfiwzx 26, 0, 24
+lfiwzx 12, 20, 0
+lfiwzx 2, 19, 0
+lfs 22, 8647(25)
+lfs 10, 3449(0)
+lfs 1, 26293(5)
+lfs 11, 1170(23)
+lfsu 11, 16673(18)
+lfsu 4, -13792(8)
+lfsu 12, 1748(0)
+lfsu 0, -25979(0)
+lfsux 4, 28, 0
+lfsux 3, 0, 0
+lfsux 13, 0, 11
+lfsux 6, 7, 0
+lfsx 0, 22, 16
+lfsx 0, 0, 17
+lfsx 29, 16, 10
+lfsx 0, 10, 0
+lha 0, -14890(26)
+lha 23, 22849(0)
+lha 19, -16411(26)
+lha 20, -18644(16)
+lharx 0, 29, 0, 1
+lharx 0, 12, 24
+lharx 17, 5, 1, 1
+lharx 0, 17, 16, 1
+lhau 19, 992(13)
+lhau 24, -30827(0)
+lhau 5, 634(0)
+lhau 1, 1502(0)
+lhaux 13, 17, 29
+lhaux 20, 1, 6
+lhaux 9, 0, 3
+lhaux 0, 13, 10
+lhax 26, 0, 0
+lhax 22, 0, 0
+lhax 18, 0, 27
+lhax 18, 1, 12
+lhbrx 0, 16, 0
+lhbrx 31, 10, 0
+lhbrx 0, 0, 1
+lhbrx 10, 0, 18
+lhepx 25, 9, 0
+lhepx 30, 20, 24
+lhepx 1, 22, 11
+lhepx 24, 31, 27
+lhz 19, 196(28)
+lhz 10, 20070(13)
+lhz 0, 8865(18)
+lhz 22, 6997(0)
+lhzcix 0, 5, 10
+lhzcix 0, 7, 0
+lhzcix 0, 0, 14
+lhzcix 0, 0, 30
+lhzu 1, 1139(21)
+lhzu 3, -22655(0)
+lhzu 28, 1632(28)
+lhzu 0, 10377(0)
+lhzux 17, 25, 0
+lhzux 18, 16, 0
+lhzux 0, 16, 10
+lhzux 8, 0, 0
+lhzx 0, 0, 28
+lhzx 0, 7, 0
+lhzx 0, 4, 4
+lhzx 0, 0, 4
+li 28, -32505
+li 19, 2039
+li 22, 20686
+li 27, 9033
+lis 28, 1879
+lis 0, 3935
+lis 0, -1322
+lis 13, 301
+lmw 13, 1626(0)
+lmw 16, 1736(0)
+lmw 0, -22376(7)
+lmw 2, 1985(0)
+lnia 2
+lnia 21
+lnia 23
+lnia 26
+lq 0, -12560(7)
+lq 28, 1632(11)
+lswi 0, 5, 6
+lswi 0, 0, 22
+lswi 29, 13, 22
+lswi 0, 28, 19
+lvebx 0, 20, 9
+lvebx 0, 13, 10
+lvebx 14, 0, 10
+lvebx 8, 9, 0
+lvehx 12, 0, 28
+lvehx 0, 0, 27
+lvehx 0, 0, 31
+lvehx 16, 21, 13
+lvewx 30, 27, 17
+lvewx 0, 31, 31
+lvewx 25, 0, 14
+lvewx 10, 0, 0
+lvsl 17, 27, 4
+lvsl 10, 4, 8
+lvsl 3, 3, 13
+lvsl 0, 25, 18
+lvsr 0, 6, 0
+lvsr 0, 23, 0
+lvsr 16, 0, 0
+lvsr 5, 0, 0
+lvx 0, 6, 0
+lvx 0, 29, 9
+lvx 28, 9, 20
+lvx 25, 24, 15
+lvxl 0, 0, 13
+lvxl 17, 0, 0
+lvxl 0, 31, 0
+lvxl 0, 10, 11
+lwa 11, -6040(0)
+lwa 28, 1024(21)
+lwa 1, 824(0)
+lwa 0, 21512(11)
+lwarx 6, 10, 0
+lwarx 0, 17, 0
+lwarx 11, 29, 31
+lwarx 0, 30, 31
+lwaux 0, 7, 0
+lwaux 18, 0, 2
+lwaux 0, 0, 14
+lwaux 13, 21, 10
+lwax 11, 4, 27
+lwax 0, 27, 0
+lwax 0, 25, 22
+lwax 13, 0, 0
+lwbrx 29, 0, 19
+lwbrx 16, 29, 0
+lwbrx 0, 0, 21
+lwbrx 0, 29, 28
+lwepx 0, 3, 18
+lwepx 28, 0, 0
+lwepx 13, 0, 0
+lwepx 31, 4, 0
+lwz 13, 21198(27)
+lwz 24, -3892(18)
+lwz 22, -26297(21)
+lwz 0, 4787(24)
+lwzcix 0, 23, 6
+lwzcix 5, 0, 19
+lwzcix 31, 0, 0
+lwzcix 19, 0, 19
+lwzu 0, 16295(0)
+lwzu 0, 12450(0)
+lwzu 0, 22871(31)
+lwzu 26, 691(25)
+lwzux 28, 7, 2
+lwzux 7, 7, 0
+lwzux 29, 0, 12
+lwzux 0, 0, 13
+lwzx 0, 17, 0
+lwzx 15, 4, 0
+lwzx 15, 26, 25
+lwzx 8, 0, 25
+lxsd 0, -3596(0)
+lxsd 0, 472(22)
+lxsd 0, 372(24)
+lxsd 0, 260(12)
+lxsdx 36, 5, 0
+lxsdx 32, 31, 3
+lxsdx 8, 25, 28
+lxsdx 40, 31, 8
+lxsibzx 0, 19, 0
+lxsibzx 60, 24, 25
+lxsibzx 32, 0, 27
+lxsibzx 14, 14, 0
+lxsihzx 0, 15, 0
+lxsihzx 29, 24, 0
+lxsihzx 16, 0, 12
+lxsihzx 32, 11, 0
+lxsiwax 32, 9, 17
+lxsiwax 32, 30, 0
+lxsiwax 0, 7, 22
+lxsiwax 48, 15, 14
+lxsiwzx 33, 0, 19
+lxsiwzx 32, 0, 13
+lxsiwzx 23, 19, 9
+lxsiwzx 58, 26, 0
+lxssp 30, -852(19)
+lxssp 26, -25008(0)
+lxssp 12, 52(0)
+lxssp 0, -7780(23)
+lxsspx 6, 31, 0
+lxsspx 1, 0, 15
+lxsspx 22, 25, 0
+lxsspx 29, 0, 0
+lxv 36, -9024(7)
+lxv 26, 64(27)
+lxv 22, 368(0)
+lxv 50, 1904(0)
+lxvb16x 55, 12, 17
+lxvb16x 53, 3, 30
+lxvb16x 56, 29, 9
+lxvb16x 22, 0, 21
+lxvd2x 0, 0, 1
+lxvd2x 32, 0, 23
+lxvd2x 0, 28, 0
+lxvd2x 53, 7, 0
+lxvdsx 44, 0, 0
+lxvdsx 32, 26, 0
+lxvdsx 24, 0, 22
+lxvdsx 26, 27, 14
+lxvh8x 0, 8, 0
+lxvh8x 0, 0, 7
+lxvh8x 0, 24, 27
+lxvh8x 62, 0, 27
+lxvkq 55, 0
+lxvkq 0, 0
+lxvkq 32, 27
+lxvkq 32, 18
+lxvl 40, 13, 15
+lxvl 19, 22, 18
+lxvl 0, 17, 0
+lxvl 3, 25, 25
+lxvll 5, 0, 13
+lxvll 63, 6, 0
+lxvll 19, 0, 20
+lxvll 27, 0, 0
+lxvp 34, 1024(19)
+lxvp 28, 23616(0)
+lxvp 28, 1520(0)
+lxvp 6, 736(0)
+lxvpb32x 0, 9, 0
+lxvpb32x 16, 19, 10
+lxvpb32x 0, 12, 12
+lxvpb32x 0, 0, 12
+lxvprl 20, 0, 30
+lxvprl 0, 26, 16
+lxvprl 0, 18, 0
+lxvprl 0, 4, 0
+lxvprll 0, 0, 9
+lxvprll 14, 15, 24
+lxvprll 58, 3, 25
+lxvprll 32, 0, 2
+lxvpx 42, 31, 0
+lxvpx 16, 4, 0
+lxvpx 20, 20, 25
+lxvpx 10, 17, 0
+lxvrbx 45, 0, 9
+lxvrbx 1, 1, 23
+lxvrbx 0, 25, 23
+lxvrbx 2, 31, 0
+lxvrdx 59, 21, 0
+lxvrdx 52, 4, 9
+lxvrdx 32, 21, 0
+lxvrdx 0, 28, 11
+lxvrhx 32, 1, 22
+lxvrhx 32, 31, 0
+lxvrhx 39, 14, 0
+lxvrhx 0, 0, 0
+lxvrl 41, 20, 21
+lxvrl 7, 0, 24
+lxvrl 12, 0, 0
+lxvrl 45, 0, 16
+lxvrll 17, 2, 31
+lxvrll 24, 0, 0
+lxvrll 29, 0, 16
+lxvrll 6, 13, 0
+lxvrwx 0, 23, 30
+lxvrwx 32, 17, 0
+lxvrwx 0, 0, 28
+lxvrwx 45, 31, 0
+lxvw4x 32, 0, 8
+lxvw4x 0, 11, 0
+lxvw4x 0, 3, 4
+lxvw4x 30, 0, 12
+lxvwsx 32, 12, 24
+lxvwsx 32, 22, 10
+lxvwsx 58, 2, 3
+lxvwsx 58, 11, 0
+lxvx 35, 2, 0
+lxvx 0, 11, 1
+lxvx 0, 29, 30
+lxvx 0, 31, 0
+maddhd 26, 24, 27, 6
+maddhd 0, 5, 27, 0
+maddhd 0, 11, 1, 16
+maddhd 1, 0, 0, 5
+maddhdu 0, 10, 4, 28
+maddhdu 0, 22, 0, 13
+maddhdu 23, 23, 17, 18
+maddhdu 25, 19, 28, 20
+maddld 25, 14, 26, 5
+maddld 0, 0, 0, 8
+maddld 0, 1, 0, 15
+maddld 14, 28, 6, 28
+mbar 5
+mbar 14
+mbar 4
+mbar 12
+mcrf 0, 0
+mcrf 7, 4
+mcrf 3, 0
+mcrf 0, 7
+mcrfs 2, 5
+mcrfs 6, 0
+mcrfs 5, 2
+mcrfs 0, 6
+mcrxrx 2
+mcrxrx 7
+mcrxrx 6
+mcrxrx 5
+mfamr 0
+mfbhrbe 3, 0
+mfbhrbe 7, 799
+mfbhrbe 0, 52
+mfbhrbe 11, 556
+mfbr0 0
+mfbr0 28
+mfbr2 0
+mfbr4 0
+mfcfar 0
+mfcfar 24
+mfcr 20
+mfcr 9
+mfcr 5
+mfcr 30
+mfctr 0
+mfdar 19
+mfdbatu 0, 2
+mfdcr 28, 13
+mfdcr 0, 800
+mfdcr 21, 1
+mfdcr 22, 59
+mfdear 29
+mfdec 0
+mfdscr 6
+mfdscr 12
+mfdsisr 31
+mfdsisr 0
+mffprd 0, 22
+mffprd 14, 0
+mffprd 18, 0
+mffprd 17, 15
+mffprwz 5, 20
+mffprwz 1, 0
+mffprwz 8, 9
+mffprwz 22, 13
+mffs 24
+mffs 2
+mffs 11
+mffs 8
+mffs. 25
+mffs. 0
+mffs. 8
+mffs. 4
+mffscdrn 3, 0
+mffscdrn 0, 0
+mffscdrn 0, 6
+mffscdrni 30, 0
+mffscdrni 26, 1
+mffscdrni 23, 0
+mffscdrni 0, 0
+mffsce 0
+mffscrn 21, 0
+mffscrn 0, 21
+mffscrn 0, 18
+mffscrni 0, 3
+mffscrni 7, 0
+mffscrni 0, 0
+mffscrni 14, 0
+mffsl 0
+mflr 0
+mflr 22
+mfmsr 10
+mfmsr 9
+mfmsr 0
+mfmsr 22
+mfocrf 27, 1
+mfocrf 2, 2
+mfocrf 20, 1
+mfocrf 0, 32
+mfpmr 22, 768
+mfpmr 3, 0
+mfpmr 20, 17
+mfpmr 26, 0
+mfppr 9
+mfppr 28
+mfrtcl 0
+mfrtcl 1
+mfrtcl 14
+mfrtcl 4
+mfsdr1 13
+mfsdr1 0
+mfspefscr 7
+mfspefscr 25
+mfspefscr 0
+mfspr 30, 352
+mfspr 0, 416
+mfspr 9, 367
+mfspr 0, 992
+mfsr 13, 8
+mfsr 13, 14
+mfsr 0, 13
+mfsr 29, 8
+mfsrin 27, 24
+mfsrin 23, 0
+mfsrin 20, 10
+mfsrin 24, 0
+mfsrr0 2
+mfsrr1 20
+mfsrr1 26
+mftb 0, 3
+mftb 16, 63
+mftb 23, 544
+mftb 25, 0
+mfuamr 25
+mfuamr 10
+mfvscr 18
+mfvscr 22
+mfvscr 31
+mfvscr 1
+mfvsrd 0, 35
+mfvsrd 17, 44
+mfvsrd 0, 51
+mfvsrd 28, 32
+mfvsrld 0, 9
+mfvsrld 21, 22
+mfvsrld 13, 0
+mfvsrld 28, 16
+mfvsrwz 9, 32
+mfvsrwz 28, 32
+mfvsrwz 31, 37
+mfvsrwz 18, 32
+mfxer 17
+mfxer 0
+modsd 11, 0, 0
+modsd 8, 25, 0
+modsd 3, 16, 0
+modsd 23, 0, 17
+modsw 11, 23, 0
+modsw 23, 0, 0
+modsw 0, 20, 13
+modsw 0, 22, 12
+modud 6, 0, 26
+modud 7, 17, 0
+modud 6, 21, 6
+modud 0, 10, 18
+moduw 0, 0, 11
+moduw 12, 21, 0
+moduw 30, 5, 0
+moduw 31, 17, 17
+mr 4, 0
+mr 29, 0
+mr 14, 0
+mr 26, 0
+mr. 22, 0
+mr. 26, 0
+mr. 18, 0
+mr. 24, 0
+msgsndp 16
+msgsndp 25
+msgsndp 0
+msgsndp 13
+msgsync
+mtamr 14
+mtbr0 0
+mtbr0 25
+mtbr2 5
+mtcfar 8
+mtcrf 0, 9
+mtcrf 192, 16
+mtcrf 91, 0
+mtcrf 80, 0
+mtctr 0
+mtdar 0
+mtdbatl 1, 0
+mtdbatu 0, 7
+mtdcr 353, 6
+mtdcr 5, 0
+mtdcr 102, 0
+mtdcr 26, 29
+mtdec 0
+mtdscr 13
+mtdscr 0
+mtdsisr 0
+mtdsisr 19
+mtfprd 0, 6
+mtfprd 28, 12
+mtfprd 0, 1
+mtfprd 21, 14
+mtfprwa 3, 12
+mtfprwa 27, 0
+mtfprwa 12, 0
+mtfprwa 24, 0
+mtfprwz 16, 25
+mtfprwz 1, 0
+mtfprwz 2, 20
+mtfprwz 2, 31
+mtfsb0 4
+mtfsb0 24
+mtfsb0 12
+mtfsb0 29
+mtfsb1 12
+mtfsb1 31
+mtfsb1 1
+mtfsb1 0
+mtfsf 48, 26
+mtfsf 7, 0, 0, 1
+mtfsf 16, 13, 1, 0
+mtfsf 9, 0
+mtfsf. 0, 8, 0, 1
+mtfsf. 151, 0, 1, 1
+mtfsf. 153, 19, 1, 0
+mtfsf. 96, 25, 1, 0
+mtfsfi 1, 10
+mtfsfi 0, 8, 1
+mtfsfi 5, 2
+mtfsfi 1, 0
+mtfsfi. 0, 9
+mtfsfi. 0, 6
+mtfsfi. 0, 2
+mtfsfi. 6, 0, 1
+mtibatl 2, 0
+mtlpl 15, 28
+mtlpl 17, 0
+mtlpl 1, 0
+mtlpl 30, 0
+mtlr 20
+mtlr 0
+mtmsr 1, 1
+mtmsr 20
+mtmsr 28, 1
+mtmsr 23
+mtmsrd 19, 1
+mtmsrd 8
+mtmsrd 30, 1
+mtmsrd 20, 1
+mtocrf 16, 4
+mtocrf 2, 7
+mtocrf 32, 18
+mtocrf 128, 15
+mtpmr 29, 0
+mtpmr 202, 14
+mtpmr 330, 23
+mtpmr 15, 0
+mtppr 0
+mtsdr1 0
+mtsdr1 24
+mtspefscr 0
+mtspr 674, 22
+mtspr 842, 0
+mtspr 892, 0
+mtspr 4, 31
+mtsr 2, 16
+mtsr 13, 28
+mtsr 8, 27
+mtsr 15, 16
+mtsrin 0, 0
+mtsrin 19, 1
+mtsrin 20, 7
+mtsrin 28, 12
+mtsrr0 31
+mtsrr0 0
+mtsrr0 21
+mtsrr1 2
+mtuamr 12
+mtuamr 0
+mtuamr 15
+mtuamr 24
+mtvscr 12
+mtvscr 18
+mtvscr 8
+mtvscr 20
+mtvsrbm 20, 16
+mtvsrbm 7, 0
+mtvsrbm 22, 0
+mtvsrbm 22, 22
+mtvsrbmi 0, 50651
+mtvsrbmi 1, 32329
+mtvsrbmi 6, 58983
+mtvsrbmi 0, 46548
+mtvsrd 40, 21
+mtvsrd 62, 9
+mtvsrd 52, 0
+mtvsrd 54, 15
+mtvsrdd 3, 18, 0
+mtvsrdd 32, 21, 2
+mtvsrdd 7, 8, 4
+mtvsrdd 32, 0, 16
+mtvsrdm 13, 29
+mtvsrdm 0, 14
+mtvsrdm 4, 0
+mtvsrdm 0, 9
+mtvsrhm 13, 2
+mtvsrhm 0, 0
+mtvsrhm 14, 0
+mtvsrhm 0, 7
+mtvsrqm 4, 0
+mtvsrqm 13, 4
+mtvsrwa 45, 18
+mtvsrwa 43, 18
+mtvsrwa 53, 0
+mtvsrwa 32, 4
+mtvsrwm 22, 0
+mtvsrwm 14, 5
+mtvsrwm 0, 0
+mtvsrwm 29, 9
+mtvsrws 32, 12
+mtvsrws 7, 0
+mtvsrws 26, 5
+mtvsrws 58, 15
+mtvsrwz 34, 0
+mtvsrwz 47, 23
+mtvsrwz 50, 25
+mtvsrwz 32, 27
+mtxer 5
+mulhd 29, 0, 0
+mulhd 23, 0, 23
+mulhd 0, 27, 0
+mulhd 0, 10, 0
+mulhd. 23, 0, 0
+mulhd. 24, 0, 31
+mulhd. 11, 0, 0
+mulhd. 31, 0, 0
+mulhdu 8, 0, 14
+mulhdu 0, 7, 29
+mulhdu 6, 0, 24
+mulhdu 31, 0, 11
+mulhdu. 12, 11, 10
+mulhdu. 0, 18, 10
+mulhdu. 2, 11, 23
+mulhdu. 31, 16, 3
+mulhw 0, 18, 8
+mulhw 8, 0, 0
+mulhw 0, 26, 19
+mulhw 0, 0, 27
+mulhw. 3, 28, 27
+mulhw. 0, 12, 29
+mulhw. 18, 0, 17
+mulhw. 15, 0, 4
+mulhwu 25, 0, 1
+mulhwu 0, 19, 0
+mulhwu 10, 30, 19
+mulhwu 0, 0, 9
+mulhwu. 13, 0, 0
+mulhwu. 12, 27, 23
+mulhwu. 4, 0, 19
+mulhwu. 0, 30, 0
+mulld 30, 0, 18
+mulld 0, 0, 18
+mulld 0, 0, 4
+mulld 0, 0, 1
+mulld. 0, 0, 20
+mulld. 21, 14, 0
+mulld. 0, 25, 8
+mulld. 25, 5, 29
+mulldo 0, 27, 0
+mulldo 0, 28, 16
+mulldo 0, 18, 0
+mulldo 5, 0, 0
+mulldo. 11, 6, 0
+mulldo. 30, 0, 4
+mulldo. 10, 21, 13
+mulldo. 0, 18, 0
+mulli 0, 0, 8622
+mulli 29, 0, 1578
+mulli 17, 19, 5638
+mulli 4, 27, -23120
+mullw 10, 14, 0
+mullw 0, 15, 17
+mullw 18, 13, 30
+mullw 17, 0, 0
+mullw. 0, 5, 10
+mullw. 21, 17, 0
+mullw. 25, 0, 18
+mullw. 0, 0, 21
+mullwo 5, 30, 0
+mullwo 1, 0, 5
+mullwo 0, 18, 0
+mullwo 0, 1, 0
+mullwo. 0, 5, 10
+mullwo. 21, 0, 8
+mullwo. 13, 4, 19
+mullwo. 17, 26, 15
+nand 17, 16, 0
+nand 25, 14, 1
+nand 30, 21, 0
+nand 12, 10, 4
+nand. 29, 0, 7
+nand. 22, 0, 0
+nand. 30, 25, 0
+nand. 0, 0, 0
+nap
+neg 0, 24
+neg 0, 28
+neg 0, 11
+neg 6, 0
+neg. 29, 18
+neg. 0, 23
+neg. 16, 27
+neg. 0, 8
+nego 4, 0
+nego 15, 10
+nego 29, 17
+nego 9, 26
+nego. 0, 30
+nego. 0, 23
+nego. 24, 16
+nego. 18, 30
+nop
+nor 0, 29, 27
+nor 29, 0, 4
+nor 29, 21, 0
+nor 21, 18, 10
+nor. 12, 5, 16
+nor. 21, 1, 29
+nor. 0, 0, 9
+nor. 0, 0, 22
+not 22, 0
+not 16, 0
+not 28, 11
+not 1, 0
+not. 26, 0
+not. 13, 0
+not. 20, 0
+not. 11, 0
+or 5, 14, 22
+or 15, 29, 0
+or 19, 9, 0
+or 16, 2, 0
+or. 23, 0, 18
+or. 0, 21, 0
+or. 21, 2, 10
+or. 20, 7, 0
+orc 0, 30, 0
+orc 12, 31, 27
+orc 0, 4, 11
+orc 17, 0, 7
+orc. 18, 18, 1
+orc. 12, 29, 0
+orc. 0, 20, 0
+orc. 3, 0, 7
+ori 0, 9, 10113
+ori 21, 0, 1118
+ori 0, 0, 54597
+ori 0, 0, 59516
+oris 9, 22, 1909
+oris 0, 0, 50295
+oris 15, 6, 1777
+oris 19, 6, 42098
+paste. 7, 6, 0
+paste. 17, 3, 0
+paste. 22, 0, 0
+paste. 9, 3, 0
+pdepd 16, 0, 27
+pdepd 15, 0, 27
+pdepd 5, 0, 0
+pdepd 18, 25, 10
+pextd 0, 0, 16
+pextd 0, 18, 27
+pextd 2, 0, 17
+pextd 21, 24, 31
+plwsync
+popcntb 0, 3
+popcntb 0, 11
+popcntb 0, 9
+popcntb 3, 29
+popcntd 13, 26
+popcntd 19, 5
+popcntd 13, 17
+popcntd 26, 0
+popcntw 25, 9
+popcntw 11, 10
+popcntw 7, 19
+popcntw 0, 20
+ptesyncio 2
+ptesyncio 14
+ptesyncio 0
+ptesyncio 26
+rfci
+rfdi
+rfebb 0
+rfi
+rfid
+rfmci
+rldcl 0, 0, 13, 41
+rldcl 11, 0, 0, 61
+rldcl 19, 14, 0, 53
+rldcl 0, 30, 26, 51
+rldcl. 29, 14, 0, 57
+rldcl. 27, 14, 16, 3
+rldcl. 29, 27, 17, 36
+rldcl. 0, 2, 2, 25
+rldcr 9, 29, 27, 58
+rldcr 0, 4, 0, 35
+rldcr 25, 5, 12, 49
+rldcr 2, 0, 0, 25
+rldcr. 0, 11, 30, 52
+rldcr. 10, 28, 13, 9
+rldcr. 0, 24, 0, 34
+rldcr. 0, 15, 31, 35
+rldic 16, 24, 0, 25
+rldic 0, 7, 62, 46
+rldic 29, 13, 24, 30
+rldic 14, 0, 32, 26
+rldic. 0, 30, 48, 12
+rldic. 20, 27, 13, 6
+rldic. 31, 0, 32, 30
+rldic. 0, 16, 0, 32
+rldicl 7, 15, 58, 14
+rldicl 26, 0, 46, 11
+rldicl 27, 0, 20, 5
+rldicl 0, 27, 32, 29
+rldicl. 18, 0, 46, 17
+rldicl. 22, 0, 7, 22
+rldicl. 0, 28, 5, 12
+rldicl. 7, 12, 23, 34
+rldicr 30, 26, 13, 21
+rldicr 26, 0, 6, 58
+rldicr 0, 24, 32, 41
+rldicr 0, 19, 32, 11
+rldicr. 3, 9, 0, 28
+rldicr. 0, 2, 8, 12
+rldicr. 27, 0, 0, 14
+rldicr. 25, 3, 53, 46
+rldimi 0, 10, 16, 48
+rldimi 27, 10, 32, 19
+rldimi 0, 9, 41, 5
+rldimi 1, 24, 32, 6
+rldimi. 0, 10, 61, 25
+rldimi. 14, 0, 34, 23
+rldimi. 13, 0, 20, 30
+rldimi. 0, 0, 13, 26
+rlwimi 0, 5, 0, 4, 23
+rlwimi 13, 12, 11, 31, 7
+rlwimi 9, 0, 30, 6, 17
+rlwimi 0, 11, 0, 31, 11
+rlwimi. 30, 21, 0, 4, 11
+rlwimi. 6, 1, 16, 6, 0
+rlwimi. 7, 17, 0, 21, 23
+rlwimi. 26, 16, 8, 16, 12
+rlwinm 28, 19, 0, 19, 24
+rlwinm 25, 0, 0, 15, 17
+rlwinm 0, 0, 14, 16, 3
+rlwinm 21, 0, 6, 8, 16
+rlwinm. 6, 13, 0, 4, 8
+rlwinm. 0, 18, 0, 21, 21
+rlwinm. 0, 13, 0, 17, 7
+rlwinm. 0, 13, 14, 1, 31
+rlwnm 4, 0, 5, 20, 20
+rlwnm 25, 9, 21, 31, 28
+rlwnm 0, 30, 1, 5, 0
+rlwnm 31, 15, 1, 18, 6
+rlwnm. 12, 0, 13, 22, 14
+rlwnm. 0, 0, 19, 28, 15
+rlwnm. 12, 16, 12, 11, 23
+rlwnm. 0, 30, 0, 28, 14
+rotld 1, 17, 0
+rotld 6, 5, 7
+rotld 18, 0, 13
+rotld 0, 5, 23
+rotld. 23, 0, 0
+rotld. 0, 29, 19
+rotld. 4, 0, 5
+rotld. 29, 2, 0
+rotldi 27, 28, 14
+rotldi 20, 29, 32
+rotldi 27, 17, 32
+rotldi 5, 0, 8
+rotldi. 12, 19, 0
+rotldi. 0, 0, 48
+rotldi. 0, 0, 2
+rotldi. 9, 24, 1
+rotlw 9, 30, 21
+rotlw 31, 4, 18
+rotlw 0, 12, 31
+rotlw 5, 0, 1
+rotlw. 0, 23, 0
+rotlw. 12, 0, 4
+rotlw. 11, 6, 25
+rotlw. 27, 12, 0
+rotlwi 22, 10, 8
+rotlwi 9, 17, 15
+rotlwi 0, 15, 6
+rotlwi 0, 8, 7
+rotlwi. 17, 20, 0
+rotlwi. 18, 0, 6
+rotlwi. 0, 0, 14
+rotlwi. 0, 19, 0
+sc 51
+sc 84
+sc 63
+sc 92
+scv 7
+scv 1
+scv 9
+scv 60
+setb 14, 0
+setb 21, 0
+setb 5, 0
+setb 15, 0
+setbc 20, 0
+setbc 26, 15
+setbc 23, 18
+setbc 29, 2
+setbcr 0, 28
+setbcr 26, 0
+setbcr 7, 4
+setbcr 0, 23
+setnbc 30, 0
+setnbc 31, 11
+setnbc 21, 5
+setnbc 21, 0
+setnbcr 0, 9
+setnbcr 0, 7
+setnbcr 8, 17
+setnbcr 0, 12
+slbfee. 0, 21
+slbfee. 8, 0
+slbfee. 18, 16
+slbfee. 0, 27
+slbia
+slbie 28
+slbie 27
+slbie 2
+slbie 17
+slbieg 2, 4
+slbieg 26, 6
+slbieg 19, 0
+slbieg 1, 26
+slbmfee 0, 26
+slbmfee 30, 21
+slbmfee 24, 16
+slbmfee 16, 13
+slbmfev 23, 13
+slbmfev 25, 0
+slbmfev 3, 5
+slbmfev 10, 0
+slbmte 4, 19
+slbmte 31, 30
+slbmte 0, 28
+slbmte 26, 17
+slbsync
+sld 16, 0, 0
+sld 3, 20, 0
+sld 15, 22, 0
+sld 14, 27, 0
+sld. 5, 18, 28
+sld. 0, 0, 2
+sld. 0, 27, 0
+sld. 14, 0, 16
+sldi 13, 9, 25
+sldi 17, 27, 0
+sldi 10, 0, 58
+sldi 0, 0, 9
+slw 26, 3, 11
+slw 6, 8, 0
+slw 0, 27, 12
+slw 0, 31, 29
+slw. 0, 0, 8
+slw. 0, 26, 0
+slw. 20, 26, 0
+slw. 0, 29, 18
+slwi 27, 0, 0
+slwi 0, 26, 25
+slwi 19, 0, 0
+slwi 27, 0, 23
+srad 26, 30, 0
+srad 15, 24, 25
+srad 18, 0, 0
+srad 0, 29, 9
+srad. 0, 5, 13
+srad. 16, 0, 0
+srad. 19, 0, 8
+srad. 0, 9, 5
+sradi 0, 19, 33
+sradi 0, 12, 39
+sradi 0, 12, 63
+sradi 0, 22, 57
+sradi. 12, 13, 56
+sradi. 4, 22, 9
+sradi. 20, 31, 32
+sradi. 23, 20, 32
+sraw 5, 0, 22
+sraw 31, 0, 3
+sraw 10, 0, 0
+sraw 29, 25, 23
+sraw. 30, 0, 0
+sraw. 15, 24, 0
+sraw. 0, 12, 0
+sraw. 14, 0, 0
+srawi 31, 0, 0
+srawi 0, 31, 0
+srawi 29, 0, 20
+srawi 26, 0, 0
+srawi. 20, 0, 0
+srawi. 22, 27, 0
+srawi. 13, 0, 20
+srawi. 0, 15, 18
+srd 0, 0, 4
+srd 28, 0, 19
+srd 26, 0, 15
+srd 13, 2, 26
+srd. 0, 4, 0
+srd. 30, 11, 1
+srd. 0, 9, 0
+srd. 0, 0, 2
+srw 0, 0, 23
+srw 0, 11, 7
+srw 19, 0, 0
+srw 21, 6, 3
+srw. 21, 0, 0
+srw. 8, 6, 0
+srw. 27, 4, 15
+srw. 8, 9, 2
+srwi 0, 13, 31
+srwi 29, 0, 12
+srwi 0, 3, 29
+srwi 15, 0, 14
+stb 0, 13186(16)
+stb 28, 1388(11)
+stb 14, 14491(10)
+stb 5, 1058(22)
+stbcix 0, 0, 16
+stbcix 0, 31, 22
+stbcix 0, 10, 12
+stbcix 0, 8, 15
+stbcx. 0, 1, 11
+stbcx. 22, 0, 7
+stbcx. 18, 9, 9
+stbcx. 24, 26, 21
+stbepx 14, 18, 0
+stbepx 0, 24, 0
+stbepx 7, 0, 28
+stbepx 0, 0, 18
+stbu 14, 1643(11)
+stbu 0, -20523(2)
+stbu 0, -20366(26)
+stbu 23, -29062(19)
+stbux 24, 0, 12
+stbux 12, 0, 4
+stbux 21, 0, 3
+stbux 0, 0, 7
+stbx 26, 0, 0
+stbx 22, 22, 4
+stbx 0, 18, 11
+stbx 4, 1, 26
+stcisync
+std 13, 1056(0)
+std 0, -25056(0)
+std 31, 1568(0)
+std 0, -8856(0)
+stdbrx 0, 0, 2
+stdbrx 6, 0, 29
+stdbrx 0, 0, 3
+stdbrx 7, 0, 0
+stdcix 14, 0, 0
+stdcix 0, 28, 0
+stdcix 10, 0, 22
+stdcix 28, 0, 0
+stdcx. 21, 0, 0
+stdcx. 0, 0, 3
+stdcx. 18, 0, 10
+stdcx. 10, 29, 0
+stdu 29, 1760(20)
+stdu 3, 26772(19)
+stdu 0, -14136(12)
+stdu 10, -3312(0)
+stdux 28, 17, 2
+stdux 28, 0, 19
+stdux 0, 14, 0
+stdux 15, 18, 25
+stdx 0, 12, 1
+stdx 0, 15, 19
+stdx 17, 15, 0
+stdx 3, 29, 24
+stfd 0, 953(5)
+stfd 0, 23898(26)
+stfd 0, 523(9)
+stfd 26, -25404(22)
+stfdepx 27, 10, 18
+stfdepx 20, 26, 0
+stfdepx 13, 0, 7
+stfdepx 8, 0, 10
+stfdu 7, 442(2)
+stfdu 0, 17115(0)
+stfdu 17, 1533(0)
+stfdu 0, 24967(2)
+stfdux 11, 25, 0
+stfdux 15, 31, 26
+stfdux 0, 19, 1
+stfdux 0, 0, 10
+stfdx 6, 0, 27
+stfdx 0, 23, 0
+stfdx 0, 15, 12
+stfdx 0, 11, 0
+stfiwx 14, 0, 10
+stfiwx 24, 24, 30
+stfiwx 25, 0, 26
+stfiwx 0, 0, 30
+stfs 0, -22963(27)
+stfs 21, 1998(27)
+stfs 29, 1227(0)
+stfs 0, 1494(8)
+stfsu 6, 14996(0)
+stfsu 29, 16059(0)
+stfsu 0, 1347(25)
+stfsu 20, 1227(0)
+stfsux 0, 10, 18
+stfsux 0, 14, 7
+stfsux 29, 22, 16
+stfsux 0, 13, 20
+stfsx 0, 23, 0
+stfsx 0, 12, 28
+stfsx 0, 9, 0
+stfsx 5, 1, 24
+sth 30, 17(19)
+sth 0, -5413(0)
+sth 24, 1128(0)
+sth 0, 65(30)
+sthbrx 0, 10, 20
+sthbrx 0, 1, 16
+sthbrx 28, 30, 0
+sthbrx 29, 14, 0
+sthcix 0, 13, 31
+sthcix 7, 0, 0
+sthcix 19, 27, 0
+sthcix 0, 0, 1
+sthcx. 0, 0, 3
+sthcx. 0, 8, 31
+sthcx. 14, 14, 28
+sthcx. 5, 23, 0
+sthepx 0, 28, 27
+sthepx 7, 0, 13
+sthepx 29, 0, 17
+sthepx 18, 1, 0
+sthu 3, -17240(10)
+sthu 30, 12414(0)
+sthu 0, 17668(0)
+sthu 0, 4509(26)
+sthux 0, 0, 21
+sthux 0, 11, 0
+sthux 0, 25, 25
+sthux 4, 17, 0
+sthx 16, 0, 0
+sthx 19, 1, 1
+sthx 28, 27, 0
+sthx 0, 18, 0
+stmw 11, 11944(0)
+stmw 26, 27609(0)
+stmw 31, 3617(3)
+stmw 30, 419(0)
+stop
+stq 4, 108(0)
+stq 0, -28596(24)
+stq 0, 536(15)
+stq 0, 21556(0)
+stswi 0, 0, 13
+stswi 11, 23, 0
+stswi 17, 8, 0
+stswi 22, 0, 0
+stsync
+stvebx 30, 20, 2
+stvebx 25, 0, 6
+stvebx 31, 26, 0
+stvebx 25, 5, 0
+stvehx 0, 20, 25
+stvehx 12, 17, 0
+stvehx 17, 31, 0
+stvehx 25, 0, 1
+stvewx 0, 25, 26
+stvewx 0, 9, 16
+stvewx 2, 25, 25
+stvewx 25, 16, 31
+stvx 11, 0, 19
+stvx 6, 0, 23
+stvx 0, 20, 0
+stvx 0, 2, 0
+stvxl 30, 0, 17
+stvxl 16, 21, 0
+stvxl 10, 0, 16
+stvxl 17, 0, 5
+stw 3, 152(27)
+stw 0, 382(10)
+stw 0, 10(3)
+stw 0, -6744(0)
+stwbrx 12, 11, 22
+stwbrx 0, 30, 0
+stwbrx 6, 0, 1
+stwbrx 0, 0, 9
+stwcix 0, 14, 16
+stwcix 0, 0, 4
+stwcix 0, 0, 9
+stwcix 25, 0, 12
+stwcx. 0, 0, 15
+stwcx. 0, 0, 26
+stwcx. 23, 13, 10
+stwcx. 9, 3, 0
+stwepx 0, 14, 21
+stwepx 0, 6, 21
+stwepx 11, 0, 4
+stwepx 0, 14, 0
+stwu 17, 274(0)
+stwu 0, 1705(1)
+stwu 0, 949(13)
+stwu 0, 1307(6)
+stwux 19, 0, 13
+stwux 7, 0, 17
+stwux 0, 14, 0
+stwux 0, 3, 0
+stwx 16, 8, 2
+stwx 15, 0, 10
+stwx 27, 31, 4
+stwx 0, 0, 21
+stxsd 24, -23512(29)
+stxsd 23, 3932(23)
+stxsd 15, 1584(0)
+stxsd 24, -30560(3)
+stxsdx 1, 0, 8
+stxsdx 46, 28, 0
+stxsdx 32, 11, 30
+stxsdx 59, 0, 5
+stxsibx 56, 1, 0
+stxsibx 32, 0, 8
+stxsibx 32, 5, 9
+stxsibx 20, 8, 31
+stxsihx 32, 24, 10
+stxsihx 50, 7, 4
+stxsihx 42, 0, 0
+stxsihx 28, 17, 22
+stxsiwx 0, 16, 0
+stxsiwx 0, 14, 23
+stxsiwx 32, 15, 18
+stxsiwx 0, 3, 24
+stxssp 13, 15208(0)
+stxssp 0, 12456(27)
+stxssp 0, 452(10)
+stxssp 6, -13828(0)
+stxsspx 52, 0, 26
+stxsspx 39, 0, 0
+stxsspx 32, 4, 7
+stxsspx 56, 0, 9
+stxv 32, 688(16)
+stxv 27, -11888(23)
+stxv 48, 23760(9)
+stxv 32, 19696(14)
+stxvb16x 57, 0, 5
+stxvb16x 56, 30, 31
+stxvb16x 51, 0, 0
+stxvb16x 0, 10, 15
+stxvd2x 29, 0, 24
+stxvd2x 0, 0, 25
+stxvd2x 19, 0, 4
+stxvd2x 32, 18, 26
+stxvh8x 0, 27, 0
+stxvh8x 32, 29, 0
+stxvh8x 0, 12, 11
+stxvh8x 44, 24, 0
+stxvl 26, 25, 0
+stxvl 19, 26, 2
+stxvl 11, 2, 0
+stxvl 2, 0, 0
+stxvll 9, 16, 22
+stxvll 32, 5, 23
+stxvll 26, 4, 0
+stxvll 19, 0, 9
+stxvp 50, 1424(5)
+stxvp 44, 2000(0)
+stxvp 14, 64(22)
+stxvp 0, -8336(25)
+stxvpb32x 0, 24, 15
+stxvpb32x 58, 0, 2
+stxvpb32x 8, 20, 0
+stxvpb32x 8, 25, 0
+stxvprl 0, 18, 0
+stxvprl 0, 31, 15
+stxvprl 0, 25, 0
+stxvprl 62, 0, 0
+stxvprll 14, 0, 24
+stxvprll 28, 14, 27
+stxvprll 10, 0, 27
+stxvprll 30, 0, 29
+stxvpx 58, 31, 0
+stxvpx 16, 0, 19
+stxvpx 34, 8, 0
+stxvpx 50, 10, 0
+stxvrbx 32, 6, 0
+stxvrbx 56, 0, 4
+stxvrbx 7, 31, 0
+stxvrbx 25, 3, 0
+stxvrdx 7, 0, 3
+stxvrdx 32, 0, 15
+stxvrdx 50, 11, 0
+stxvrdx 32, 0, 13
+stxvrhx 0, 0, 18
+stxvrhx 10, 10, 0
+stxvrhx 61, 31, 10
+stxvrhx 32, 0, 1
+stxvrl 13, 13, 0
+stxvrl 0, 0, 2
+stxvrl 3, 21, 0
+stxvrl 32, 29, 0
+stxvrll 32, 25, 6
+stxvrll 48, 0, 0
+stxvrll 50, 19, 16
+stxvrll 30, 0, 8
+stxvrwx 33, 0, 2
+stxvrwx 4, 0, 0
+stxvrwx 0, 23, 6
+stxvrwx 15, 0, 5
+stxvw4x 53, 25, 0
+stxvw4x 25, 0, 26
+stxvw4x 41, 20, 27
+stxvw4x 32, 29, 24
+stxvx 19, 23, 0
+stxvx 32, 21, 0
+stxvx 47, 0, 0
+stxvx 0, 22, 0
+sub 0, 17, 7
+sub 10, 0, 8
+sub 0, 10, 16
+sub 0, 0, 8
+sub. 0, 31, 22
+sub. 11, 11, 27
+sub. 23, 23, 16
+sub. 0, 4, 0
+subc 3, 6, 26
+subc 18, 0, 0
+subc 7, 15, 8
+subc 0, 14, 30
+subc. 0, 27, 12
+subc. 9, 0, 12
+subc. 0, 15, 30
+subc. 0, 2, 0
+subfco 14, 0, 6
+subfco 16, 17, 0
+subfco 24, 0, 0
+subfco 4, 0, 31
+subfco. 12, 0, 0
+subfco. 2, 18, 25
+subfco. 18, 0, 0
+subfco. 21, 0, 0
+subfe 4, 22, 17
+subfe 0, 1, 0
+subfe 12, 8, 18
+subfe 4, 21, 9
+subfe. 0, 11, 17
+subfe. 28, 13, 0
+subfe. 0, 28, 20
+subfe. 27, 30, 23
+subfeo 26, 4, 15
+subfeo 0, 2, 10
+subfeo 0, 14, 0
+subfeo 16, 0, 10
+subfeo. 16, 0, 30
+subfeo. 0, 20, 5
+subfeo. 0, 18, 25
+subfeo. 0, 0, 12
+subfic 2, 0, 126
+subfic 20, 17, 1931
+subfic 5, 0, 1436
+subfic 0, 18, 5976
+subfme 26, 0
+subfme 19, 25
+subfme 3, 28
+subfme 9, 0
+subfme. 30, 29
+subfme. 6, 26
+subfme. 0, 24
+subfme. 0, 20
+subfmeo 6, 12
+subfmeo 8, 3
+subfmeo 0, 25
+subfmeo 0, 0
+subfmeo. 21, 27
+subfmeo. 16, 30
+subfmeo. 0, 15
+subfmeo. 28, 0
+subfo 0, 4, 0
+subfo 0, 0, 21
+subfo 0, 8, 17
+subfo 0, 8, 7
+subfo. 25, 10, 15
+subfo. 6, 4, 21
+subfo. 0, 20, 7
+subfo. 0, 0, 24
+subfus 24, 1, 28, 0
+subfus 0, 1, 15, 27
+subfus 0, 0, 0, 5
+subfus 16, 1, 0, 18
+subfus. 27, 0, 26, 31
+subfus. 0, 1, 11, 25
+subfus. 21, 1, 25, 23
+subfus. 9, 0, 0, 10
+subfze 27, 20
+subfze 27, 0
+subfze 0, 17
+subfze 27, 29
+subfze. 17, 27
+subfze. 31, 0
+subfze. 2, 9
+subfze. 1, 28
+subfzeo 30, 23
+subfzeo 13, 0
+subfzeo 20, 0
+subfzeo 0, 15
+subfzeo. 2, 20
+subfzeo. 8, 25
+subfzeo. 3, 19
+subfzeo. 21, 23
+sync 3
+sync 7, 3
+sync 0, 1
+sync
+tabort. 14
+tabort. 12
+tabort. 6
+tabort. 24
+tabortdc. 22, 0, 0
+tabortdc. 11, 25, 0
+tabortdc. 0, 0, 17
+tabortdc. 0, 0, 29
+tabortdci. 0, 15, 0
+tabortdci. 0, 0, 26
+tabortdci. 8, 0, 0
+tabortdci. 0, 3, 31
+tabortwc. 14, 10, 4
+tabortwc. 0, 18, 0
+tabortwc. 0, 0, 12
+tabortwc. 0, 0, 14
+tabortwci. 0, 25, 14
+tabortwci. 2, 0, 18
+tabortwci. 30, 0, 0
+tabortwci. 6, 4, 21
+tbegin. 0
+tbegin. 1
+tcheck 3
+tcheck 2
+tcheck 6
+tcheck 0
+td 0, 28, 12
+td 0, 21, 4
+td 0, 0, 18
+td 28, 0, 29
+tdeq 22, 17
+tdeq 23, 23
+tdeq 10, 0
+tdeq 0, 0
+tdeqi 23, -29256
+tdeqi 12, -22207
+tdeqi 0, 2047
+tdeqi 14, -11470
+tdgt 17, 5
+tdgt 0, 0
+tdgt 21, 0
+tdgt 6, 22
+tdgti 0, 630
+tdgti 0, -17291
+tdgti 3, 1172
+tdgti 3, 16365
+tdi 29, 0, -15730
+tdi 0, 4, 490
+tdi 25, 0, -27339
+tdi 0, 9, -16343
+tdlgt 17, 0
+tdlgt 0, 28
+tdlgt 29, 0
+tdlgt 30, 0
+tdlgti 0, 1898
+tdlgti 25, -22663
+tdlgti 10, 647
+tdlgti 0, 31096
+tdllt 0, 12
+tdllt 0, 0
+tdllt 4, 30
+tdllti 30, 1662
+tdllti 0, 129
+tdllti 0, -4943
+tdllti 0, 893
+tdlt 3, 31
+tdlt 12, 17
+tdlt 29, 0
+tdlt 0, 13
+tdlti 0, 3333
+tdlti 3, 1859
+tdlti 0, 1775
+tdlti 0, 1389
+tdne 21, 0
+tdne 1, 0
+tdne 0, 1
+tdne 27, 27
+tdnei 0, 1354
+tdnei 17, -11168
+tdnei 5, -22392
+tdnei 7, 451
+tdu 30, 0
+tdu 0, 0
+tdu 10, 3
+tdu 9, 11
+tdui 0, -8001
+tdui 19, 3506
+tdui 16, 995
+tdui 21, 10255
+tend.
+tendall.
+tlbia
+tlbie 15, 0, 0, 1, 1
+tlbie 4, 2
+tlbie 30, 30, 3, 0, 1
+tlbie 16, 0, 3, 1, 1
+tlbieio 18, 10, 3
+tlbieio 12, 0, 1
+tlbieio 0, 27, 0
+tlbieio 15, 30, 0
+tlbiel 9
+tlbiel 21
+tlbiel 31
+tlbiel 4
+tlbiep 0, 25, 1, 1, 1
+tlbiep 5, 0, 0, 0, 0
+tlbiep 8, 0, 0, 0, 0
+tlbiep 0, 17, 0, 0, 0
+tlbilx 0, 31, 23
+tlbilx 0, 29, 8
+tlbilx 0, 21, 23
+tlbilx 0, 31, 0
+tlbilxva 17, 17
+tlbilxva 13, 5
+tlbivax 27, 0
+tlbivax 24, 0
+tlbivax 0, 13
+tlbivax 20, 0
+tlbld 27
+tlbld 30
+tlbld 19
+tlbld 23
+tlbli 17
+tlbli 10
+tlbli 7
+tlbli 9
+tlbre
+tlbrehi 0, 14
+tlbrehi 0, 23
+tlbrehi 8, 0
+tlbrehi 1, 14
+tlbrelo 0, 18
+tlbrelo 31, 0
+tlbrelo 24, 2
+tlbrelo 15, 0
+tlbsync
+tlbsyncio 23
+tlbsyncio 25
+tlbsyncio 31
+tlbsyncio 2
+tlbwe
+tlbwehi 0, 6
+tlbwehi 16, 0
+tlbwehi 5, 0
+tlbwehi 0, 25
+tlbwelo 0, 15
+tlbwelo 0, 8
+tlbwelo 3, 14
+tlbwelo 1, 0
+trap
+trechkpt.
+treclaim. 30
+treclaim. 29
+treclaim. 22
+treclaim. 4
+tsuspend.
+tw 23, 26, 0
+tw 0, 6, 5
+tw 12, 0, 21
+tw 22, 0, 4
+tweq 16, 0
+tweq 0, 0
+tweq 0, 9
+tweqi 31, -19799
+tweqi 0, -20701
+tweqi 11, 21020
+tweqi 0, 688
+twgt 10, 0
+twgt 0, 0
+twgt 18, 0
+twgti 19, 792
+twgti 5, 1137
+twgti 21, -967
+twgti 0, 1506
+twi 30, 23, 99
+twi 7, 6, 585
+twi 11, 0, 417
+twi 25, 5, 952
+twlgt 0, 5
+twlgt 0, 0
+twlgti 12, 1881
+twlgti 0, -28348
+twlgti 23, 13619
+twlgti 11, 31636
+twllt 0, 0
+twllt 11, 0
+twllti 12, 1399
+twllti 11, 1408
+twllti 3, 1778
+twllti 4, 816
+twlt 0, 0
+twlt 4, 1
+twlt 0, 10
+twlti 26, 30993
+twlti 0, 1889
+twlti 13, -18616
+twlti 6, 51
+twne 0, 0
+twne 0, 31
+twnei 0, -31444
+twnei 4, 28223
+twnei 27, -23109
+twnei 29, 830
+twu 16, 3
+twu 6, 0
+twu 22, 6
+twu 0, 8
+twui 0, 1448
+twui 5, -23087
+twui 23, 1979
+twui 0, 30758
+vabsdub 0, 0, 31
+vabsdub 31, 30, 1
+vabsdub 0, 3, 27
+vabsdub 12, 1, 9
+vabsduh 16, 27, 0
+vabsduh 7, 18, 0
+vabsduh 0, 0, 13
+vabsduh 27, 0, 0
+vabsduw 0, 0, 6
+vabsduw 20, 0, 9
+vabsduw 0, 8, 23
+vabsduw 17, 0, 31
+vaddcuq 25, 0, 0
+vaddcuq 3, 0, 0
+vaddcuq 0, 21, 0
+vaddcuq 28, 0, 23
+vaddcuw 22, 3, 27
+vaddcuw 28, 27, 19
+vaddcuw 20, 0, 19
+vaddcuw 24, 2, 31
+vaddecuq 0, 0, 21, 16
+vaddecuq 12, 14, 25, 29
+vaddecuq 13, 23, 19, 24
+vaddecuq 2, 15, 0, 12
+vaddeuqm 0, 23, 4, 13
+vaddeuqm 10, 0, 7, 8
+vaddeuqm 19, 23, 10, 11
+vaddeuqm 0, 31, 21, 21
+vaddfp 8, 13, 0
+vaddfp 0, 0, 13
+vaddfp 1, 19, 30
+vaddfp 3, 12, 17
+vaddsbs 23, 16, 0
+vaddsbs 4, 27, 31
+vaddsbs 4, 0, 18
+vaddsbs 23, 0, 3
+vaddshs 0, 1, 0
+vaddshs 23, 20, 28
+vaddshs 0, 24, 0
+vaddshs 0, 4, 0
+vaddsws 27, 0, 29
+vaddsws 0, 0, 21
+vaddsws 5, 0, 24
+vaddsws 0, 27, 1
+vaddubm 29, 22, 22
+vaddubm 0, 19, 10
+vaddubm 0, 18, 0
+vaddubm 0, 0, 0
+vaddubs 20, 4, 0
+vaddubs 23, 12, 10
+vaddubs 0, 0, 5
+vaddubs 22, 27, 1
+vaddudm 15, 31, 16
+vaddudm 9, 11, 0
+vaddudm 15, 6, 0
+vaddudm 1, 5, 30
+vadduhm 0, 5, 28
+vadduhm 20, 19, 30
+vadduhm 21, 26, 15
+vadduhm 27, 25, 0
+vadduhs 3, 22, 16
+vadduhs 15, 0, 0
+vadduhs 0, 10, 0
+vadduhs 30, 0, 3
+vadduqm 4, 0, 23
+vadduqm 0, 0, 10
+vadduqm 6, 3, 1
+vadduqm 3, 0, 0
+vadduwm 17, 3, 0
+vadduwm 17, 30, 0
+vadduwm 30, 10, 20
+vadduwm 3, 0, 27
+vadduws 12, 0, 0
+vadduws 16, 0, 3
+vadduws 0, 14, 11
+vadduws 11, 29, 12
+vand 26, 21, 0
+vand 0, 12, 28
+vand 14, 0, 16
+vand 3, 0, 1
+vandc 16, 0, 0
+vandc 11, 27, 8
+vandc 0, 0, 5
+vandc 27, 0, 19
+vavgsb 0, 0, 26
+vavgsb 7, 0, 15
+vavgsb 30, 0, 17
+vavgsb 0, 0, 10
+vavgsh 13, 16, 0
+vavgsh 21, 11, 0
+vavgsh 0, 28, 27
+vavgsh 0, 11, 1
+vavgsw 23, 0, 0
+vavgsw 24, 5, 0
+vavgsw 14, 0, 24
+vavgsw 0, 0, 3
+vavgub 29, 0, 18
+vavgub 4, 3, 0
+vavgub 0, 0, 25
+vavgub 0, 0, 1
+vavguh 0, 14, 14
+vavguh 12, 0, 18
+vavguh 0, 2, 0
+vavguh 22, 0, 0
+vavguw 0, 0, 1
+vavguw 29, 0, 11
+vavguw 11, 0, 0
+vavguw 14, 0, 4
+vbpermd 23, 10, 17
+vbpermd 4, 24, 9
+vbpermd 7, 8, 0
+vbpermd 18, 0, 16
+vbpermq 20, 0, 29
+vbpermq 0, 29, 0
+vbpermq 13, 17, 0
+vbpermq 14, 0, 10
+vcfsx 25, 0, 0
+vcfsx 0, 13, 31
+vcfsx 6, 0, 0
+vcfsx 0, 24, 0
+vcfuged 22, 0, 9
+vcfuged 0, 15, 2
+vcfuged 0, 0, 20
+vcfuged 14, 6, 0
+vcfux 0, 2, 3
+vcfux 11, 0, 13
+vcfux 0, 0, 1
+vcfux 0, 8, 15
+vcipher 6, 0, 21
+vcipher 16, 0, 3
+vcipher 0, 30, 0
+vcipher 20, 28, 0
+vcipherlast 20, 1, 2
+vcipherlast 19, 0, 0
+vcipherlast 21, 28, 27
+vcipherlast 0, 15, 14
+vclrlb 17, 3, 0
+vclrlb 0, 0, 6
+vclrlb 0, 2, 0
+vclrlb 0, 2, 18
+vclrrb 25, 0, 0
+vclrrb 11, 24, 0
+vclrrb 11, 10, 6
+vclrrb 0, 10, 0
+vclzb 16, 14
+vclzb 11, 0
+vclzb 30, 31
+vclzb 27, 22
+vclzd 8, 0
+vclzd 24, 17
+vclzd 19, 26
+vclzd 0, 3
+vclzdm 31, 0, 17
+vclzdm 0, 4, 11
+vclzdm 8, 23, 0
+vclzdm 0, 29, 17
+vclzh 21, 22
+vclzh 25, 1
+vclzh 17, 0
+vclzh 0, 23
+vclzlsbb 14, 25
+vclzlsbb 25, 14
+vclzlsbb 1, 11
+vclzlsbb 0, 25
+vclzw 5, 7
+vclzw 8, 22
+vclzw 14, 0
+vclzw 11, 1
+vcmpbfp 17, 21, 0
+vcmpbfp 4, 21, 0
+vcmpbfp 17, 0, 0
+vcmpbfp 25, 2, 0
+vcmpbfp. 3, 15, 23
+vcmpbfp. 0, 18, 6
+vcmpbfp. 17, 0, 0
+vcmpbfp. 0, 10, 17
+vcmpeqfp 24, 0, 12
+vcmpeqfp 0, 20, 8
+vcmpeqfp 18, 0, 8
+vcmpeqfp 29, 26, 14
+vcmpeqfp. 11, 25, 23
+vcmpeqfp. 18, 19, 26
+vcmpeqfp. 22, 27, 0
+vcmpeqfp. 20, 0, 13
+vcmpequb 11, 0, 0
+vcmpequb 10, 0, 0
+vcmpequb 23, 14, 0
+vcmpequb 0, 30, 7
+vcmpequb. 11, 0, 20
+vcmpequb. 21, 25, 0
+vcmpequb. 0, 7, 0
+vcmpequb. 13, 12, 13
+vcmpequd 26, 29, 0
+vcmpequd 0, 11, 30
+vcmpequd 1, 21, 0
+vcmpequd 18, 16, 0
+vcmpequd. 21, 23, 9
+vcmpequd. 22, 0, 0
+vcmpequd. 19, 28, 0
+vcmpequd. 14, 14, 16
+vcmpequh 0, 7, 0
+vcmpequh 2, 0, 12
+vcmpequh 3, 0, 30
+vcmpequh 0, 10, 15
+vcmpequh. 6, 18, 30
+vcmpequh. 17, 5, 26
+vcmpequh. 26, 0, 0
+vcmpequh. 8, 16, 30
+vcmpequq 21, 0, 7
+vcmpequq 3, 0, 0
+vcmpequq 0, 0, 19
+vcmpequq 11, 0, 27
+vcmpequq. 30, 0, 0
+vcmpequq. 0, 0, 2
+vcmpequq. 23, 0, 3
+vcmpequq. 10, 18, 0
+vcmpequw 0, 0, 9
+vcmpequw 0, 0, 30
+vcmpequw 3, 20, 0
+vcmpequw 22, 31, 0
+vcmpequw. 0, 18, 0
+vcmpequw. 0, 30, 0
+vcmpequw. 16, 0, 0
+vcmpequw. 0, 5, 0
+vcmpgefp 0, 20, 2
+vcmpgefp 12, 0, 0
+vcmpgefp 25, 8, 0
+vcmpgefp 23, 0, 21
+vcmpgefp. 22, 9, 12
+vcmpgefp. 24, 0, 15
+vcmpgefp. 0, 28, 30
+vcmpgefp. 16, 0, 30
+vcmpgtfp 31, 0, 0
+vcmpgtfp 1, 0, 5
+vcmpgtfp 0, 0, 1
+vcmpgtfp 0, 9, 18
+vcmpgtfp. 0, 30, 4
+vcmpgtfp. 28, 19, 0
+vcmpgtfp. 0, 26, 29
+vcmpgtfp. 25, 4, 19
+vcmpgtsb 11, 0, 0
+vcmpgtsb 31, 0, 0
+vcmpgtsb 0, 0, 20
+vcmpgtsb 0, 11, 0
+vcmpgtsb. 0, 0, 14
+vcmpgtsb. 0, 3, 6
+vcmpgtsb. 14, 6, 0
+vcmpgtsb. 20, 0, 3
+vcmpgtsd 8, 0, 25
+vcmpgtsd 0, 0, 18
+vcmpgtsd 3, 0, 2
+vcmpgtsd 0, 0, 13
+vcmpgtsd. 0, 14, 11
+vcmpgtsd. 17, 4, 0
+vcmpgtsd. 0, 12, 7
+vcmpgtsd. 0, 22, 0
+vcmpgtsh 3, 0, 25
+vcmpgtsh 0, 0, 12
+vcmpgtsh 11, 0, 0
+vcmpgtsh 1, 17, 0
+vcmpgtsh. 0, 3, 0
+vcmpgtsh. 24, 11, 14
+vcmpgtsh. 0, 27, 20
+vcmpgtsh. 0, 22, 0
+vcmpgtsq 1, 31, 29
+vcmpgtsq 0, 26, 0
+vcmpgtsq 19, 18, 31
+vcmpgtsq 18, 3, 0
+vcmpgtsq. 5, 0, 23
+vcmpgtsq. 23, 0, 19
+vcmpgtsq. 30, 22, 0
+vcmpgtsq. 0, 2, 22
+vcmpgtsw 5, 0, 21
+vcmpgtsw 4, 30, 0
+vcmpgtsw 25, 0, 27
+vcmpgtsw 18, 8, 0
+vcmpgtsw. 13, 31, 0
+vcmpgtsw. 0, 7, 27
+vcmpgtsw. 0, 12, 15
+vcmpgtsw. 27, 0, 0
+vcmpgtub 0, 29, 19
+vcmpgtub 0, 0, 30
+vcmpgtub 23, 22, 0
+vcmpgtub 17, 0, 0
+vcmpgtub. 23, 0, 7
+vcmpgtub. 0, 0, 23
+vcmpgtub. 18, 16, 0
+vcmpgtub. 29, 0, 0
+vcmpgtud 5, 0, 0
+vcmpgtud 13, 15, 0
+vcmpgtud 0, 8, 14
+vcmpgtud 0, 14, 30
+vcmpgtud. 22, 0, 2
+vcmpgtud. 0, 0, 11
+vcmpgtud. 0, 8, 21
+vcmpgtud. 30, 27, 0
+vcmpgtuh 0, 31, 0
+vcmpgtuh 0, 11, 0
+vcmpgtuh 2, 7, 0
+vcmpgtuh 0, 0, 10
+vcmpgtuh. 0, 12, 30
+vcmpgtuh. 8, 7, 17
+vcmpgtuh. 0, 9, 0
+vcmpgtuh. 1, 0, 19
+vcmpgtuq 22, 5, 0
+vcmpgtuq 0, 0, 12
+vcmpgtuq 23, 0, 18
+vcmpgtuq 0, 25, 0
+vcmpgtuq. 13, 0, 26
+vcmpgtuq. 0, 3, 0
+vcmpgtuq. 2, 10, 0
+vcmpgtuq. 5, 0, 0
+vcmpgtuw 0, 31, 0
+vcmpgtuw 14, 14, 1
+vcmpgtuw 0, 10, 0
+vcmpgtuw 13, 11, 20
+vcmpgtuw. 0, 8, 18
+vcmpgtuw. 16, 22, 0
+vcmpgtuw. 0, 0, 15
+vcmpgtuw. 7, 0, 0
+vcmpneb 8, 9, 0
+vcmpneb 0, 28, 2
+vcmpneb 7, 0, 1
+vcmpneb 7, 0, 20
+vcmpneb. 9, 0, 29
+vcmpneb. 7, 0, 21
+vcmpneb. 12, 30, 0
+vcmpneb. 0, 28, 27
+vcmpneh 29, 0, 2
+vcmpneh 0, 23, 0
+vcmpneh 0, 4, 22
+vcmpneh 23, 0, 21
+vcmpneh. 0, 15, 4
+vcmpneh. 11, 25, 26
+vcmpneh. 0, 0, 7
+vcmpneh. 0, 0, 23
+vcmpnew 13, 27, 0
+vcmpnew 28, 0, 16
+vcmpnew 17, 24, 0
+vcmpnew 29, 9, 0
+vcmpnew. 12, 0, 0
+vcmpnew. 11, 16, 21
+vcmpnew. 24, 31, 0
+vcmpnew. 0, 0, 0
+vcmpnezb 4, 29, 0
+vcmpnezb 0, 16, 12
+vcmpnezb 0, 4, 23
+vcmpnezb 14, 6, 3
+vcmpnezb. 23, 23, 0
+vcmpnezb. 0, 19, 0
+vcmpnezb. 0, 0, 19
+vcmpnezb. 28, 24, 6
+vcmpnezh 0, 24, 17
+vcmpnezh 0, 26, 0
+vcmpnezh 0, 0, 4
+vcmpnezh 17, 0, 0
+vcmpnezh. 7, 0, 27
+vcmpnezh. 0, 17, 0
+vcmpnezh. 13, 0, 0
+vcmpnezh. 20, 22, 29
+vcmpnezw 19, 6, 0
+vcmpnezw 5, 0, 17
+vcmpnezw 21, 24, 0
+vcmpnezw 0, 22, 15
+vcmpnezw. 14, 6, 11
+vcmpnezw. 21, 7, 13
+vcmpnezw. 0, 6, 10
+vcmpnezw. 0, 6, 21
+vcmpsq 0, 15, 0
+vcmpsq 4, 0, 8
+vcmpsq 0, 3, 0
+vcmpsq 1, 0, 0
+vcmpuq 0, 13, 18
+vcmpuq 0, 9, 0
+vcmpuq 0, 14, 5
+vcmpuq 0, 0, 25
+vcntmbb 13, 21, 1
+vcntmbb 0, 20, 1
+vcntmbb 4, 0, 1
+vcntmbb 17, 0, 1
+vcntmbd 0, 25, 0
+vcntmbd 0, 25, 1
+vcntmbd 3, 0, 0
+vcntmbd 29, 21, 0
+vcntmbh 0, 24, 0
+vcntmbh 3, 6, 0
+vcntmbh 13, 27, 0
+vcntmbh 2, 22, 1
+vcntmbw 0, 0, 1
+vcntmbw 5, 4, 1
+vcntmbw 19, 29, 0
+vcntmbw 0, 18, 0
+vctsxs 0, 0, 3
+vctsxs 24, 16, 0
+vctsxs 31, 8, 0
+vctsxs 0, 31, 10
+vctuxs 28, 2, 10
+vctuxs 20, 14, 0
+vctuxs 30, 0, 29
+vctuxs 27, 20, 8
+vctzb 0, 0
+vctzb 0, 27
+vctzb 7, 11
+vctzd 0, 0
+vctzd 12, 0
+vctzdm 0, 13, 28
+vctzdm 27, 0, 1
+vctzdm 0, 0, 24
+vctzdm 0, 15, 0
+vctzh 3, 0
+vctzh 0, 0
+vctzlsbb 1, 0
+vctzlsbb 31, 0
+vctzlsbb 0, 13
+vctzlsbb 0, 16
+vctzw 10, 14
+vctzw 0, 28
+vctzw 0, 0
+vctzw 29, 0
+vdivesd 0, 19, 8
+vdivesd 31, 0, 7
+vdivesd 0, 12, 14
+vdivesd 0, 0, 17
+vdivesq 21, 19, 0
+vdivesq 5, 11, 0
+vdivesq 28, 1, 0
+vdivesq 10, 0, 20
+vdivesw 0, 5, 25
+vdivesw 0, 20, 29
+vdivesw 16, 0, 0
+vdivesw 31, 0, 0
+vdiveud 0, 0, 15
+vdiveud 1, 0, 26
+vdiveud 25, 6, 0
+vdiveud 22, 0, 21
+vdiveuq 29, 0, 0
+vdiveuq 4, 18, 0
+vdiveuq 8, 18, 0
+vdiveuq 0, 0, 29
+vdiveuw 11, 0, 9
+vdiveuw 3, 28, 0
+vdiveuw 19, 0, 0
+vdiveuw 7, 0, 18
+vdivsd 0, 0, 21
+vdivsd 0, 11, 6
+vdivsd 0, 0, 5
+vdivsd 20, 5, 0
+vdivsq 19, 0, 0
+vdivsq 20, 19, 11
+vdivsq 0, 30, 15
+vdivsq 10, 0, 26
+vdivsw 0, 28, 0
+vdivsw 3, 8, 0
+vdivsw 0, 22, 11
+vdivsw 0, 21, 15
+vdivud 6, 24, 9
+vdivud 0, 29, 22
+vdivud 29, 7, 0
+vdivud 13, 5, 0
+vdivuq 0, 25, 25
+vdivuq 9, 31, 19
+vdivuq 15, 21, 0
+vdivuq 23, 31, 3
+vdivuw 0, 5, 30
+vdivuw 0, 0, 22
+vdivuw 17, 18, 0
+vdivuw 24, 0, 21
+veqv 22, 7, 5
+veqv 0, 31, 0
+veqv 5, 0, 20
+veqv 0, 6, 22
+vexpandbm 14, 30
+vexpandbm 25, 17
+vexpandbm 6, 0
+vexpandbm 13, 0
+vexpanddm 0, 0
+vexpanddm 29, 0
+vexpanddm 0, 1
+vexpanddm 15, 31
+vexpandhm 0, 11
+vexpandhm 0, 0
+vexpandhm 28, 0
+vexpandhm 2, 0
+vexpandqm 0, 0
+vexpandqm 0, 4
+vexpandqm 0, 8
+vexpandqm 31, 20
+vexpandwm 31, 25
+vexpandwm 0, 0
+vexptefp 14, 0
+vexptefp 10, 30
+vexptefp 0, 8
+vexptefp 16, 0
+vextddvlx 0, 0, 21, 14
+vextddvlx 6, 0, 0, 27
+vextddvlx 3, 0, 0, 20
+vextddvlx 0, 0, 25, 22
+vextddvrx 0, 29, 25, 12
+vextddvrx 29, 0, 21, 6
+vextddvrx 10, 0, 4, 7
+vextddvrx 21, 10, 12, 15
+vextdubvlx 4, 0, 24, 8
+vextdubvlx 19, 0, 0, 17
+vextdubvlx 20, 21, 0, 6
+vextdubvlx 15, 0, 0, 27
+vextdubvrx 0, 29, 30, 20
+vextdubvrx 15, 15, 8, 1
+vextdubvrx 21, 0, 0, 30
+vextdubvrx 3, 14, 0, 28
+vextduhvlx 14, 0, 13, 27
+vextduhvlx 13, 13, 12, 11
+vextduhvlx 4, 1, 3, 28
+vextduhvlx 0, 31, 14, 5
+vextduhvrx 14, 2, 25, 15
+vextduhvrx 0, 0, 29, 12
+vextduhvrx 15, 29, 0, 12
+vextduhvrx 0, 10, 0, 31
+vextduwvlx 13, 0, 22, 28
+vextduwvlx 7, 23, 0, 20
+vextduwvlx 0, 0, 27, 17
+vextduwvlx 0, 2, 24, 0
+vextduwvrx 0, 30, 0, 28
+vextduwvrx 0, 0, 0, 24
+vextduwvrx 18, 29, 0, 9
+vextduwvrx 25, 14, 0, 6
+vextractbm 17, 23
+vextractbm 0, 0
+vextractbm 18, 8
+vextractbm 0, 3
+vextractd 0, 31, 0
+vextractd 0, 2, 0
+vextractd 0, 30, 2
+vextractd 28, 0, 0
+vextractdm 0, 22
+vextractdm 8, 8
+vextractdm 0, 0
+vextractdm 0, 1
+vextracthm 5, 0
+vextracthm 0, 0
+vextracthm 15, 16
+vextracthm 6, 0
+vextractqm 0, 16
+vextractqm 0, 12
+vextractqm 0, 17
+vextractqm 18, 0
+vextractub 0, 20, 0
+vextractub 25, 9, 0
+vextractub 0, 9, 0
+vextractub 11, 29, 9
+vextractuh 9, 0, 0
+vextractuh 0, 14, 0
+vextractuh 29, 0, 0
+vextractuh 0, 29, 0
+vextractuw 10, 19, 15
+vextractuw 0, 0, 1
+vextractuw 0, 19, 2
+vextractuw 0, 23, 0
+vextractwm 0, 13
+vextractwm 14, 17
+vextractwm 0, 0
+vextsb2d 29, 0
+vextsb2d 0, 9
+vextsb2d 21, 0
+vextsb2d 0, 30
+vextsb2w 12, 28
+vextsb2w 20, 0
+vextsb2w 22, 5
+vextsb2w 0, 0
+vextsd2q 0, 7
+vextsd2q 0, 0
+vextsd2q 22, 0
+vextsh2d 29, 13
+vextsh2d 0, 0
+vextsh2w 15, 0
+vextsh2w 0, 0
+vextsw2d 15, 0
+vextsw2d 0, 31
+vextsw2d 16, 26
+vextublx 10, 16, 0
+vextublx 0, 7, 0
+vextublx 0, 25, 22
+vextublx 0, 28, 23
+vextubrx 0, 0, 11
+vextubrx 0, 31, 0
+vextubrx 0, 5, 8
+vextubrx 4, 25, 16
+vextuhlx 5, 10, 0
+vextuhlx 9, 0, 25
+vextuhlx 0, 30, 0
+vextuhlx 0, 22, 22
+vextuhrx 9, 0, 0
+vextuhrx 0, 20, 29
+vextuhrx 0, 29, 23
+vextuhrx 0, 18, 10
+vextuwlx 31, 0, 24
+vextuwlx 11, 19, 9
+vextuwlx 6, 7, 0
+vextuwlx 5, 14, 8
+vextuwrx 29, 0, 2
+vextuwrx 20, 2, 24
+vextuwrx 10, 17, 25
+vextuwrx 0, 29, 21
+vgbbd 1, 0
+vgbbd 0, 13
+vgbbd 12, 30
+vgbbd 16, 0
+vgnb 0, 19, 0
+vgnb 21, 0, 0
+vgnb 0, 18, 2
+vgnb 0, 0, 5
+vinsblx 0, 28, 0
+vinsblx 0, 0, 15
+vinsblx 0, 21, 0
+vinsblx 5, 10, 0
+vinsbrx 28, 13, 18
+vinsbrx 14, 0, 17
+vinsbrx 13, 1, 0
+vinsbrx 11, 12, 12
+vinsbvlx 0, 1, 0
+vinsbvlx 0, 6, 7
+vinsbvlx 24, 1, 0
+vinsbvlx 0, 0, 4
+vinsbvrx 0, 3, 1
+vinsbvrx 0, 23, 0
+vinsbvrx 9, 8, 0
+vinsbvrx 0, 12, 20
+vinsd 0, 30, 12
+vinsd 9, 0, 14
+vinsd 24, 0, 7
+vinsd 0, 23, 0
+vinsdlx 12, 9, 9
+vinsdlx 0, 20, 23
+vinsdlx 0, 14, 2
+vinsdlx 29, 25, 0
+vinsdrx 3, 29, 11
+vinsdrx 23, 28, 0
+vinsdrx 0, 13, 0
+vinsdrx 24, 1, 0
+vinsertb 0, 30, 7
+vinsertb 0, 10, 3
+vinsertb 21, 1, 3
+vinsertb 19, 13, 0
+vinsertd 0, 20, 0
+vinsertd 18, 22, 0
+vinsertd 18, 10, 9
+vinsertd 0, 0, 12
+vinserth 0, 5, 0
+vinserth 30, 21, 4
+vinserth 24, 0, 0
+vinserth 9, 0, 0
+vinsertw 25, 23, 0
+vinsertw 15, 24, 0
+vinsertw 4, 0, 2
+vinsertw 1, 0, 1
+vinshlx 0, 0, 1
+vinshlx 0, 26, 23
+vinshlx 0, 20, 10
+vinshlx 19, 21, 0
+vinshrx 13, 14, 15
+vinshrx 0, 0, 0
+vinshrx 4, 0, 11
+vinshrx 22, 0, 4
+vinshvlx 0, 8, 17
+vinshvlx 22, 0, 0
+vinshvlx 21, 0, 11
+vinshvlx 29, 0, 7
+vinshvrx 0, 24, 22
+vinshvrx 10, 0, 3
+vinshvrx 16, 0, 19
+vinshvrx 0, 11, 21
+vinsw 21, 0, 14
+vinsw 20, 0, 0
+vinsw 0, 24, 5
+vinsw 5, 0, 0
+vinswlx 15, 28, 29
+vinswlx 0, 0, 11
+vinswlx 0, 0, 8
+vinswlx 0, 14, 11
+vinswrx 4, 0, 0
+vinswrx 0, 0, 4
+vinswrx 0, 2, 21
+vinswrx 9, 0, 0
+vinswvlx 0, 31, 1
+vinswvlx 3, 0, 0
+vinswvlx 27, 0, 3
+vinswvlx 23, 0, 14
+vinswvrx 24, 28, 23
+vinswvrx 0, 4, 23
+vinswvrx 0, 11, 0
+vinswvrx 23, 0, 25
+vlogefp 0, 14
+vlogefp 0, 26
+vlogefp 0, 25
+vlogefp 16, 0
+vmaddfp 5, 23, 31, 0
+vmaddfp 0, 8, 19, 22
+vmaddfp 0, 2, 16, 0
+vmaddfp 0, 19, 17, 21
+vmaxfp 12, 0, 5
+vmaxfp 0, 23, 0
+vmaxfp 18, 0, 18
+vmaxfp 2, 0, 0
+vmaxsb 0, 9, 0
+vmaxsb 22, 0, 23
+vmaxsb 0, 0, 14
+vmaxsb 10, 14, 11
+vmaxsd 31, 19, 24
+vmaxsd 0, 24, 18
+vmaxsd 0, 7, 0
+vmaxsd 0, 28, 17
+vmaxsh 0, 0, 21
+vmaxsh 11, 14, 11
+vmaxsh 18, 10, 0
+vmaxsh 4, 0, 0
+vmaxsw 0, 16, 0
+vmaxsw 0, 0, 24
+vmaxsw 26, 9, 29
+vmaxsw 0, 0, 2
+vmaxub 0, 19, 8
+vmaxub 30, 0, 22
+vmaxub 23, 26, 0
+vmaxub 27, 0, 21
+vmaxud 29, 26, 6
+vmaxud 0, 2, 3
+vmaxud 5, 21, 0
+vmaxud 0, 4, 0
+vmaxuh 10, 9, 0
+vmaxuh 16, 0, 17
+vmaxuh 10, 11, 26
+vmaxuh 0, 5, 17
+vmaxuw 5, 19, 0
+vmaxuw 10, 0, 5
+vmaxuw 0, 0, 22
+vmaxuw 0, 3, 17
+vmhaddshs 0, 28, 0, 11
+vmhaddshs 0, 0, 14, 5
+vmhaddshs 0, 0, 27, 12
+vmhaddshs 0, 12, 27, 19
+vmhraddshs 0, 17, 0, 27
+vmhraddshs 7, 0, 9, 23
+vmhraddshs 7, 0, 13, 3
+vmhraddshs 0, 8, 10, 21
+vminfp 15, 18, 28
+vminfp 16, 0, 0
+vminfp 3, 0, 0
+vminfp 28, 29, 0
+vminsb 0, 16, 0
+vminsb 25, 18, 11
+vminsb 9, 0, 0
+vminsb 0, 0, 5
+vminsd 9, 0, 17
+vminsd 24, 26, 4
+vminsd 25, 3, 19
+vminsd 0, 1, 0
+vminsh 0, 19, 0
+vminsh 10, 0, 8
+vminsh 8, 0, 12
+vminsh 0, 26, 24
+vminsw 0, 24, 4
+vminsw 0, 2, 4
+vminsw 0, 26, 20
+vminsw 0, 23, 23
+vminub 0, 0, 15
+vminub 31, 0, 30
+vminub 23, 22, 0
+vminub 18, 29, 0
+vminud 5, 9, 0
+vminud 18, 26, 28
+vminud 30, 0, 29
+vminud 0, 31, 23
+vminuh 18, 0, 9
+vminuh 0, 0, 6
+vminuh 0, 0, 28
+vminuh 13, 0, 0
+vminuw 13, 0, 0
+vminuw 5, 0, 0
+vminuw 0, 11, 0
+vminuw 18, 0, 10
+vmladduhm 7, 0, 8, 2
+vmladduhm 0, 27, 17, 21
+vmladduhm 15, 9, 18, 20
+vmladduhm 0, 9, 5, 2
+vmodsd 4, 0, 0
+vmodsd 2, 0, 24
+vmodsd 0, 0, 4
+vmodsd 28, 0, 22
+vmodsq 21, 14, 0
+vmodsq 0, 30, 17
+vmodsq 0, 0, 17
+vmodsq 7, 30, 0
+vmodsw 9, 0, 0
+vmodsw 0, 2, 0
+vmodsw 4, 0, 4
+vmodsw 0, 17, 0
+vmodud 29, 0, 21
+vmodud 6, 6, 0
+vmodud 0, 28, 0
+vmodud 13, 0, 6
+vmoduq 16, 13, 8
+vmoduq 16, 0, 0
+vmoduq 0, 15, 10
+vmoduq 3, 12, 0
+vmoduw 0, 2, 31
+vmoduw 0, 0, 6
+vmoduw 0, 25, 15
+vmoduw 6, 0, 23
+vmr 17, 0
+vmr 11, 0
+vmr 23, 0
+vmr 6, 0
+vmrgew 15, 12, 14
+vmrgew 25, 20, 0
+vmrgew 0, 31, 13
+vmrgew 0, 18, 0
+vmrghb 0, 16, 3
+vmrghb 16, 0, 30
+vmrghb 7, 0, 2
+vmrghb 16, 10, 13
+vmrghh 10, 16, 0
+vmrghh 0, 22, 13
+vmrghh 10, 0, 0
+vmrghh 0, 7, 0
+vmrghw 0, 22, 0
+vmrghw 0, 0, 14
+vmrghw 21, 1, 23
+vmrghw 0, 19, 13
+vmrglb 16, 11, 14
+vmrglb 0, 13, 0
+vmrglb 17, 24, 2
+vmrglb 24, 0, 0
+vmrglh 0, 0, 2
+vmrglh 28, 23, 0
+vmrglh 0, 20, 0
+vmrglh 17, 22, 0
+vmrglw 28, 0, 0
+vmrglw 0, 12, 0
+vmrglw 4, 4, 22
+vmrglw 20, 0, 9
+vmrgow 22, 0, 7
+vmrgow 0, 0, 31
+vmrgow 0, 29, 25
+vmrgow 26, 0, 0
+vmsumcud 20, 7, 0, 26
+vmsumcud 24, 23, 0, 16
+vmsumcud 0, 0, 14, 12
+vmsumcud 29, 0, 15, 20
+vmsummbm 0, 21, 24, 12
+vmsummbm 23, 21, 0, 29
+vmsummbm 0, 0, 7, 13
+vmsummbm 0, 0, 2, 3
+vmsumshm 4, 31, 31, 0
+vmsumshm 16, 12, 31, 10
+vmsumshm 22, 27, 28, 16
+vmsumshm 25, 0, 9, 31
+vmsumshs 21, 0, 15, 3
+vmsumshs 11, 0, 0, 3
+vmsumshs 14, 0, 3, 6
+vmsumshs 29, 18, 8, 26
+vmsumubm 11, 0, 0, 4
+vmsumubm 19, 18, 15, 12
+vmsumubm 24, 15, 6, 23
+vmsumubm 28, 14, 0, 4
+vmsumudm 0, 28, 20, 14
+vmsumudm 13, 0, 0, 6
+vmsumudm 0, 3, 16, 6
+vmsumudm 5, 1, 13, 12
+vmsumuhm 0, 15, 0, 7
+vmsumuhm 18, 4, 31, 16
+vmsumuhm 9, 0, 10, 10
+vmsumuhm 0, 10, 11, 22
+vmsumuhs 7, 0, 7, 18
+vmsumuhs 22, 0, 28, 12
+vmsumuhs 10, 0, 26, 12
+vmsumuhs 0, 0, 30, 2
+vmul10cuq 3, 24
+vmul10cuq 26, 0
+vmul10cuq 16, 0
+vmul10cuq 22, 0
+vmul10ecuq 21, 0, 9
+vmul10ecuq 16, 0, 25
+vmul10ecuq 0, 25, 26
+vmul10ecuq 16, 0, 0
+vmul10euq 23, 0, 23
+vmul10euq 20, 0, 0
+vmul10euq 11, 27, 0
+vmul10euq 11, 0, 7
+vmul10uq 0, 8
+vmul10uq 6, 12
+vmul10uq 29, 0
+vmul10uq 25, 0
+vmulesb 0, 10, 16
+vmulesb 29, 2, 21
+vmulesb 0, 17, 28
+vmulesb 13, 22, 21
+vmulesd 17, 0, 10
+vmulesd 0, 29, 0
+vmulesd 12, 2, 0
+vmulesd 15, 27, 22
+vmulesh 7, 28, 4
+vmulesh 31, 0, 14
+vmulesh 27, 0, 11
+vmulesh 0, 0, 1
+vmulesw 28, 17, 0
+vmulesw 19, 13, 0
+vmulesw 28, 11, 1
+vmulesw 20, 0, 22
+vmuleub 3, 0, 31
+vmuleub 24, 2, 9
+vmuleub 30, 22, 17
+vmuleub 28, 21, 0
+vmuleud 28, 0, 13
+vmuleud 28, 1, 16
+vmuleud 0, 0, 28
+vmuleud 19, 0, 0
+vmuleuh 19, 0, 19
+vmuleuh 0, 1, 30
+vmuleuh 7, 0, 15
+vmuleuh 12, 27, 28
+vmuleuw 0, 22, 22
+vmuleuw 21, 0, 30
+vmuleuw 0, 0, 9
+vmuleuw 0, 26, 12
+vmulhsd 5, 5, 4
+vmulhsd 25, 2, 30
+vmulhsd 0, 27, 0
+vmulhsd 27, 0, 1
+vmulhsw 16, 2, 0
+vmulhsw 21, 3, 0
+vmulhsw 0, 0, 3
+vmulhsw 27, 0, 0
+vmulhud 0, 0, 4
+vmulhud 0, 26, 19
+vmulhud 23, 4, 8
+vmulhud 29, 0, 5
+vmulhuw 8, 12, 18
+vmulhuw 30, 23, 0
+vmulhuw 0, 0, 1
+vmulhuw 4, 3, 24
+vmulld 31, 19, 0
+vmulld 18, 22, 0
+vmulld 0, 1, 23
+vmulld 0, 0, 12
+vmulosb 2, 0, 16
+vmulosb 0, 22, 0
+vmulosb 7, 0, 24
+vmulosb 20, 5, 9
+vmulosd 22, 2, 18
+vmulosd 28, 25, 0
+vmulosd 0, 21, 17
+vmulosd 1, 24, 0
+vmulosh 6, 0, 17
+vmulosh 21, 0, 10
+vmulosh 7, 16, 0
+vmulosh 0, 23, 19
+vmulosw 25, 0, 0
+vmulosw 3, 0, 0
+vmulosw 12, 10, 0
+vmulosw 0, 24, 0
+vmuloub 19, 9, 0
+vmuloub 21, 0, 24
+vmuloub 29, 15, 30
+vmuloub 28, 0, 20
+vmuloud 17, 0, 0
+vmuloud 29, 30, 2
+vmuloud 30, 17, 10
+vmuloud 23, 13, 0
+vmulouh 26, 9, 0
+vmulouh 27, 20, 22
+vmulouh 0, 23, 17
+vmulouh 20, 17, 18
+vmulouw 0, 19, 0
+vmulouw 13, 15, 0
+vmulouw 23, 0, 29
+vmulouw 0, 21, 0
+vmuluwm 29, 7, 0
+vmuluwm 0, 12, 0
+vmuluwm 7, 0, 0
+vmuluwm 3, 6, 0
+vnand 10, 19, 0
+vnand 0, 25, 6
+vnand 0, 0, 2
+vnand 0, 0, 31
+vncipher 29, 26, 0
+vncipher 14, 0, 11
+vncipher 13, 0, 0
+vncipher 0, 4, 22
+vncipherlast 16, 0, 0
+vncipherlast 0, 0, 1
+vncipherlast 0, 22, 0
+vncipherlast 0, 0, 15
+vnegd 0, 11
+vnegd 4, 0
+vnegd 0, 0
+vnegd 14, 0
+vnegw 4, 12
+vnegw 2, 1
+vnegw 24, 0
+vnegw 0, 15
+vnmsubfp 16, 8, 24, 0
+vnmsubfp 15, 30, 0, 27
+vnmsubfp 27, 0, 19, 31
+vnmsubfp 22, 9, 21, 24
+vnor 0, 18, 12
+vnor 5, 17, 23
+vnor 0, 5, 4
+vnor 11, 14, 7
+vnot 10, 0
+vnot 3, 0
+vnot 20, 0
+vnot 19, 0
+vor 0, 0, 26
+vor 0, 20, 30
+vor 0, 16, 0
+vor 0, 0, 28
+vorc 0, 22, 5
+vorc 31, 28, 0
+vorc 4, 0, 11
+vorc 10, 0, 20
+vpdepd 0, 12, 0
+vpdepd 23, 0, 31
+vpdepd 0, 4, 9
+vpdepd 0, 19, 7
+vperm 0, 20, 18, 7
+vperm 10, 0, 8, 28
+vperm 0, 0, 26, 10
+vperm 5, 0, 29, 18
+vpermr 0, 0, 24, 2
+vpermr 0, 14, 3, 11
+vpermr 13, 0, 29, 24
+vpermr 0, 25, 11, 4
+vpermxor 10, 0, 0, 28
+vpermxor 26, 6, 19, 31
+vpermxor 25, 0, 24, 0
+vpermxor 22, 0, 26, 20
+vpextd 0, 18, 0
+vpextd 27, 23, 15
+vpextd 23, 12, 5
+vpextd 10, 23, 7
+vpkpx 0, 2, 0
+vpkpx 2, 2, 9
+vpkpx 9, 15, 0
+vpkpx 13, 0, 27
+vpksdss 0, 31, 31
+vpksdss 20, 13, 0
+vpksdss 0, 22, 9
+vpksdss 12, 13, 9
+vpksdus 0, 7, 0
+vpksdus 0, 13, 0
+vpksdus 0, 15, 0
+vpksdus 0, 0, 10
+vpkshss 9, 0, 0
+vpkshss 0, 0, 14
+vpkshss 28, 25, 0
+vpkshss 0, 0, 27
+vpkshus 0, 22, 24
+vpkshus 0, 10, 0
+vpkshus 10, 9, 28
+vpkshus 25, 0, 0
+vpkswss 0, 2, 30
+vpkswss 30, 10, 0
+vpkswss 12, 0, 27
+vpkswss 0, 6, 22
+vpkswus 0, 13, 6
+vpkswus 14, 0, 19
+vpkswus 28, 0, 31
+vpkswus 15, 0, 18
+vpkudum 8, 0, 26
+vpkudum 8, 27, 0
+vpkudum 14, 7, 0
+vpkudum 0, 22, 0
+vpkudus 28, 2, 12
+vpkudus 16, 2, 14
+vpkudus 0, 6, 7
+vpkudus 0, 22, 11
+vpkuhum 19, 0, 23
+vpkuhum 0, 5, 0
+vpkuhum 13, 27, 29
+vpkuhum 0, 0, 11
+vpkuhus 0, 9, 11
+vpkuhus 24, 0, 21
+vpkuhus 27, 21, 17
+vpkuhus 7, 8, 0
+vpkuwum 26, 24, 0
+vpkuwum 31, 28, 8
+vpkuwum 9, 0, 20
+vpkuwum 8, 0, 20
+vpkuwus 13, 8, 17
+vpkuwus 2, 0, 22
+vpkuwus 31, 0, 0
+vpkuwus 23, 0, 10
+vpmsumb 0, 0, 23
+vpmsumb 29, 6, 0
+vpmsumb 11, 9, 0
+vpmsumb 17, 12, 31
+vpmsumd 27, 0, 0
+vpmsumd 4, 25, 25
+vpmsumd 0, 24, 27
+vpmsumd 25, 0, 0
+vpmsumh 5, 8, 0
+vpmsumh 0, 3, 7
+vpmsumh 0, 5, 0
+vpmsumh 0, 8, 16
+vpmsumw 0, 0, 24
+vpmsumw 0, 0, 25
+vpmsumw 10, 22, 0
+vpmsumw 10, 8, 0
+vpopcntb 5, 20
+vpopcntb 13, 21
+vpopcntb 23, 16
+vpopcntb 0, 9
+vpopcntd 26, 13
+vpopcntd 27, 0
+vpopcntd 14, 0
+vpopcntd 31, 27
+vpopcnth 0, 0
+vpopcnth 14, 0
+vpopcnth 0, 20
+vpopcnth 10, 0
+vpopcntw 0, 10
+vpopcntw 10, 11
+vpopcntw 0, 15
+vpopcntw 0, 8
+vprtybd 10, 21
+vprtybd 15, 0
+vprtybd 0, 12
+vprtybq 26, 22
+vprtybq 0, 0
+vprtybq 31, 0
+vprtybq 0, 8
+vprtybw 11, 14
+vprtybw 0, 0
+vrefp 1, 0
+vrefp 31, 14
+vrefp 10, 0
+vrefp 26, 0
+vrfim 25, 0
+vrfim 0, 31
+vrfim 15, 0
+vrfim 8, 2
+vrfin 19, 9
+vrfin 0, 18
+vrfin 0, 24
+vrfin 0, 16
+vrfip 15, 0
+vrfip 0, 16
+vrfip 7, 30
+vrfip 0, 6
+vrfiz 0, 22
+vrfiz 18, 2
+vrfiz 7, 0
+vrfiz 29, 3
+vrlb 0, 0, 21
+vrlb 0, 19, 13
+vrlb 13, 0, 0
+vrlb 0, 15, 27
+vrld 8, 27, 0
+vrld 2, 22, 0
+vrld 0, 8, 9
+vrld 21, 30, 18
+vrldmi 12, 0, 0
+vrldmi 0, 0, 31
+vrldmi 18, 9, 0
+vrldmi 29, 9, 0
+vrldnm 5, 0, 0
+vrldnm 18, 0, 0
+vrldnm 0, 20, 2
+vrldnm 15, 0, 4
+vrlh 0, 17, 0
+vrlh 7, 0, 0
+vrlh 0, 0, 15
+vrlh 0, 5, 0
+vrlq 0, 9, 0
+vrlq 0, 22, 27
+vrlq 0, 20, 20
+vrlq 6, 6, 17
+vrlqmi 0, 0, 11
+vrlqmi 0, 30, 0
+vrlqmi 0, 20, 23
+vrlqmi 0, 0, 12
+vrlqnm 16, 0, 31
+vrlqnm 4, 0, 19
+vrlqnm 2, 17, 20
+vrlqnm 0, 0, 19
+vrlw 10, 23, 2
+vrlw 0, 23, 31
+vrlw 0, 14, 0
+vrlw 17, 28, 0
+vrlwmi 0, 25, 0
+vrlwmi 2, 5, 31
+vrlwmi 26, 6, 9
+vrlwmi 0, 0, 26
+vrlwnm 0, 10, 13
+vrlwnm 16, 0, 1
+vrlwnm 0, 4, 0
+vrlwnm 0, 8, 0
+vrsqrtefp 0, 16
+vrsqrtefp 6, 0
+vrsqrtefp 0, 5
+vrsqrtefp 29, 2
+vsbox 29, 0
+vsbox 17, 10
+vsbox 0, 7
+vsbox 25, 21
+vsel 0, 2, 0, 29
+vsel 23, 25, 0, 25
+vsel 0, 15, 20, 0
+vsel 1, 0, 25, 31
+vshasigmad 0, 0, 0, 9
+vshasigmad 0, 1, 1, 14
+vshasigmad 27, 0, 0, 0
+vshasigmad 0, 27, 0, 0
+vshasigmaw 17, 15, 0, 0
+vshasigmaw 8, 1, 1, 1
+vshasigmaw 4, 11, 0, 10
+vshasigmaw 0, 8, 0, 2
+vsl 31, 27, 0
+vsl 0, 5, 1
+vsl 0, 12, 0
+vsl 9, 0, 0
+vslb 21, 0, 0
+vslb 0, 0, 20
+vslb 16, 0, 28
+vslb 0, 0, 2
+vsld 6, 17, 13
+vsld 0, 9, 19
+vsld 0, 0, 29
+vsld 0, 0, 4
+vsldbi 15, 0, 1, 3
+vsldbi 0, 31, 6, 7
+vsldbi 0, 30, 2, 4
+vsldbi 26, 28, 17, 7
+vsldoi 14, 17, 0, 10
+vsldoi 7, 0, 0, 7
+vsldoi 0, 0, 23, 12
+vsldoi 0, 0, 26, 6
+vslh 0, 9, 6
+vslh 0, 0, 3
+vslh 0, 21, 6
+vslh 28, 0, 0
+vslo 19, 28, 0
+vslo 0, 0, 27
+vslo 9, 21, 0
+vslo 16, 14, 0
+vslq 0, 9, 26
+vslq 12, 2, 0
+vslq 19, 0, 19
+vslq 25, 0, 0
+vslv 16, 20, 0
+vslv 0, 27, 4
+vslv 0, 0, 5
+vslv 24, 9, 7
+vslw 12, 0, 6
+vslw 11, 25, 0
+vslw 0, 0, 23
+vslw 7, 17, 0
+vspltb 0, 30, 5
+vspltb 18, 0, 0
+vspltb 24, 5, 0
+vspltb 26, 22, 0
+vsplth 0, 25, 1
+vsplth 1, 0, 14
+vsplth 0, 29, 15
+vsplth 0, 0, 13
+vspltisb 5, 0
+vspltisb 12, 0
+vspltisb 9, 2
+vspltisb 0, 11
+vspltish 10, 0
+vspltish 0, 12
+vspltish 25, -11
+vspltish 27, -5
+vspltisw 0, 11
+vspltisw 13, 0
+vspltisw 0, -15
+vspltisw 30, -3
+vspltw 23, 0, 25
+vspltw 0, 0, 11
+vspltw 0, 6, 11
+vspltw 22, 26, 0
+vsr 0, 0, 17
+vsr 9, 23, 26
+vsr 20, 21, 3
+vsr 6, 0, 4
+vsrab 0, 19, 26
+vsrab 17, 0, 16
+vsrab 18, 0, 0
+vsrab 9, 29, 0
+vsrad 15, 0, 0
+vsrad 0, 30, 31
+vsrad 13, 11, 0
+vsrad 0, 7, 7
+vsrah 20, 0, 29
+vsrah 9, 28, 12
+vsrah 19, 0, 0
+vsrah 6, 0, 1
+vsraq 25, 4, 14
+vsraq 17, 8, 0
+vsraq 0, 15, 30
+vsraq 25, 16, 0
+vsraw 0, 16, 22
+vsraw 22, 0, 0
+vsraw 0, 19, 5
+vsraw 0, 18, 6
+vsrb 0, 30, 4
+vsrb 0, 0, 25
+vsrb 23, 25, 30
+vsrb 16, 0, 0
+vsrd 0, 0, 31
+vsrd 13, 6, 16
+vsrd 0, 0, 30
+vsrd 8, 0, 0
+vsrdbi 25, 2, 17, 2
+vsrdbi 5, 0, 23, 0
+vsrdbi 0, 10, 0, 5
+vsrdbi 0, 0, 13, 1
+vsrh 0, 4, 3
+vsrh 20, 0, 0
+vsrh 2, 0, 0
+vsrh 17, 11, 7
+vsro 0, 26, 7
+vsro 5, 31, 0
+vsro 27, 0, 0
+vsro 2, 0, 16
+vsrq 26, 9, 0
+vsrq 0, 0, 5
+vsrq 18, 0, 2
+vsrq 0, 12, 3
+vsrv 0, 9, 3
+vsrv 10, 0, 0
+vsrv 0, 0, 8
+vsrv 6, 0, 5
+vsrw 0, 0, 12
+vsrw 3, 8, 22
+vsrw 18, 27, 0
+vsrw 0, 29, 23
+vstribl 23, 0
+vstribl 0, 13
+vstribl 0, 24
+vstribl 9, 18
+vstribl. 12, 13
+vstribl. 20, 0
+vstribl. 16, 13
+vstribl. 15, 0
+vstribr 0, 0
+vstribr. 0, 22
+vstribr. 0, 28
+vstribr. 24, 0
+vstrihl 0, 15
+vstrihl 28, 8
+vstrihl 23, 0
+vstrihl 25, 29
+vstrihl. 0, 0
+vstrihl. 29, 0
+vstrihl. 0, 18
+vstrihr 4, 5
+vstrihr 12, 0
+vstrihr 4, 30
+vstrihr 2, 0
+vstrihr. 0, 0
+vstrihr. 0, 15
+vstrihr. 29, 4
+vstrihr. 0, 11
+vsubcuq 0, 19, 19
+vsubcuq 8, 30, 0
+vsubcuq 0, 26, 0
+vsubcuq 17, 3, 0
+vsubcuw 5, 29, 28
+vsubcuw 0, 20, 17
+vsubcuw 0, 3, 0
+vsubcuw 19, 13, 10
+vsubecuq 0, 26, 28, 4
+vsubecuq 0, 19, 0, 27
+vsubecuq 0, 28, 13, 4
+vsubecuq 0, 27, 10, 8
+vsubeuqm 31, 0, 0, 13
+vsubeuqm 0, 21, 13, 12
+vsubeuqm 0, 11, 30, 8
+vsubeuqm 27, 0, 7, 19
+vsubfp 20, 31, 0
+vsubfp 1, 15, 0
+vsubfp 26, 0, 0
+vsubfp 0, 4, 0
+vsubsbs 30, 1, 21
+vsubsbs 3, 0, 7
+vsubsbs 0, 0, 29
+vsubsbs 11, 0, 13
+vsubshs 0, 0, 0
+vsubshs 12, 0, 0
+vsubshs 3, 0, 0
+vsubshs 0, 10, 0
+vsubsws 0, 29, 17
+vsubsws 28, 0, 27
+vsubsws 5, 4, 0
+vsubsws 0, 26, 22
+vsububm 31, 29, 1
+vsububm 0, 6, 29
+vsububm 30, 23, 0
+vsububm 0, 3, 0
+vsububs 4, 13, 13
+vsububs 0, 18, 20
+vsububs 0, 8, 0
+vsububs 3, 30, 0
+vsubudm 6, 29, 0
+vsubudm 0, 31, 0
+vsubudm 29, 3, 0
+vsubudm 0, 5, 25
+vsubuhm 1, 0, 12
+vsubuhm 4, 0, 9
+vsubuhm 0, 8, 0
+vsubuhm 30, 16, 0
+vsubuhs 7, 0, 13
+vsubuhs 11, 17, 12
+vsubuhs 14, 9, 17
+vsubuhs 23, 9, 23
+vsubuqm 18, 11, 24
+vsubuqm 12, 0, 3
+vsubuqm 0, 6, 10
+vsubuqm 0, 0, 0
+vsubuwm 0, 0, 24
+vsubuwm 0, 18, 30
+vsubuwm 21, 19, 25
+vsubuwm 0, 0, 29
+vsubuws 30, 0, 14
+vsubuws 5, 0, 9
+vsubuws 11, 0, 27
+vsubuws 28, 29, 11
+vsum2sws 6, 0, 0
+vsum2sws 0, 22, 21
+vsum2sws 31, 0, 0
+vsum2sws 22, 4, 0
+vsum4sbs 18, 25, 0
+vsum4sbs 15, 20, 13
+vsum4sbs 0, 0, 7
+vsum4sbs 28, 29, 0
+vsum4shs 10, 0, 0
+vsum4shs 13, 3, 28
+vsum4shs 0, 31, 0
+vsum4shs 30, 14, 31
+vsum4ubs 30, 28, 0
+vsum4ubs 0, 1, 30
+vsum4ubs 9, 0, 0
+vsum4ubs 5, 6, 0
+vsumsws 0, 2, 11
+vsumsws 0, 26, 5
+vsumsws 15, 0, 25
+vsumsws 0, 9, 25
+vucmprhb 25, 14, 0
+vucmprhb 5, 18, 0
+vucmprhb 24, 0, 2
+vucmprhb 22, 0, 22
+vucmprhh 0, 0, 7
+vucmprhh 0, 12, 2
+vucmprhh 2, 19, 0
+vucmprhh 24, 0, 30
+vucmprhn 27, 0, 10
+vucmprhn 21, 29, 6
+vucmprhn 9, 0, 18
+vucmprhn 30, 10, 22
+vucmprlb 0, 15, 0
+vucmprlb 13, 21, 0
+vucmprlb 10, 0, 20
+vucmprlb 24, 28, 3
+vucmprlh 7, 0, 18
+vucmprlh 11, 0, 18
+vucmprlh 0, 0, 25
+vucmprlh 6, 28, 0
+vucmprln 23, 0, 0
+vucmprln 0, 10, 0
+vucmprln 20, 25, 19
+vucmprln 19, 0, 7
+vupkhpx 14, 10
+vupkhpx 7, 23
+vupkhpx 26, 0
+vupkhpx 0, 24
+vupkhsb 0, 11
+vupkhsb 24, 6
+vupkhsb 0, 30
+vupkhsb 9, 15
+vupkhsh 28, 10
+vupkhsh 11, 0
+vupkhsh 17, 25
+vupkhsh 17, 0
+vupkhsntob 15, 26
+vupkhsntob 26, 0
+vupkhsntob 3, 0
+vupkhsntob 0, 5
+vupkhsw 9, 25
+vupkhsw 13, 24
+vupkhsw 0, 16
+vupkhsw 0, 11
+vupkint4tobf16 29, 0, 2
+vupkint4tobf16 0, 0, 1
+vupkint4tobf16 18, 25, 2
+vupkint4tobf16 0, 31, 3
+vupkint4tofp32 0, 27, 0
+vupkint4tofp32 14, 0, 5
+vupkint4tofp32 0, 0, 3
+vupkint4tofp32 0, 23, 3
+vupkint8tobf16 0, 22, 0
+vupkint8tobf16 0, 23, 1
+vupkint8tobf16 0, 29, 0
+vupkint8tobf16 4, 19, 1
+vupkint8tofp32 0, 15, 2
+vupkint8tofp32 0, 11, 1
+vupkint8tofp32 21, 6, 1
+vupkint8tofp32 3, 2, 0
+vupklpx 2, 24
+vupklpx 28, 2
+vupklpx 9, 0
+vupklpx 10, 5
+vupklsb 15, 0
+vupklsb 28, 27
+vupklsb 7, 20
+vupklsb 14, 9
+vupklsh 10, 21
+vupklsh 26, 4
+vupklsh 18, 0
+vupklsh 0, 20
+vupklsntob 11, 25
+vupklsntob 0, 29
+vupklsntob 13, 0
+vupklsntob 24, 0
+vupklsw 28, 23
+vupklsw 0, 6
+vupklsw 0, 22
+vupklsw 0, 28
+vxor 4, 8, 16
+vxor 9, 0, 17
+vxor 0, 15, 25
+vxor 8, 7, 7
+wait 3
+wait
+waitrsv
+wrtee 9
+wrtee 18
+wrtee 16
+wrtee 17
+wrteei 1
+wrteei 0
+xnop
+xor 0, 3, 0
+xor 25, 0, 8
+xor 6, 0, 9
+xor 18, 24, 0
+xor. 4, 1, 5
+xor. 4, 16, 0
+xor. 0, 0, 7
+xor. 0, 16, 0
+xori 0, 0, 15359
+xori 0, 26, 72
+xori 7, 27, 2608
+xori 25, 17, 28456
+xoris 2, 22, 2075
+xoris 0, 20, 196
+xoris 0, 14, 22490
+xoris 6, 0, 36632
+xsabsdp 40, 49
+xsabsdp 7, 0
+xsabsdp 0, 41
+xsabsdp 17, 21
+xsabsqp 24, 9
+xsabsqp 28, 8
+xsabsqp 0, 4
+xsabsqp 0, 28
+xsaddaddsuqm 10, 0, 51
+xsaddaddsuqm 60, 6, 32
+xsaddaddsuqm 34, 0, 21
+xsaddaddsuqm 47, 33, 32
+xsaddadduqm 4, 0, 39
+xsaddadduqm 42, 0, 0
+xsaddadduqm 32, 48, 42
+xsaddadduqm 32, 5, 31
+xsadddp 54, 44, 7
+xsadddp 0, 56, 46
+xsadddp 24, 32, 49
+xsadddp 21, 0, 36
+xsaddqp 2, 8, 5
+xsaddqp 10, 4, 0
+xsaddqp 31, 0, 0
+xsaddqp 4, 11, 0
+xsaddqpo 21, 0, 0
+xsaddqpo 18, 19, 0
+xsaddqpo 29, 11, 0
+xsaddqpo 8, 0, 0
+xsaddsp 6, 60, 55
+xsaddsp 32, 0, 10
+xsaddsp 7, 6, 1
+xsaddsp 23, 32, 12
+xsaddsubsuqm 31, 55, 0
+xsaddsubsuqm 0, 3, 15
+xsaddsubsuqm 46, 0, 50
+xsaddsubsuqm 32, 0, 33
+xsaddsubuqm 58, 17, 31
+xsaddsubuqm 0, 45, 32
+xsaddsubuqm 45, 31, 0
+xsaddsubuqm 19, 46, 60
+xscmpeqdp 18, 49, 45
+xscmpeqdp 0, 26, 3
+xscmpeqdp 17, 58, 45
+xscmpeqdp 0, 0, 8
+xscmpeqqp 12, 11, 2
+xscmpeqqp 27, 22, 0
+xscmpeqqp 3, 21, 5
+xscmpeqqp 9, 0, 14
+xscmpexpdp 0, 22, 0
+xscmpexpdp 0, 0, 24
+xscmpexpdp 3, 0, 18
+xscmpexpdp 0, 10, 0
+xscmpexpqp 0, 24, 25
+xscmpexpqp 0, 0, 17
+xscmpexpqp 0, 12, 15
+xscmpexpqp 0, 0, 7
+xscmpgedp 44, 0, 46
+xscmpgedp 53, 14, 4
+xscmpgedp 11, 9, 50
+xscmpgedp 32, 0, 18
+xscmpgeqp 28, 2, 16
+xscmpgeqp 6, 31, 27
+xscmpgeqp 0, 0, 20
+xscmpgeqp 0, 0, 8
+xscmpgtdp 37, 28, 25
+xscmpgtdp 8, 0, 14
+xscmpgtdp 6, 19, 32
+xscmpgtdp 32, 5, 32
+xscmpgtqp 9, 0, 9
+xscmpgtqp 7, 15, 0
+xscmpgtqp 0, 0, 30
+xscmpgtqp 11, 19, 0
+xscmpodp 6, 53, 0
+xscmpodp 0, 32, 58
+xscmpodp 0, 47, 0
+xscmpodp 0, 13, 5
+xscmpoqp 0, 15, 15
+xscmpoqp 0, 17, 0
+xscmpoqp 0, 0, 22
+xscmpoqp 0, 16, 23
+xscmpudp 0, 13, 0
+xscmpudp 0, 56, 0
+xscmpudp 0, 0, 59
+xscmpudp 0, 51, 0
+xscmpuqp 7, 0, 31
+xscmpuqp 0, 0, 26
+xscmpuqp 0, 6, 0
+xscmpuqp 0, 4, 12
+xscpsgndp 47, 7, 0
+xscpsgndp 39, 32, 27
+xscpsgndp 32, 55, 10
+xscpsgndp 28, 38, 22
+xscpsgnqp 9, 3, 0
+xscpsgnqp 0, 0, 7
+xscpsgnqp 0, 27, 0
+xscpsgnqp 0, 19, 0
+xscvdphp 0, 32
+xscvdphp 15, 0
+xscvdphp 0, 0
+xscvdphp 47, 0
+xscvdpqp 14, 8
+xscvdpqp 0, 0
+xscvdpqp 0, 10
+xscvdpsp 62, 32
+xscvdpsp 33, 43
+xscvdpsp 57, 32
+xscvdpsp 26, 34
+xscvdpspn 0, 6
+xscvdpspn 14, 2
+xscvdpspn 33, 32
+xscvdpspn 37, 6
+xscvdpsxds 32, 60
+xscvdpsxds 2, 0
+xscvdpsxds 34, 10
+xscvdpsxds 0, 17
+xscvdpsxws 28, 32
+xscvdpsxws 31, 22
+xscvdpsxws 43, 32
+xscvdpsxws 52, 14
+xscvdpuxds 20, 32
+xscvdpuxds 24, 5
+xscvdpuxds 28, 35
+xscvdpuxds 0, 40
+xscvdpuxws 0, 36
+xscvdpuxws 31, 8
+xscvdpuxws 2, 13
+xscvdpuxws 32, 44
+xscvhpdp 0, 32
+xscvhpdp 52, 58
+xscvhpdp 35, 19
+xscvhpdp 0, 9
+xscvqpdp 26, 24
+xscvqpdp 14, 26
+xscvqpdp 0, 0
+xscvqpdpo 5, 3
+xscvqpdpo 0, 30
+xscvqpdpo 0, 0
+xscvqpdpo 0, 20
+xscvqpsdz 29, 0
+xscvqpsdz 0, 0
+xscvqpsdz 13, 0
+xscvqpsdz 7, 0
+xscvqpsqz 26, 31
+xscvqpsqz 0, 28
+xscvqpswz 0, 10
+xscvqpswz 16, 30
+xscvqpswz 0, 18
+xscvqpswz 0, 0
+xscvqpudz 0, 8
+xscvqpudz 8, 0
+xscvqpudz 0, 0
+xscvqpudz 0, 16
+xscvqpuqz 15, 22
+xscvqpuqz 5, 0
+xscvqpuqz 29, 0
+xscvqpuqz 11, 0
+xscvqpuwz 7, 0
+xscvqpuwz 0, 0
+xscvqpuwz 22, 0
+xscvqpuwz 7, 27
+xscvsdqp 0, 6
+xscvsdqp 0, 7
+xscvsdqp 0, 24
+xscvspdp 15, 40
+xscvspdp 0, 53
+xscvspdp 31, 7
+xscvspdp 32, 4
+xscvspdpn 39, 3
+xscvspdpn 0, 2
+xscvspdpn 20, 15
+xscvspdpn 51, 0
+xscvsqqp 26, 15
+xscvsqqp 11, 0
+xscvsqqp 23, 22
+xscvsxddp 32, 8
+xscvsxddp 39, 31
+xscvsxddp 0, 52
+xscvsxddp 34, 33
+xscvsxdsp 0, 62
+xscvsxdsp 10, 22
+xscvsxdsp 40, 0
+xscvsxdsp 32, 37
+xscvudqp 0, 16
+xscvudqp 14, 0
+xscvudqp 18, 14
+xscvuqqp 0, 28
+xscvuqqp 0, 12
+xscvuqqp 23, 6
+xscvuqqp 3, 0
+xscvuxddp 6, 32
+xscvuxddp 34, 45
+xscvuxddp 13, 40
+xscvuxddp 25, 5
+xscvuxdsp 44, 9
+xscvuxdsp 9, 32
+xscvuxdsp 45, 60
+xscvuxdsp 63, 0
+xsdivdp 30, 0, 46
+xsdivdp 0, 32, 15
+xsdivdp 0, 41, 0
+xsdivdp 55, 46, 0
+xsdivqp 17, 0, 0
+xsdivqp 0, 30, 10
+xsdivqp 0, 20, 0
+xsdivqp 1, 13, 0
+xsdivqpo 22, 4, 6
+xsdivqpo 1, 28, 0
+xsdivqpo 0, 0, 25
+xsdivqpo 0, 9, 0
+xsdivsp 30, 0, 2
+xsdivsp 56, 40, 0
+xsdivsp 0, 55, 37
+xsdivsp 16, 57, 32
+xsiexpdp 27, 0, 31
+xsiexpdp 0, 15, 25
+xsiexpdp 7, 31, 0
+xsiexpdp 0, 6, 0
+xsiexpqp 20, 21, 0
+xsiexpqp 11, 13, 0
+xsiexpqp 21, 30, 16
+xsiexpqp 22, 0, 0
+xsmaddadp 0, 32, 44
+xsmaddadp 57, 0, 63
+xsmaddadp 0, 44, 4
+xsmaddadp 0, 24, 32
+xsmaddasp 26, 12, 22
+xsmaddasp 40, 6, 32
+xsmaddasp 19, 27, 0
+xsmaddasp 7, 2, 59
+xsmaddmdp 63, 32, 40
+xsmaddmdp 57, 57, 0
+xsmaddmdp 33, 47, 38
+xsmaddmdp 25, 29, 17
+xsmaddmsp 37, 9, 32
+xsmaddmsp 31, 38, 44
+xsmaddmsp 62, 32, 0
+xsmaddmsp 0, 56, 0
+xsmaddqp 28, 20, 0
+xsmaddqp 0, 1, 29
+xsmaddqp 31, 16, 0
+xsmaddqp 0, 13, 9
+xsmaddqpo 2, 3, 4
+xsmaddqpo 0, 21, 16
+xsmaddqpo 20, 25, 10
+xsmaddqpo 31, 0, 22
+xsmaxcdp 31, 0, 61
+xsmaxcdp 0, 28, 43
+xsmaxcdp 24, 27, 29
+xsmaxcdp 0, 52, 32
+xsmaxcqp 0, 0, 4
+xsmaxcqp 16, 0, 0
+xsmaxcqp 0, 22, 2
+xsmaxcqp 8, 0, 0
+xsmaxdp 34, 0, 52
+xsmaxdp 0, 20, 0
+xsmaxdp 50, 5, 32
+xsmaxdp 7, 18, 0
+xsmaxjdp 56, 11, 42
+xsmaxjdp 32, 40, 0
+xsmaxjdp 0, 56, 32
+xsmaxjdp 3, 62, 0
+xsmerge2t1uqm 0, 38, 55
+xsmerge2t1uqm 61, 38, 32
+xsmerge2t1uqm 29, 53, 16
+xsmerge2t1uqm 39, 59, 54
+xsmerge2t2uqm 30, 32, 21
+xsmerge2t2uqm 0, 34, 32
+xsmerge2t2uqm 23, 32, 12
+xsmerge2t2uqm 61, 1, 31
+xsmerge2t3uqm 35, 28, 36
+xsmerge2t3uqm 27, 17, 0
+xsmerge2t3uqm 11, 60, 38
+xsmerge2t3uqm 32, 2, 50
+xsmerge3t1uqm 32, 44, 0
+xsmerge3t1uqm 26, 36, 0
+xsmerge3t1uqm 12, 31, 0
+xsmerge3t1uqm 62, 7, 59
+xsmincdp 44, 33, 32
+xsmincdp 40, 0, 32
+xsmincdp 60, 53, 63
+xsmincdp 32, 47, 32
+xsmincqp 0, 2, 8
+xsmincqp 25, 0, 21
+xsmincqp 0, 29, 0
+xsmincqp 0, 0, 2
+xsmindp 50, 0, 6
+xsmindp 29, 32, 13
+xsmindp 36, 38, 0
+xsmindp 52, 32, 0
+xsminjdp 0, 32, 26
+xsminjdp 6, 0, 41
+xsminjdp 32, 32, 45
+xsminjdp 51, 0, 60
+xsmsubadp 32, 5, 49
+xsmsubadp 32, 23, 32
+xsmsubadp 32, 32, 16
+xsmsubadp 37, 5, 0
+xsmsubasp 32, 32, 53
+xsmsubasp 32, 32, 1
+xsmsubasp 61, 32, 48
+xsmsubasp 36, 0, 40
+xsmsubmdp 36, 0, 35
+xsmsubmdp 47, 37, 32
+xsmsubmdp 39, 16, 0
+xsmsubmdp 60, 19, 40
+xsmsubmsp 20, 32, 0
+xsmsubmsp 32, 0, 29
+xsmsubmsp 42, 35, 32
+xsmsubmsp 32, 32, 42
+xsmsubqp 6, 5, 0
+xsmsubqp 30, 6, 25
+xsmsubqp 9, 0, 24
+xsmsubqp 0, 2, 0
+xsmsubqpo 14, 31, 0
+xsmsubqpo 27, 19, 13
+xsmsubqpo 20, 28, 0
+xsmsubqpo 0, 1, 21
+xsmuldp 32, 54, 23
+xsmuldp 46, 32, 4
+xsmuldp 15, 0, 32
+xsmuldp 0, 0, 16
+xsmulqp 0, 4, 23
+xsmulqp 5, 0, 27
+xsmulqp 30, 10, 6
+xsmulqp 0, 13, 3
+xsmulqpo 0, 0, 29
+xsmulqpo 30, 19, 0
+xsmulqpo 23, 26, 0
+xsmulqpo 0, 23, 0
+xsmulsp 9, 35, 32
+xsmulsp 15, 6, 37
+xsmulsp 24, 32, 7
+xsmulsp 33, 63, 62
+xsnabsdp 5, 24
+xsnabsdp 31, 63
+xsnabsdp 32, 52
+xsnabsdp 52, 48
+xsnabsqp 0, 30
+xsnabsqp 5, 0
+xsnabsqp 22, 22
+xsnabsqp 8, 0
+xsnegdp 5, 28
+xsnegdp 16, 1
+xsnegdp 28, 0
+xsnegdp 60, 11
+xsnegqp 1, 0
+xsnegqp 10, 0
+xsnegqp 0, 31
+xsnegqp 10, 30
+xsnmaddadp 13, 18, 3
+xsnmaddadp 46, 32, 32
+xsnmaddadp 32, 28, 24
+xsnmaddadp 50, 0, 34
+xsnmaddasp 5, 19, 32
+xsnmaddasp 32, 33, 26
+xsnmaddasp 56, 10, 63
+xsnmaddasp 45, 45, 0
+xsnmaddmdp 25, 63, 51
+xsnmaddmdp 5, 45, 8
+xsnmaddmdp 0, 25, 40
+xsnmaddmdp 32, 62, 9
+xsnmaddmsp 0, 25, 32
+xsnmaddmsp 0, 5, 49
+xsnmaddmsp 26, 32, 55
+xsnmaddmsp 55, 0, 32
+xsnmaddqp 0, 30, 0
+xsnmaddqp 29, 0, 9
+xsnmaddqp 0, 26, 10
+xsnmaddqp 23, 4, 0
+xsnmaddqpo 23, 0, 23
+xsnmaddqpo 1, 15, 0
+xsnmaddqpo 23, 0, 0
+xsnmaddqpo 3, 0, 21
+xsnmsubadp 1, 0, 62
+xsnmsubadp 48, 53, 32
+xsnmsubadp 36, 28, 0
+xsnmsubadp 0, 63, 0
+xsnmsubasp 48, 34, 18
+xsnmsubasp 0, 13, 32
+xsnmsubasp 30, 60, 0
+xsnmsubasp 21, 40, 14
+xsnmsubmdp 22, 32, 0
+xsnmsubmdp 53, 54, 52
+xsnmsubmdp 8, 62, 0
+xsnmsubmdp 31, 0, 38
+xsnmsubmsp 57, 32, 31
+xsnmsubmsp 60, 32, 0
+xsnmsubmsp 0, 3, 32
+xsnmsubmsp 58, 0, 32
+xsnmsubqp 7, 7, 7
+xsnmsubqp 12, 0, 0
+xsnmsubqp 0, 0, 10
+xsnmsubqp 5, 0, 14
+xsnmsubqpo 0, 7, 4
+xsnmsubqpo 0, 26, 31
+xsnmsubqpo 14, 3, 0
+xsnmsubqpo 0, 0, 4
+xsrdpi 43, 27
+xsrdpi 50, 8
+xsrdpi 54, 25
+xsrdpi 52, 53
+xsrdpic 2, 8
+xsrdpic 2, 32
+xsrdpic 56, 36
+xsrdpic 26, 9
+xsrdpim 46, 32
+xsrdpim 7, 32
+xsrdpim 34, 37
+xsrdpim 61, 58
+xsrdpip 8, 43
+xsrdpip 50, 40
+xsrdpip 0, 19
+xsrdpip 32, 17
+xsrdpiz 0, 52
+xsrdpiz 17, 38
+xsrdpiz 32, 3
+xsrdpiz 5, 31
+xsrebase2t1uqm 56, 0, 33
+xsrebase2t1uqm 42, 32, 16
+xsrebase2t1uqm 18, 62, 0
+xsrebase2t1uqm 32, 47, 6
+xsrebase2t2uqm 13, 17, 17
+xsrebase2t2uqm 32, 6, 0
+xsrebase2t2uqm 57, 25, 13
+xsrebase2t2uqm 50, 0, 42
+xsrebase2t3uqm 28, 28, 0
+xsrebase2t3uqm 15, 32, 0
+xsrebase2t3uqm 32, 0, 39
+xsrebase2t3uqm 0, 63, 46
+xsrebase2t4uqm 32, 32, 31
+xsrebase2t4uqm 49, 0, 36
+xsrebase2t4uqm 58, 9, 32
+xsrebase2t4uqm 43, 0, 47
+xsrebase3t1uqm 29, 32, 62
+xsrebase3t1uqm 45, 46, 53
+xsrebase3t1uqm 30, 46, 12
+xsrebase3t1uqm 32, 5, 32
+xsrebase3t2uqm 42, 32, 17
+xsrebase3t2uqm 43, 32, 36
+xsrebase3t2uqm 45, 0, 14
+xsrebase3t2uqm 3, 54, 30
+xsrebase3t3uqm 11, 0, 2
+xsrebase3t3uqm 32, 38, 0
+xsrebase3t3uqm 26, 32, 3
+xsrebase3t3uqm 28, 0, 42
+xsredp 52, 32
+xsredp 32, 59
+xsredp 63, 26
+xsredp 52, 0
+xsresp 0, 63
+xsresp 0, 40
+xsresp 3, 32
+xsresp 46, 30
+xsrqpi 0, 21, 0, 0
+xsrqpi 0, 6, 0, 1
+xsrqpi 0, 0, 18, 3
+xsrqpi 1, 17, 2, 0
+xsrqpix 0, 21, 26, 2
+xsrqpix 0, 0, 3, 1
+xsrqpix 0, 0, 25, 2
+xsrqpix 1, 13, 17, 1
+xsrqpxp 0, 26, 0, 1
+xsrqpxp 0, 21, 0, 0
+xsrqpxp 0, 23, 0, 0
+xsrqpxp 0, 0, 27, 0
+xsrsp 46, 11
+xsrsp 14, 12
+xsrsp 14, 0
+xsrsp 12, 0
+xsrsqrtedp 54, 6
+xsrsqrtedp 27, 55
+xsrsqrtedp 62, 0
+xsrsqrtedp 31, 0
+xsrsqrtesp 25, 58
+xsrsqrtesp 48, 6
+xsrsqrtesp 52, 0
+xsrsqrtesp 23, 4
+xssqrtdp 17, 39
+xssqrtdp 0, 61
+xssqrtdp 56, 0
+xssqrtdp 32, 2
+xssqrtqp 0, 7
+xssqrtqp 0, 0
+xssqrtqp 0, 18
+xssqrtqp 24, 0
+xssqrtqpo 6, 30
+xssqrtqpo 0, 28
+xssqrtqpo 0, 0
+xssqrtqpo 25, 8
+xssqrtsp 40, 37
+xssqrtsp 25, 63
+xssqrtsp 3, 0
+xssqrtsp 4, 0
+xssubdp 18, 42, 0
+xssubdp 12, 33, 50
+xssubdp 26, 0, 34
+xssubdp 21, 48, 30
+xssubqp 0, 8, 0
+xssubqp 0, 6, 0
+xssubqp 2, 0, 16
+xssubqp 13, 10, 0
+xssubqpo 25, 0, 0
+xssubqpo 8, 0, 0
+xssubqpo 13, 0, 17
+xssubqpo 0, 3, 9
+xssubsp 22, 28, 0
+xssubsp 33, 0, 32
+xssubsp 12, 0, 48
+xssubsp 32, 16, 0
+xstdivdp 4, 33, 32
+xstdivdp 0, 6, 35
+xstdivdp 0, 9, 32
+xstdivdp 2, 32, 48
+xstsqrtdp 0, 51
+xstsqrtdp 0, 31
+xstsqrtdp 5, 11
+xstsqrtdp 1, 56
+xststdcdp 0, 39, 16
+xststdcdp 0, 63, 20
+xststdcdp 0, 30, 23
+xststdcdp 7, 22, 112
+xststdcqp 0, 20, 0
+xststdcqp 0, 0, 64
+xststdcqp 0, 28, 0
+xststdcqp 7, 30, 34
+xststdcsp 0, 55, 0
+xststdcsp 0, 15, 0
+xststdcsp 0, 18, 29
+xststdcsp 1, 0, 64
+xsxexpdp 0, 51
+xsxexpdp 8, 32
+xsxexpdp 6, 21
+xsxexpdp 11, 29
+xsxexpqp 3, 0
+xsxexpqp 0, 14
+xsxexpqp 12, 10
+xsxexpqp 0, 0
+xsxsigdp 18, 4
+xsxsigdp 17, 0
+xsxsigdp 0, 43
+xsxsigdp 14, 41
+xsxsigqp 0, 13
+xsxsigqp 0, 0
+xsxsigqp 6, 0
+xsxsigqp 13, 0
+xvabsdp 39, 0
+xvabsdp 55, 32
+xvabsdp 3, 24
+xvabsdp 3, 0
+xvabssp 32, 22
+xvabssp 24, 57
+xvabssp 0, 58
+xvabssp 19, 60
+xvadddp 35, 50, 32
+xvadddp 29, 43, 20
+xvadddp 33, 0, 45
+xvadddp 2, 53, 22
+xvaddsp 32, 61, 0
+xvaddsp 0, 62, 14
+xvaddsp 0, 34, 61
+xvaddsp 18, 56, 42
+xvadduhm 32, 32, 37
+xvadduhm 7, 45, 29
+xvadduhm 32, 3, 32
+xvadduhm 37, 24, 0
+xvadduwm 53, 32, 10
+xvadduwm 33, 0, 30
+xvadduwm 0, 12, 32
+xvadduwm 27, 0, 40
+xvbf16ger2 3, 6, 0
+xvbf16ger2 0, 45, 12
+xvbf16ger2 0, 17, 0
+xvbf16ger2 4, 32, 32
+xvbf16ger2nn 0, 19, 15
+xvbf16ger2nn 0, 21, 54
+xvbf16ger2nn 0, 0, 22
+xvbf16ger2nn 0, 0, 14
+xvbf16ger2np 0, 32, 38
+xvbf16ger2np 4, 51, 21
+xvbf16ger2np 0, 55, 32
+xvbf16ger2np 0, 0, 13
+xvbf16ger2pn 0, 42, 32
+xvbf16ger2pn 5, 18, 32
+xvbf16ger2pn 5, 59, 0
+xvbf16ger2pn 0, 0, 47
+xvbf16ger2pp 0, 0, 19
+xvbf16ger2pp 2, 41, 0
+xvbf16ger2pp 0, 43, 57
+xvbf16ger2pp 5, 32, 32
+xvcmpeqdp 15, 42, 11
+xvcmpeqdp 32, 27, 53
+xvcmpeqdp 24, 54, 1
+xvcmpeqdp 32, 32, 12
+xvcmpeqdp. 21, 0, 40
+xvcmpeqdp. 0, 56, 39
+xvcmpeqdp. 0, 0, 26
+xvcmpeqdp. 46, 32, 61
+xvcmpeqsp 0, 36, 41
+xvcmpeqsp 33, 46, 34
+xvcmpeqsp 32, 25, 32
+xvcmpeqsp 32, 13, 32
+xvcmpeqsp. 37, 32, 50
+xvcmpeqsp. 0, 32, 33
+xvcmpeqsp. 60, 6, 32
+xvcmpeqsp. 33, 32, 32
+xvcmpgedp 27, 14, 32
+xvcmpgedp 32, 32, 57
+xvcmpgedp 32, 8, 32
+xvcmpgedp 10, 46, 43
+xvcmpgedp. 56, 32, 23
+xvcmpgedp. 32, 55, 54
+xvcmpgedp. 53, 0, 43
+xvcmpgedp. 60, 0, 29
+xvcmpgesp 30, 57, 19
+xvcmpgesp 0, 0, 48
+xvcmpgesp 61, 32, 32
+xvcmpgesp 8, 27, 5
+xvcmpgesp. 54, 13, 32
+xvcmpgesp. 0, 0, 0
+xvcmpgesp. 32, 36, 0
+xvcmpgesp. 44, 26, 32
+xvcmpgtdp 16, 0, 32
+xvcmpgtdp 0, 33, 47
+xvcmpgtdp 0, 32, 23
+xvcmpgtdp 8, 32, 43
+xvcmpgtdp. 41, 32, 12
+xvcmpgtdp. 32, 57, 22
+xvcmpgtdp. 32, 63, 16
+xvcmpgtdp. 39, 32, 9
+xvcmpgtsp 0, 49, 48
+xvcmpgtsp 0, 0, 57
+xvcmpgtsp 0, 62, 54
+xvcmpgtsp 28, 0, 26
+xvcmpgtsp. 32, 54, 33
+xvcmpgtsp. 32, 29, 32
+xvcmpgtsp. 32, 22, 0
+xvcmpgtsp. 29, 32, 9
+xvcpsgndp 37, 63, 32
+xvcpsgndp 55, 0, 10
+xvcpsgndp 62, 0, 2
+xvcpsgndp 32, 32, 25
+xvcpsgnsp 25, 30, 7
+xvcpsgnsp 60, 16, 0
+xvcpsgnsp 34, 32, 10
+xvcpsgnsp 15, 12, 28
+xvcvbf16spn 32, 0
+xvcvbf16spn 0, 7
+xvcvbf16spn 0, 32
+xvcvbf16spn 7, 32
+xvcvdpsp 31, 19
+xvcvdpsp 32, 57
+xvcvdpsp 21, 35
+xvcvdpsp 41, 29
+xvcvdpsxds 27, 32
+xvcvdpsxds 53, 12
+xvcvdpsxds 12, 60
+xvcvdpsxds 61, 0
+xvcvdpsxws 41, 32
+xvcvdpsxws 0, 24
+xvcvdpsxws 40, 33
+xvcvdpsxws 45, 32
+xvcvdpuxds 0, 5
+xvcvdpuxds 58, 17
+xvcvdpuxds 10, 37
+xvcvdpuxds 2, 17
+xvcvdpuxws 50, 32
+xvcvdpuxws 0, 52
+xvcvdpuxws 32, 60
+xvcvdpuxws 8, 62
+xvcvhpsp 0, 31
+xvcvhpsp 41, 0
+xvcvhpsp 0, 59
+xvcvhpsp 62, 31
+xvcvspbf16 5, 32
+xvcvspbf16 20, 46
+xvcvspbf16 47, 0
+xvcvspbf16 29, 32
+xvcvspdp 58, 17
+xvcvspdp 0, 19
+xvcvspdp 34, 7
+xvcvspdp 0, 27
+xvcvsphp 54, 32
+xvcvsphp 0, 0
+xvcvsphp 41, 56
+xvcvsphp 30, 0
+xvcvspsxds 0, 51
+xvcvspsxds 60, 22
+xvcvspsxds 1, 0
+xvcvspsxds 25, 59
+xvcvspsxws 52, 29
+xvcvspsxws 1, 32
+xvcvspsxws 0, 39
+xvcvspsxws 2, 0
+xvcvspuxds 37, 28
+xvcvspuxds 0, 3
+xvcvspuxds 0, 62
+xvcvspuxds 20, 32
+xvcvspuxws 2, 0
+xvcvspuxws 32, 33
+xvcvspuxws 32, 15
+xvcvspuxws 35, 32
+xvcvsxddp 25, 40
+xvcvsxddp 12, 22
+xvcvsxddp 59, 0
+xvcvsxddp 36, 26
+xvcvsxdsp 21, 27
+xvcvsxdsp 13, 51
+xvcvsxdsp 32, 45
+xvcvsxdsp 32, 23
+xvcvsxwdp 45, 30
+xvcvsxwdp 13, 0
+xvcvsxwdp 32, 21
+xvcvsxwdp 45, 32
+xvcvsxwsp 0, 9
+xvcvsxwsp 58, 32
+xvcvsxwsp 26, 32
+xvcvsxwsp 52, 32
+xvcvuxddp 39, 38
+xvcvuxddp 4, 16
+xvcvuxddp 63, 63
+xvcvuxddp 20, 26
+xvcvuxdsp 32, 43
+xvcvuxdsp 0, 27
+xvcvuxdsp 59, 27
+xvcvuxdsp 34, 39
+xvcvuxwdp 12, 37
+xvcvuxwdp 11, 0
+xvcvuxwdp 0, 21
+xvcvuxwdp 25, 45
+xvcvuxwsp 56, 33
+xvcvuxwsp 26, 46
+xvcvuxwsp 62, 32
+xvcvuxwsp 16, 48
+xvdivdp 45, 32, 0
+xvdivdp 0, 12, 0
+xvdivdp 0, 17, 61
+xvdivdp 0, 0, 29
+xvdivsp 59, 54, 32
+xvdivsp 32, 0, 38
+xvdivsp 48, 4, 32
+xvdivsp 40, 18, 44
+xvf16ger2 4, 60, 0
+xvf16ger2 2, 0, 30
+xvf16ger2 0, 41, 33
+xvf16ger2 0, 21, 47
+xvf16ger2nn 0, 38, 32
+xvf16ger2nn 0, 32, 0
+xvf16ger2nn 0, 14, 10
+xvf16ger2nn 0, 17, 4
+xvf16ger2np 0, 39, 39
+xvf16ger2np 0, 32, 57
+xvf16ger2np 0, 0, 5
+xvf16ger2np 0, 29, 0
+xvf16ger2pn 0, 0, 3
+xvf16ger2pn 0, 57, 32
+xvf16ger2pn 0, 33, 0
+xvf16ger2pn 0, 45, 0
+xvf16ger2pp 0, 53, 0
+xvf16ger2pp 3, 32, 0
+xvf16ger2pp 4, 29, 32
+xvf16ger2pp 0, 32, 58
+xvf32ger 0, 60, 0
+xvf32ger 0, 33, 29
+xvf32ger 0, 30, 0
+xvf32ger 0, 0, 47
+xvf32gernn 0, 32, 10
+xvf32gernn 0, 49, 32
+xvf32gernn 3, 0, 1
+xvf32gernn 6, 20, 32
+xvf32gernp 3, 2, 21
+xvf32gernp 7, 32, 32
+xvf32gernp 5, 32, 42
+xvf32gernp 4, 0, 16
+xvf32gerpn 0, 36, 32
+xvf32gerpn 2, 0, 55
+xvf32gerpn 1, 46, 54
+xvf32gerpn 0, 16, 0
+xvf32gerpp 7, 39, 0
+xvf32gerpp 0, 32, 16
+xvf32gerpp 0, 32, 36
+xvf32gerpp 0, 62, 35
+xvf64ger 3, 0, 38
+xvf64ger 0, 50, 0
+xvf64ger 0, 16, 46
+xvf64ger 0, 50, 32
+xvf64gernn 0, 14, 26
+xvf64gernn 0, 0, 5
+xvf64gernn 0, 16, 15
+xvf64gernn 0, 10, 57
+xvf64gernp 0, 0, 9
+xvf64gernp 0, 32, 4
+xvf64gernp 0, 48, 0
+xvf64gernp 0, 32, 42
+xvf64gerpn 0, 20, 17
+xvf64gerpn 0, 0, 58
+xvf64gerpn 5, 0, 32
+xvf64gerpn 0, 0, 32
+xvf64gerpp 2, 62, 44
+xvf64gerpp 0, 32, 30
+xvf64gerpp 0, 60, 63
+xvf64gerpp 4, 0, 0
+xvi16ger2 6, 32, 32
+xvi16ger2 0, 25, 32
+xvi16ger2 0, 36, 56
+xvi16ger2 2, 0, 0
+xvi16ger2pp 0, 10, 35
+xvi16ger2pp 0, 32, 55
+xvi16ger2pp 0, 58, 50
+xvi16ger2pp 0, 2, 49
+xvi16ger2s 0, 60, 10
+xvi16ger2s 0, 10, 7
+xvi16ger2s 0, 48, 32
+xvi16ger2s 0, 0, 16
+xvi16ger2spp 0, 8, 0
+xvi16ger2spp 1, 0, 0
+xvi16ger2spp 2, 32, 32
+xvi16ger2spp 0, 0, 20
+xvi4ger8 4, 12, 0
+xvi4ger8 0, 53, 11
+xvi4ger8 7, 54, 32
+xvi4ger8 2, 0, 16
+xvi4ger8pp 0, 60, 43
+xvi4ger8pp 0, 57, 0
+xvi4ger8pp 0, 22, 0
+xvi4ger8pp 0, 51, 62
+xvi8ger4 0, 0, 59
+xvi8ger4 4, 20, 32
+xvi8ger4 0, 34, 2
+xvi8ger4 1, 10, 0
+xvi8ger4pp 4, 0, 32
+xvi8ger4pp 0, 31, 53
+xvi8ger4pp 0, 35, 60
+xvi8ger4pp 4, 41, 32
+xvi8ger4spp 0, 10, 32
+xvi8ger4spp 0, 15, 7
+xvi8ger4spp 2, 0, 50
+xvi8ger4spp 0, 32, 23
+xviexpdp 20, 32, 32
+xviexpdp 0, 44, 39
+xviexpdp 5, 0, 39
+xviexpdp 29, 35, 0
+xviexpsp 32, 54, 25
+xviexpsp 57, 51, 63
+xviexpsp 36, 34, 14
+xviexpsp 24, 40, 0
+xvmaddadp 50, 32, 41
+xvmaddadp 61, 0, 59
+xvmaddadp 32, 32, 55
+xvmaddadp 13, 58, 43
+xvmaddasp 57, 2, 3
+xvmaddasp 54, 0, 59
+xvmaddasp 0, 24, 33
+xvmaddasp 0, 4, 34
+xvmaddmdp 29, 0, 32
+xvmaddmdp 28, 2, 32
+xvmaddmdp 11, 8, 32
+xvmaddmdp 0, 24, 0
+xvmaddmsp 54, 48, 41
+xvmaddmsp 32, 48, 43
+xvmaddmsp 0, 44, 55
+xvmaddmsp 15, 37, 23
+xvmaxdp 19, 58, 37
+xvmaxdp 49, 32, 0
+xvmaxdp 25, 0, 25
+xvmaxdp 32, 10, 32
+xvmaxsp 32, 5, 0
+xvmaxsp 32, 42, 0
+xvmaxsp 43, 37, 49
+xvmaxsp 44, 0, 55
+xvmindp 35, 0, 5
+xvmindp 60, 24, 0
+xvmindp 32, 27, 31
+xvmindp 0, 16, 28
+xvminsp 2, 0, 32
+xvminsp 32, 30, 0
+xvminsp 0, 30, 49
+xvminsp 19, 0, 32
+xvmovdp 62, 0
+xvmovdp 63, 32
+xvmovdp 0, 12
+xvmovdp 45, 0
+xvmovsp 12, 32
+xvmovsp 55, 32
+xvmovsp 40, 0
+xvmovsp 18, 32
+xvmsubadp 32, 33, 0
+xvmsubadp 24, 32, 59
+xvmsubadp 32, 16, 25
+xvmsubadp 0, 0, 61
+xvmsubasp 43, 16, 27
+xvmsubasp 32, 0, 35
+xvmsubasp 0, 23, 61
+xvmsubasp 32, 0, 57
+xvmsubmdp 28, 63, 32
+xvmsubmdp 62, 23, 0
+xvmsubmdp 0, 29, 0
+xvmsubmdp 28, 0, 15
+xvmsubmsp 39, 18, 0
+xvmsubmsp 32, 23, 0
+xvmsubmsp 30, 5, 32
+xvmsubmsp 63, 0, 62
+xvmuldp 0, 39, 0
+xvmuldp 63, 26, 1
+xvmuldp 0, 41, 17
+xvmuldp 0, 62, 0
+xvmulhsh 0, 0, 11
+xvmulhsh 46, 32, 13
+xvmulhsh 26, 0, 0
+xvmulhsh 32, 51, 37
+xvmulhsw 2, 10, 32
+xvmulhsw 32, 7, 0
+xvmulhsw 62, 62, 32
+xvmulhsw 61, 37, 32
+xvmulhuh 44, 32, 62
+xvmulhuh 8, 63, 34
+xvmulhuh 58, 30, 32
+xvmulhuh 32, 20, 0
+xvmulhuw 51, 45, 55
+xvmulhuw 32, 9, 32
+xvmulhuw 0, 0, 17
+xvmulhuw 4, 10, 0
+xvmulsp 40, 29, 12
+xvmulsp 49, 15, 32
+xvmulsp 32, 0, 41
+xvmulsp 29, 29, 44
+xvmuluhm 32, 10, 48
+xvmuluhm 45, 32, 33
+xvmuluhm 17, 32, 0
+xvmuluhm 28, 58, 32
+xvmuluwm 0, 24, 57
+xvmuluwm 18, 48, 60
+xvmuluwm 32, 62, 2
+xvmuluwm 43, 0, 0
+xvnabsdp 0, 20
+xvnabsdp 28, 47
+xvnabsdp 0, 9
+xvnabsdp 25, 32
+xvnabssp 0, 7
+xvnabssp 44, 0
+xvnabssp 3, 0
+xvnabssp 0, 17
+xvnegdp 12, 56
+xvnegdp 42, 52
+xvnegdp 26, 52
+xvnegdp 2, 47
+xvnegsp 49, 48
+xvnegsp 62, 31
+xvnegsp 0, 51
+xvnegsp 0, 62
+xvnmaddadp 58, 16, 14
+xvnmaddadp 36, 42, 9
+xvnmaddadp 0, 34, 32
+xvnmaddadp 32, 3, 32
+xvnmaddasp 54, 15, 32
+xvnmaddasp 32, 21, 32
+xvnmaddasp 28, 25, 0
+xvnmaddasp 16, 0, 0
+xvnmaddmdp 44, 10, 0
+xvnmaddmdp 38, 32, 44
+xvnmaddmdp 0, 22, 5
+xvnmaddmdp 0, 46, 0
+xvnmaddmsp 0, 31, 0
+xvnmaddmsp 42, 37, 20
+xvnmaddmsp 32, 63, 33
+xvnmaddmsp 54, 32, 0
+xvnmsubadp 32, 5, 32
+xvnmsubadp 32, 16, 62
+xvnmsubadp 47, 32, 32
+xvnmsubadp 41, 48, 32
+xvnmsubasp 61, 49, 0
+xvnmsubasp 32, 22, 18
+xvnmsubasp 34, 32, 58
+xvnmsubasp 48, 32, 12
+xvnmsubmdp 37, 60, 32
+xvnmsubmdp 32, 32, 48
+xvnmsubmdp 0, 57, 0
+xvnmsubmdp 11, 0, 0
+xvnmsubmsp 12, 58, 19
+xvnmsubmsp 0, 21, 25
+xvnmsubmsp 63, 59, 52
+xvnmsubmsp 32, 2, 42
+xvrdpi 6, 41
+xvrdpi 2, 42
+xvrdpi 48, 55
+xvrdpi 47, 55
+xvrdpic 54, 0
+xvrdpic 0, 51
+xvrdpic 32, 41
+xvrdpic 58, 62
+xvrdpim 59, 32
+xvrdpim 0, 8
+xvrdpim 27, 26
+xvrdpim 7, 2
+xvrdpip 25, 43
+xvrdpip 17, 10
+xvrdpip 20, 17
+xvrdpip 16, 60
+xvrdpiz 32, 31
+xvrdpiz 32, 53
+xvrdpiz 31, 25
+xvrdpiz 56, 32
+xvredp 41, 10
+xvredp 52, 32
+xvredp 59, 0
+xvredp 29, 0
+xvresp 38, 0
+xvresp 0, 38
+xvresp 0, 4
+xvresp 31, 29
+xvrlw 31, 0, 9
+xvrlw 50, 31, 33
+xvrlw 29, 14, 62
+xvrlw 29, 32, 0
+xvrspi 0, 20
+xvrspi 44, 37
+xvrspi 32, 43
+xvrspi 32, 4
+xvrspic 4, 49
+xvrspic 0, 58
+xvrspic 56, 8
+xvrspic 32, 32
+xvrspim 5, 51
+xvrspim 32, 54
+xvrspim 23, 51
+xvrspim 25, 23
+xvrspip 45, 1
+xvrspip 32, 60
+xvrspip 0, 9
+xvrspip 49, 0
+xvrspiz 32, 6
+xvrspiz 9, 32
+xvrspiz 58, 3
+xvrspiz 45, 7
+xvrsqrtedp 19, 52
+xvrsqrtedp 60, 0
+xvrsqrtedp 21, 5
+xvrsqrtedp 32, 42
+xvrsqrtesp 32, 51
+xvrsqrtesp 0, 1
+xvrsqrtesp 0, 43
+xvrsqrtesp 0, 45
+xvsqrtdp 24, 43
+xvsqrtdp 16, 51
+xvsqrtdp 0, 7
+xvsqrtdp 60, 17
+xvsqrtsp 60, 0
+xvsqrtsp 20, 49
+xvsqrtsp 38, 32
+xvsqrtsp 52, 32
+xvsubdp 37, 0, 46
+xvsubdp 46, 0, 32
+xvsubdp 8, 0, 54
+xvsubdp 19, 32, 32
+xvsubsp 51, 0, 1
+xvsubsp 18, 12, 46
+xvsubsp 45, 32, 56
+xvsubsp 32, 0, 25
+xvsubuhm 33, 0, 32
+xvsubuhm 4, 30, 61
+xvsubuhm 29, 0, 42
+xvsubuhm 11, 5, 48
+xvsubuwm 9, 0, 61
+xvsubuwm 34, 20, 32
+xvsubuwm 26, 18, 45
+xvsubuwm 35, 2, 32
+xvtdivdp 0, 14, 50
+xvtdivdp 4, 22, 16
+xvtdivdp 0, 0, 26
+xvtdivdp 6, 8, 32
+xvtdivsp 1, 62, 0
+xvtdivsp 3, 33, 32
+xvtdivsp 0, 23, 60
+xvtdivsp 0, 49, 25
+xvtlsbb 0, 32
+xvtlsbb 0, 4
+xvtsqrtdp 2, 2
+xvtsqrtdp 2, 58
+xvtsqrtdp 5, 32
+xvtsqrtdp 0, 1
+xvtsqrtsp 0, 14
+xvtsqrtsp 0, 12
+xvtsqrtsp 3, 32
+xvtsqrtsp 0, 9
+xvtstdcdp 32, 32, 80
+xvtstdcdp 48, 32, 64
+xvtstdcdp 0, 0, 119
+xvtstdcdp 36, 27, 53
+xvtstdcsp 26, 32, 89
+xvtstdcsp 0, 53, 64
+xvtstdcsp 50, 0, 119
+xvtstdcsp 0, 44, 0
+xvxexpdp 30, 32
+xvxexpdp 21, 0
+xvxexpdp 0, 40
+xvxexpdp 2, 37
+xvxexpsp 0, 27
+xvxexpsp 0, 23
+xvxexpsp 26, 32
+xvxexpsp 21, 0
+xvxsigdp 32, 39
+xvxsigdp 0, 43
+xvxsigdp 30, 32
+xvxsigdp 0, 32
+xvxsigsp 0, 39
+xvxsigsp 22, 2
+xvxsigsp 32, 32
+xvxsigsp 5, 32
+xxbrd 32, 0
+xxbrd 0, 7
+xxbrd 26, 63
+xxbrd 12, 12
+xxbrh 60, 32
+xxbrh 32, 2
+xxbrh 26, 60
+xxbrh 0, 0
+xxbrq 47, 57
+xxbrq 32, 42
+xxbrq 59, 13
+xxbrq 0, 36
+xxbrw 26, 30
+xxbrw 56, 32
+xxbrw 0, 38
+xxbrw 33, 0
+xxextractuw 32, 43, 12
+xxextractuw 0, 48, 0
+xxextractuw 40, 0, 0
+xxextractuw 32, 45, 0
+xxgenpcvbm 0, 18, 5
+xxgenpcvbm 26, 0, -1
+xxgenpcvbm 15, 9, 10
+xxgenpcvbm 5, 0, -3
+xxgenpcvdm 32, 0, -2
+xxgenpcvdm 0, 9, 0
+xxgenpcvdm 36, 0, 0
+xxgenpcvdm 55, 0, -10
+xxgenpcvhm 32, 26, 11
+xxgenpcvhm 63, 0, -13
+xxgenpcvhm 32, 3, -6
+xxgenpcvhm 22, 0, 0
+xxgenpcvwm 44, 2, -10
+xxgenpcvwm 32, 0, 6
+xxgenpcvwm 32, 1, 2
+xxgenpcvwm 47, 0, -7
+xxgfmul128gcm 11, 32, 32
+xxgfmul128gcm 32, 26, 32
+xxgfmul128gcm 25, 58, 38
+xxgfmul128gcm 49, 0, 27
+xxgfmul128xts 32, 58, 53
+xxgfmul128xts 32, 44, 32
+xxgfmul128xts 32, 53, 32
+xxgfmul128xts 0, 53, 59
+xxinsertw 0, 22, 0
+xxinsertw 22, 38, 0
+xxinsertw 35, 32, 0
+xxinsertw 16, 0, 0
+xxland 8, 32, 23
+xxland 5, 10, 24
+xxland 53, 48, 1
+xxland 62, 7, 0
+xxlandc 32, 3, 0
+xxlandc 46, 0, 0
+xxlandc 29, 34, 0
+xxlandc 56, 32, 29
+xxleqv 26, 32, 0
+xxleqv 32, 20, 32
+xxleqv 32, 0, 1
+xxleqv 0, 46, 43
+xxlnand 32, 15, 0
+xxlnand 32, 52, 57
+xxlnand 32, 43, 0
+xxlnand 0, 8, 56
+xxlnor 17, 17, 18
+xxlnor 30, 53, 32
+xxlnor 63, 32, 13
+xxlnor 54, 0, 14
+xxlor 32, 0, 56
+xxlor 12, 43, 0
+xxlor 32, 62, 1
+xxlor 32, 16, 32
+xxlorc 19, 32, 32
+xxlorc 6, 0, 27
+xxlorc 32, 0, 0
+xxlorc 0, 32, 34
+xxlxor 23, 0, 19
+xxlxor 40, 29, 0
+xxlxor 32, 12, 35
+xxlxor 0, 2, 58
+xxmfacc 5
+xxmfacc 2
+xxmfacc 0
+xxmfacc 6
+xxmrghd 32, 32, 33
+xxmrghd 13, 32, 28
+xxmrghd 38, 32, 22
+xxmrghd 32, 48, 0
+xxmrghw 59, 0, 14
+xxmrghw 15, 32, 0
+xxmrghw 24, 0, 63
+xxmrghw 14, 31, 0
+xxmrgld 53, 32, 0
+xxmrgld 0, 0, 39
+xxmrgld 7, 51, 0
+xxmrgld 53, 25, 6
+xxmrglw 18, 30, 1
+xxmrglw 11, 32, 0
+xxmrglw 32, 17, 47
+xxmrglw 27, 0, 18
+xxmulmul 32, 33, 20, 3
+xxmulmul 58, 32, 32, 0
+xxmulmul 52, 39, 55, 0
+xxmulmul 32, 32, 48, 2
+xxmulmulhiadd 52, 13, 4, 0, 0, 1
+xxmulmulhiadd 57, 32, 32, 1, 1, 1
+xxmulmulhiadd 3, 0, 0, 1, 1, 1
+xxmulmulhiadd 0, 38, 32, 0, 0, 0
+xxmulmulloadd 37, 44, 32, 1, 0
+xxmulmulloadd 32, 10, 30, 1, 0
+xxmulmulloadd 22, 0, 32, 0, 1
+xxmulmulloadd 0, 0, 47, 1, 1
+xxperm 18, 0, 32
+xxperm 59, 0, 44
+xxperm 0, 41, 6
+xxperm 46, 62, 0
+xxpermdi 22, 19, 35, 1
+xxpermdi 36, 3, 26, 2
+xxpermdi 29, 0, 13, 2
+xxpermdi 18, 19, 32, 1
+xxpermr 30, 32, 0
+xxpermr 0, 0, 49
+xxpermr 5, 0, 21
+xxpermr 63, 35, 0
+xxsel 0, 31, 27, 4
+xxsel 0, 13, 10, 3
+xxsel 32, 23, 11, 7
+xxsel 17, 62, 3, 61
+xxsldwi 32, 0, 50, 0
+xxsldwi 40, 0, 32, 0
+xxsldwi 34, 57, 38, 3
+xxsldwi 28, 17, 32, 2
+xxspltd 0, 23, 1
+xxspltd 18, 32, 0
+xxspltd 59, 32, 1
+xxspltd 27, 32, 0
+xxspltib 0, 11
+xxspltib 37, 64
+xxspltib 30, 159
+xxspltib 0, 29
+xxspltw 49, 32, 1
+xxspltw 32, 0, 0
+xxspltw 56, 4, 0
+xxspltw 37, 0, 0
+xxssumudm 7, 0, 32, 0
+xxssumudm 36, 24, 21, 0
+xxssumudm 63, 36, 0, 1
+xxssumudm 32, 31, 32, 0
+xxssumudmc 18, 32, 52, 0
+xxssumudmc 0, 48, 14, 0
+xxssumudmc 32, 60, 32, 0
+xxssumudmc 32, 7, 41, 0
+xxswapd 46, 0
+xxswapd 34, 0
+xxswapd 10, 0
+xxswapd 17, 52
