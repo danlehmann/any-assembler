@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use super::AArch64Target;
 use super::encode::{self, Val};
 use super::features::Features;
-use super::lexer::{Tok, Token};
+use super::lexer::{Radix, Tok, Token};
 use super::parser::{Bin, Cursor, Expr, Gpr, Insn, Kind, Operand, Stmt, parse};
 use crate::{AsmConfig, AsmError, AsmOutput, MAX_SECTION_SIZE, Section, Symbol};
 
@@ -74,9 +74,6 @@ struct Asm<'a> {
     hide_labels: std::cell::Cell<bool>,
     /// Values of resolved definitions (by statement index) and their expressions.
     memo: std::cell::RefCell<HashMap<usize, i128>>,
-    /// Bytes LLVM leaves out of the output after unit-sized alignment fills:
-    /// (section, offset, length).
-    trims: Vec<(usize, u64, u64)>,
     def_exprs: HashMap<usize, Expr>,
     /// `ldr Rt, =const` statements folded to `movz`: statement index to value.
     folded: HashMap<usize, i128>,
@@ -112,7 +109,6 @@ pub fn assemble(
         active: std::cell::RefCell::new(Vec::new()),
         hide_labels: std::cell::Cell::new(false),
         memo: std::cell::RefCell::new(HashMap::new()),
-        trims: Vec::new(),
         def_exprs: HashMap::new(),
         folded: HashMap::new(),
         globals: HashSet::new(),
@@ -214,7 +210,7 @@ fn eval_with(
     }
     let ev = |x: &Expr| eval_with(x, dot, sym, local, depth + 1);
     Ok(match e {
-        Expr::Const(v) => *v,
+        Expr::Const(v) | Expr::Lit(v, _) => *v,
         Expr::Dot => dot as i128,
         Expr::Symbol(s) => match sym(s) {
             Some(r) => r?,
@@ -581,6 +577,7 @@ impl Asm<'_> {
                 }
             }
         }
+        self.check_cycles(stmts)?;
         // Flush remaining pools at the end of their sections.
         for sec in 0..self.secs.len() {
             if !self.pools[sec].entries.is_empty() {
@@ -602,6 +599,73 @@ impl Asm<'_> {
                 let entries = self.flush_pool(sec, s)?;
                 self.flushed.insert(usize::MAX - sec, (sec, entries));
                 self.cur = save;
+            }
+        }
+        Ok(())
+    }
+
+    /// Reject definitions that depend on themselves, even when nothing uses them.
+    fn check_cycles(&self, stmts: &[Stmt]) -> Result<(), AsmError> {
+        let deps_of = |top: usize| -> Vec<usize> {
+            let mut deps = Vec::new();
+            let mut work = vec![&self.def_exprs[&top]];
+            while let Some(x) = work.pop() {
+                match x {
+                    Expr::Symbol(n) => {
+                        if let Some(defs) = self.equs.get(n) {
+                            let d = defs
+                                .iter()
+                                .rev()
+                                .find(|(i, _)| *i < top)
+                                .unwrap_or(&defs[0])
+                                .0;
+                            deps.push(d);
+                        }
+                    }
+                    Expr::Unary(_, y) | Expr::Reloc(_, y) => work.push(y),
+                    Expr::Binary(_, l, r) => {
+                        work.push(l);
+                        work.push(r);
+                    }
+                    _ => {}
+                }
+            }
+            deps.sort_unstable();
+            deps.dedup();
+            deps
+        };
+        let mut order: Vec<usize> = self.def_exprs.keys().copied().collect();
+        order.sort_unstable();
+        // 1 = on the current path, 2 = finished.
+        let mut state: HashMap<usize, u8> = HashMap::new();
+        for &root in &order {
+            if state.contains_key(&root) {
+                continue;
+            }
+            let mut frames = vec![(root, deps_of(root), 0usize)];
+            state.insert(root, 1);
+            while let Some(f) = frames.last_mut() {
+                if f.2 < f.1.len() {
+                    let d = f.1[f.2];
+                    f.2 += 1;
+                    match state.get(&d) {
+                        Some(1) => {
+                            let at = &stmts[d];
+                            return Err(err(
+                                at,
+                                "cyclic dependency: symbol is defined recursively",
+                            ));
+                        }
+                        Some(_) => {}
+                        None => {
+                            state.insert(d, 1);
+                            frames.push((d, deps_of(d), 0));
+                        }
+                    }
+                } else {
+                    state.insert(f.0, 2);
+                    frames.pop();
+                }
             }
         }
         Ok(())
@@ -896,15 +960,19 @@ impl Asm<'_> {
                     pad = 0;
                 }
                 let unit = align_unit(name);
-                // LLVM lays out the full padding, but for `.balignw`/`.balignl`
-                // (and `.p2alignw`/`.p2alignl`) it only emits whole fill units,
-                // except for NOP-filled code, so the bytes after the padding
-                // move down while symbols keep their laid-out addresses.
-                size = pad;
-                let emitted = pad / unit * unit;
-                if emitted != pad && (has_fill || !self.secs[self.cur].exec) {
-                    self.trims.push((self.cur, off + emitted, pad - emitted));
+                // LLVM lays out the full padding for `.balignw`/`.balignl` (and the
+                // `.p2align` forms) but emits only whole fill units, which breaks
+                // every later relocation; that case is an error here instead.
+                if !pad.is_multiple_of(unit) && (has_fill || !self.secs[self.cur].exec) {
+                    return Err(err(
+                        s,
+                        format!(
+                            "alignment padding of {pad} bytes is not a multiple of the \
+                             {unit}-byte fill value"
+                        ),
+                    ));
                 }
+                size = pad;
                 self.grow(size, s)?;
             }
             ".ltorg" | ".pool" => {
@@ -958,14 +1026,6 @@ impl Asm<'_> {
         for k in keys {
             let (sec, entries) = self.flushed[&k].clone();
             self.emit_pool(&entries, sec, &mut data[sec])?;
-        }
-        let mut trims = self.trims.clone();
-        trims.sort_unstable();
-        for &(sec, off, len) in trims.iter().rev() {
-            let (off, len) = (off as usize, len as usize);
-            if off + len <= data[sec].len() {
-                data[sec].drain(off..off + len);
-            }
         }
         let mut sections = Vec::new();
         for (sec, d) in self.secs.iter().zip(data) {
@@ -1348,22 +1408,30 @@ impl Cursor<'_> {
     /// Skip one data item (an expression or float literal); returns the float
     /// value when the item is a float literal.
     fn parse_data_item(&mut self, float: bool) -> Result<Option<f64>, AsmError> {
+        // Decimal integers are accepted as floats; LLVM rejects hexadecimal ones.
+        let int_val = |c: &Self, at: usize, v: i128| match c.toks[at].radix {
+            None => Ok(v as f64),
+            Some(Radix::Octal) => Ok(format!("{v:o}").parse::<u64>().map_or(0.0, |d| d as f64)),
+            Some(_) => Err(c.err("invalid floating point literal")),
+        };
         match (self.peek().cloned(), self.peek_at(1).cloned()) {
             (Some(Tok::Float(f)), _) => {
                 self.pos += 1;
                 Ok(Some(f))
             }
             (Some(Tok::Int(v)), _) if float => {
+                let f = int_val(self, self.pos, v)?;
                 self.pos += 1;
-                Ok(Some(v as f64))
+                Ok(Some(f))
             }
             (Some(Tok::Punct(c @ ('-' | '+'))), Some(Tok::Float(f))) => {
                 self.pos += 2;
                 Ok(Some(if c == '-' { -f } else { f }))
             }
             (Some(Tok::Punct(c @ ('-' | '+'))), Some(Tok::Int(v))) if float => {
+                let f = int_val(self, self.pos + 1, v)?;
                 self.pos += 2;
-                Ok(Some(if c == '-' { -(v as f64) } else { v as f64 }))
+                Ok(Some(if c == '-' { -f } else { f }))
             }
             _ if float => Err(self.err("invalid floating point literal")),
             _ => {

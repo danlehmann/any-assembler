@@ -35,6 +35,31 @@ pub enum Tok {
 pub struct Token {
     pub tok: Tok,
     pub col: usize,
+    /// For integer tokens spelled in hexadecimal or binary, which spelling.
+    pub radix: Option<Radix>,
+}
+
+/// How a non-decimal integer literal was spelled (LLVM treats them differently in `fmov`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Radix {
+    /// `0x...` (lower-case prefix).
+    Hex,
+    /// `0X...`, `0b...` or `0B...`.
+    Other,
+    /// A leading-zero literal (octal).
+    Octal,
+}
+
+fn radix_of(tok: &Tok, text: &str) -> Option<Radix> {
+    if !matches!(tok, Tok::Int(_)) || text.len() < 2 {
+        return None;
+    }
+    match &text[..2] {
+        "0x" => Some(Radix::Hex),
+        "0X" | "0b" | "0B" => Some(Radix::Other),
+        t if t.starts_with('0') && t.as_bytes()[1].is_ascii_digit() => Some(Radix::Octal),
+        _ => None,
+    }
 }
 
 fn is_ident_start(c: u8) -> bool {
@@ -82,7 +107,8 @@ pub fn tokenize_line(line: &str, lineno: usize) -> Result<Vec<Vec<Token>>, AsmEr
         }
         if c.is_ascii_digit() {
             let (tok, len) = lex_number(&line[i..]).map_err(|m| err(&m))?;
-            cur.push(Token { tok, col });
+            let radix = radix_of(&tok, &line[i..]);
+            cur.push(Token { tok, col, radix });
             i += len;
             continue;
         }
@@ -92,7 +118,8 @@ pub fn tokenize_line(line: &str, lineno: usize) -> Result<Vec<Vec<Token>>, AsmEr
         {
             // `.5` style floating point literal.
             let (tok, len) = lex_number(&line[i..]).map_err(|m| err(&m))?;
-            cur.push(Token { tok, col });
+            let radix = radix_of(&tok, &line[i..]);
+            cur.push(Token { tok, col, radix });
             i += len;
             continue;
         }
@@ -104,6 +131,7 @@ pub fn tokenize_line(line: &str, lineno: usize) -> Result<Vec<Vec<Token>>, AsmEr
             cur.push(Token {
                 tok: Tok::Ident(line[i..j].to_string()),
                 col,
+                radix: None,
             });
             i = j;
             continue;
@@ -113,6 +141,7 @@ pub fn tokenize_line(line: &str, lineno: usize) -> Result<Vec<Vec<Token>>, AsmEr
             cur.push(Token {
                 tok: Tok::Str(s),
                 col,
+                radix: None,
             });
             i += len;
             continue;
@@ -123,6 +152,7 @@ pub fn tokenize_line(line: &str, lineno: usize) -> Result<Vec<Vec<Token>>, AsmEr
             cur.push(Token {
                 tok: Tok::Int(v),
                 col,
+                radix: None,
             });
             i += len;
             continue;
@@ -149,7 +179,11 @@ pub fn tokenize_line(line: &str, lineno: usize) -> Result<Vec<Vec<Token>>, AsmEr
         } else {
             return Err(err(&format!("unexpected character `{}`", c as char)));
         };
-        cur.push(Token { tok, col });
+        cur.push(Token {
+            tok,
+            col,
+            radix: None,
+        });
         i += len;
     }
     out.retain(|s| !s.is_empty());

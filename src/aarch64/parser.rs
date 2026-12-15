@@ -1,12 +1,14 @@
 //! Parser: source text to statements (labels, directives, instructions).
 
-use super::lexer::{Tok, Token, tokenize_line};
+use super::lexer::{Radix, Tok, Token, tokenize_line};
 use crate::AsmError;
 
 /// A source expression.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Const(i128),
+    /// A hexadecimal or binary literal (distinguished only for `fmov`'s raw `imm8` form).
+    Lit(i128, Radix),
     /// `.`: the address of the current statement.
     Dot,
     Symbol(String),
@@ -44,7 +46,7 @@ impl Expr {
     /// True when the expression has no symbol, `.` or local label.
     pub fn is_constant(&self) -> bool {
         match self {
-            Expr::Const(_) => true,
+            Expr::Const(_) | Expr::Lit(..) => true,
             Expr::Dot | Expr::Symbol(_) | Expr::Local(..) => false,
             Expr::Unary(_, e) | Expr::Reloc(_, e) => e.is_constant(),
             Expr::Binary(_, a, b) => a.is_constant() && b.is_constant(),
@@ -388,8 +390,9 @@ impl<'a> Cursor<'a> {
                 Ok(Expr::Unary(c, Box::new(e)))
             }
             Some(Tok::Int(v)) => {
+                let radix = self.toks[self.pos].radix;
                 self.pos += 1;
-                Ok(Expr::Const(v))
+                Ok(radix.map_or(Expr::Const(v), |r| Expr::Lit(v, r)))
             }
             Some(Tok::LocalRef(n, f)) => {
                 self.pos += 1;
@@ -749,6 +752,7 @@ fn parse_statement(toks: &[Token], line: usize, out: &mut Vec<Stmt>) -> Result<(
             Token {
                 tok: Tok::Punct(','),
                 col: rest[1].col,
+                radix: None,
             },
         ];
         toks.extend_from_slice(&rest[2..]);

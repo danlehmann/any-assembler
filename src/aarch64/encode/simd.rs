@@ -708,8 +708,8 @@ fn ext(a: &Args) -> R {
         return bad_arr();
     }
     let q = (ad == Arr::B16) as u32;
-    // LLVM accepts 0..15 for the 8b form too and drops the top bit.
-    let idx = a.imm_in(3, 0, 15)? as u32 & if q == 1 { 15 } else { 7 };
+    // LLVM takes the low bits of any immediate (4 for 16b, 3 for 8b).
+    let idx = a.imm(3)? as u32 & if q == 1 { 15 } else { 7 };
     Ok(0x2e000000 | (q << 30) | rm(m) | (idx << 11) | rn(n) | rd(d))
 }
 

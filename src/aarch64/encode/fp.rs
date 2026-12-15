@@ -2,7 +2,8 @@
 
 use super::{Args, ERR_OPS, R, ra, rd, rm, rn};
 use crate::aarch64::features::Features;
-use crate::aarch64::parser::Operand;
+use crate::aarch64::lexer::Radix;
+use crate::aarch64::parser::{Expr, Operand};
 
 /// Whether the first operand is a vector register (handled by the SIMD encoders).
 fn vector_form(a: &Args) -> bool {
@@ -211,6 +212,53 @@ pub fn fp_operand(a: &Args, i: usize) -> Result<f64, String> {
     }
 }
 
+fn dec_value(e: &Expr) -> Option<u64> {
+    let v = match e {
+        Expr::Const(v) => u64::try_from(*v).ok()?,
+        // LLVM reads leading-zero literals as decimal values.
+        Expr::Lit(v, Radix::Octal) => format!("{v:o}").parse().ok()?,
+        _ => return None,
+    };
+    (v <= 1 << 63).then_some(v)
+}
+
+/// The immediate of `fmov Fd, #imm`: LLVM reads a lower-case hexadecimal integer literal as the
+/// raw 8-bit encoding, and any other integer or float literal as a value.
+pub fn fmov_imm8(a: &Args, i: usize) -> Result<Option<u32>, String> {
+    const BAD: &str = "expected compatible register or floating-point constant";
+    let f = match a.ops.get(i) {
+        Some(Operand::Float(f)) => *f,
+        Some(Operand::Expr(e)) => match e {
+            Expr::Lit(v, Radix::Hex) => {
+                let v = *v as u64;
+                if v >> 63 != 0 {
+                    return Ok(Some((v & 0xff) as u32));
+                }
+                if v > 255 {
+                    return Err("encoded floating point value out of range".into());
+                }
+                return Ok(Some(v as u32));
+            }
+            Expr::Lit(_, Radix::Other) => {
+                return Err("invalid floating point representation".into());
+            }
+            Expr::Unary('-', x) => match dec_value(x) {
+                Some(v) if v > 0 => -(v as f64),
+                _ => return Err(BAD.into()),
+            },
+            e => match dec_value(e) {
+                Some(v) => v as f64,
+                None => return Err(BAD.into()),
+            },
+        },
+        _ => return Err(ERR_OPS.into()),
+    };
+    if f == 0.0 && f.is_sign_negative() {
+        return Err(BAD.into());
+    }
+    Ok(fp_imm8(f).or(if f == 0.0 { Some(u32::MAX) } else { None }))
+}
+
 fn fmov(a: &Args) -> R {
     a.exact(2)?;
     match (&a.ops[0], &a.ops[1]) {
@@ -220,8 +268,8 @@ fn fmov(a: &Args) -> R {
         }
         (Operand::Fpr { .. }, Operand::Float(_) | Operand::Expr(_)) => {
             let (ty, d) = freg(a, 0)?;
-            let f = fp_operand(a, 1)?;
-            if f == 0.0 && f.is_sign_positive() {
+            let imm = fmov_imm8(a, 1)?;
+            if imm == Some(u32::MAX) {
                 // fmov Fd, #0.0 is an alias of fmov Fd, wzr/xzr.
                 let sf = (ty == 1) as u32;
                 let op = if ty == 3 {
@@ -233,8 +281,7 @@ fn fmov(a: &Args) -> R {
                 };
                 return Ok(op | (sf << 31) | rn(31) | rd(d));
             }
-            let imm =
-                fp_imm8(f).ok_or("expected compatible register or floating-point constant")?;
+            let imm = imm.ok_or("expected compatible register or floating-point constant")?;
             Ok(0x1e201000 | (ty << 22) | (imm << 13) | rd(d))
         }
         (Operand::Gpr(g), Operand::Fpr { .. }) => {

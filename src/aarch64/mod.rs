@@ -27,9 +27,13 @@
 //! undefined (external) symbols are an error rather than a relocation;
 //! BF16, I8MM, CSSC and other Armv8.6+ additions are not implemented;
 //! system registers that depend on unsupported features (SVE, SME, BRBE, ...)
-//! are rejected; `.org`, macros (`.macro`, `.irp`) and the raw integer
-//! form of `fmov` immediates (`fmov s0, #0x70`) are not supported; and
-//! `scvtf s0, w1, #0` (an LLVM quirk) is an error here.
+//! are rejected; `.org` and macros (`.macro`, `.irp`) are not supported;
+//! `scvtf s0, w1, #0` (an LLVM quirk) is an error here; and an alignment
+//! (`.balignw`, `.balignl`, `.p2alignw`, `.p2alignl`, or any alignment with a
+//! fill value) whose padding is not a whole number of fill units is an error.
+//! LLVM lays such padding out in full but emits only the whole units, which
+//! shifts all following bytes and breaks its own relocations.  Padding that
+//! is a whole number of units, and NOP-filled code, match LLVM.
 
 mod asm;
 mod encode;

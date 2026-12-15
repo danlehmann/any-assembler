@@ -1,7 +1,7 @@
 //! Advanced SIMD (continued): by-element, shifts, long/narrow forms,
 //! modified immediates and extension instructions.
 
-use super::fp::{fp_imm8, fp_operand};
+use super::fp::fmov_imm8;
 use super::simd::{imm5 as _imm5, is_elem, is_fpr, is_vec, q_size, ve, vs, vv};
 use super::{Args, ERR_OPS, R, range_err, rd, rm, rn};
 use crate::aarch64::features::Features;
@@ -751,8 +751,10 @@ fn byte_mask(v: i128) -> Result<u32, String> {
 fn fmov_vec(a: &Args) -> R {
     a.exact(2)?;
     let (d, ad) = vv(a, 0)?;
-    let f = fp_operand(a, 1)?;
-    let imm = fp_imm8(f).ok_or("expected compatible register or floating-point constant")?;
+    let imm = match fmov_imm8(a, 1)? {
+        Some(i) if i != u32::MAX => i,
+        _ => return Err("expected compatible register or floating-point constant".into()),
+    };
     let (q, size) = q_size(ad)?;
     match ad {
         Arr::H4 | Arr::H8 => {

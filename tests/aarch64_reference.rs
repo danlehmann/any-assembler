@@ -643,16 +643,16 @@ fn alignment_padding_and_max_skip() {
     check(".byte 1\n.p2align 4,0xff,3\n.byte 2", None);
     check(".byte 1\n.balign 8,0x11,2\n.byte 2", None);
     check(".byte 1\n.balign 8,0x11,7\n.byte 2", None);
-    check(".byte 1\n.balignw 4, 0x1234\n.byte 2", None);
-    check(".byte 1, 1, 1\n.balignw 8, 0x1234\n.byte 2", None);
+    check(".byte 1, 1\n.balignw 4, 0x1234\n.byte 2", None);
+    check(".byte 1, 1, 1, 1, 1, 1\n.balignw 8, 0x1234\n.byte 2", None);
     check(
-        ".byte 1, 1, 1, 1, 1, 1, 1\n.balignl 16, 0x12345678\n.byte 2",
+        ".byte 1, 1, 1, 1, 1, 1, 1, 1\n.balignl 16, 0x12345678\n.byte 2",
         None,
     );
     check(".byte 1, 1\n.balignw 8\n.byte 2", None);
     check(".byte 1, 1\n.balignw 8,,3\n.byte 2", None);
-    check(".byte 1, 1\n.p2alignl 3, 0x12345678\n.byte 2", None);
-    check(".byte 1\n.p2alignw 3, 0x1234\n.byte 2", None);
+    check(".byte 1, 1, 1, 1\n.p2alignl 3, 0x12345678\n.byte 2", None);
+    check(".byte 1, 1\n.p2alignw 3, 0x1234\n.byte 2", None);
 }
 
 #[test]
@@ -1007,18 +1007,129 @@ fn expression_semantics_match_llvm() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn unit_aligns_in_data_sections() {
-    for dir in [
-        ".balignw 8",
-        ".balignl 8",
-        ".balignw 8, 0x1234",
-        ".p2alignl 3",
-        ".p2alignw 3, 0xabcd",
-        ".balign 8",
-        ".balignl 16, 0x11223344",
+fn unit_aligns_with_whole_unit_padding_match_llvm() {
+    for (pre, dir) in [
+        (".byte 1,1", ".balignw 8"),
+        (".word 1", ".balignl 8"),
+        (".byte 1,1", ".balignw 8, 0x1234"),
+        (".word 1", ".p2alignl 3"),
+        (".byte 1,1", ".p2alignw 3, 0xabcd"),
+        (".quad 1", ".balign 16"),
+        (".word 1", ".balignl 16, 0x11223344"),
     ] {
-        let src = format!("nop\n.quad d2\n.data\n.byte 1\n{dir}\n.byte 2\nd2: .byte 9");
+        let src = format!("nop\n.quad d2\n.data\n{pre}\n{dir}\n.byte 2\nd2: .byte 9");
         check_at(&src, None, 0x1000, &[(".data", 0x4000)]);
+    }
+}
+
+#[test]
+fn unit_aligns_with_partial_unit_padding_are_errors() {
+    for (dir, msg) in [
+        (
+            ".balignw 8",
+            "padding of 7 bytes is not a multiple of the 2-byte",
+        ),
+        (
+            ".balignl 8",
+            "padding of 7 bytes is not a multiple of the 4-byte",
+        ),
+        (".balignw 8, 0x1234", "padding of 7 bytes"),
+        (".p2alignl 3", "padding of 7 bytes"),
+        (".p2alignw 3, 0xabcd", "padding of 7 bytes"),
+        (".balignl 16, 0x11223344", "padding of 15 bytes"),
+    ] {
+        let src = format!(".data\n.byte 1\n{dir}\n.byte 2");
+        let cfg = config(None, 0x1000).with_section_base(".data", 0x4000);
+        let e = assemble(&src, &cfg).unwrap_err();
+        assert!(e.message.contains(msg), "{dir}: {e}");
+    }
+    // Code with an explicit fill value is an error too; without one it is NOP padded.
+    check_error(".byte 1\n.balignl 8, 0x11223344", None, "not a multiple");
+    check("nop\n.byte 1\n.balignl 16", None);
+}
+
+#[test]
+fn fmov_raw_imm8_for_lowercase_hex_literals() {
+    for src in [
+        "fmov d0, #0x10",
+        "fmov d0, #0xff",
+        "fmov d0, #0xFF",
+        "fmov d0, #0x0",
+        "fmov d0, #0x80",
+        "fmov s0, #0x70",
+        "fmov d0, #0xffffffffffffffff",
+        "fmov d0, #0xfffffffffffffffe",
+        "fmov s0, #0xfffffffffffffffd",
+        "fmov d0, #0x8000000000000000",
+        "fmov d0, #0xffffffffffffff00",
+        "fmov v0.2d, #0xffffffffffffffff",
+        "fmov v0.4s, #0x70",
+        "fmov v0.2s, #0x70",
+        "fmov d0, #16",
+        "fmov d0, #-2",
+        "fmov d0, #010",
+        "fmov d0, #-010",
+        "fmov d0, #1e1",
+        "fmov d0, #0",
+        "fmov v0.4s, #16",
+    ] {
+        check(src, None);
+    }
+    check("fmov h0, #0xfffffffffffffffc", Some("+fullfp16"));
+    check("fmov v0.4h, #0x70", Some("+fullfp16"));
+    for src in [
+        "fmov d0, #0x100",
+        "fmov d0, #0x1ff",
+        "fmov d0, #0x7fffffffffffffff",
+        "fmov d0, #-0x2",
+        "fmov d0, #-0xffffffffffffffff",
+        "fmov d0, #0xffffffffffffffff + 0",
+        "fmov d0, #0x10 + 0",
+        "fmov d0, #1 + 1",
+        "fmov d0, #18446744073709551615",
+        "fmov d0, #9223372036854775808",
+        "fmov d0, #0X10",
+        "fmov d0, #0b11111111",
+        "fmov d0, #0b1",
+        "fmov d0, #-0",
+        "fmov d0, #+2",
+        "fmov d0, #K",
+        "fmov v0.2s, #0b1",
+    ] {
+        reject(src, None, "");
+    }
+}
+
+#[test]
+fn float_directives_reject_hex_integers() {
+    for src in [
+        ".float 0xffffffffffffffff",
+        ".double 0x8000000000000000",
+        ".float 0x10",
+        ".float -0x1",
+        ".double 0b1",
+        ".float 0X1",
+    ] {
+        reject(src, None, "invalid floating point literal");
+    }
+    for src in [".float 1", ".double -3", ".float 010", ".single 7"] {
+        check(src, None);
+    }
+}
+
+#[test]
+fn unused_cyclic_definitions_are_errors() {
+    check_error("a = b\nb = a", None, "cyclic dependency");
+    check_error("a = a + 1", None, "recursive use");
+    check("a = 1\na = a + 1\n.word a", None);
+    check(".set a, 1\n.set a, a + 1\nb = a", None);
+}
+
+#[test]
+fn ext_immediates_keep_the_low_bits() {
+    for imm in ["#0xffffffffffffffff", "#-1", "#16", "#32", "#17"] {
+        check(&format!("ext v0.16b, v1.16b, v2.16b, {imm}"), None);
+        check(&format!("ext v0.8b, v1.8b, v2.8b, {imm}"), None);
     }
 }
 
