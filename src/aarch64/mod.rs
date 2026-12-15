@@ -1,41 +1,97 @@
-//! AArch64 backend.
+//! An AArch64 (A64) assembler backend.
 //!
-//! Not implemented yet: [`assemble`] always returns an error.
+//! Covers the Armv8.0-A base instruction set (data processing, branches,
+//! loads and stores, system instructions), scalar floating point, Advanced
+//! SIMD (NEON) and the common extensions selectable by name: LSE atomics,
+//! CRC32, RDM, RCpc, pointer authentication, BTI, the AES/SHA/SM3/SM4
+//! crypto extensions, half-precision FP, dot product, FHM, JSCVT, FCMA,
+//! FlagM and MTE.  SVE, SME, ILP32 and big-endian are rejected.
+//!
+//! LLVM's integrated assembler (triple `aarch64-unknown-none-elf`) is the
+//! reference: aliases (`mov`, `cmp`, `ubfx`, ...), `ldr x0, =imm` literal
+//! pools (flushed at `.ltorg`/`.pool` and at the end of each section), the
+//! negative-immediate `add`/`sub` rewrites and range checks follow LLVM.
+//!
+//! The default feature set is Armv8.0-A with floating point and Advanced SIMD,
+//! like `llc` without `-mattr`; extension instructions need their feature
+//! (`--extensions lse,crc`, `.arch_extension lse`).  The hint-space
+//! instructions (`bti`, `paciasp`, `csdb`, ...) assemble without a feature,
+//! as in LLVM.
+//!
+//! Labels are resolved to absolute addresses (section base plus offset) so
+//! relocation operators that resolve to absolute values (`:lo12:`,
+//! `:abs_g0:`..., and the page of `adrp`) are evaluated directly; operators
+//! that need a linker (GOT, TLS) are rejected.  Known differences from LLVM:
+//! undefined (external) symbols are an error rather than a relocation.
+
+mod asm;
+mod encode;
+mod features;
+mod lexer;
+mod parser;
+mod sysregs;
+
+pub use features::Features;
 
 use crate::{AsmConfig, AsmError, AsmOutput};
 
-/// AArch64 target details.
+/// AArch64 target details: the enabled architecture features.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AArch64Target {}
+#[non_exhaustive]
+pub struct AArch64Target {
+    /// Enabled features.
+    pub features: Features,
+}
+
+impl Default for AArch64Target {
+    fn default() -> Self {
+        Self::new(Features::BASELINE)
+    }
+}
 
 impl AArch64Target {
+    /// A target with exactly the given features.
+    pub fn new(features: Features) -> Self {
+        Self { features }
+    }
+
+    /// Armv8.0-A with floating point and Advanced SIMD plus `extensions`
+    /// (a comma-separated list such as `lse,crc`; `-name`/`noname` removes).
+    pub fn with_extensions(extensions: &str) -> Result<Self, String> {
+        Ok(Self::new(Features::BASELINE.apply_list(extensions)?))
+    }
+
     /// Build a target from the command-line options: `target` is the
-    /// `--target` name (`aarch64`), the others are `--march`, `--cpu`
-    /// and `--extensions` when given.
+    /// `--target` name (`aarch64`), `march` an architecture such as
+    /// `armv8.2-a`, `cpu` a core name and `extensions` a feature list.
     pub fn from_cli(
         target: &str,
         march: Option<&str>,
         cpu: Option<&str>,
         extensions: Option<&str>,
     ) -> Result<Self, String> {
-        if march.is_some() || cpu.is_some() || extensions.is_some() {
-            return Err(format!(
-                "--march, --cpu and --extensions are not supported for `{target}` yet"
-            ));
+        if target != "aarch64" {
+            return Err(format!("unsupported target `{target}` (expected `aarch64`)"));
         }
-        let _ = target;
-        Ok(Self {})
+        let mut features = Features::BASELINE;
+        if let Some(march) = march {
+            features = Features::from_arch(march)?;
+        }
+        if let Some(cpu) = cpu {
+            features = features.union(Features::from_cpu(cpu)?);
+        }
+        if let Some(ext) = extensions {
+            features = features.apply_list(ext)?;
+        }
+        Ok(Self::new(features))
     }
 }
 
 /// Assemble AArch64 source code.
 pub fn assemble(
-    _code: &str,
-    _target: AArch64Target,
-    _config: &AsmConfig,
+    code: &str,
+    target: AArch64Target,
+    config: &AsmConfig,
 ) -> Result<AsmOutput, AsmError> {
-    Err(AsmError::new(
-        0,
-        "the AArch64 backend is not implemented yet",
-    ))
+    asm::assemble(code, target, config)
 }
