@@ -205,6 +205,7 @@ impl std::fmt::Display for Operand {
             Self::Real(_) => write!(f, "a floating-point constant"),
             Self::Expr(_) => write!(f, "an expression"),
             Self::Mem { .. } => write!(f, "a memory operand"),
+            Self::RegList { .. } => write!(f, "a register list"),
         }
     }
 }

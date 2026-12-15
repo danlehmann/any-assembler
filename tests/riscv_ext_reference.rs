@@ -1169,3 +1169,16 @@ fn e_and_i_are_exclusive_in_lists() {
     // not checked there); the list parser follows the ISA-string rule.
     assert!(RiscVTarget::from_march("rv32ei").is_err());
 }
+
+#[test]
+fn scalar_extensions_coexist_with_vector_code() {
+    let mixed = "li a0, 0x123456789abc\nvsetvli t0, a0, e32, m1, ta, ma\nvle32.v v1, (a1)\n\
+                 vadd.vv v2, v1, v1\nzext.h a2, a2\nlbu a3, 1(a4)\nclz a5, a5\nsh2add a0, a1, a2\n\
+                 vse32.v v2, (a1)\nli a1, 0x8000000080000000\nfadd.d fa0, fa1, fa2\n";
+    check(rv64("c,d,v,zba,zbb,zbs,zcb"), mixed);
+    check(rv64("v,zba,zbb,zbs,zbkb"), mixed);
+    check(
+        rv64("zca,zcmp,v,f,zbb"),
+        "cm.push {ra, s0-s1}, -32\nvle8.v v1, (a1)\nclz a0, a0\ncm.popret {ra, s0-s1}, 32\n",
+    );
+}

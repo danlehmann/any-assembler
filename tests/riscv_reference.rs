@@ -2123,17 +2123,6 @@ fn option_arch_tracks_the_enabled_extensions() {
 }
 
 #[test]
-fn unimplemented_extensions_are_rejected() {
-    // Accepting these would silently assemble the instructions they add
-    // differently from an assembler that implements them.
-    check_error(
-        ".text\n.option arch, +v\nnop\n",
-        "rv32i",
-        "not supported by this assembler",
-    );
-}
-
-#[test]
 fn fill_value_accepts_label_differences() {
     check_raw(
         r#"
