@@ -4,7 +4,7 @@
 //! operators (`%hi`, `%pcrel_lo`, ...) or local label references such as `1f`,
 //! and it limits numeric literals to `i64`.  This small front end therefore has
 //! its own lexer.  It intentionally recognises the same broad source shape as
-//! GNU `as`: one statement per line (or separated by `;`), labels before a
+//! LLVM's assembler: one statement per line (or separated by `;`), labels before a
 //! directive/instruction, and `#`/`//`/`/* ... */` comments.
 
 use crate::AsmError;
@@ -201,9 +201,15 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                         base = 16;
                         i += 2;
                     }
-                    'b' => {
+                    // `0b` alone is a backward reference to local label 0.
+                    'b' if chars.get(i + 2).is_some_and(|c| *c == '0' || *c == '1') => {
                         base = 2;
                         i += 2;
+                    }
+                    // As in LLVM, a leading zero means octal.
+                    c if c.is_ascii_digit() => {
+                        base = 8;
+                        i += 1;
                     }
                     _ => {}
                 }
@@ -385,6 +391,9 @@ fn lex_string(
     Ok((value, i + 1))
 }
 
+/// Character literal, following LLVM: `\n`, `\t`, `\r`, `\b`, `\f` and `\'` are
+/// escapes; any other escaped character stands for itself (so `'\0'` is
+/// `'0'`).
 fn lex_char(
     chars: &[char],
     start: usize,
@@ -392,26 +401,31 @@ fn lex_char(
     column: usize,
 ) -> Result<(u32, usize), AsmError> {
     let mut i = start + 1;
-    if i >= chars.len() {
-        return Err(AsmError::at(line, column, "unterminated character literal"));
-    }
-    let value = if chars[i] == '\\' {
-        let (byte, next) = lex_escape(chars, i, line, column, true)?;
-        i = next;
-        byte as u32
-    } else {
-        let c = chars[i];
-        i += 1;
-        c as u32
+    let value = match chars.get(i) {
+        Some('\\') => {
+            i += 1;
+            match chars.get(i) {
+                Some('n') => '\n',
+                Some('t') => '\t',
+                Some('r') => '\r',
+                Some('b') => '\u{8}',
+                Some('f') => '\u{c}',
+                Some(other) if *other != '\n' => *other,
+                _ => return Err(AsmError::at(line, column, "unterminated character literal")),
+            }
+        }
+        Some(c) if *c != '\n' => *c,
+        _ => return Err(AsmError::at(line, column, "unterminated character literal")),
     };
-    if i >= chars.len() || chars[i] != '\'' {
+    i += 1;
+    if chars.get(i) != Some(&'\'') {
         return Err(AsmError::at(
             line,
             column,
             "character literal must contain exactly one character",
         ));
     }
-    Ok((value, i + 1))
+    Ok((value as u32, i + 1))
 }
 
 fn lex_escape(
@@ -1124,6 +1138,8 @@ impl Parser {
                 TokenKind::Amp => BinaryOp::And,
                 TokenKind::Pipe => BinaryOp::Or,
                 TokenKind::Caret => BinaryOp::Xor,
+                // Binary `!` is "or not": `a ! b` is `a | ~b`.
+                TokenKind::Bang => BinaryOp::OrNot,
                 _ => break,
             };
             self.advance();

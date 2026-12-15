@@ -1,170 +1,143 @@
-//! Integration tests comparing our assembler output against GNU arm-none-eabi-as.
+//! Differential tests for the ARM backend against LLVM's integrated
+//! assembler; see `common` for how the reference bytes are produced.
+
+mod common;
 
 use any_assembler::{AsmConfig, Cpu, Isa, assemble};
-use std::io::Write;
-use std::process::Command;
+use common::{LlvmTarget, llvm_bytes, remap_text_section};
 
-/// Assemble with GNU as and extract raw .text bytes.
-fn gnu_assemble(source: &str, cpu: Cpu) -> Vec<u8> {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let asm_path = dir.path().join("input.s");
-    let obj_path = dir.path().join("output.o");
-    let bin_path = dir.path().join("output.bin");
+/// The Rust target whose LLVM backend assembles code for `cpu`.
+///
+/// The `.arm`/`.thumb` directive in each snippet selects the instruction
+/// set; the target and `target-cpu` only select the available features.
+fn llvm_target(cpu: Cpu) -> LlvmTarget {
+    let (rust_target, target_cpu) = match cpu {
+        Cpu::CortexM4 => ("thumbv7em-none-eabi", "cortex-m4"),
+        Cpu::CortexA7 => ("armv7a-none-eabi", "cortex-a7"),
+        Cpu::CortexR5 => ("armv7r-none-eabi", "cortex-r5"),
+        // ARMv4T has no prebuilt Rust target; an ARMv7-A core library with
+        // the CPU overridden gives LLVM's ARMv4T feature set.
+        Cpu::Arm7Tdmi => ("armv7a-none-eabi", "arm7tdmi"),
+    };
+    LlvmTarget {
+        rust_target,
+        target_cpu: Some(target_cpu),
+        emulation: "armelf",
+        rustc_text_base: 0xf000_0000,
+    }
+}
 
-    std::fs::File::create(&asm_path)
-        .unwrap()
-        .write_all(source.as_bytes())
-        .unwrap();
+fn check(isa: Isa, source: &str, cpu: Cpu, base: u32, section_bases: &[(&str, u32)]) {
+    let directive = match isa {
+        Isa::Thumb => ".thumb",
+        Isa::A32 => ".arm",
+    };
+    let full_source = format!(".syntax unified\n{directive}\n{source}\n");
+    let section_bases: Vec<(&str, u64)> = section_bases
+        .iter()
+        .map(|(name, address)| (*name, u64::from(*address)))
+        .collect();
+    let expected = llvm_bytes(
+        &remap_text_section(&full_source),
+        &llvm_target(cpu),
+        u64::from(base),
+        &section_bases,
+    );
+    let mut config = AsmConfig::arm(cpu, isa).with_base_address(u64::from(base));
+    for (name, section_base) in &section_bases {
+        config = config.with_section_base(*name, *section_base);
+    }
+    let output = assemble(&full_source, &config)
+        .unwrap_or_else(|error| panic!("{isa:?} source failed to assemble: {error}\n{source}"));
+    let actual = output.text_bytes();
+    assert_eq!(
+        actual,
+        &expected[..],
+        "mismatch for {isa:?} at base {base:#010x}:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
+    );
+}
 
-    let status = Command::new("arm-none-eabi-as")
-        .args([
-            &format!("-mcpu={}", cpu.gnu_name()),
-            "-o",
-            obj_path.to_str().unwrap(),
-            asm_path.to_str().unwrap(),
-        ])
-        .status()
-        .expect("failed to run arm-none-eabi-as");
-    assert!(status.success(), "arm-none-eabi-as failed");
+/// Many single-instruction snippets checked with one LLVM run per CPU.
+///
+/// Spawning the reference toolchain once per instruction makes the register
+/// sweeps very slow, so they collect their instructions here instead.  Each
+/// line is still assembled separately by this crate, which lets a mismatch
+/// be reported against the exact line that caused it.
+struct Batch {
+    isa: Isa,
+    lines: Vec<(Cpu, String)>,
+}
 
-    let status = Command::new("arm-none-eabi-objcopy")
-        .args([
-            "-O",
-            "binary",
-            "-j",
-            ".text",
-            obj_path.to_str().unwrap(),
-            bin_path.to_str().unwrap(),
-        ])
-        .status()
-        .expect("failed to run arm-none-eabi-objcopy");
-    assert!(status.success(), "arm-none-eabi-objcopy failed");
+impl Batch {
+    fn new(isa: Isa) -> Self {
+        Self {
+            isa,
+            lines: Vec::new(),
+        }
+    }
 
-    std::fs::read(&bin_path).unwrap_or_default()
+    fn add(&mut self, source: &str, cpu: Cpu) {
+        self.lines.push((cpu, source.to_string()));
+    }
+
+    fn check(self) {
+        let directive = match self.isa {
+            Isa::Thumb => ".thumb",
+            Isa::A32 => ".arm",
+        };
+        let mut cpus: Vec<Cpu> = self.lines.iter().map(|(cpu, _)| *cpu).collect();
+        cpus.dedup();
+        for cpu in cpus {
+            let lines: Vec<&str> = self
+                .lines
+                .iter()
+                .filter(|(line_cpu, _)| *line_cpu == cpu)
+                .map(|(_, line)| line.as_str())
+                .collect();
+            let source = format!(".syntax unified\n{directive}\n{}\n", lines.join("\n"));
+            let expected = llvm_bytes(&remap_text_section(&source), &llvm_target(cpu), 0, &[]);
+            let mut offset = 0;
+            for line in &lines {
+                let single = format!(".syntax unified\n{directive}\n{line}\n");
+                let output = assemble(&single, &AsmConfig::arm(cpu, self.isa))
+                    .unwrap_or_else(|error| panic!("{line}: {error}"));
+                let actual = output.text_bytes();
+                let reference = expected.get(offset..offset + actual.len());
+                assert_eq!(
+                    Some(actual),
+                    reference,
+                    "mismatch for {:?} on {cpu:?}: {line}\n  expected: {reference:02x?}\n  actual:   {actual:02x?}",
+                    self.isa
+                );
+                offset += actual.len();
+            }
+            assert_eq!(offset, expected.len(), "LLVM emitted extra bytes");
+        }
+    }
 }
 
 fn check_thumb(source: &str, cpu: Cpu) {
-    let full_source = format!(".syntax unified\n.thumb\n{source}\n");
-    let expected = gnu_assemble(&full_source, cpu);
-    let output = assemble(&full_source, &AsmConfig::arm(cpu, Isa::Thumb)).unwrap();
-    let actual = output.text_bytes();
-    assert_eq!(
-        actual,
-        &expected[..],
-        "mismatch for Thumb:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
-    );
+    check(Isa::Thumb, source, cpu, 0, &[]);
 }
 
 fn check_a32(source: &str, cpu: Cpu) {
-    let full_source = format!(".syntax unified\n.arm\n{source}\n");
-    let expected = gnu_assemble(&full_source, cpu);
-    let output = assemble(&full_source, &AsmConfig::arm(cpu, Isa::A32)).unwrap();
-    let actual = output.text_bytes();
-    assert_eq!(
-        actual,
-        &expected[..],
-        "mismatch for A32:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
-    );
-}
-
-/// Assemble with GNU as, link at the given base addresses, and extract raw .text bytes.
-fn gnu_assemble_linked(
-    source: &str,
-    cpu: Cpu,
-    text_base: u32,
-    section_bases: &[(&str, u32)],
-) -> Vec<u8> {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let asm_path = dir.path().join("input.s");
-    let obj_path = dir.path().join("output.o");
-    let elf_path = dir.path().join("output.elf");
-    let bin_path = dir.path().join("output.bin");
-
-    std::fs::File::create(&asm_path)
-        .unwrap()
-        .write_all(source.as_bytes())
-        .unwrap();
-
-    let status = Command::new("arm-none-eabi-as")
-        .args([
-            &format!("-mcpu={}", cpu.gnu_name()),
-            "-o",
-            obj_path.to_str().unwrap(),
-            asm_path.to_str().unwrap(),
-        ])
-        .status()
-        .expect("failed to run arm-none-eabi-as");
-    assert!(status.success(), "arm-none-eabi-as failed");
-
-    let mut ld = Command::new("arm-none-eabi-ld");
-    ld.args([
-        "-e",
-        "0",
-        &format!("-Ttext=0x{text_base:08x}"),
-        "-o",
-        elf_path.to_str().unwrap(),
-        obj_path.to_str().unwrap(),
-    ]);
-    for (name, base) in section_bases {
-        ld.arg(format!("--section-start={name}=0x{base:08x}"));
-    }
-    let status = ld.status().expect("failed to run arm-none-eabi-ld");
-    assert!(status.success(), "arm-none-eabi-ld failed");
-
-    let status = Command::new("arm-none-eabi-objcopy")
-        .args([
-            "-O",
-            "binary",
-            "-j",
-            ".text",
-            elf_path.to_str().unwrap(),
-            bin_path.to_str().unwrap(),
-        ])
-        .status()
-        .expect("failed to run arm-none-eabi-objcopy");
-    assert!(status.success(), "arm-none-eabi-objcopy failed");
-
-    std::fs::read(&bin_path).unwrap_or_default()
+    check(Isa::A32, source, cpu, 0, &[]);
 }
 
 fn check_thumb_base(source: &str, cpu: Cpu, base: u32) {
-    check_thumb_base_sections(source, cpu, base, &[]);
+    check(Isa::Thumb, source, cpu, base, &[]);
 }
 
 fn check_thumb_base_sections(source: &str, cpu: Cpu, base: u32, section_bases: &[(&str, u32)]) {
-    let full_source = format!(".syntax unified\n.thumb\n{source}\n");
-    let expected = gnu_assemble_linked(&full_source, cpu, base, section_bases);
-    let mut config = AsmConfig::arm(cpu, Isa::Thumb).with_base_address(base as u64);
-    for (name, section_base) in section_bases {
-        config = config.with_section_base(*name, *section_base as u64);
-    }
-    let output = assemble(&full_source, &config).unwrap();
-    let actual = output.text_bytes();
-    assert_eq!(
-        actual,
-        &expected[..],
-        "mismatch for Thumb at base {base:#010x}:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
-    );
+    check(Isa::Thumb, source, cpu, base, section_bases);
 }
 
 fn check_a32_base(source: &str, cpu: Cpu, base: u32) {
-    check_a32_base_sections(source, cpu, base, &[]);
+    check(Isa::A32, source, cpu, base, &[]);
 }
 
 fn check_a32_base_sections(source: &str, cpu: Cpu, base: u32, section_bases: &[(&str, u32)]) {
-    let full_source = format!(".syntax unified\n.arm\n{source}\n");
-    let expected = gnu_assemble_linked(&full_source, cpu, base, section_bases);
-    let mut config = AsmConfig::arm(cpu, Isa::A32).with_base_address(base as u64);
-    for (name, section_base) in section_bases {
-        config = config.with_section_base(*name, *section_base as u64);
-    }
-    let output = assemble(&full_source, &config).unwrap();
-    let actual = output.text_bytes();
-    assert_eq!(
-        actual,
-        &expected[..],
-        "mismatch for A32 at base {base:#010x}:\n  source: {source}\n  expected: {expected:02x?}\n  actual:   {actual:02x?}"
-    );
+    check(Isa::A32, source, cpu, base, section_bases);
 }
 
 // ---------------------------------------------------------------------------
@@ -1077,7 +1050,7 @@ fn a32_ldrt_strt() {
 #[test]
 fn a32_ldrht_strht() {
     check_a32("ldrht r4, [r7]", Cpu::CortexA7);
-    check_a32("strht r8, [r3]", Cpu::CortexA7);
+    check_a32("strht r8, [r3], #0", Cpu::CortexA7);
     check_a32("ldrsbt r5, [r9]", Cpu::CortexA7);
     check_a32("ldrsht r10, [r2]", Cpu::CortexA7);
 }
@@ -1662,7 +1635,7 @@ fn a32_ldrt_strt_variants() {
     check_a32("ldrbt r0, [r1]", Cpu::CortexA7);
     check_a32("strbt r0, [r1]", Cpu::CortexA7);
     check_a32("ldrht r0, [r1]", Cpu::CortexA7);
-    check_a32("strht r0, [r1]", Cpu::CortexA7);
+    check_a32("strht r0, [r1], #0", Cpu::CortexA7);
     check_a32("ldrsbt r0, [r1]", Cpu::CortexA7);
     check_a32("ldrsht r0, [r1]", Cpu::CortexA7);
 }
@@ -1764,104 +1737,123 @@ fn test_4_args(regs: &[u8], mut f: impl FnMut(u8, u8, u8, u8)) {
 
 #[test]
 fn a32_regs_2op_unary() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["rev", "rev16", "revsh", "clz", "rbit"] {
         test_2_args(TEST_REGS, |rd, rm| {
-            check_a32(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexA7);
+            batch.add(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexA7);
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_2op_extend() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["sxth", "sxtb", "uxth", "uxtb", "sxtb16", "uxtb16"] {
         test_2_args(TEST_REGS, |rd, rm| {
-            check_a32(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexA7);
+            batch.add(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexA7);
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_2op_mov() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["mov", "mvn"] {
         test_2_args(TEST_REGS, |rd, rm| {
-            check_a32(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexA7);
+            batch.add(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexA7);
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_2op_test() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["cmp", "cmn", "tst", "teq"] {
         test_2_args(TEST_REGS, |rn_reg, rm| {
-            check_a32(&format!("{mn} {}, {}", rn(rn_reg), rn(rm)), Cpu::CortexA7);
+            batch.add(&format!("{mn} {}, {}", rn(rn_reg), rn(rm)), Cpu::CortexA7);
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_dp() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in [
         "add", "sub", "and", "orr", "eor", "bic", "adc", "sbc", "rsb", "rsc",
     ] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_shift() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["lsl", "lsr", "asr", "ror"] {
         test_3_args(TEST_REGS, |rd, rm, rs| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rm), rn(rs)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_mul() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["mul", "smmul", "smuad", "smusd", "usad8"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_dsp_mul() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["smulbb", "smulbt", "smultb", "smultt"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_div() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["sdiv", "udiv"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_parallel() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in [
         "sadd16", "sadd8", "ssub16", "ssub8", "uadd16", "uadd8", "usub16", "usub8", "qadd16",
         "qadd8", "qsub16", "qsub8", "shadd16", "shadd8", "shsub16", "shsub8", "uhadd16", "uhadd8",
@@ -1869,73 +1861,83 @@ fn a32_regs_3op_parallel() {
         "usax", "qasx", "qsax", "shasx", "shsax", "uhasx", "uhsax", "uqasx", "uqsax",
     ] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_sat_arith() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["qadd", "qdadd", "qsub", "qdsub"] {
         test_3_args(TEST_REGS, |rd, rm, rn_reg| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rm), rn(rn_reg)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_extend_add() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["sxtab", "sxtah", "uxtab", "uxtah", "sxtab16", "uxtab16"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_3op_packing() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["sel", "pkhbt"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_4op_mla() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in [
         "mla", "mls", "smmla", "smmls", "smlad", "smlsd", "usada8", "smlabb", "smlabt", "smlatb",
         "smlatt",
     ] {
         test_4_args(TEST_REGS_4OP, |rd, rn_reg, rm, ra| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, {}, {}, {}", rn(rd), rn(rn_reg), rn(rm), rn(ra)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_4op_long_mul() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in [
         "umull", "smull", "umlal", "smlal", "smlalbb", "smlalbt", "smlaltb", "smlaltt", "smlald",
         "smlsld",
     ] {
         test_4_args(TEST_REGS_4OP, |rdlo, rdhi, rn_reg, rm| {
-            check_a32(
+            batch.add(
                 &format!(
                     "{mn} {}, {}, {}, {}",
                     rn(rdlo),
@@ -1947,18 +1949,21 @@ fn a32_regs_4op_long_mul() {
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn a32_regs_ldr_str_reg() {
+    let mut batch = Batch::new(Isa::A32);
     for mn in ["ldr", "ldrb", "ldrh", "str", "strb", "strh"] {
         test_3_args(TEST_REGS, |rt, base, rm| {
-            check_a32(
+            batch.add(
                 &format!("{mn} {}, [{}, {}]", rn(rt), rn(base), rn(rm)),
                 Cpu::CortexA7,
             );
         });
     }
+    batch.check();
 }
 
 // ---------------------------------------------------------------------------
@@ -1967,50 +1972,59 @@ fn a32_regs_ldr_str_reg() {
 
 #[test]
 fn thumb_regs_2op_unary() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["rev", "rev16", "revsh", "sxth", "sxtb", "uxth", "uxtb"] {
         test_2_args(TEST_REGS, |rd, rm| {
-            check_thumb(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexM4);
+            batch.add(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexM4);
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_2op_mov() {
+    let mut batch = Batch::new(Isa::Thumb);
     // MOV (no flags) works with any regs via Format 5
     test_2_args(TEST_REGS, |rd, rm| {
-        check_thumb(&format!("mov {}, {}", rn(rd), rn(rm)), Cpu::CortexM4);
+        batch.add(&format!("mov {}, {}", rn(rd), rn(rm)), Cpu::CortexM4);
     });
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_2op_test() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["cmp", "cmn", "tst"] {
         test_2_args(TEST_REGS, |rn_reg, rm| {
-            check_thumb(&format!("{mn}.w {}, {}", rn(rn_reg), rn(rm)), Cpu::CortexM4);
+            batch.add(&format!("{mn}.w {}, {}", rn(rn_reg), rn(rm)), Cpu::CortexM4);
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_dp() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["add", "sub", "and", "orr", "eor", "bic", "adc", "sbc"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_thumb(
+            batch.add(
                 &format!("{mn}.w {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_dp_narrow_collapse() {
+    let mut batch = Batch::new(Isa::Thumb);
     // Test that 3-reg form with Rd==Rn produces correct narrow encoding
     for mn in ["and", "orr", "eor", "bic", "adc", "sbc"] {
         for &rd in &[0u8, 1, 5, 7] {
             for &rm in &[0u8, 1, 5, 7] {
                 if rd != rm {
-                    check_thumb(
+                    batch.add(
                         &format!("{mn}s {}, {}, {}", rn(rd), rn(rd), rn(rm)),
                         Cpu::CortexM4,
                     );
@@ -2018,58 +2032,68 @@ fn thumb_regs_3op_dp_narrow_collapse() {
             }
         }
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_shift() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["lsl", "lsr", "asr"] {
         test_3_args(TEST_REGS, |rd, rm, rs| {
-            check_thumb(
+            batch.add(
                 &format!("{mn}.w {}, {}, {}", rn(rd), rn(rm), rn(rs)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_mul() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["mul", "smmul", "smuad", "smusd", "usad8"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_thumb(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_dsp_mul() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["smulbb", "smulbt", "smultb", "smultt"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_thumb(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_div() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["sdiv", "udiv"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_thumb(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_parallel() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in [
         "sadd16", "sadd8", "ssub16", "ssub8", "uadd16", "uadd8", "usub16", "usub8", "qadd16",
         "qadd8", "qsub16", "qsub8", "shadd16", "shadd8", "shsub16", "shsub8", "uhadd16", "uhadd8",
@@ -2077,82 +2101,94 @@ fn thumb_regs_3op_parallel() {
         "usax", "qasx", "qsax", "shasx", "shsax", "uhasx", "uhsax", "uqasx", "uqsax",
     ] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_thumb(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_sat_arith() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["qadd", "qdadd", "qsub", "qdsub"] {
         test_3_args(TEST_REGS, |rd, rm, rn_reg| {
-            check_thumb(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rm), rn(rn_reg)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_extend_add() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["sxtab", "sxtah", "uxtab", "uxtah", "sxtab16", "uxtab16"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_thumb(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_3op_packing() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["sel", "pkhbt"] {
         test_3_args(TEST_REGS, |rd, rn_reg, rm| {
-            check_thumb(
+            batch.add(
                 &format!("{mn} {}, {}, {}", rn(rd), rn(rn_reg), rn(rm)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_2op_clz_rbit() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["clz", "rbit"] {
         test_2_args(TEST_REGS, |rd, rm| {
-            check_thumb(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexM4);
+            batch.add(&format!("{mn} {}, {}", rn(rd), rn(rm)), Cpu::CortexM4);
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_4op_mla() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in [
         "mla", "mls", "smmla", "smmls", "smlad", "smlsd", "usada8", "smlabb", "smlabt", "smlatb",
         "smlatt",
     ] {
         test_4_args(TEST_REGS_4OP, |rd, rn_reg, rm, ra| {
-            check_thumb(
+            batch.add(
                 &format!("{mn} {}, {}, {}, {}", rn(rd), rn(rn_reg), rn(rm), rn(ra)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_4op_long_mul() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in [
         "umull", "smull", "umlal", "smlal", "smlalbb", "smlalbt", "smlaltb", "smlaltt", "smlald",
         "smlsld",
     ] {
         test_4_args(TEST_REGS_4OP, |rdlo, rdhi, rn_reg, rm| {
-            check_thumb(
+            batch.add(
                 &format!(
                     "{mn} {}, {}, {}, {}",
                     rn(rdlo),
@@ -2164,18 +2200,21 @@ fn thumb_regs_4op_long_mul() {
             );
         });
     }
+    batch.check();
 }
 
 #[test]
 fn thumb_regs_ldr_str_reg() {
+    let mut batch = Batch::new(Isa::Thumb);
     for mn in ["ldr", "ldrb", "ldrh", "str", "strb", "strh"] {
         test_3_args(TEST_REGS, |rt, base, rm| {
-            check_thumb(
+            batch.add(
                 &format!("{mn}.w {}, [{}, {}]", rn(rt), rn(base), rn(rm)),
                 Cpu::CortexM4,
             );
         });
     }
+    batch.check();
 }
 
 // ---------------------------------------------------------------------------
@@ -2244,9 +2283,9 @@ fn thumb_neg_regs() {
     // NEGS (RSBS Rd, Rm, #0) - narrow for low regs
     check_thumb("negs r0, r1", Cpu::CortexM4);
     check_thumb("negs r7, r5", Cpu::CortexM4);
-    // NEG with high regs needs wide encoding
-    check_thumb("neg.w r8, r0", Cpu::CortexM4);
-    check_thumb("neg.w r0, r8", Cpu::CortexM4);
+    // NEG with high regs needs wide encoding (LLVM has no `neg.w` spelling)
+    check_thumb("neg r8, r0", Cpu::CortexM4);
+    check_thumb("neg r0, r8", Cpu::CortexM4);
 }
 
 // ---------------------------------------------------------------------------
@@ -2402,20 +2441,29 @@ fn a32_push_multi_register() {
     check_a32("pop {r1, r12}", Cpu::CortexA7);
 }
 
-// Thumb ADDS Rd, Rd, #imm should prefer format-3 (ADDS Rd, #imm8) when Rd==Rn
+// Thumb ADDS Rd, Rd, #imm uses the 3-bit form for #0..#7 (as LLVM does) and
+// format 3 (ADDS Rd, #imm8) above that
 #[test]
 fn thumb_adds_rd_rd_imm_format3() {
+    check_thumb("adds r1, r1, #0", Cpu::CortexM4);
     check_thumb("adds r1, r1, #4", Cpu::CortexM4);
+    check_thumb("adds r1, r1, #7", Cpu::CortexM4);
+    check_thumb("adds r1, r1, #8", Cpu::CortexM4);
+    check_thumb("adds r1, #4", Cpu::CortexM4);
     check_thumb("adds r0, r0, #100", Cpu::CortexM4);
     check_thumb("adds r7, r7, #255", Cpu::CortexM4);
     // Different Rd/Rn should still use format-2
     check_thumb("adds r0, r1, #3", Cpu::CortexM4);
 }
 
-// Thumb SUBS Rd, Rd, #imm should prefer format-3 when Rd==Rn
+// Thumb SUBS Rd, Rd, #imm: 3-bit form for #0..#7, format 3 above
 #[test]
 fn thumb_subs_rd_rd_imm_format3() {
     check_thumb("subs r1, r1, #4", Cpu::CortexM4);
+    check_thumb("subs r1, r1, #7", Cpu::CortexM4);
+    check_thumb("subs r1, r1, #8", Cpu::CortexM4);
+    check_thumb("subs r1, #4", Cpu::CortexM4);
+    check_thumb("it eq\naddeq r1, r1, #4", Cpu::CortexM4);
     check_thumb("subs r2, r2, #100", Cpu::CortexM4);
     check_thumb("subs r0, r1, #3", Cpu::CortexM4);
 }
@@ -2479,9 +2527,9 @@ fn thumb_cpsie_cpsid() {
     check_thumb("cpsid f", Cpu::CortexM4);
 }
 
-// Thumb LDMIA SP! → narrow POP encoding
+// Thumb LDMIA SP! stays an LDM: as in LLVM, only POP uses the 16-bit form
 #[test]
-fn thumb_ldmia_sp_as_pop() {
+fn thumb_ldmia_sp_stays_ldm() {
     check_thumb("ldmia sp!, {r0, r3}", Cpu::CortexM4);
     check_thumb("ldmia sp!, {r0-r7}", Cpu::CortexM4);
     check_thumb("ldmia sp!, {r4-r11, pc}", Cpu::CortexM4);
@@ -3513,4 +3561,616 @@ fn arm_rejects_base_addresses_above_32_bits() {
         error.message.contains("ARM 32-bit address space"),
         "unexpected error: {error}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// LLVM conventions: load/store multiple, literal constants, alignment
+// ---------------------------------------------------------------------------
+
+fn check_arm_error(source: &str, cpu: Cpu, isa: Isa, needle: &str) {
+    let directive = match isa {
+        Isa::Thumb => ".thumb",
+        Isa::A32 => ".arm",
+    };
+    let full_source = format!(".syntax unified\n{directive}\n{source}\n");
+    match assemble(&full_source, &AsmConfig::arm(cpu, isa)) {
+        Ok(output) => panic!(
+            "expected an error containing {needle:?} for {source:?}, got {:02x?}",
+            output.text_bytes()
+        ),
+        Err(error) => assert!(
+            error.message.contains(needle),
+            "expected an error containing {needle:?} for {source:?}, got: {error}"
+        ),
+    }
+}
+
+#[test]
+fn thumb_single_register_multiples_use_ldr_str() {
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "push {r8}",
+        "pop {r8}",
+        "push {lr}",
+        "pop {pc}",
+        "push {r0}",
+        "pop {r7}",
+        "push.w {r4}",
+        "pop.w {r4}",
+        "push.w {r4, r5}",
+        "ldmia sp!, {lr}",
+        "stmdb sp!, {lr}",
+        "stmdb sp!, {r4}",
+        "ldmia sp!, {r4}",
+        "stmfd sp!, {r0, r3}",
+        "ldmfd sp!, {r0, r3}",
+        "ldm r8!, {r1}",
+        "stmdb r0!, {r1}",
+        "stmdb r8!, {r1}",
+        "ldmia.w r0!, {r1}",
+        "ldm r0!, {r1}",
+        "stmia r8!, {r1}",
+        "ldmdb r0!, {r1}",
+    ] {
+        batch.add(source, Cpu::CortexM4);
+    }
+    batch.check();
+}
+
+#[test]
+fn thumb_ldm_stm_write_back_matches_the_encoding() {
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        // Without `!` the 16-bit LDM only fits when the base is in the list,
+        // and the 16-bit STM never fits.
+        "ldm r0, {r1}",
+        "ldm r0, {r0, r1}",
+        "ldm r0!, {r1, r2}",
+        "stm r0, {r1}",
+        "stm r0, {r1, r2}",
+        "stm r0!, {r1, r2}",
+        "ldmia sp, {r0, r1}",
+    ] {
+        batch.add(source, Cpu::CortexM4);
+    }
+    batch.check();
+    check_arm_error(
+        "ldm r0!, {r0, r1}",
+        Cpu::CortexM4,
+        Isa::Thumb,
+        "base register in register list",
+    );
+    check_arm_error(
+        "ldm r8!, {r1, r8}",
+        Cpu::CortexM4,
+        Isa::Thumb,
+        "base register in register list",
+    );
+    check_arm_error(
+        "stm r0!, {r1, pc}",
+        Cpu::CortexM4,
+        Isa::Thumb,
+        "PC not allowed",
+    );
+}
+
+#[test]
+fn ldr_constants_become_moves_when_they_fit() {
+    let values = [
+        "0",
+        "0xff",
+        "0x100",
+        "0x1ff",
+        "0xff00",
+        "0xffff",
+        "0x10000",
+        "0x12345",
+        "0xff000000",
+        "0xffffff00",
+        "0xfffffffe",
+        "0x00ff00ff",
+        "0xab00ab00",
+        "0x11111111",
+        "-1",
+        "-256",
+        "-257",
+        "0x80000000",
+    ];
+    for (isa, cpu) in [
+        (Isa::Thumb, Cpu::CortexM4),
+        (Isa::A32, Cpu::CortexA7),
+        (Isa::A32, Cpu::Arm7Tdmi),
+        (Isa::Thumb, Cpu::Arm7Tdmi),
+    ] {
+        let mut source = String::new();
+        for value in values {
+            source.push_str(&format!("ldr r0, ={value}\nldr r1, ={value}\n"));
+        }
+        source.push_str(".pool\n");
+        check(isa, &source, cpu, 0, &[]);
+    }
+    check_thumb(
+        "ldr r8, =0xff\nldr.w r1, =0xff\nldr sp, =0xff\n.pool",
+        Cpu::CortexM4,
+    );
+    check_a32(
+        "ldrne r0, =0xff\nldr sp, =0xff\nldr pc, =0xff\n.pool",
+        Cpu::CortexA7,
+    );
+    check_thumb("it ne\nldrne r0, =0xff\n.pool", Cpu::CortexM4);
+    // Only constants known at that point qualify.
+    check_thumb(
+        ".equ K, 0xff\nldr r0, =K\nldr r1, =L\n.pool\n.equ L, 0xff",
+        Cpu::CortexM4,
+    );
+    check_a32("ldr r0, =label\n.pool\nlabel: nop", Cpu::CortexA7);
+}
+
+#[test]
+fn literal_pool_zero_offset_is_positive() {
+    check_a32("ldr r0, =0x12345678\n.byte 1\n.pool", Cpu::CortexA7);
+    check_a32(
+        "ldr r0, =0x11111111\nldr r1, =0x22222222\n.pool",
+        Cpu::CortexA7,
+    );
+}
+
+#[test]
+fn code_alignment_is_filled_with_nops() {
+    for padding in 1..=15 {
+        let bytes = vec!["0xab"; 16 - padding].join(", ");
+        let source = format!(".byte {bytes}\n.balign 16\nnop");
+        check_a32(&source, Cpu::CortexA7);
+        check_a32(&source, Cpu::Arm7Tdmi);
+        check_thumb(&source, Cpu::CortexM4);
+        check_thumb(&source, Cpu::Arm7Tdmi);
+    }
+    check_a32("nop\n.p2align 4\nnop", Cpu::CortexA7);
+    check_thumb("nop\n.align 3\nnop", Cpu::CortexM4);
+    // An explicit fill, a data section, and a maximum skip.
+    check_a32(".byte 1\n.balign 4, 0xaa\nnop", Cpu::CortexA7);
+    check_a32(
+        ".byte 1\n.p2align 2,,2\nnop\n.byte 1\n.p2align 2,,3\nnop",
+        Cpu::CortexA7,
+    );
+    check_a32_base_sections(
+        "nop\n.section .rodata,\"a\"\n.byte 1\n.balign 8\n.byte 2\n.text\nnop",
+        Cpu::CortexA7,
+        0,
+        &[(".rodata", 0x1000)],
+    );
+    check_a32_base_sections(
+        "nop\n.section .init,\"ax\",%progbits\n.byte 1\n.balign 8\nnop\n.text\nnop",
+        Cpu::CortexA7,
+        0,
+        &[(".init", 0x1000)],
+    );
+}
+
+#[test]
+fn llvm_lexical_conventions() {
+    check_a32("mov r0, #1 ; mov r1, #2 @ comment", Cpu::CortexA7);
+    check_a32("# line comment\nmov r0, #010", Cpu::CortexA7);
+    check_a32(
+        "mov r0, #'A'\nmov r1, #'\\n'\nmov r2, #'\\0'\nmov r3, #'\\''\nmov r4, #'\\\\'",
+        Cpu::CortexA7,
+    );
+    check_a32(
+        ".word (1 << 4) | 3, 7 % 3, ~0, 1 < 2, 2 == 2, 1 && 2, 0 || 3, -7 / 2, 5 >> 1\n\
+         .word 0xff & 0x0f, 1 ^ 3, 3 < 2 == 0, 1 + 2 & 3, !0, !5, 2 != 2, 1 <> 2",
+        Cpu::CortexA7,
+    );
+    check_a32(
+        ".equ K, 5\nmov r0, #K\nmov r1, #K+1\nJ = 3\nmov r2, #J * 2\nmov r3, #(1 << 4)",
+        Cpu::CortexA7,
+    );
+    check_a32(".set K, 1\n.set K, K + 1\nmov r0, #K", Cpu::CortexA7);
+    check_a32(".word 0xffffffffffffffff, -1", Cpu::CortexA7);
+}
+
+#[test]
+fn llvm_data_directives() {
+    check_a32(
+        ".ascii \"a\\101\\x42\\n\", \"c\"\n.asciz \"a\", \"b\"\n.string \"s\"\n\
+         .quad 1, -1\n.8byte 2\n.fill 2, 3, 0x41\n.fill 3\n.fill 1, 9, -1\n.zero 3\n\
+         .space 2, 0x55\n.skip 1\n.int 5\n.long 6\n.4byte 7\n.short 8\n.hword 9\n.2byte 10\n\
+         .byte -128, 255\n.balign 4",
+        Cpu::CortexA7,
+    );
+}
+
+#[test]
+fn llvm_symbol_and_section_directives() {
+    check_a32(
+        ".global a, b\n.weak w\n.type a, %function\n.size a, 4\n.Lloop: a: b: w: nop\nb .Lloop",
+        Cpu::CortexA7,
+    );
+    check_a32(
+        ".rept 3\nnop\n.endr\n.rept 2\n.rept 2\nadd r0, r0, #1\n.endr\n.endr",
+        Cpu::CortexA7,
+    );
+    check_a32(".code 16\nnop\n.code 32\nnop", Cpu::CortexA7);
+    check_a32(
+        "nop\n.section .note.GNU-stack,\"\",%progbits\n.text\nnop\n.end\nthis is ignored",
+        Cpu::CortexA7,
+    );
+}
+
+#[test]
+fn llvm_rejects_what_this_assembler_rejects() {
+    check_arm_error(".half 7", Cpu::CortexA7, Isa::A32, "unknown directive");
+    check_arm_error(
+        ".macro m\n.endm",
+        Cpu::CortexA7,
+        Isa::A32,
+        "unknown directive",
+    );
+    check_arm_error(".balign 3", Cpu::CortexA7, Isa::A32, "power of 2");
+    check_arm_error(".byte 256", Cpu::CortexA7, Isa::A32, "out of range");
+    check_arm_error(".short -32769", Cpu::CortexA7, Isa::A32, "out of range");
+    check_arm_error(
+        ".arm\nnop",
+        Cpu::CortexM4,
+        Isa::Thumb,
+        "does not support ARM mode",
+    );
+    check_arm_error(
+        ".code 32\nnop",
+        Cpu::CortexM4,
+        Isa::Thumb,
+        "does not support ARM mode",
+    );
+    check_arm_error("mov r0, #K\n.equ K, 5", Cpu::CortexA7, Isa::A32, "");
+    check_arm_error(
+        "mov r0, #08",
+        Cpu::CortexA7,
+        Isa::A32,
+        "invalid numeric literal",
+    );
+    check_arm_error(
+        "mov r0, #'ab'",
+        Cpu::CortexA7,
+        Isa::A32,
+        "exactly one character",
+    );
+    check_arm_error(".ascii \"open", Cpu::CortexA7, Isa::A32, "unterminated");
+    check_arm_error("/* open", Cpu::CortexA7, Isa::A32, "unterminated");
+    check_arm_error(".word 1 / 0", Cpu::CortexA7, Isa::A32, "division by zero");
+    check_arm_error("a: nop\na: nop", Cpu::CortexA7, Isa::A32, "already defined");
+    check_arm_error(".rept 2\nnop", Cpu::CortexA7, Isa::A32, ".endr");
+    let error = assemble(
+        ".syntax unified\n.thumb\nnop\n",
+        &AsmConfig::arm(Cpu::CortexM4, Isa::A32),
+    )
+    .unwrap_err();
+    assert!(
+        error.message.contains("does not support ARM mode"),
+        "{error}"
+    );
+}
+
+#[test]
+fn llvm_immediate_aliases_and_preferred_thumb_forms() {
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "add r0, r1, #-1",
+        "add r0, r1, #0xffffffff",
+        "add r0, r1, #-256",
+        "add r0, r1, #0xfff",
+        "sub r0, r1, #0xfff",
+        "sub r0, r1, #-1",
+        "add r0, r0, #-1",
+        "add r0, #-8",
+        "add r0, r1, #0xffffff00",
+        "adds r0, r1, #-1",
+        "subs r0, r1, #-1",
+        "subs r0, #-8",
+        "subs r0, r0, #-8",
+        "adds r0, #-1",
+        "adds r0, r1, #-256",
+        "adc r0, r1, #-256",
+        "sbc r0, r1, #-256",
+        "and r0, r1, #-256",
+        "bic r0, r1, #-256",
+        "orr r0, r1, #-256",
+        "orn r0, r1, #-256",
+        "orr r0, r1, #-0x1001",
+        "cmp r0, #-8",
+        "cmn r0, #-8",
+        "cmp r0, #-1",
+        "cmn r0, #4",
+        "cmn r0, #255",
+        "cmn r0, r1",
+        "mov r0, #-8",
+        "mvn r0, #-8",
+        "mov r0, #-1",
+        "mov r0, #255",
+        "mov r0, #256",
+        "mov r8, #0x1000",
+        "mov r0, #0xff00",
+        "mov r0, #0xffff",
+        "mov r0, #0x10000",
+        "movs r0, #256",
+        "mov.w r0, #256",
+        "add r0, pc, #4",
+        "add r0, pc, #256",
+        "add r0, pc, #-4",
+        "sub r0, pc, #4",
+        "add r0, sp, #0xfff",
+        "add sp, sp, #0xfff",
+        "add sp, #-4",
+        "sub sp, sp, #-256",
+        "subw r0, r1, #1",
+        "addw r0, r1, #0xfff",
+        "subw r0, pc, #4",
+        "add r0, r1",
+        "add r0, r0, r1",
+        "add r0, r1, r0",
+        "adds r0, r1",
+        "add sp, r0, sp",
+        "rsbs r0, r1, #0",
+        "ldrsh r0, [r1, r2]",
+        "ldrsb r7, [r6, r5]",
+        "ldrsb r0, [r1, r8]",
+        "ldr r0, [r1, #4]!",
+        "ldr r0, [r1], #4",
+        "ldr r0, [r1], #-4",
+        "str r0, [r1, #4]!",
+        "strb r0, [r1], #1",
+        "ldrh r0, [r1, #2]!",
+        "ldrsb r0, [r1], #1",
+        "ldr r0, [sp, #4]!",
+        "bkpt",
+        "udf #0",
+        "udf #255",
+        "udf.w #0x1234",
+        "yield",
+        "yield.w",
+        "wfe.w",
+        "wfi.w",
+        "sev.w",
+    ] {
+        batch.add(source, Cpu::CortexM4);
+    }
+    batch.check();
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "mov r0, #0x1234",
+        "mov r0, #-1",
+        "add r0, r0, #-1",
+        "cmp r0, #-1",
+        "and r0, r0, #0xfffffffe",
+        "sub r0, r1, #-4",
+        "adc r0, r1, #-1",
+        "sbc r0, r1, #-1",
+        "bic r0, r1, #-256",
+        "add r0, pc, #-256",
+        "ror r0, r1, #0",
+        "bkpt",
+        "udf #0",
+        "udf #0xabcd",
+        "mov r0, #-0x1001",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    check_a32("mov r0, #-1\nmov r1, #-0x1001\nbkpt", Cpu::Arm7Tdmi);
+    // LLVM rejects Thumb ROR #0; its encoding would mean RRX, so it is
+    // assembled as the MOV it denotes.
+    let output = assemble(
+        ".syntax unified\n.thumb\nror r0, r1, #0\n",
+        &AsmConfig::arm(Cpu::CortexM4, Isa::Thumb),
+    )
+    .unwrap();
+    assert_eq!(output.text_bytes(), [0x08, 0x46]); // mov r0, r1
+    check_arm_error(
+        "ldr r0, [r1, -r2]",
+        Cpu::CortexM4,
+        Isa::Thumb,
+        "register offsets",
+    );
+    check_arm_error(
+        "ldr r0, [r1], r2",
+        Cpu::CortexM4,
+        Isa::Thumb,
+        "register offsets",
+    );
+    check_arm_error(
+        "ldr r0, [r1, r2, lsl #4]",
+        Cpu::CortexM4,
+        Isa::Thumb,
+        "LSL #0..#3",
+    );
+}
+
+#[test]
+fn thumb_branches_and_literals_relax_like_llvm() {
+    for source in [
+        "b 1f\n.space 2046\n1: nop",
+        "b 1f\n.space 2050\n1: nop",
+        "beq 1f\n.space 256\n1: nop",
+        "beq 1f\n.space 260\n1: nop",
+        "1: nop\n.space 2044\nb 1b",
+        "1: nop\n.space 254\nbeq 1b",
+        "cbz r0, 1f\n1: nop",
+        "cbz r0, 1f\n.space 126\n1: nop",
+        "ldr r0, 1f\n.space 2\n1: .word 0",
+        "ldr r0, 1f\n.space 4\n1: .word 0",
+        "nop\nldr r0, 1f\n.space 1018\n1: .word 0",
+        "1: .word 0\nldr r0, 1b",
+        "ldrb r0, 1f\n1: .word 0",
+        "ldrh r0, 1f\n1: .word 0",
+        "ldrsb r0, 1f\n1: .word 0",
+        "ldrsh r0, 1f\n1: .word 0",
+        "1: .word 0\nldrsh r1, 1b",
+        "1: nop\nadr r0, 1b",
+        "adr r0, 1f\nnop\n1: .word 0",
+        "b 1f\n.space 2050\n1: nop\nb 1b\nbeq 1b\nldr r0, 1b\nadr r1, 1b\n.word 0",
+    ] {
+        check_thumb(source, Cpu::CortexM4);
+    }
+    check_a32(
+        "ldrb r0, 1f\nldrsb r1, 1f\nldrsh r2, 1f\n1: .word 0",
+        Cpu::CortexA7,
+    );
+}
+
+#[test]
+fn shift_and_immediate_edges_match_llvm() {
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "mov r0, r1, lsr #0",
+        "mov r0, r1, asr #0",
+        "mov r0, r1, ror #0",
+        "mov r0, r1, lsr #32",
+        "mov r0, r1, asr #32",
+        "lsr r0, r1, #0",
+        "asr r0, r1, #0",
+        "lsr r0, r1, #32",
+        "add r0, r1, r2, lsr #32",
+        "add r0, r1, r2, ror #0",
+        "ldr r0, [r1, r2, asr #0]",
+        "ldr r0, [r1, r2, ror #0]",
+        "ldr r0, [r1, r2, lsr #32]",
+        "pkhtb r0, r1, r2, asr #32",
+        "ssat r0, #32, r1",
+        "ssat r0, #8, r1, asr #32",
+        "usat r0, #0, r1",
+        "svc #0xffffff",
+        "bkpt #0xffff",
+        "dmb #15",
+        "mov r0, #0x100000000",
+        "mov r0, #-0x80000001",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "lsrs r0, r1, #32",
+        "asrs r0, r1, #32",
+        "add r0, r1, r2, lsl #0",
+        "adds r0, r1, r2, lsl #0",
+        "tbb [r0, r1]",
+        "tbh [r0, r1, lsl #1]",
+        "dsb #15",
+    ] {
+        batch.add(source, Cpu::CortexM4);
+    }
+    batch.check();
+
+    for (isa, source) in [
+        (Isa::A32, "mov r0, r1, lsl #32"),
+        (Isa::A32, "mov r0, r1, lsr #33"),
+        (Isa::A32, "mov r0, r1, ror #32"),
+        (Isa::A32, "lsl r0, r1, #32"),
+        (Isa::A32, "ror r0, r1, #32"),
+        (Isa::A32, "add r0, r1, r2, lsl #32"),
+        (Isa::A32, "ldr r0, [r1, r2, lsl #32]"),
+        (Isa::A32, "pkhbt r0, r1, r2, lsl #32"),
+        (Isa::A32, "svc #0x1000000"),
+        (Isa::A32, "bkpt #0x10000"),
+        (Isa::A32, "ssat r0, #33, r1"),
+        (Isa::A32, "ssat r0, #0, r1"),
+        (Isa::A32, "usat r0, #32, r1"),
+        (Isa::A32, "ssat16 r0, #17, r1"),
+        (Isa::A32, "usat16 r0, #16, r1"),
+        (Isa::A32, "dmb #16"),
+        (Isa::A32, "mrs r0, cpsr_x"),
+        (Isa::A32, "ldr r0, [r1, #0x100000004]"),
+        (Isa::A32, "bfc r0, #0, #0x7fff"),
+        (Isa::A32, "bfi r0, r1, #4, #29"),
+        (Isa::A32, "ubfx r0, r1, #31, #2"),
+        (Isa::Thumb, "lsls r0, r1, #32"),
+        (Isa::Thumb, "lsrs r0, r1, #0"),
+        (Isa::Thumb, "asrs r0, r1, #33"),
+        (Isa::Thumb, "tbb [r0, r1, lsl #1]"),
+        (Isa::Thumb, "tbh [r0, r1]"),
+        (Isa::Thumb, "ssat r0, #33, r1"),
+        (Isa::Thumb, "usat r0, #32, r1"),
+        (Isa::Thumb, "dmb #16"),
+        (Isa::Thumb, "bfc r0, #0, #0x7fff"),
+        (Isa::Thumb, "sbfx r0, r1, #1, #32"),
+        (Isa::Thumb, "str r8, [r3], #-0x80000000"),
+        (Isa::Thumb, "vmov.f32 s0, #-(1<<63)"),
+        (Isa::Thumb, "asrs -(1<<63), r5, #1"),
+    ] {
+        let cpu = if isa == Isa::Thumb {
+            Cpu::CortexM4
+        } else {
+            Cpu::CortexA7
+        };
+        check_arm_error(source, cpu, isa, "");
+    }
+}
+
+#[test]
+fn review_findings_match_llvm() {
+    // Thumb: flag-setting 16-bit forms only outside IT blocks, SP forms
+    // without S, PC literals, IT-block branches, single-register lists.
+    for source in [
+        "adds sp, #4",
+        "subs sp, #8",
+        "adds r0, sp, #4",
+        "adds sp, sp, #8",
+        "movs r8, r9",
+        "ldr r0, [pc, #-4]",
+        "ldrb r0, [pc, #-4]",
+        "ldr r0, [pc, #4]",
+        "it eq\naddseq r0, r0, r1",
+        "it eq\naddeq r0, r0, r1",
+        "it eq\naddeq r0, r1, r0",
+        "it eq\nmovseq r0, r1",
+        "it eq\nandseq r0, r1, r0",
+        "it eq\nbeq z\nz: nop",
+        "it eq\nbeq z\n.space 3000\nz: nop",
+        "ldr r0, x\nnop\nldr r0, x\n.space 1016\nx: .word 0",
+        "add.w r0, r1, #-1",
+        "sub r0, pc, #-4",
+        "addw r0, r1, #-1",
+        "subs r0, r1",
+        "lsls r0, r0, r1",
+        "ands r0, r1, r0",
+        "adcs r0, r1, r0",
+        "movs r0, r1, lsl #2",
+        "ldr r0, =0x100000000\n.pool",
+        "push {r8}",
+        "pop {lr}",
+    ] {
+        check_thumb(source, Cpu::CortexM4);
+    }
+    for source in [
+        "msr cpsr, r0",
+        "msr spsr, r1",
+        "msr cpsr_c, r0",
+        "mrs r0, cpsr",
+        "mrs r3, spsr",
+    ] {
+        check_thumb(source, Cpu::CortexA7);
+        check_a32(source, Cpu::CortexA7);
+    }
+    check_a32("movs r0, #-1\naddseq r0, r1, r2", Cpu::CortexA7);
+
+    for (cpu, source, needle) in [
+        (Cpu::Arm7Tdmi, "b x\n.space 4000\nx: nop", "out of range"),
+        (
+            Cpu::Arm7Tdmi,
+            "ldr r0, =0x12345678\n.space 2000",
+            "out of range",
+        ),
+        (Cpu::Arm7Tdmi, "add r0, r1, #4096", "Thumb-2"),
+        (Cpu::CortexM4, "push {pc}", "PC not allowed"),
+        (Cpu::CortexM4, "push {sp}", "SP not allowed"),
+        (Cpu::CortexM4, "pop {sp}", "SP not allowed"),
+        (Cpu::CortexM4, "ldm r0!, {r0}", "base register"),
+        (Cpu::CortexM4, "pop {lr, pc}", "PC and LR"),
+        (Cpu::CortexM4, "muls r0, r1, r2", "MULS"),
+        (Cpu::CortexM4, "ssat r0, #1, r1, asr #32", "ASR"),
+        (Cpu::CortexM4, "ite eq\nbeq z\nbne z\nz: nop", "IT block"),
+        (Cpu::CortexM4, ".rept 5000000\nnop\n.endr", ".rept"),
+    ] {
+        check_arm_error(source, cpu, Isa::Thumb, needle);
+    }
+    // Thumb BL is 32-bit on ARMv4T too.
+    check_thumb("bl x\n.space 4000\nx: nop", Cpu::Arm7Tdmi);
 }

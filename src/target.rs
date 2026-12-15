@@ -198,7 +198,7 @@ impl Extensions {
             if part.is_empty() {
                 continue;
             }
-            let lower = part.to_ascii_lowercase();
+            let lower = strip_versions(&part.to_ascii_lowercase());
             // Multi-letter names start with `z`, `s` or `x`; anything else
             // is a run of single-letter extensions such as `imac`.
             if lower.len() > 1 && !lower.starts_with(['z', 's', 'x']) {
@@ -212,6 +212,44 @@ impl Extensions {
         }
         Ok(extensions.with_implied())
     }
+}
+
+/// Remove version numbers such as `2p1` from an ISA-string component, as in
+/// `rv32i2p1_m2p0` or `zicsr2p0`.
+fn strip_versions(part: &str) -> String {
+    let multi_letter = part.len() > 1 && part.starts_with(['z', 's', 'x']);
+    let mut out = String::new();
+    let mut chars = part.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        // A version follows a single-letter extension, or ends a
+        // multi-letter name: digits, optionally `p` and more digits.
+        if !multi_letter || chars.peek().is_some_and(|c| c.is_ascii_digit()) {
+            let rest: String = chars.clone().collect();
+            let version_len = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            if version_len == 0 {
+                continue;
+            }
+            let mut skip = version_len;
+            if rest[version_len..].starts_with('p')
+                && rest[version_len + 1..].starts_with(|c: char| c.is_ascii_digit())
+            {
+                skip += 1 + rest[version_len + 1..]
+                    .find(|c: char| !c.is_ascii_digit())
+                    .unwrap_or(rest.len() - version_len - 1);
+            }
+            if multi_letter && version_len + (skip - version_len) != rest.len() {
+                // Digits inside a multi-letter name (`zve32x`) are part of it.
+                continue;
+            }
+            for _ in 0..skip {
+                chars.next();
+            }
+        }
+    }
+    out
 }
 
 impl std::ops::BitOr for Extensions {
@@ -390,6 +428,18 @@ mod tests {
         }
         assert!(RiscVTarget::from_march("rv32i_zca_zmmul").is_ok());
         assert!(RiscVTarget::from_march("rv32mac").is_err());
+        let versioned = RiscVTarget::from_march("rv32i2p1_m2p0_a2p1_c2p0_zicsr2p0").unwrap();
+        assert!(
+            versioned
+                .extensions
+                .contains(Extensions::M | Extensions::A | Extensions::C)
+        );
+        assert!(
+            RiscVTarget::from_march("rv64i2p1m2p0")
+                .unwrap()
+                .extensions
+                .contains(Extensions::M)
+        );
     }
 
     #[test]

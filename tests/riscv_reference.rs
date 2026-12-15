@@ -1,12 +1,10 @@
 //! Differential tests for the RISC-V backend against LLVM's integrated
-//! assembler.  The reference bytes are produced with `rustc`/`rust-lld`/
-//! `rust-objcopy`; no GNU binutils are required.  Missing targets or tools
-//! fail the suite with installation instructions rather than skipping it.
+//! assembler; see `common` for how the reference bytes are produced.
+
+mod common;
 
 use any_assembler::{AsmConfig, RiscVTarget, Xlen, assemble};
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::OnceLock;
+use common::{LlvmTarget, llvm_bytes, remap_text_section};
 
 fn target(march: &str) -> RiscVTarget {
     RiscVTarget::from_march(march).unwrap_or_else(|e| panic!("bad march {march}: {e}"))
@@ -16,291 +14,39 @@ fn config(march: &str, base: u64) -> AsmConfig {
     AsmConfig::riscv(target(march)).with_base_address(base)
 }
 
-fn run(cmd: &mut Command) -> Vec<u8> {
-    let output = cmd.output().expect("failed to spawn tool");
-    if !output.status.success() {
-        panic!(
-            "tool failed: {cmd:?}\nstdout:\n{}\nstderr:\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    output.stdout
-}
-
-#[derive(Debug)]
-struct LlvmEnv {
-    rustc: String,
-    toolchain_sysroot: PathBuf,
-    requested_sysroot: Option<PathBuf>,
-    local_sysroot: PathBuf,
-    lld: PathBuf,
-    objcopy: PathBuf,
-}
-
-fn llvm_env() -> &'static LlvmEnv {
-    static ENV: OnceLock<LlvmEnv> = OnceLock::new();
-    ENV.get_or_init(|| {
-        let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
-        let manifest = std::env::var("CARGO_MANIFEST_DIR").ok();
-        let local_sysroot = manifest
-            .as_deref()
-            .map(|manifest| Path::new(manifest).join(".tmp/rust-target/sysroot"))
-            .unwrap_or_default();
-        let requested_sysroot = std::env::var("RUST_SYSROOT").ok().map(PathBuf::from);
-
-        let toolchain_sysroot = Command::new(&rustc)
-            .arg("--print")
-            .arg("sysroot")
-            .output()
-            .ok()
-            .filter(|output| output.status.success())
-            .map(|output| PathBuf::from(String::from_utf8_lossy(&output.stdout).trim()));
-        let Some(toolchain_sysroot) = toolchain_sysroot else {
-            panic!(
-                "RISC-V LLVM reference tests require a working `{rustc}`. \
-                 Install a Rust toolchain or set RUSTC."
-            );
-        };
-        let host = Command::new(&rustc)
-            .arg("-vV")
-            .output()
-            .ok()
-            .filter(|output| output.status.success())
-            .and_then(|output| {
-                String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .find_map(|line| line.strip_prefix("host: ").map(str::to_string))
-            });
-        let Some(host) = host else {
-            panic!("could not determine the host triple from `{rustc} -vV`");
-        };
-        let bin = toolchain_sysroot
-            .join("lib")
-            .join("rustlib")
-            .join(host)
-            .join("bin");
-        let lld = bin.join("rust-lld");
-        let objcopy = bin.join("rust-objcopy");
-        if !lld.is_file() || !objcopy.is_file() {
-            panic!(
-                "RISC-V LLVM reference tests require rust-lld and rust-objcopy under {}. \
-                 Install them with `rustup component add llvm-tools-preview`.",
-                bin.display(),
-            );
-        }
-        LlvmEnv {
-            rustc,
-            toolchain_sysroot,
-            requested_sysroot,
-            local_sysroot,
-            lld,
-            objcopy,
-        }
-    })
-}
-
-fn llvm_target(march: &str) -> &'static str {
-    if march.starts_with("rv64") {
-        "riscv64imac-unknown-none-elf"
-    } else {
-        "riscv32imac-unknown-none-elf"
-    }
-}
-
-fn target_available(sysroot: &Path, march: &str) -> bool {
-    let target = llvm_target(march);
-    let lib = sysroot.join("lib").join("rustlib").join(target).join("lib");
-    lib.read_dir().is_ok_and(|entries| {
-        entries
-            .filter_map(Result::ok)
-            .any(|entry| entry.file_name().to_string_lossy().starts_with("libcore"))
-    })
-}
-
-fn target_sysroot<'a>(env: &'a LlvmEnv, march: &str) -> Option<&'a Path> {
-    if let Some(requested) = &env.requested_sysroot
-        && target_available(requested, march)
-    {
-        return Some(requested);
-    }
-    if target_available(&env.local_sysroot, march) {
-        return Some(&env.local_sysroot);
-    }
-    if target_available(&env.toolchain_sysroot, march) {
-        return Some(&env.toolchain_sysroot);
-    }
-    None
-}
-
-/// Verify the requested target is installed.  Reference tests must not pass
-/// silently when their oracle is unavailable, so this fails with an actionable
-/// message instead of skipping.
-fn require_llvm(march: &str) {
-    let env = llvm_env();
-    if target_sysroot(env, march).is_some() {
-        return;
-    }
-    let target = llvm_target(march);
-    let searched = env
-        .requested_sysroot
-        .iter()
-        .chain(std::iter::once(&env.local_sysroot))
-        .chain(std::iter::once(&env.toolchain_sysroot))
-        .map(|path| path.display().to_string())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let message = format!(
-        "RISC-V LLVM differential test for {target}: target libcore not found in {searched} \
-         (set RUST_SYSROOT or run `rustup target add {target}`)"
-    );
-    panic!("{message}");
-}
-
-fn is_instruction_line(line: &str) -> bool {
-    let trimmed = line.trim();
-    if trimmed.is_empty()
-        || trimmed.starts_with('#')
-        || trimmed.starts_with('.')
-        || trimmed.starts_with('@')
-    {
-        return false;
-    }
-    let first = trimmed.split_whitespace().next().unwrap_or("");
-    if first.ends_with(':') {
-        return false;
-    }
-    !first.is_empty()
-}
-
-fn llvm_asm_source(source: &str, c_enabled: bool) -> String {
-    let remapped: Vec<String> = source
-        .lines()
-        .map(|line| {
-            if line.trim() == ".text" {
-                ".section .rvtest,\"ax\"".to_string()
-            } else {
-                line.to_string()
-            }
-        })
-        .collect();
-    if !c_enabled {
-        let mut result = String::from(".option norvc\n");
-        result.push_str(&remapped.join("\n"));
-        return result;
-    }
-
-    // `rv32imac`/`rv64imac` make LLVM compress ordinary instructions.  Disable
-    // compression around every explicit non-`c.*` instruction so only the
-    // mnemonics under test determine the width.
-    let mut result = String::from(".option rvc\n");
-    for line in remapped {
-        if is_instruction_line(&line) && !line.trim().starts_with("c.") {
-            result.push_str(".option norvc\n");
-            result.push_str(&line);
-            result.push('\n');
-            result.push_str(".option rvc\n");
+fn llvm_target(march: &str) -> LlvmTarget {
+    let rv64 = march.starts_with("rv64");
+    LlvmTarget {
+        rust_target: if rv64 {
+            "riscv64imac-unknown-none-elf"
         } else {
-            result.push_str(&line);
-            result.push('\n');
-        }
+            "riscv32imac-unknown-none-elf"
+        },
+        target_cpu: None,
+        emulation: if rv64 { "elf64lriscv" } else { "elf32lriscv" },
+        rustc_text_base: 0x10_0000,
     }
-    result
 }
 
-/// Assemble with rustc's LLVM integrated assembler, optionally link, and return
-/// raw `.rvtest` bytes.
-fn llvm_bytes(
-    source: &str,
-    march: &str,
-    link_base: Option<u64>,
-    section_bases: &[(&str, u64)],
-) -> Vec<u8> {
-    let env = llvm_env();
-    let sysroot = target_sysroot(env, march).expect("target sysroot checked before comparison");
-    let dir = tempfile::tempdir().expect("tempdir");
-    let obj = dir.path().join("input.o");
-    let elf = dir.path().join("input.elf");
-    let bin = dir.path().join("input.bin");
-    let rs = dir.path().join("input.rs");
+/// The reference target is always an IMAC one, so the snippet sets the
+/// compression state the target under test implies; like this assembler,
+/// LLVM then compresses whatever it can.
+fn llvm_asm_source(source: &str, c_enabled: bool) -> String {
+    let option = if c_enabled { "rvc" } else { "norvc" };
+    format!(".option {option}\n{}", remap_text_section(source))
+}
+
+/// LLVM's bytes for `source`, with `.text` linked at `base`.
+fn reference_bytes(source: &str, march: &str, base: u64, section_bases: &[(&str, u64)]) -> Vec<u8> {
     let c_enabled = target(march)
         .extensions
         .contains(any_assembler::Extensions::C);
-    let asm_source = llvm_asm_source(source, c_enabled);
-    let rust_source = format!(
-        r##"#![no_std]
-#![no_main]
-use core::arch::global_asm;
-global_asm!(r#".section .rvtest,"ax"
-{asm_source}
-"#);
-#[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
-"##
-    );
-    std::fs::write(&rs, rust_source).unwrap();
-
-    let mut rustc = Command::new(&env.rustc);
-    rustc.args([
-        "--target",
-        llvm_target(march),
-        "--sysroot",
-        sysroot.to_str().unwrap(),
-        "--emit=obj",
-        "-C",
-        "panic=abort",
-        "-o",
-        obj.to_str().unwrap(),
-        rs.to_str().unwrap(),
-    ]);
-    run(&mut rustc);
-
-    let input = if let Some(base) = link_base {
-        let emulation = if llvm_target(march).starts_with("riscv64") {
-            "elf64lriscv"
-        } else {
-            "elf32lriscv"
-        };
-        let mut ld_cmd = Command::new(&env.lld);
-        ld_cmd.args([
-            "-flavor",
-            "gnu",
-            "-m",
-            emulation,
-            "-e",
-            "0",
-            "--no-relax",
-            "--image-base=0",
-            "--section-start=.text=0x100000",
-            &format!("--section-start=.rvtest=0x{base:x}"),
-            "-o",
-            elf.to_str().unwrap(),
-            obj.to_str().unwrap(),
-        ]);
-        for (name, address) in section_bases {
-            ld_cmd.arg(format!("--section-start={name}=0x{address:x}"));
-        }
-        run(&mut ld_cmd);
-        elf
-    } else {
-        obj
-    };
-
-    let mut objcopy = Command::new(&env.objcopy);
-    objcopy.args([
-        "-O",
-        "binary",
-        "-j",
-        ".rvtest",
-        input.to_str().unwrap(),
-        bin.to_str().unwrap(),
-    ]);
-    objcopy.env(
-        "LD_LIBRARY_PATH",
-        env.toolchain_sysroot.join("lib").to_str().unwrap(),
-    );
-    run(&mut objcopy);
-    std::fs::read(&bin).unwrap_or_default()
+    llvm_bytes(
+        &llvm_asm_source(source, c_enabled),
+        &llvm_target(march),
+        base,
+        section_bases,
+    )
 }
 
 /// Compare against LLVM with `.text` at address 0.
@@ -313,8 +59,7 @@ fn check_raw(source: &str, march: &str) {
 }
 
 fn check_linked(source: &str, march: &str, base: u64, section_bases: &[(&str, u64)]) {
-    require_llvm(march);
-    let expected = llvm_bytes(source, march, Some(base), section_bases);
+    let expected = reference_bytes(source, march, base, section_bases);
     let mut cfg = config(march, base);
     for (name, address) in section_bases {
         cfg = cfg.with_section_base(*name, *address);
@@ -765,6 +510,11 @@ fn emulate_li(value: &str, march: &str) -> u64 {
                 let shift = (word >> 20) & 0x3f;
                 reg = reg.wrapping_shl(shift);
             }
+            0x13 if funct3 == 5 && word >> 26 == 0 => {
+                let shift = (word >> 20) & 0x3f;
+                reg = (reg & mask).wrapping_shr(shift);
+            }
+            0x13 if funct3 == 4 => reg ^= imm12 as i64 as u64,
             _ => panic!("unexpected instruction in li sequence: {word:#010x}"),
         }
         reg &= mask;
@@ -827,35 +577,67 @@ fn li_loads_correct_values() {
 }
 
 #[test]
-fn li_sequences_are_gnu_style() {
-    let output = assemble(
-        ".text\nli a0, 2048\nli a0, -1\nli a0, 0x12345\n",
-        &config("rv32i", 0),
-    )
-    .unwrap();
-    assert_eq!(
-        output.text_bytes(),
-        [
-            0x37, 0x15, 0x00, 0x00, 0x13, 0x05, 0x05, 0x80, // lui + addi
-            0x13, 0x05, 0xf0, 0xff, // addi
-            0x37, 0x25, 0x01, 0x00, 0x13, 0x05, 0x55, 0x34, // lui + addi
-        ]
-    );
+fn li_sequences_match_llvm() {
+    // LLVM's RISCVMatInt sequences, including the shifted, SRLI and XORI
+    // forms it picks for RV64 constants.
+    let values = [
+        "0",
+        "1",
+        "-1",
+        "2047",
+        "2048",
+        "-2048",
+        "-2049",
+        "4095",
+        "4096",
+        "0x12345",
+        "0x7ff",
+        "0x800",
+        "0x17ff",
+        "0xfff",
+        "0x7ffff800",
+        "0x7fffffff",
+        "0x80000000",
+        "0xffffffff",
+        "-0x80000000",
+        "0xdeadbeef",
+    ];
+    let wide = [
+        "0x100000000",
+        "0xfffffffff",
+        "0x7fffffffffffffff",
+        "0x8000000000000000",
+        "0xffffffffffffffff",
+        "0x00ff00ff00ff00ff",
+        "0x123456789abcdef0",
+        "0x1000000000000800",
+        "0xa7004b001f000000",
+        "0xffffffff80000000",
+        "0x00000000ffffffff",
+        "0x0000ffffffffffff",
+        "0xfffffffffffff800",
+        "0x8000000000000001",
+        "0x000000ff00000000",
+        "0x0123000000000456",
+    ];
+    let mut rv32 = String::from(".text\n");
+    let mut rv64 = String::from(".text\n");
+    for value in values {
+        rv32.push_str(&format!("li a0, {value}\nla a1, {value}\n"));
+        rv64.push_str(&format!("li a0, {value}\nlla a1, {value}\n"));
+    }
+    for value in wide {
+        rv64.push_str(&format!("li a0, {value}\nla t3, {value}\n"));
+    }
+    check_raw(&rv32, "rv32i");
+    check_raw(&rv64, "rv64i");
 }
 
 #[test]
 fn la_with_constant_expression() {
-    let output = assemble(
+    check_raw(
         ".text\nla a0, 1\nla a0, 2048\nla a0, 0x12345678\nla a0, 0x80000000\n",
-        &config("rv32i", 0),
-    )
-    .unwrap();
-    assert_eq!(
-        output.text_bytes(),
-        [
-            0x13, 0x05, 0x10, 0x00, 0x37, 0x15, 0x00, 0x00, 0x13, 0x05, 0x05, 0x80, 0x37, 0x55,
-            0x34, 0x12, 0x13, 0x05, 0x85, 0x67, 0x37, 0x05, 0x00, 0x80,
-        ]
+        "rv32i",
     );
 }
 
@@ -1119,10 +901,9 @@ fn cj_offset_sweep(mnemonic: &str) -> (String, Vec<(i32, usize)>) {
 }
 
 fn check_cj_offset_sweep(mnemonic: &str, march: &str) {
-    require_llvm(march);
     let (source, starts) = cj_offset_sweep(mnemonic);
     let base = 0x8000_0000;
-    let expected = llvm_bytes(&source, march, Some(base), &[]);
+    let expected = reference_bytes(&source, march, base, &[]);
     let output = assemble(&source, &config(march, base)).unwrap();
     assert_eq!(
         output.text_bytes().len(),
@@ -1173,16 +954,6 @@ fn compressed_instruction_errors() {
     assert_eq!(output.text_bytes(), [0x01, 0x00]);
     assemble(".text\n.option rvc\nc.nop\n", &config("rv32ic", 0)).unwrap();
     assemble(".text\n.option arch, +c\nc.nop\n", &config("rv32ic", 0)).unwrap();
-    check_error(
-        ".text\nstart:\n  c.j end\n  .space 3000\nend:\n  c.nop\n",
-        "rv32ic",
-        "out of range",
-    );
-    check_error(
-        ".text\nstart:\n  c.beqz a0, end\n  .space 300\nend:\n  c.nop\n",
-        "rv32ic",
-        "out of range",
-    );
 }
 
 #[test]
@@ -1251,7 +1022,7 @@ fn current_location_in_immediates_and_relocations() {
     assert_eq!(
         output.text_bytes(),
         [
-            0x1b, 0x05, 0x10, 0x00, 0x13, 0x15, 0xf5, 0x01, 0x97, 0x05, 0x00, 0x00, 0x93, 0x85,
+            0x13, 0x05, 0x10, 0x00, 0x13, 0x15, 0xf5, 0x01, 0x97, 0x05, 0x00, 0x00, 0x93, 0x85,
             0x05, 0x00, 0x17, 0x06, 0x00, 0x00, 0x13, 0x06, 0x46, 0x00,
         ]
     );
@@ -1692,10 +1463,12 @@ fn immediate_range_and_alignment_errors() {
 
 #[test]
 fn branch_and_jump_range_errors() {
+    // Out-of-range conditional branches are relaxed (see
+    // `branches_relax_like_llvm`); `jal` has no longer form.
     check_error(
-        ".text\nstart:\n  beq a0, a1, end\n  .space 5000\nend:\n  nop\n",
+        ".text\nstart:\n  beq a0, a1, end\n  .space 1100000\nend:\n  nop\n",
         "rv32i",
-        "branch target out of range",
+        "jal` target out of range",
     );
     check_error(
         ".text\nstart:\n  jal ra, end\n  .space 1100000\nend:\n  nop\n",
@@ -2429,4 +2202,178 @@ csrr a2, vstimecmp
     for name in ["mseccfgh", "stimecmph", "pmpcfg1", "pmpcfg15"] {
         check_error(&format!(".text\ncsrr a0, {name}\n"), "rv64i", "unknown CSR");
     }
+}
+
+#[test]
+fn branches_relax_like_llvm() {
+    for source in [
+        ".text\nbeq a0, a1, 1f\n.space 4088\n1: nop\n",
+        ".text\nbeq a0, a1, 1f\n.space 4092\n1: nop\n",
+        ".text\nbne a0, a1, 1f\n.space 0x10000\n1: nop\n",
+        ".text\n1: nop\n.space 4092\nbne a0, a1, 1b\n",
+        ".text\n1: nop\n.space 4096\nbeq a0, a1, 1b\n",
+        ".text\nblt a0, a1, 1f\nbge a0, a1, 1f\nbltu a0, a1, 1f\nbgeu a0, a1, 1f\n.space 0x1000\n1: nop\n",
+        ".text\nbeqz a0, 1f\nbnez a0, 1f\nblez a0, 1f\nbgez a0, 1f\nbltz a0, 1f\nbgtz a0, 1f\n.space 0x1000\n1: nop\n",
+        ".text\nbgt a0, a1, 1f\nble a0, a1, 1f\nbgtu a0, a1, 1f\nbleu a0, a1, 1f\n.space 0x1000\n1: nop\n",
+        // Relaxing one branch can push another out of range.
+        ".text\nbeq a0, a1, 1f\nbeq a0, a1, 1f\n.space 4084\n1: nop\n",
+    ] {
+        check_raw(source, "rv32i");
+        check_linked(source, "rv64i", 0x8000_0000, &[]);
+    }
+    for source in [
+        ".text\nc.beqz a0, 1f\n.space 252\n1: c.nop\n",
+        ".text\nc.beqz a0, 1f\n.space 254\n1: c.nop\n",
+        ".text\nc.bnez a0, 1f\n.space 0x1000\n1: c.nop\n",
+        ".text\nc.j 1f\n.space 2046\n1: c.nop\n",
+        ".text\nc.j 1f\n.space 2048\n1: c.nop\n",
+        ".text\nc.jal 1f\n.space 2048\n1: c.nop\n",
+        ".text\n1: c.nop\n.space 2048\nc.j 1b\nc.beqz a0, 1b\n",
+    ] {
+        check_raw(source, "rv32ic");
+    }
+}
+
+#[test]
+fn llvm_lexical_conventions() {
+    check_raw(
+        ".text\nli a0, 010\nli a1, 0777\nli a2, '\\n'\nli a3, '\\0'\nli a4, '\\e'\nli a5, '\\''\n\
+         li a6, 1 ! 2\nli a7, (1 ! 0) & 0xff\n",
+        "rv64i",
+    );
+    check_error(".text\nli a0, 08\n", "rv32i", "invalid numeric literal");
+    check_error(".text\nli a0, '\\x41'\n", "rv32i", "exactly one character");
+    check_raw(
+        ".text\n.option arch, rv32i2p1_m2p0\nmul a0, a0, a1\n",
+        "rv32i",
+    );
+}
+
+#[test]
+fn ordinary_instructions_are_compressed_like_llvm() {
+    let common = r#"
+.text
+addi sp, sp, 16
+addi sp, sp, 32
+addi sp, sp, 0
+addi a0, a0, 0
+addi a0, zero, 0
+addi zero, zero, 0
+addi a0, a1, 0
+addi s0, sp, 4
+add a0, a0, a1
+add a0, a1, a0
+add a0, zero, a1
+add a0, a0, zero
+and a0, a1, a0
+or a0, a0, a1
+xor a0, a1, a0
+sub a0, a1, a0
+sub a0, a0, a1
+lui a0, 1
+lui a0, 0
+lui sp, 1
+lui a0, 0xfffff
+slli a0, a0, 0
+slli a0, a0, 3
+srli a0, a0, 3
+srai s1, s1, 1
+andi a0, a0, -1
+andi a0, a0, 0
+lw a0, 4(a1)
+lw a0, 4(sp)
+lw zero, 4(sp)
+lw a0, 128(a1)
+sw a0, 0(a1)
+sw a0, 252(sp)
+jalr zero, 0(a0)
+jalr ra, 0(a0)
+jalr ra, 4(a0)
+ebreak
+ecall
+li a0, 5
+li a0, 0x12345
+li a0, -1
+mv a0, a1
+not a0, a1
+nop
+ret
+unimp
+.equ K, 5
+addi a0, a0, K
+addi a0, a0, %lo(K)
+lui a0, %hi(K)
+1:
+beqz a0, 1b
+bnez s1, 1b
+beq zero, s1, 1b
+bne a0, zero, 1b
+beqz a6, 1b
+j 1b
+"#;
+    check_raw(common, "rv32imac");
+    check_raw(&format!("{common}jal 1b\n"), "rv32imac");
+    check_raw(
+        &format!(
+            "{common}addiw a0, a0, 0\naddiw a0, zero, 1\naddw a0, a1, a0\nsubw a0, a0, a1\n\
+             ld a0, 8(a1)\nld a0, 8(sp)\nsd a0, 8(sp)\nslli a0, a0, 40\nli a0, 0x123456789\n\
+             sext.w a0, a0\nnegw a0, a0\njal 1b\n"
+        ),
+        "rv64imac",
+    );
+    // Branches start compressed and relax as targets move out of range.
+    check_raw(
+        ".text\nbeqz a0, 1f\nj 1f\n.space 252\n1: nop\nbeqz a0, 2f\n.space 0x1000\n2: nop\n",
+        "rv32imac",
+    );
+}
+
+#[test]
+fn compression_can_be_turned_off() {
+    // `.option norvc` (or a target without C) keeps every instruction
+    // 32 bits wide; `.option push`/`pop` scopes it.
+    let source = ".text\naddi a0, a0, 1\n.option push\n.option norvc\naddi a0, a0, 1\n\
+                  .option pop\naddi a0, a0, 1\n";
+    let output = assemble(source, &config("rv32imac", 0)).unwrap();
+    assert_eq!(
+        output.text_bytes(),
+        [0x05, 0x05, 0x13, 0x05, 0x15, 0x00, 0x05, 0x05]
+    );
+    let output = assemble(".text\naddi a0, a0, 1\n", &config("rv32ima", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x13, 0x05, 0x15, 0x00]);
+    check_raw(source, "rv32imac");
+}
+
+#[test]
+fn compressed_register_operands_are_checked() {
+    check_error(".text\nc.lw ra, 4(a1)\n", "rv32imac", "x8..x15");
+    check_error(".text\nc.lw a0, 4(ra)\n", "rv32imac", "x8..x15");
+    check_error(".text\nc.sub a0, t6\n", "rv32imac", "x8..x15");
+}
+
+#[test]
+fn oversized_sections_are_errors() {
+    // Rejected before anything is allocated.
+    let error = assemble(".text\n.fill 0xffffffff, 8, 1\n", &config("rv64i", 0)).unwrap_err();
+    assert!(error.message.contains("too large"), "{error}");
+    let error = assemble(".text\n.space 0x40000001\n", &config("rv32i", 0)).unwrap_err();
+    assert!(error.message.contains("too large"), "{error}");
+}
+
+#[test]
+fn review_findings_match_llvm() {
+    // Only bare symbols and constant offsets that fit are compressed.
+    for source in [
+        ".text\nbeqz a0, . + 4\n",
+        ".text\nj . + 4\n",
+        ".text\nx:\nbeqz a0, x + 2\n",
+        ".text\nbeqz a0, 8\nbnez a0, -8\nj 8\njal 8\njal ra, 8\njal zero, 8\n",
+        ".text\nbeqz a0, 300\nj 4000\n",
+        ".text\n0: j 0b\n0: nop\nbeqz a0, 0b\n",
+        // Relaxation checks every branch against the same layout.
+        ".text\nbeqz a0, 1f\nbeqz a0, 1f\n.space 250\n1: nop\n",
+    ] {
+        check_raw(source, "rv32imac");
+    }
+    check_error(".text\nla a0, 0x123456789\n", "rv32i", "out of range");
 }

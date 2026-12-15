@@ -30,8 +30,8 @@ pub enum Cpu {
 }
 
 impl Cpu {
-    /// Name as expected by GNU as `-mcpu=`.
-    pub fn gnu_name(self) -> &'static str {
+    /// The CPU name, as used by LLVM's `-mcpu`/`target-cpu`.
+    pub fn name(self) -> &'static str {
         match self {
             Self::Arm7Tdmi => "arm7tdmi",
             Self::CortexM4 => "cortex-m4",
@@ -48,8 +48,8 @@ impl Cpu {
         }
     }
 
-    /// Parse a CPU name string (as used by GNU as).
-    pub fn from_gnu_name(s: &str) -> Option<Self> {
+    /// Parse a CPU name as used by LLVM's `-mcpu`/`target-cpu`.
+    pub fn from_name(s: &str) -> Option<Self> {
         match s {
             "arm7tdmi" => Some(Self::Arm7Tdmi),
             "cortex-m4" => Some(Self::CortexM4),
@@ -155,6 +155,9 @@ pub enum Mnemonic {
     Ror,
     Rrx,
     // --- Move wide ---
+    /// Thumb-2 ADD/SUB with a 12-bit immediate (T4).
+    Addw,
+    Subw,
     Movw,
     Movt,
     // --- Multiply / divide ---
@@ -351,6 +354,8 @@ pub enum Mnemonic {
     Nop,
     Yield,
     Bkpt,
+    /// Permanently undefined instruction.
+    Udf,
     Wfi,
     Wfe,
     Sev,
@@ -541,6 +546,8 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("PLDW", Mnemonic::Pldw),
     ("SWPB", Mnemonic::Swpb),
     ("MOVW", Mnemonic::Movw),
+    ("ADDW", Mnemonic::Addw),
+    ("SUBW", Mnemonic::Subw),
     ("MOVT", Mnemonic::Movt),
     ("LDRB", Mnemonic::Ldrb),
     ("LDRH", Mnemonic::Ldrh),
@@ -550,6 +557,7 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("STRD", Mnemonic::Strd),
     ("PUSH", Mnemonic::Push),
     ("BKPT", Mnemonic::Bkpt),
+    ("UDF", Mnemonic::Udf),
     ("CBNZ", Mnemonic::Cbnz),
     ("SXTH", Mnemonic::Sxth),
     ("SXTB", Mnemonic::Sxtb),
@@ -670,10 +678,86 @@ pub enum Expr {
     /// Local (numeric) label reference: (label_number, is_forward).
     /// `1f` = LocalLabel(1, true), `1b` = LocalLabel(1, false).
     LocalLabel(u32, bool),
-    Add(Box<Expr>, Box<Expr>),
-    Sub(Box<Expr>, Box<Expr>),
-    Mul(Box<Expr>, Box<Expr>),
-    Div(Box<Expr>, Box<Expr>),
+    Unary(UnaryOp, Box<Expr>),
+    Binary(BinaryOp, Box<Expr>, Box<Expr>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOp {
+    Neg,
+    Not,
+    LogicalNot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Shl,
+    Shr,
+    And,
+    Or,
+    Xor,
+    Eq,
+    Ne,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    LogicalAnd,
+    LogicalOr,
+}
+
+impl UnaryOp {
+    pub fn apply(self, value: i64) -> i64 {
+        match self {
+            Self::Neg => value.wrapping_neg(),
+            Self::Not => !value,
+            Self::LogicalNot => i64::from(value == 0),
+        }
+    }
+}
+
+impl BinaryOp {
+    /// Evaluate with LLVM's semantics: 64-bit wrapping arithmetic, a logical
+    /// `>>`, comparisons that yield -1 for true, and logical operators that
+    /// yield 1.
+    pub fn apply(self, lhs: i64, rhs: i64) -> Result<i64, &'static str> {
+        let truth = |value: bool| if value { -1 } else { 0 };
+        Ok(match self {
+            Self::Add => lhs.wrapping_add(rhs),
+            Self::Sub => lhs.wrapping_sub(rhs),
+            Self::Mul => lhs.wrapping_mul(rhs),
+            Self::Div => {
+                if rhs == 0 {
+                    return Err("division by zero in expression");
+                }
+                lhs.wrapping_div(rhs)
+            }
+            Self::Mod => {
+                if rhs == 0 {
+                    return Err("remainder by zero in expression");
+                }
+                lhs.wrapping_rem(rhs)
+            }
+            Self::Shl => (lhs as u64).wrapping_shl(rhs as u32) as i64,
+            Self::Shr => (lhs as u64).wrapping_shr(rhs as u32) as i64,
+            Self::And => lhs & rhs,
+            Self::Or => lhs | rhs,
+            Self::Xor => lhs ^ rhs,
+            Self::Eq => truth(lhs == rhs),
+            Self::Ne => truth(lhs != rhs),
+            Self::Lt => truth(lhs < rhs),
+            Self::Gt => truth(lhs > rhs),
+            Self::Le => truth(lhs <= rhs),
+            Self::Ge => truth(lhs >= rhs),
+            Self::LogicalAnd => i64::from(lhs != 0 && rhs != 0),
+            Self::LogicalOr => i64::from(lhs != 0 || rhs != 0),
+        })
+    }
 }
 
 /// Floating-point precision suffix (.F32 / .F64).
@@ -749,23 +833,41 @@ pub struct Instruction {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Directive {
-    Section(String),
-    Global(String),
-    Align(u32, Option<u8>),
-    Balign(u32, Option<u8>),
+    /// Switch to a section; `code` is true for executable sections, whose
+    /// alignment padding is filled with NOPs.
+    Section {
+        name: String,
+        code: bool,
+    },
+    Global(Vec<String>),
+    /// Align to `alignment` bytes (a power of two).  Without `fill`, code
+    /// sections are padded with NOPs and others with zeros.  Alignment is
+    /// skipped when it would need more than `max_skip` bytes.
+    Align {
+        alignment: u32,
+        fill: Option<u8>,
+        max_skip: Option<u32>,
+    },
     Word(Vec<Expr>),
     Short(Vec<Expr>),
     Byte(Vec<Expr>),
+    Quad(Vec<Expr>),
     Space(u32, u8),
-    Ascii(String),
-    Asciz(String),
+    /// `.fill count, size, value`: `count` copies of the low `size` bytes of
+    /// `value`.
+    Fill {
+        count: u32,
+        size: u32,
+        value: i64,
+    },
+    /// Literal bytes from `.ascii`/`.asciz`/`.string`.
+    Bytes(Vec<u8>),
     Thumb,
     Arm,
-    SyntaxUnified,
     Equ(String, Expr),
-    Type(String, String),
-    Fpu(String),
     Pool,
+    /// Accepted for compatibility; has no effect on the output.
+    Ignored,
 }
 
 #[derive(Debug, Clone, PartialEq)]

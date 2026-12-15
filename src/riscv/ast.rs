@@ -58,6 +58,8 @@ pub enum BinaryOp {
     Shr,
     And,
     Or,
+    /// `a ! b`: `a | ~b`.
+    OrNot,
     Xor,
     Eq,
     Ne,

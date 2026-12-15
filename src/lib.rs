@@ -12,6 +12,12 @@ pub use ast::{Cpu, Isa};
 pub use error::AsmError;
 pub use target::{ArmTarget, Extensions, RiscVTarget, Target, Xlen};
 
+/// Largest section the assembler produces, in bytes.  Larger sections (for
+/// example from `.space` or `.fill` with huge sizes) are an error, checked
+/// before any memory is allocated: on Linux an oversized allocation usually
+/// succeeds and then exhausts memory as it is filled.
+pub const MAX_SECTION_SIZE: u64 = 1 << 30;
+
 /// Configuration for the assembler.
 #[derive(Debug, Clone)]
 pub struct AsmConfig {
