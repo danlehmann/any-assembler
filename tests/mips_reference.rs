@@ -6,13 +6,15 @@
 //! makes sense there.  `-mcpu` is always pinned: without it LLVM assumes
 //! MIPS32r1/MIPS64r1, so release 2 instructions would be rejected.
 //!
-//! The `tests/mips/insns_*.s` fixtures list one instruction per line.  They
-//! were produced by feeding a large corpus (one sample for every table entry,
-//! plus macro and operand-range probes) to LLVM and keeping the lines it
-//! accepts and this assembler encodes identically; lines LLVM rejects for the
-//! revision are not in the fixture, and the few lines where this assembler
-//! deliberately reports an error although LLVM silently emits something are
-//! listed in the module documentation of `src/mips/mod.rs`.
+//! Per revision, three fixture files under `tests/mips/` come from feeding one
+//! large corpus (a sample of every table entry, macro forms with registers
+//! `$0`/`$at`/rd = rs and immediates around 0x7fff, 0x8000, 0xffff,
+//! 0x7fffffff, 0x80000000, 0xffffffff, 2^32 and negatives, and the review
+//! regressions) to LLVM and to this assembler: `insns_*.s` holds the lines
+//! both accept with identical bytes, `rejects_*.s` a sample of the lines LLVM
+//! rejects (this assembler must reject them too), and `allow_*.txt` every line
+//! where the two deliberately differ, with the reason; see `check_fixture_set`.
+//! Nothing is dropped silently, and the test fails on any other difference.
 
 mod common;
 
@@ -76,7 +78,9 @@ fn config(v: Variant, cpu: &str, base: u64) -> AsmConfig {
 }
 
 /// Labels the fixtures and snippets may branch to.
-const FOOTER: &str = "\nfoo:\n.word 0\n.p2align 5\nbar: .word 0\n";
+/// The words are non-zero so that a missing or extra `nop` before them cannot
+/// hide in padding.
+const FOOTER: &str = "\nfoo:\n.word 0x7f7f7f7f\nbar:\n.word 0x7e7e7e7e\n";
 
 fn llc_target(v: Variant, cpu: &'static str) -> LlcTarget {
     LlcTarget {
@@ -194,31 +198,139 @@ fn check_stricter_all(source: &str, needle: &str) {
 // ---------------------------------------------------------------------------
 // Instruction fixtures per revision.
 
+/// One revision's fixture set.
+///
+/// * `insns`: lines LLVM accepts and this assembler encodes identically.
+/// * `rejects`: a sample of the lines LLVM rejects; this assembler must
+///   reject them too (and LLVM is asked again for a few of them).
+/// * `allow`: lines where this assembler deliberately differs, as
+///   `kind<TAB>reason<TAB>line`.  `reject`: LLVM accepts, this assembler
+///   errors.  `differ`: both accept but the bytes differ.  `accept`: this
+///   assembler accepts what LLVM rejects.  LLVM must accept the first two
+///   kinds, so the file stays honest when LLVM changes.
+fn check_fixture_set(
+    cpu: &'static str,
+    variants: &[Variant],
+    insns: &str,
+    rejects: &str,
+    allow: &str,
+) {
+    for &v in variants {
+        check(insns, v, cpu);
+        // Rejected lines.
+        for line in rejects.lines().filter(|l| !l.trim().is_empty()) {
+            let source = format!("{line}{FOOTER}");
+            assert!(
+                assemble(&source, &config(v, cpu, 0x1000)).is_err(),
+                "{} {cpu}: LLVM rejects `{line}` but this assembler accepts it",
+                v.name
+            );
+        }
+        for line in rejects.lines().filter(|l| !l.trim().is_empty()).step_by(16) {
+            assert!(
+                llvm_rejects(&format!("{line}{FOOTER}"), v, cpu),
+                "{} {cpu}: expected LLVM to reject `{line}`",
+                v.name
+            );
+        }
+        // Documented differences.
+        let mut llvm_accepts = String::new();
+        let mut differing = String::new();
+        for entry in allow.lines().filter(|l| !l.trim().is_empty()) {
+            let mut parts = entry.splitn(3, '\t');
+            let (kind, reason, line) = (
+                parts.next().unwrap_or(""),
+                parts.next().unwrap_or(""),
+                parts.next().unwrap_or(""),
+            );
+            assert!(
+                !reason.is_empty() && !line.is_empty(),
+                "bad allow-list entry `{entry}`"
+            );
+            let result = assemble(&format!("{line}{FOOTER}"), &config(v, cpu, 0x1000));
+            match kind {
+                "reject" => {
+                    assert!(
+                        result.is_err(),
+                        "{} {cpu}: `{line}` is allow-listed as an error",
+                        v.name
+                    );
+                    llvm_accepts.push_str(line);
+                    llvm_accepts.push('\n');
+                }
+                "differ" => {
+                    assert!(result.is_ok(), "{} {cpu}: `{line}` should assemble", v.name);
+                    llvm_accepts.push_str(line);
+                    llvm_accepts.push('\n');
+                    differing.push_str(line);
+                    differing.push('\n');
+                }
+                "accept" => {
+                    assert!(result.is_ok(), "{} {cpu}: `{line}` should assemble", v.name);
+                    assert!(
+                        llvm_rejects(&format!("{line}{FOOTER}"), v, cpu),
+                        "{} {cpu}: LLVM accepts `{line}`",
+                        v.name
+                    );
+                }
+                other => panic!("unknown allow-list kind `{other}`"),
+            }
+        }
+        if !llvm_accepts.is_empty() {
+            // LLVM must still accept everything we claim it accepts.
+            let source = remap_text_section(&format!("{llvm_accepts}{FOOTER}"));
+            llc_bytes(&source, &llc_target(v, cpu), 0x1000, &[]);
+        }
+        if !differing.is_empty() {
+            let source = format!("{differing}{FOOTER}");
+            let ours =
+                assemble(&source, &config(v, cpu, 0x1000)).expect("differing lines assemble");
+            let theirs = llc_bytes(
+                &remap_text_section(&source),
+                &llc_target(v, cpu),
+                0x1000,
+                &[],
+            );
+            assert_ne!(
+                ours.text_bytes(),
+                theirs.as_slice(),
+                "{} {cpu}: the `differ` allow-list entries now match LLVM",
+                v.name
+            );
+        }
+    }
+}
+
 macro_rules! fixtures {
-    ($($name:ident: $cpu:literal, $file:literal, [$($v:ident),+];)+) => {
+    ($($name:ident: $cpu:literal, [$($v:ident),+];)+) => {
         $(
             #[test]
             fn $name() {
-                let source = include_str!(concat!("mips/", $file));
-                $( check(source, $v, $cpu); )+
+                check_fixture_set(
+                    $cpu,
+                    &[$($v),+],
+                    include_str!(concat!("mips/insns_", $cpu, ".s")),
+                    include_str!(concat!("mips/rejects_", $cpu, ".s")),
+                    include_str!(concat!("mips/allow_", $cpu, ".txt")),
+                );
             }
         )+
     };
 }
 
 fixtures! {
-    insns_mips1: "mips1", "insns_mips1.s", [BE32, LE32];
-    insns_mips2: "mips2", "insns_mips2.s", [BE32, LE32];
-    insns_mips32: "mips32", "insns_mips32.s", [BE32, LE32];
-    insns_mips32r2: "mips32r2", "insns_mips32r2.s", [BE32, LE32];
-    insns_mips32r5: "mips32r5", "insns_mips32r5.s", [BE32, LE32];
-    insns_mips32r6: "mips32r6", "insns_mips32r6.s", [BE32, LE32];
-    insns_mips3: "mips3", "insns_mips3.s", [BE64, LE64];
-    insns_mips4: "mips4", "insns_mips4.s", [BE64, LE64];
-    insns_mips64: "mips64", "insns_mips64.s", [BE64, LE64];
-    insns_mips64r2: "mips64r2", "insns_mips64r2.s", [BE64, LE64];
-    insns_mips64r5: "mips64r5", "insns_mips64r5.s", [BE64, LE64];
-    insns_mips64r6: "mips64r6", "insns_mips64r6.s", [BE64, LE64];
+    insns_mips1: "mips1", [BE32, LE32];
+    insns_mips2: "mips2", [BE32, LE32];
+    insns_mips32: "mips32", [BE32, LE32];
+    insns_mips32r2: "mips32r2", [BE32, LE32];
+    insns_mips32r5: "mips32r5", [BE32, LE32];
+    insns_mips32r6: "mips32r6", [BE32, LE32];
+    insns_mips3: "mips3", [BE64, LE64];
+    insns_mips4: "mips4", [BE64, LE64];
+    insns_mips64: "mips64", [BE64, LE64];
+    insns_mips64r2: "mips64r2", [BE64, LE64];
+    insns_mips64r5: "mips64r5", [BE64, LE64];
+    insns_mips64r6: "mips64r6", [BE64, LE64];
 }
 
 #[test]
@@ -672,7 +784,6 @@ li.s $f0, 1.5
 li.s $f1, 0.0
 li.d $f0, 1.5
 li.d $f2, 0.0
-li.d $f2, 1
 ";
     check_all(source);
     let source64 = "\
@@ -885,5 +996,197 @@ fn default_revisions_match_llvm_driver() {
         let out = assemble(source, &cfg).unwrap();
         let expected = assemble(source, &config(v, default_cpu(v), 0x1000)).unwrap();
         assert_eq!(out.text_bytes(), expected.text_bytes());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Regressions from the review of the first version.
+
+const BE_LE_32: [Variant; 2] = [BE32, LE32];
+const BE_LE_64: [Variant; 2] = [BE64, LE64];
+
+#[test]
+fn wide_immediates_on_64bit_registers() {
+    // The 64-bit forms must not sign-extend 0x80000000..0xffffffff.
+    let source = lines(
+        [
+            "and $4, $5, 0xffffffff",
+            "or $4, $5, 0xffffffff",
+            "xor $4, $5, 0x80000000",
+            "nor $4, $5, 0xfffffffe",
+            "sltu $4, $4, 0xffffffff",
+            "sge $4, $5, 0xffffffff",
+            "sgtu $4, $5, 0xffffffff",
+            "blt $4, 0xffffffff, foo",
+            "bgeu $4, 0x80000000, foo",
+            "bleul $4, 0x80000000, foo",
+            "ddivu $4, $5, 0xffffffff",
+            "ddiv $4, $5, 0x80000000",
+            "add $4, $5, 0xffffffff",
+            "addu $4, $5, 0xfffffffe",
+            "seq $4, $5, 0xfffffffe",
+            "drem $4, $5, 0xffffffff",
+            "dmul $4, $5, 7",
+            "dmul $4, $5, 2147483648",
+            "sub $4, $5, -2147483648",
+            "subu $4, $5, 2147483649",
+            "li.d $4, 1.0",
+            "li.d $4, 0.0",
+        ]
+        .map(String::from),
+    );
+    for v in BE_LE_64 {
+        check(&source, v, "mips64r2");
+    }
+}
+
+#[test]
+fn narrow_immediates_on_32bit_registers() {
+    let source = lines(
+        [
+            "addu $4, $5, 0xffffffff",
+            "add $4, $5, 0xffffffff",
+            "add $4, $5, 0x100000000",
+            "slt $4, $4, 0xffffffff",
+            "sltu $4, $4, 0xffffffff",
+            "seq $4, $5, 0xffffffff",
+            "sne $4, $5, 0x100000000",
+            "rem $4, $5, 0xffffffff",
+            "remu $4, $5, 0x100000000",
+            "div $4, $5, $0",
+            "rem $0, $5, $6",
+            "remu $0, $5, $6",
+            "seq $4, $5, $0",
+            "sne $4, $5, $0",
+            "seq $4, $0, 1",
+            "sne $4, $0, 70000",
+            "seq $0, $6",
+            "rol $4, $5, $4",
+            "rol $4, $5, -1",
+            "ror $4, $5, 33",
+            "neg $4",
+            "not $4",
+            "beql $4, 5, foo",
+            "bnel $4, 0x12345, foo",
+            "li.s $4, 1.0",
+            "li.d $4, 1.0",
+            "li.d $4, 0.0",
+            "li.s $f2, 1.0",
+            "li.d $f3, 0.5",
+            "li.d $f2, 0.0",
+        ]
+        .map(String::from),
+    );
+    for v in BE_LE_32 {
+        check(&source, v, "mips32r2");
+    }
+    // Without `mthc1` a double is written as two single registers.
+    let source = "li.d $f2, 1.0\nli.d $f2, 0.0\nli.d $f3, 3.0";
+    for v in BE_LE_32 {
+        check(source, v, "mips1");
+        check(source, v, "mips32");
+    }
+}
+
+#[test]
+fn immediates_that_llvm_rejects() {
+    for v in BE_LE_32 {
+        for line in [
+            "div $4, $5, 0x80000000",
+            "divu $4, $5, 0xffffffff",
+            "sge $4, $5, 0x80000000",
+            "lw $4, 0x80000000($5)",
+            "lb $4, 0x80000000",
+        ] {
+            check_error(&format!("{line}{FOOTER}"), v, "mips32r2", "");
+        }
+    }
+    for v in BE_LE_64 {
+        check_error(".set fp=32", v, "mips64r2", "N64");
+        check_error(".set fp=xx", v, "mips64r2", "N64");
+    }
+}
+
+#[test]
+fn release6_compact_branches_on_zero_are_rejected() {
+    for v in BE_LE_32 {
+        for m in ["beqzc", "bnezc", "bgezc", "blezc", "bgtzc", "bltzc"] {
+            check_error(&format!("{m} $0, foo{FOOTER}"), v, "mips32r6", "zero");
+        }
+        check_error(&format!("lwupc $4, foo{FOOTER}"), v, "mips32r6", "");
+        check_error("rem $4, $5, 0", v, "mips32r6", "");
+        check_error("rem $4, $5, $6", v, "mips32r6", "");
+        // The `$zero` forms of the *al* branches are accepted by LLVM.
+        check("blezalc $0, foo\nbeqzalc $0, foo", v, "mips32r6");
+    }
+}
+
+#[test]
+fn unknown_and_vendor_cpus_are_rejected() {
+    for name in [
+        "octeon", "octeon+", "r5900", "4kc", "24kc", "74kc", "m4k", "5kc", "20kc",
+    ] {
+        assert!(
+            MipsTarget::from_cli("mips64", None, Some(name), None).is_err(),
+            "{name}"
+        );
+        expect_error(
+            &format!(".set arch={name}"),
+            BE64,
+            "mips64r2",
+            "architecture",
+        );
+    }
+    assert!(MipsTarget::from_cli("mips", None, Some("p5600"), None).is_ok());
+    assert!(MipsTarget::from_cli("mips64", None, Some("i6400"), None).is_ok());
+    assert!(MipsTarget::from_cli("mips", None, Some("generic"), None).is_ok());
+}
+
+#[test]
+fn constant_relocation_operators() {
+    let source32 =
+        "ori $4, $4, %lo(0x8000)\nlui $4, %hi(0x12348000)\naddiu $4, $4, %lo(0x12348000)";
+    for v in BE_LE_32 {
+        check(source32, v, "mips32r2");
+    }
+    let source64 = "lui $4, %highest(0x1234567890abcdef)\n\
+        daddiu $4, $4, %higher(0x1234567890abcdef)\n\
+        daddiu $4, $4, %hi(0x1234567890abcdef)\n\
+        daddiu $4, $4, %lo(0x1234567890abcdef)\n\
+        daddiu $4, $4, %higher(0x0000900000000000)\n\
+        ori $4, $4, %lo(0x8000)";
+    for v in BE_LE_64 {
+        check(source64, v, "mips64r2");
+    }
+    // LLVM accepts nested operators; they are an error here.
+    check_stricter_all("ori $4, $4, %lo(%hi(foo))\nfoo:", "nested");
+}
+
+#[test]
+fn floating_point_register_and_literal_rules() {
+    for v in BE_LE_32 {
+        check_stricter_than_llvm("add.d $f1, $f3, $f5", v, "mips32r2", "odd-numbered");
+        check_stricter_than_llvm("ldc1 $f1, 0($4)", v, "mips32r2", "odd-numbered");
+        check_stricter_than_llvm("li.d $f2, -1", v, "mips32r2", "literal pool");
+        check_stricter_than_llvm("li.s $f2, 1e300", v, "mips32r2", "literal pool");
+        check_stricter_than_llvm("li.s $f2, 0.1", v, "mips32r2", "literal pool");
+    }
+}
+
+#[test]
+fn less_common_forms() {
+    for v in BE_LE_64 {
+        check(
+            "dmulo $4, $5, $6\ndmulou $4, $5, $6\ndmul $4, $5, 7\ndneg $4\ndnegu $4",
+            v,
+            "mips64r2",
+        );
+        check(
+            "drol $4, $5, 3\ndror $4, $5, 3\ndrol $4, $5, 40\ndror $4, $5, $6\ndrol $4, $5, $6\njr.hb $4",
+            v,
+            "mips64",
+        );
+        check("dmfc0 $4, $5, 1\ndmtc0 $4, $5, 1", v, "mips3");
+        check(".set mips3\nnop\n.set mips0\nnop", v, "mips4");
     }
 }
