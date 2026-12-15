@@ -5,7 +5,8 @@
 //! SIMD (NEON) and the common extensions selectable by name: LSE atomics,
 //! CRC32, RDM, RCpc, pointer authentication, BTI, the AES/SHA/SM3/SM4
 //! crypto extensions, half-precision FP, dot product, FHM, JSCVT, FCMA,
-//! FlagM and MTE.  SVE, SME, ILP32 and big-endian are rejected.
+//! FlagM, MTE and RCpc immediate-offset (`ldapur`/`stlur`).  SVE, SME, ILP32
+//! and big-endian are rejected.
 //!
 //! LLVM's integrated assembler (triple `aarch64-unknown-none-elf`) is the
 //! reference: aliases (`mov`, `cmp`, `ubfx`, ...), `ldr x0, =imm` literal
@@ -13,7 +14,8 @@
 //! negative-immediate `add`/`sub` rewrites and range checks follow LLVM.
 //!
 //! The default feature set is Armv8.0-A with floating point and Advanced SIMD,
-//! like `llc` without `-mattr`; extension instructions need their feature
+//! like `llc -mcpu=generic`, except that `el3` (`smc`) and `el2vmsa` (the EL2
+//! translation table registers) are always on; extension instructions need their feature
 //! (`--extensions lse,crc`, `.arch_extension lse`).  The hint-space
 //! instructions (`bti`, `paciasp`, `csdb`, ...) assemble without a feature,
 //! as in LLVM.
@@ -22,7 +24,12 @@
 //! relocation operators that resolve to absolute values (`:lo12:`,
 //! `:abs_g0:`..., and the page of `adrp`) are evaluated directly; operators
 //! that need a linker (GOT, TLS) are rejected.  Known differences from LLVM:
-//! undefined (external) symbols are an error rather than a relocation.
+//! undefined (external) symbols are an error rather than a relocation;
+//! BF16, I8MM, CSSC and other Armv8.6+ additions are not implemented;
+//! system registers that depend on unsupported features (SVE, SME, BRBE, ...)
+//! are rejected; `.org`, macros (`.macro`, `.irp`) and the raw integer
+//! form of `fmov` immediates (`fmov s0, #0x70`) are not supported; and
+//! `scvtf s0, w1, #0` (an LLVM quirk) is an error here.
 
 mod asm;
 mod encode;
@@ -71,7 +78,9 @@ impl AArch64Target {
         extensions: Option<&str>,
     ) -> Result<Self, String> {
         if target != "aarch64" {
-            return Err(format!("unsupported target `{target}` (expected `aarch64`)"));
+            return Err(format!(
+                "unsupported target `{target}` (expected `aarch64`)"
+            ));
         }
         let mut features = Features::BASELINE;
         if let Some(march) = march {

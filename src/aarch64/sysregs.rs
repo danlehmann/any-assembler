@@ -5,6 +5,7 @@ use super::features::Features;
 mod table {
     include!("sysregs_table.rs");
 }
+#[allow(clippy::type_complexity)]
 mod ops {
     include!("sysops_table.rs");
 }
@@ -41,7 +42,11 @@ pub fn sysreg(name: &str) -> Option<(u32, u8, &'static str)> {
     if op0 < 2 {
         return None;
     }
-    Some((((op0 - 2) << 14) | (op1 << 11) | (crn << 7) | (crm << 3) | op2, 3, ""))
+    Some((
+        ((op0 - 2) << 14) | (op1 << 11) | (crn << 7) | (crm << 3) | op2,
+        3,
+        "",
+    ))
 }
 
 /// A `dc`/`ic`/`at`/`tlbi`/... operand: (op1, CRn, CRm, op2, takes register, feature).

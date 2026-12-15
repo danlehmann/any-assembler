@@ -168,7 +168,10 @@ fn lex_number(s: &str) -> Result<(Tok, usize), String> {
             return Err("invalid hexadecimal literal".into());
         }
         let v = u128::from_str_radix(&s[2..j], 16).map_err(|_| "integer literal too large")?;
-        return Ok((Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?), j));
+        return Ok((
+            Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?),
+            j,
+        ));
     }
     if radix_prefix("0b") && b[2] != b'f' && b[2] != b'b' && (b[2] == b'0' || b[2] == b'1') {
         let mut j = 2;
@@ -176,7 +179,10 @@ fn lex_number(s: &str) -> Result<(Tok, usize), String> {
             j += 1;
         }
         let v = u128::from_str_radix(&s[2..j], 2).map_err(|_| "integer literal too large")?;
-        return Ok((Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?), j));
+        return Ok((
+            Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?),
+            j,
+        ));
     }
     let mut j = 0;
     while j < b.len() && b[j].is_ascii_digit() {
@@ -184,7 +190,11 @@ fn lex_number(s: &str) -> Result<(Tok, usize), String> {
     }
     let int_end = j;
     let mut is_float = false;
-    if j < b.len() && b[j] == b'.' && !b.get(j + 1).is_some_and(|c| is_ident_start(*c) && *c != b'.')
+    if j < b.len()
+        && b[j] == b'.'
+        && !b
+            .get(j + 1)
+            .is_some_and(|c| is_ident_start(*c) && *c != b'.')
     {
         is_float = true;
         j += 1;
@@ -206,11 +216,15 @@ fn lex_number(s: &str) -> Result<(Tok, usize), String> {
         }
     }
     if is_float {
-        let v: f64 = s[..j].parse().map_err(|_| "invalid floating point literal")?;
+        let v: f64 = s[..j]
+            .parse()
+            .map_err(|_| "invalid floating point literal")?;
         return Ok((Tok::Float(v), j));
     }
     // Local label reference `1b` / `1f`.
-    if j < b.len() && (b[j] == b'b' || b[j] == b'f') && !b.get(j + 1).is_some_and(|c| is_ident_char(*c))
+    if j < b.len()
+        && (b[j] == b'b' || b[j] == b'f')
+        && !b.get(j + 1).is_some_and(|c| is_ident_char(*c))
     {
         let n: u32 = s[..j].parse().map_err(|_| "invalid local label")?;
         return Ok((Tok::LocalRef(n, b[j] == b'f'), j + 1));
@@ -219,9 +233,13 @@ fn lex_number(s: &str) -> Result<(Tok, usize), String> {
     let v = if text.len() > 1 && text.starts_with('0') {
         u128::from_str_radix(text, 8).map_err(|_| "invalid octal literal")?
     } else {
-        text.parse::<u128>().map_err(|_| "integer literal too large")?
+        text.parse::<u128>()
+            .map_err(|_| "integer literal too large")?
     };
-    Ok((Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?), j))
+    Ok((
+        Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?),
+        j,
+    ))
 }
 
 fn lex_escape(b: &[u8], i: &mut usize) -> Result<u8, String> {

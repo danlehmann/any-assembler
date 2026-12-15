@@ -1,6 +1,6 @@
 //! Architecture/target selection shared by every backend.
 
-pub use crate::aarch64::AArch64Target;
+pub use crate::aarch64::{AArch64Target, Features as AArch64Features};
 use crate::ast::{Cpu, Isa};
 pub use crate::mips::MipsTarget;
 pub use crate::powerpc::PowerPcTarget;

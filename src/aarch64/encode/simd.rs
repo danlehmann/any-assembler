@@ -1,6 +1,6 @@
 //! Advanced SIMD (NEON): vector and scalar forms.
 
-use super::fp::{fp_imm8, fp_operand};
+use super::fp::fp_operand;
 use super::{Args, ERR_OPS, R, range_err, rd, rm, rn};
 use crate::aarch64::features::Features;
 use crate::aarch64::parser::{Arr, Operand};
@@ -31,7 +31,10 @@ pub fn vv(a: &Args, i: usize) -> Result<(u32, Arr), String> {
             arr: Some(arr),
             lane: None,
         }) if !arr.is_element() => Ok((*num as u32, *arr)),
-        _ => Err(format!("invalid operand {}: expected vector register with arrangement", i + 1)),
+        _ => Err(format!(
+            "invalid operand {}: expected vector register with arrangement",
+            i + 1
+        )),
     }
 }
 
@@ -49,7 +52,10 @@ pub fn ve(a: &Args, i: usize) -> Result<(u32, Arr, u32), String> {
             }
             Ok((*num as u32, *arr, idx as u32))
         }
-        _ => Err(format!("invalid operand {}: expected vector element", i + 1)),
+        _ => Err(format!(
+            "invalid operand {}: expected vector element",
+            i + 1
+        )),
     }
 }
 
@@ -57,7 +63,10 @@ pub fn ve(a: &Args, i: usize) -> Result<(u32, Arr, u32), String> {
 pub fn vs(a: &Args, i: usize) -> Result<(u32, u32), String> {
     match a.ops.get(i) {
         Some(Operand::Fpr { size, num }) => Ok((*size as u32, *num as u32)),
-        _ => Err(format!("invalid operand {}: expected scalar FP/SIMD register", i + 1)),
+        _ => Err(format!(
+            "invalid operand {}: expected scalar FP/SIMD register",
+            i + 1
+        )),
     }
 }
 
@@ -229,7 +238,8 @@ const FP_MISC: &[(&str, u32, u32, u32, bool, u32)] = &[
 
 fn dispatch(m: &str, a: &Args) -> Option<R> {
     // Integer three-same, by-element and modified-immediate overlaps first.
-    let imm_third = a.len() == 3 && matches!(a.ops.get(2), Some(Operand::Expr(_) | Operand::Float(_)));
+    let imm_third =
+        a.len() == 3 && matches!(a.ops.get(2), Some(Operand::Expr(_) | Operand::Float(_)));
     if imm_third {
         if let Some(t) = TWO_MISC.iter().find(|t| t.0 == m && t.5 == 1) {
             return Some(two_misc(a, t));
@@ -238,10 +248,11 @@ fn dispatch(m: &str, a: &Args) -> Option<R> {
             return Some(fp_misc(a, t));
         }
     }
-    if matches!(a.ops.get(2), Some(Operand::Expr(_))) && a.len() == 3 {
-        if let Some(r) = super::simd2::shift_imm(m, a) {
-            return Some(r);
-        }
+    if matches!(a.ops.get(2), Some(Operand::Expr(_)))
+        && a.len() == 3
+        && let Some(r) = super::simd2::shift_imm(m, a)
+    {
+        return Some(r);
     }
     if let Some(t) = THREE_SAME.iter().find(|t| t.0 == m) {
         if m == "addp" && is_fpr(a, 0) {
@@ -263,7 +274,11 @@ fn dispatch(m: &str, a: &Args) -> Option<R> {
             return super::simd2::by_element(m, a);
         }
         if is_fpr(a, 0) {
-            return Some(if t.4 { scalar_fp_three(a, t.1, t.2, t.3) } else { Err(ERR_OPS.into()) });
+            return Some(if t.4 {
+                scalar_fp_three(a, t.1, t.2, t.3)
+            } else {
+                Err(ERR_OPS.into())
+            });
         }
         return Some(fp_three_same(a, t.1, t.2, t.3));
     }
@@ -322,12 +337,27 @@ fn fp_three_same(a: &Args, u: u32, opc: u32, abit: u32) -> R {
         Arr::H4 | Arr::H8 => {
             a.need_feat(Features::FP16)?;
             let q = (ad == Arr::H8) as u32;
-            Ok(0x0e400400 | (q << 30) | (u << 29) | (abit << 23) | rm(m) | ((opc & 7) << 11) | rn(n) | rd(d))
+            Ok(0x0e400400
+                | (q << 30)
+                | (u << 29)
+                | (abit << 23)
+                | rm(m)
+                | ((opc & 7) << 11)
+                | rn(n)
+                | rd(d))
         }
         Arr::S2 | Arr::S4 | Arr::D2 => {
             let (q, size) = q_size(ad)?;
             let sz = size & 1;
-            Ok(0x0e200400 | (q << 30) | (u << 29) | (abit << 23) | (sz << 22) | rm(m) | (opc << 11) | rn(n) | rd(d))
+            Ok(0x0e200400
+                | (q << 30)
+                | (u << 29)
+                | (abit << 23)
+                | (sz << 22)
+                | rm(m)
+                | (opc << 11)
+                | rn(n)
+                | rd(d))
         }
         _ => bad_arr(),
     }
@@ -346,7 +376,14 @@ fn scalar_fp_three(a: &Args, u: u32, opc: u32, abit: u32) -> R {
             a.need_feat(Features::FP16)?;
             Ok(0x5e400400 | (u << 29) | (abit << 23) | rm(m) | ((opc & 7) << 11) | rn(n) | rd(d))
         }
-        2 | 3 => Ok(0x5e200400 | (u << 29) | (abit << 23) | ((sd & 1) << 22) | rm(m) | (opc << 11) | rn(n) | rd(d)),
+        2 | 3 => Ok(0x5e200400
+            | (u << 29)
+            | (abit << 23)
+            | ((sd & 1) << 22)
+            | rm(m)
+            | (opc << 11)
+            | rn(n)
+            | rd(d)),
         _ => Err(ERR_OPS.into()),
     }
 }
@@ -416,7 +453,13 @@ fn fp_misc(a: &Args, t: &(&str, u32, u32, u32, bool, u32)) -> R {
                 a.need_feat(Features::FP16)?;
                 Ok(0x5e780800 | (u << 29) | (abit << 23) | (opc_h(opc) << 12) | rn(n) | rd(d))
             }
-            2 | 3 => Ok(0x5e200800 | (u << 29) | (abit << 23) | ((sd & 1) << 22) | (opc << 12) | rn(n) | rd(d)),
+            2 | 3 => Ok(0x5e200800
+                | (u << 29)
+                | (abit << 23)
+                | ((sd & 1) << 22)
+                | (opc << 12)
+                | rn(n)
+                | rd(d)),
             _ => Err(ERR_OPS.into()),
         };
     }
@@ -429,11 +472,24 @@ fn fp_misc(a: &Args, t: &(&str, u32, u32, u32, bool, u32)) -> R {
         Arr::H4 | Arr::H8 => {
             a.need_feat(Features::FP16)?;
             let q = (ad == Arr::H8) as u32;
-            Ok(0x0e780800 | (q << 30) | (u << 29) | (abit << 23) | (opc_h(opc) << 12) | rn(n) | rd(d))
+            Ok(0x0e780800
+                | (q << 30)
+                | (u << 29)
+                | (abit << 23)
+                | (opc_h(opc) << 12)
+                | rn(n)
+                | rd(d))
         }
         Arr::S2 | Arr::S4 | Arr::D2 => {
             let (q, size) = q_size(ad)?;
-            Ok(0x0e200800 | (q << 30) | (u << 29) | (abit << 23) | ((size & 1) << 22) | (opc << 12) | rn(n) | rd(d))
+            Ok(0x0e200800
+                | (q << 30)
+                | (u << 29)
+                | (abit << 23)
+                | ((size & 1) << 22)
+                | (opc << 12)
+                | rn(n)
+                | rd(d))
         }
         _ => bad_arr(),
     }
@@ -628,7 +684,11 @@ fn tbl(a: &Args, op: u32) -> R {
     a.exact(3)?;
     let (d, ad) = vv(a, 0)?;
     let (regs, al) = match a.ops.get(1) {
-        Some(Operand::VList { regs, arr, lane: None }) => (regs, *arr),
+        Some(Operand::VList {
+            regs,
+            arr,
+            lane: None,
+        }) => (regs, *arr),
         _ => return Err(ERR_OPS.into()),
     };
     let (m, am) = vv(a, 2)?;
@@ -770,9 +830,4 @@ fn mov(a: &Args) -> R {
 /// Narrowing/widening families (3-different, xtn, shll, ...).
 fn long_narrow(m: &str, a: &Args) -> Option<R> {
     super::simd2::long_narrow(m, a)
-}
-
-#[allow(dead_code)]
-fn unused(a: &Args) -> Option<u32> {
-    fp_imm8(0.0)
 }

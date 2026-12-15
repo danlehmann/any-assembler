@@ -20,7 +20,9 @@ fn elem_bits(arr: Arr, idx: u32, num: u32) -> Result<u32, String> {
     match arr {
         Arr::EH => {
             if num > 15 {
-                return Err("register must be in the range v0-v15 for half-precision elements".into());
+                return Err(
+                    "register must be in the range v0-v15 for half-precision elements".into(),
+                );
             }
             if idx > 7 {
                 return Err(range_err(0, 7));
@@ -81,7 +83,13 @@ fn by_element_inner(m: &str, a: &Args) -> R {
                     a.need_feat(Features::FP16)?;
                     Ok(0x5f000000 | (u << 29) | ebits | (opc << 12) | rn(n) | rd(d))
                 }
-                2 | 3 => Ok(0x5f000000 | (u << 29) | ((2 | (sd & 1)) << 22) | ebits | (opc << 12) | rn(n) | rd(d)),
+                2 | 3 => Ok(0x5f000000
+                    | (u << 29)
+                    | ((2 | (sd & 1)) << 22)
+                    | ebits
+                    | (opc << 12)
+                    | rn(n)
+                    | rd(d)),
                 _ => Err(ERR_OPS.into()),
             };
         }
@@ -105,9 +113,14 @@ fn by_element_inner(m: &str, a: &Args) -> R {
                 a.need_feat(Features::FP16)?;
                 Ok(0x0f000000 | (q << 30) | (u << 29) | ebits | (opc << 12) | rn(n) | rd(d))
             }
-            Arr::S2 | Arr::S4 | Arr::D2 => {
-                Ok(0x0f000000 | (q << 30) | (u << 29) | ((2 | (size & 1)) << 22) | ebits | (opc << 12) | rn(n) | rd(d))
-            }
+            Arr::S2 | Arr::S4 | Arr::D2 => Ok(0x0f000000
+                | (q << 30)
+                | (u << 29)
+                | ((2 | (size & 1)) << 22)
+                | ebits
+                | (opc << 12)
+                | rn(n)
+                | rd(d)),
             _ => bad_arr(),
         };
     }
@@ -162,7 +175,9 @@ const SHIFTS: &[(&str, u32, u32, Sk)] = &[
 ];
 
 /// Find a shift mnemonic, with the optional `2` (upper half) suffix.
-fn find_shift(m: &str) -> Option<(&'static (&'static str, u32, u32, Sk), bool)> {
+type ShiftEntry = (&'static str, u32, u32, Sk);
+
+fn find_shift(m: &str) -> Option<(&'static ShiftEntry, bool)> {
     if let Some(t) = SHIFTS.iter().find(|t| t.0 == m) {
         return Some((t, false));
     }
@@ -189,10 +204,17 @@ fn shift_inner(a: &Args, t: &(&str, u32, u32, Sk), hi: bool) -> R {
         let (sn, n) = vs(a, 1)?;
         let (esize, ok) = match kind {
             Sk::Right | Sk::Left => {
-                let ok = if opc == 0b01110 || opc == 0b01100 { true } else { sd == 3 };
+                let ok = if opc == 0b01110 || opc == 0b01100 {
+                    true
+                } else {
+                    sd == 3
+                };
                 (8u32 << sd, ok && sd == sn)
             }
-            Sk::Narrow => (8u32 << sd, sn == sd + 1 && sd < 3 && !(u == 0 && opc <= 0b10001)),
+            Sk::Narrow => (
+                8u32 << sd,
+                sn == sd + 1 && sd < 3 && !(u == 0 && opc <= 0b10001),
+            ),
             Sk::Fixed => (8u32 << sd, sd == sn && (sd == 2 || sd == 3 || sd == 1)),
             Sk::Long => return Err(ERR_OPS.into()),
         };
@@ -202,7 +224,11 @@ fn shift_inner(a: &Args, t: &(&str, u32, u32, Sk), hi: bool) -> R {
         if sd == 1 && kind == Sk::Fixed {
             a.need_feat(Features::FP16)?;
         }
-        let imm = shift_field(if kind == Sk::Narrow { Sk::Right } else { kind }, esize, shift)?;
+        let imm = shift_field(
+            if kind == Sk::Narrow { Sk::Right } else { kind },
+            esize,
+            shift,
+        )?;
         return Ok(0x5f000400 | (u << 29) | (imm << 16) | (opc << 11) | rn(n) | rd(d));
     }
     let (d, ad) = vv(a, 0)?;
@@ -225,7 +251,7 @@ fn shift_inner(a: &Args, t: &(&str, u32, u32, Sk), hi: bool) -> R {
         Sk::Narrow => {
             let (q, sized) = q_size(ad)?;
             let (_, sizen) = q_size(an)?;
-            if q != hi as u32 || sizen != sized + 1 || sized > 2 || an.is_q() != true {
+            if q != hi as u32 || sizen != sized + 1 || sized > 2 || !an.is_q() {
                 return bad_arr();
             }
             let imm = shift_field(Sk::Right, 8 << sized, shift)?;
@@ -348,21 +374,37 @@ fn three_diff(a: &Args, t: &(&str, u32, u32, Dk), hi: bool) -> R {
         if size == 3 {
             a.need_feat(Features::AES)?;
         }
-        return Ok(0x0e200000 | ((hi as u32) << 30) | (u << 29) | (size << 22) | rm(m) | (opc << 12) | rn(n) | rd(d));
+        return Ok(0x0e200000
+            | ((hi as u32) << 30)
+            | (u << 29)
+            | (size << 22)
+            | rm(m)
+            | (opc << 12)
+            | rn(n)
+            | rd(d));
     }
     let (_, sd) = q_size(ad)?;
     let (qn, sn) = q_size(an)?;
     let (_, sm) = q_size(am)?;
     let q = hi as u32;
     let (size, ok) = match kind {
-        Dk::Long => (sn, sn == sm && an == am && qn == q && sd == sn + 1 && ad.is_q() && sn < 3),
-        Dk::Wide => (sm, an == ad && sd == sm + 1 && ad.is_q() && qn == 1 && sm < 3 && {
-            let (qm, _) = q_size(am)?;
-            qm == q
-        }),
+        Dk::Long => (
+            sn,
+            sn == sm && an == am && qn == q && sd == sn + 1 && ad.is_q() && sn < 3,
+        ),
+        Dk::Wide => (
+            sm,
+            an == ad && sd == sm + 1 && ad.is_q() && qn == 1 && sm < 3 && {
+                let (qm, _) = q_size(am)?;
+                qm == q
+            },
+        ),
         Dk::Narrow => {
             let (qd, _) = q_size(ad)?;
-            (sd, an == am && qd == q && sn == sd + 1 && an.is_q() && sd < 3 && sn > 0)
+            (
+                sd,
+                an == am && qd == q && sn == sd + 1 && an.is_q() && sd < 3 && sn > 0,
+            )
         }
     };
     if !ok {
@@ -376,7 +418,21 @@ fn three_diff(a: &Args, t: &(&str, u32, u32, Dk), hi: bool) -> R {
 
 fn long_by_element(a: &Args, t: &(&str, u32, u32, Dk), hi: bool) -> R {
     let (name, u, opc, kind) = *t;
-    if kind != Dk::Long || name == "pmull" || !matches!(name, "smlal" | "smlsl" | "smull" | "umlal" | "umlsl" | "umull" | "sqdmlal" | "sqdmlsl" | "sqdmull") {
+    if kind != Dk::Long
+        || name == "pmull"
+        || !matches!(
+            name,
+            "smlal"
+                | "smlsl"
+                | "smull"
+                | "umlal"
+                | "umlsl"
+                | "umull"
+                | "sqdmlal"
+                | "sqdmlsl"
+                | "sqdmull"
+        )
+    {
         return Err(ERR_OPS.into());
     }
     a.exact(3)?;
@@ -408,12 +464,26 @@ fn long_by_element(a: &Args, t: &(&str, u32, u32, Dk), hi: bool) -> R {
     if sn != um.esize() || sd != sn + 1 || !(sn == 1 || sn == 2) || qn != hi as u32 || !ad.is_q() {
         return bad_arr();
     }
-    Ok(0x0f000000 | ((hi as u32) << 30) | (u << 29) | (sn << 22) | ebits | (opc4 << 12) | rn(n) | rd(d))
+    Ok(0x0f000000
+        | ((hi as u32) << 30)
+        | (u << 29)
+        | (sn << 22)
+        | ebits
+        | (opc4 << 12)
+        | rn(n)
+        | rd(d))
 }
 
 fn two_narrow(m: &str, a: &Args) -> Option<R> {
     let (name, hi) = match m.strip_suffix('2') {
-        Some(b) if matches!(b, "xtn" | "sqxtn" | "uqxtn" | "sqxtun" | "fcvtn" | "fcvtl" | "fcvtxn" | "shll") => (b, true),
+        Some(b)
+            if matches!(
+                b,
+                "xtn" | "sqxtn" | "uqxtn" | "sqxtun" | "fcvtn" | "fcvtl" | "fcvtxn" | "shll"
+            ) =>
+        {
+            (b, true)
+        }
         _ => (m, false),
     };
     Some(match name {
@@ -588,7 +658,10 @@ fn shift_amount(a: &Args, i: usize, kind: ExtKind) -> Result<u32, String> {
             }
             Ok(v as u32)
         }
-        _ => Err(format!("invalid shift operand (expected {})", if kind == ExtKind::Lsl { "lsl" } else { "msl" })),
+        _ => Err(format!(
+            "invalid shift operand (expected {})",
+            if kind == ExtKind::Lsl { "lsl" } else { "msl" }
+        )),
     }
 }
 
@@ -782,7 +855,11 @@ fn structure_ldst(m: &str, a: &Args) -> R {
     }
     // Memory operand: [Xn] then optional post-index.
     let (base, post) = match a.ops.get(1) {
-        Some(Operand::Mem { base, off, pre: false }) if matches!(off, crate::aarch64::parser::MemOff::None) => {
+        Some(Operand::Mem {
+            base,
+            off: crate::aarch64::parser::MemOff::None,
+            pre: false,
+        }) => {
             if base.wide || base.zr {
                 return Err("base register must be a 64-bit register or sp".into());
             }
@@ -817,7 +894,7 @@ fn structure_ldst(m: &str, a: &Args) -> R {
             return bad_arr();
         }
         let (q, size) = q_size(arr)?;
-        let bytes = count * (1 << size) * 1;
+        let bytes = count * (1 << size);
         let opc = match n {
             1 => 0b110,
             2 => 0b110,
@@ -1125,7 +1202,14 @@ fn fcmla(a: &Args) -> R {
             }
             _ => return bad_arr(),
         };
-        return Ok(0x2f000000 | (q << 30) | (size << 22) | ebits | (rot << 13) | (1 << 12) | rn(n) | rd(d));
+        return Ok(0x2f000000
+            | (q << 30)
+            | (size << 22)
+            | ebits
+            | (rot << 13)
+            | (1 << 12)
+            | rn(n)
+            | rd(d));
     }
     let (m, am) = vv(a, 2)?;
     if am != ad || size == 0 {

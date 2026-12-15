@@ -8,6 +8,7 @@
 mod fp;
 mod int;
 mod ldst;
+mod mte;
 mod simd;
 mod simd2;
 mod system;
@@ -73,6 +74,10 @@ impl Args<'_> {
         self.ops.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.ops.is_empty()
+    }
+
     /// Require exactly `n` operands.
     pub fn exact(&self, n: usize) -> Result<(), String> {
         if self.ops.len() == n {
@@ -113,7 +118,10 @@ impl Args<'_> {
     pub fn gpr(&self, i: usize) -> Result<Gpr, String> {
         match self.op(i)? {
             Operand::Gpr(g) => Ok(*g),
-            _ => Err(format!("invalid operand {}: expected general purpose register", i + 1)),
+            _ => Err(format!(
+                "invalid operand {}: expected general purpose register",
+                i + 1
+            )),
         }
     }
 
@@ -130,7 +138,10 @@ impl Args<'_> {
     pub fn reg_sp(&self, i: usize) -> Result<Gpr, String> {
         let g = self.gpr(i)?;
         if g.zr {
-            return Err(format!("operand {}: the zero register is not allowed here", i + 1));
+            return Err(format!(
+                "operand {}: the zero register is not allowed here",
+                i + 1
+            ));
         }
         Ok(g)
     }
@@ -177,7 +188,10 @@ impl Args<'_> {
     pub fn imm(&self, i: usize) -> Result<i128, String> {
         let v = self.val(i)?;
         if v.reloc.is_some() {
-            return Err(format!("operand {}: relocation specifier not allowed here", i + 1));
+            return Err(format!(
+                "operand {}: relocation specifier not allowed here",
+                i + 1
+            ));
         }
         Ok(v.v)
     }
@@ -276,14 +290,22 @@ pub fn ra(n: u32) -> u32 {
 
 /// Encode a logical (bitmask) immediate; returns (N, immr, imms).
 pub fn logical_imm(value: u64, regsize: u32) -> Option<(u32, u32, u32)> {
-    let mask = if regsize == 32 { 0xffff_ffffu64 } else { u64::MAX };
+    let mask = if regsize == 32 {
+        0xffff_ffffu64
+    } else {
+        u64::MAX
+    };
     let value = value & mask;
     if value == 0 || value == mask {
         return None;
     }
     let mut esize = 2u32;
     while esize <= regsize {
-        let emask = if esize == 64 { u64::MAX } else { (1u64 << esize) - 1 };
+        let emask = if esize == 64 {
+            u64::MAX
+        } else {
+            (1u64 << esize) - 1
+        };
         let elem = value & emask;
         let mut rep = 0u64;
         let mut s = 0;
@@ -296,7 +318,11 @@ pub fn logical_imm(value: u64, regsize: u32) -> Option<(u32, u32, u32)> {
             if ones == 0 || ones == esize {
                 return None;
             }
-            let welem = if ones == 64 { u64::MAX } else { (1u64 << ones) - 1 };
+            let welem = if ones == 64 {
+                u64::MAX
+            } else {
+                (1u64 << ones) - 1
+            };
             for r in 0..esize {
                 let rot = if r == 0 {
                     welem

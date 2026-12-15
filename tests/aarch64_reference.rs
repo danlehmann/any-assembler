@@ -8,7 +8,7 @@
 
 mod common;
 
-use any_assembler::{AArch64Target, AsmConfig, Target, assemble};
+use any_assembler::{AArch64Features, AArch64Target, AsmConfig, Target, assemble};
 use common::{LlcTarget, llc_bytes, remap_text_section};
 
 fn llc_target(mattr: Option<&'static str>) -> LlcTarget {
@@ -36,13 +36,13 @@ fn config(mattr: Option<&str>, base: u64) -> AsmConfig {
 }
 
 /// Compare `source` against LLVM with `.text` linked at `base`.
-fn check_at(
-    source: &str,
-    mattr: Option<&'static str>,
-    base: u64,
-    section_bases: &[(&str, u64)],
-) {
-    let expected = llc_bytes(&remap_text_section(source), &llc_target(mattr), base, section_bases);
+fn check_at(source: &str, mattr: Option<&'static str>, base: u64, section_bases: &[(&str, u64)]) {
+    let expected = llc_bytes(
+        &remap_text_section(source),
+        &llc_target(mattr),
+        base,
+        section_bases,
+    );
     let mut cfg = config(mattr, base);
     for (name, address) in section_bases {
         cfg = cfg.with_section_base(*name, *address);
@@ -72,7 +72,10 @@ fn check(source: &str, mattr: Option<&'static str>) {
 
 fn check_error(source: &str, mattr: Option<&str>, needle: &str) {
     match assemble(source, &config(mattr, 0)) {
-        Ok(out) => panic!("expected error {needle:?}, assembled {:02x?}", out.text_bytes()),
+        Ok(out) => panic!(
+            "expected error {needle:?}, assembled {:02x?}",
+            out.text_bytes()
+        ),
         Err(e) => assert!(e.message.contains(needle), "expected {needle:?}, got: {e}"),
     }
 }
@@ -137,6 +140,15 @@ fn corpus_neon_structures_and_crypto() {
         include_str!("aarch64/neon3.s"),
         include_str!("aarch64/neon3.err.s"),
         Some("+el3,+el2vmsa,fullfp16,+rdm,+aes,+sha2,+sha3,+sm4,+dotprod,+complxnum,+fp16fml"),
+    );
+}
+
+#[test]
+fn corpus_mte_and_rcpc_immediate() {
+    corpus(
+        include_str!("aarch64/mte.s"),
+        include_str!("aarch64/mte.err.s"),
+        Some("+el3,+el2vmsa,+mte,+rcpc,+rcpc-immo"),
     );
 }
 
@@ -408,4 +420,52 @@ fn errors() {
     assert!(AArch64Target::with_extensions("sve").is_err());
     assert!(AArch64Target::with_extensions("nonsense").is_err());
     assert!(AArch64Target::from_cli("arm", None, None, None).is_err());
+}
+
+#[test]
+fn float_directives() {
+    let src = r#"
+    .float 1, 2.5, -1e3, 0.5e1, -2
+    .double 1, 0.1, -2, 1e100
+    .single 1.5
+    .float 3
+"#;
+    check(src, None);
+}
+
+#[test]
+fn from_cli_and_features() {
+    let d = AArch64Target::default();
+    assert!(d.features.contains(AArch64Features::NEON));
+    assert!(!d.features.contains(AArch64Features::LSE));
+    let t = AArch64Target::from_cli("aarch64", None, None, Some("lse,crc")).unwrap();
+    assert!(t.features.contains(AArch64Features::LSE));
+    assert!(t.features.contains(AArch64Features::CRC));
+    let t = AArch64Target::from_cli("aarch64", Some("armv8.2-a"), None, None).unwrap();
+    assert!(t.features.contains(AArch64Features::RDM));
+    let t = AArch64Target::from_cli("aarch64", None, Some("cortex-a76"), None).unwrap();
+    assert!(t.features.contains(AArch64Features::DOTPROD));
+    let t = AArch64Target::from_cli("aarch64", None, None, Some("lse,nolse")).unwrap();
+    assert!(!t.features.contains(AArch64Features::LSE));
+    assert!(AArch64Target::from_cli("riscv64", None, None, None).is_err());
+    assert!(AArch64Target::from_cli("aarch64", None, Some("nonexistent"), None).is_err());
+    assert!(AArch64Target::from_cli("aarch64", None, None, Some("bogus")).is_err());
+    assert!(AArch64Target::from_cli("aarch64", None, None, Some("sve2")).is_err());
+    assert!(AArch64Target::from_cli("aarch64", Some("armv7-a"), None, None).is_err());
+}
+
+#[test]
+fn extensions_gate_instructions() {
+    let cfg = AsmConfig::new(Target::AArch64(
+        AArch64Target::from_cli("aarch64", None, None, Some("lse")).unwrap(),
+    ));
+    assert!(assemble("ldadd w0, w1, [x2]", &cfg).is_ok());
+    assert!(assemble("crc32b w0, w1, w2", &cfg).is_err());
+}
+
+#[test]
+fn base_address_and_empty_input() {
+    let out = assemble("", &config(None, 0)).unwrap();
+    assert!(out.text_bytes().is_empty());
+    check_at("nop\nb .\nbl .+8\nnop", None, 0x1234_5670, &[]);
 }

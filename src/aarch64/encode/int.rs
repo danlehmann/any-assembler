@@ -1,15 +1,17 @@
 //! Integer data-processing, branches and PC-relative instructions.
 
-use super::{Args, ERR_OPS, R, cond_code, logical_imm, ra, rd, range_err, rm, rn};
+use super::{Args, ERR_OPS, R, cond_code, logical_imm, ra, range_err, rd, rm, rn};
 use crate::aarch64::features::Features;
 use crate::aarch64::parser::{ExtKind, Gpr, Operand};
 
 pub fn encode(m: &str, a: &Args) -> Option<R> {
     // Vector and scalar FP/SIMD operands belong to the FP and SIMD encoders.
-    if a.ops
-        .iter()
-        .any(|o| matches!(o, Operand::Vec { .. } | Operand::VList { .. } | Operand::Fpr { .. }))
-    {
+    if a.ops.iter().any(|o| {
+        matches!(
+            o,
+            Operand::Vec { .. } | Operand::VList { .. } | Operand::Fpr { .. }
+        )
+    }) {
         return None;
     }
     Some(match m {
@@ -244,8 +246,13 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
         };
         let opt = if kind == ExtKind::Lsl {
             if rn_g.wide { 2 } else { 3 }
-        } else if matches!(kind, ExtKind::Lsr | ExtKind::Asr | ExtKind::Ror | ExtKind::Msl) {
-            return Err("expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]".into());
+        } else if matches!(
+            kind,
+            ExtKind::Lsr | ExtKind::Asr | ExtKind::Ror | ExtKind::Msl
+        ) {
+            return Err(
+                "expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]".into(),
+            );
         } else {
             kind.option()
         };
@@ -541,7 +548,9 @@ fn movwide(a: &Args, opc: u32) -> R {
                 return Err("shift does not match the relocation specifier".into());
             }
             if shift > max_shift as u32 {
-                return Err(format!("relocation `:{r}:` is invalid for this register width"));
+                return Err(format!(
+                    "relocation `:{r}:` is invalid for this register width"
+                ));
             }
             if signed {
                 if opc == 3 {
@@ -577,8 +586,11 @@ fn parse_abs_g(r: &str) -> Result<(u32, bool, bool), String> {
     let rest = r
         .strip_prefix("abs_g")
         .ok_or_else(|| format!("unsupported relocation specifier `:{r}:`"))?;
-    let g = rest.as_bytes().first().and_then(|c| (*c as char).to_digit(10));
-    let (Some(g), true) = (g, rest.len() >= 1) else {
+    let g = rest
+        .as_bytes()
+        .first()
+        .and_then(|c| (*c as char).to_digit(10));
+    let (Some(g), true) = (g, !rest.is_empty()) else {
         return Err(format!("unsupported relocation specifier `:{r}:`"));
     };
     if g > 3 {
@@ -601,7 +613,11 @@ fn adr(a: &Args, page: bool) -> R {
     let d = a.x_zr(0)?;
     let e = a.expr(1)?;
     let val = a.val(1)?;
-    if val.reloc.as_deref().is_some_and(|r| r != "pg_hi21" && r != "pg_hi21_nc") {
+    if val
+        .reloc
+        .as_deref()
+        .is_some_and(|r| r != "pg_hi21" && r != "pg_hi21_nc")
+    {
         return Err("unsupported relocation specifier in adr/adrp".into());
     }
     let imm: i128;
@@ -636,7 +652,14 @@ fn adr(a: &Args, page: bool) -> R {
 // ---------------------------------------------------------------------------
 
 fn bf_word(sfb: u32, opc: u32, immr: u32, imms: u32, rn_n: u32, rd_n: u32) -> u32 {
-    0x13000000 | (sfb << 31) | (opc << 29) | (sfb << 22) | (immr << 16) | (imms << 10) | rn(rn_n) | rd_n
+    0x13000000
+        | (sfb << 31)
+        | (opc << 29)
+        | (sfb << 22)
+        | (immr << 16)
+        | (imms << 10)
+        | rn(rn_n)
+        | rd_n
 }
 
 fn bfm_raw(a: &Args, opc: u32) -> R {
@@ -658,7 +681,14 @@ fn bf_extract(a: &Args, opc: u32) -> R {
     let size = if d.wide { 32 } else { 64 };
     let lsb = a.imm_in(2, 0, size - 1)? as u32;
     let width = a.imm_in(3, 1, size - lsb as i128)? as u32;
-    Ok(bf_word(sf(d), opc, lsb, lsb + width - 1, n.num as u32, d.num as u32))
+    Ok(bf_word(
+        sf(d),
+        opc,
+        lsb,
+        lsb + width - 1,
+        n.num as u32,
+        d.num as u32,
+    ))
 }
 
 fn bf_insert(a: &Args, opc: u32) -> R {
@@ -685,7 +715,14 @@ fn bfc(a: &Args) -> R {
     let size = if d.wide { 32 } else { 64 };
     let lsb = a.imm_in(1, 0, size - 1)? as u32;
     let width = a.imm_in(2, 1, size - lsb as i128)? as u32;
-    Ok(bf_word(sf(d), 1, (size as u32 - lsb) % size as u32, width - 1, 31, d.num as u32))
+    Ok(bf_word(
+        sf(d),
+        1,
+        (size as u32 - lsb) % size as u32,
+        width - 1,
+        31,
+        d.num as u32,
+    ))
 }
 
 fn shift_op(name: &str) -> u32 {
@@ -714,13 +751,7 @@ fn shift(a: &Args, m: &str) -> R {
         "asr" => bf_word(sf(d), 0, sh, size - 1, n_, d_),
         _ => {
             // ror #imm = extr Rd, Rn, Rn, #imm
-            0x13800000
-                | (sf(d) << 31)
-                | (sf(d) << 22)
-                | rm(n_)
-                | (sh << 10)
-                | rn(n_)
-                | d_
+            0x13800000 | (sf(d) << 31) | (sf(d) << 22) | rm(n_) | (sh << 10) | rn(n_) | d_
         }
     })
 }
@@ -744,7 +775,14 @@ fn extend(a: &Args, m: &str) -> R {
     if m == "uxtw" {
         return Err(ERR_OPS.into());
     }
-    Ok(bf_word(sf(d), if signed { 0 } else { 2 }, 0, imms, n.num as u32, d.num as u32))
+    Ok(bf_word(
+        sf(d),
+        if signed { 0 } else { 2 },
+        0,
+        imms,
+        n.num as u32,
+        d.num as u32,
+    ))
 }
 
 fn extr(a: &Args) -> R {
@@ -799,7 +837,14 @@ fn cset(a: &Args, op: u32, o2: u32) -> R {
     a.exact(2)?;
     let d = a.reg_zr(0)?;
     let c = inv_cond(a, 1)?;
-    Ok(0x1a800000 | (sf(d) << 31) | (op << 30) | rm(31) | (c << 12) | (o2 << 10) | rn(31) | d.num as u32)
+    Ok(0x1a800000
+        | (sf(d) << 31)
+        | (op << 30)
+        | rm(31)
+        | (c << 12)
+        | (o2 << 10)
+        | rn(31)
+        | d.num as u32)
 }
 
 fn cinc(a: &Args, op: u32, o2: u32) -> R {
@@ -869,7 +914,12 @@ pub fn dp2(a: &Args, opcode: u32) -> R {
     let m = a.reg_zr(2)?;
     same_width(d, n)?;
     same_width(d, m)?;
-    Ok(0x1ac00000 | (sf(d) << 31) | rm(m.num as u32) | (opcode << 10) | rn(n.num as u32) | d.num as u32)
+    Ok(0x1ac00000
+        | (sf(d) << 31)
+        | rm(m.num as u32)
+        | (opcode << 10)
+        | rn(n.num as u32)
+        | d.num as u32)
 }
 
 fn dp1(a: &Args, w_opcode: u32, x_opcode: u32) -> R {
@@ -902,7 +952,13 @@ fn dp3(a: &Args, base: u32, _long: bool) -> R {
     same_width(d, n)?;
     same_width(d, m)?;
     same_width(d, r)?;
-    Ok(base | (sf(d) << 31) | rm(m.num as u32) | ra(r.num as u32) | rn(n.num as u32) | d.num as u32)
+    Ok(
+        base | (sf(d) << 31)
+            | rm(m.num as u32)
+            | ra(r.num as u32)
+            | rn(n.num as u32)
+            | d.num as u32,
+    )
 }
 
 fn mul_alias(a: &Args, base: u32) -> R {

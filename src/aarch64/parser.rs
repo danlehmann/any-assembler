@@ -72,12 +72,6 @@ pub struct Gpr {
     pub zr: bool,
 }
 
-impl Gpr {
-    pub fn is_x(&self) -> bool {
-        !self.wide
-    }
-}
-
 /// Vector arrangement specifier (the `.4s` of `v0.4s`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arr {
@@ -160,7 +154,10 @@ impl ExtKind {
     }
 
     pub fn is_extend(self) -> bool {
-        !matches!(self, Self::Lsl | Self::Lsr | Self::Asr | Self::Ror | Self::Msl)
+        !matches!(
+            self,
+            Self::Lsl | Self::Lsr | Self::Asr | Self::Ror | Self::Msl
+        )
     }
 
     /// Option field (extend type) for `uxtb`..`sxtx`; `lsl` maps to `uxtx`.
@@ -702,10 +699,7 @@ pub fn parse(source: &str) -> Result<Vec<Stmt>, AsmError> {
 fn parse_statement(toks: &[Token], line: usize, out: &mut Vec<Stmt>) -> Result<(), AsmError> {
     let mut pos = 0;
     // Leading labels.
-    loop {
-        let (Some(a), Some(b)) = (toks.get(pos), toks.get(pos + 1)) else {
-            break;
-        };
+    while let (Some(a), Some(b)) = (toks.get(pos), toks.get(pos + 1)) {
         if b.tok != Tok::Punct(':') {
             break;
         }
@@ -733,11 +727,21 @@ fn parse_statement(toks: &[Token], line: usize, out: &mut Vec<Stmt>) -> Result<(
         return Ok(());
     };
     let Tok::Ident(name) = &first.tok else {
-        return Err(AsmError::at(line, first.col, "expected instruction or directive"));
+        return Err(AsmError::at(
+            line,
+            first.col,
+            "expected instruction or directive",
+        ));
     };
     if rest.get(1).is_some_and(|t| t.tok == Tok::Punct('=')) && !name.starts_with('.') {
         // `sym = expr` is `.set sym, expr`.
-        let mut toks = vec![first.clone(), Token { tok: Tok::Punct(','), col: rest[1].col }];
+        let mut toks = vec![
+            first.clone(),
+            Token {
+                tok: Tok::Punct(','),
+                col: rest[1].col,
+            },
+        ];
         toks.extend_from_slice(&rest[2..]);
         out.push(Stmt {
             kind: Kind::Directive(".set".into(), toks),
@@ -746,7 +750,7 @@ fn parse_statement(toks: &[Token], line: usize, out: &mut Vec<Stmt>) -> Result<(
         });
         return Ok(());
     }
-    if name.starts_with('.') && name.len() > 1 && !name.contains(|c: char| c == '$') {
+    if name.starts_with('.') && name.len() > 1 && !name.contains('$') {
         // A directive (as opposed to an instruction mnemonic like `b.eq`).
         out.push(Stmt {
             kind: Kind::Directive(name.to_ascii_lowercase(), rest[1..].to_vec()),

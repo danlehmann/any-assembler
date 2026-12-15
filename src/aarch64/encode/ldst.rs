@@ -20,6 +20,10 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "ldraa" => ldra(a, false),
         "ldrab" => ldra(a, true),
         "ldapr" | "ldaprb" | "ldaprh" => ldapr(a, m),
+        "ldapur" | "ldapurb" | "ldapurh" | "ldapursb" | "ldapursh" | "ldapursw" | "stlur"
+        | "stlurb" | "stlurh" => rcpc_imm(a, m),
+        "irg" | "gmi" | "addg" | "subg" | "subp" | "subps" | "cmpp" | "stg" | "stzg" | "st2g"
+        | "stz2g" | "ldg" | "stgp" | "ldgm" | "stgm" | "stzgm" => super::mte::encode(a, m),
         _ => return excl_family(m, a),
     })
 }
@@ -28,21 +32,25 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
 // Address operand
 // ---------------------------------------------------------------------------
 
-struct Addr<'a> {
-    base: Gpr,
-    off: &'a MemOff,
-    pre: bool,
+pub(super) struct Addr<'a> {
+    pub base: Gpr,
+    pub off: &'a MemOff,
+    pub pre: bool,
     /// Post-index operand (index of the operand after the memory operand).
-    post: Option<usize>,
+    pub post: Option<usize>,
 }
 
-fn mem_operand<'a>(a: &'a Args, i: usize) -> Result<Addr<'a>, String> {
+pub(super) fn mem_operand<'a>(a: &'a Args, i: usize) -> Result<Addr<'a>, String> {
     match a.ops.get(i) {
         Some(Operand::Mem { base, off, pre }) => {
             if base.wide || base.zr {
                 return Err("base register must be a 64-bit register or sp".into());
             }
-            let post = if a.ops.len() > i + 1 { Some(i + 1) } else { None };
+            let post = if a.ops.len() > i + 1 {
+                Some(i + 1)
+            } else {
+                None
+            };
             if post.is_some() && (*pre || !matches!(off, MemOff::None)) {
                 return Err(ERR_OPS.into());
             }
@@ -53,11 +61,14 @@ fn mem_operand<'a>(a: &'a Args, i: usize) -> Result<Addr<'a>, String> {
                 post,
             })
         }
-        _ => Err(format!("invalid operand {}: expected memory operand", i + 1)),
+        _ => Err(format!(
+            "invalid operand {}: expected memory operand",
+            i + 1
+        )),
     }
 }
 
-fn sext(v: i128, bits: u32) -> bool {
+pub(super) fn sext(v: i128, bits: u32) -> bool {
     v >= -(1i128 << (bits - 1)) && v < (1i128 << (bits - 1))
 }
 
@@ -70,7 +81,14 @@ enum Form {
 }
 
 /// Pick the addressing form for a load/store with access size `scale` (log2).
-fn single_form(a: &Args, addr: &Addr, scale: u32, allow_unscaled_fallback: bool, force_unscaled: bool, bytes_op: bool) -> Result<Form, String> {
+fn single_form(
+    a: &Args,
+    addr: &Addr,
+    scale: u32,
+    allow_unscaled_fallback: bool,
+    force_unscaled: bool,
+    bytes_op: bool,
+) -> Result<Form, String> {
     if let Some(p) = addr.post {
         if force_unscaled {
             return Err(ERR_OPS.into());
@@ -125,7 +143,10 @@ fn single_form(a: &Args, addr: &Addr, scale: u32, allow_unscaled_fallback: bool,
                     4095 * size
                 ));
             }
-            Err(format!("index must be a multiple of {size} in range [0, {}]", 4095 * size))
+            Err(format!(
+                "index must be a multiple of {size} in range [0, {}]",
+                4095 * size
+            ))
         }
         MemOff::Reg { rm, ext } => {
             if addr.pre || force_unscaled {
@@ -184,21 +205,16 @@ fn apply_form(base: u32, f: Form, n: u32, t: u32) -> u32 {
 // ---------------------------------------------------------------------------
 
 fn single_family(m: &str, a: &Args) -> Option<R> {
-    let (load, rest) = if let Some(r) = m.strip_prefix("ld") {
-        (true, r)
-    } else if let Some(r) = m.strip_prefix("st") {
-        (false, r)
-    } else {
-        return None;
+    let (load, rest) = match m.strip_prefix("ld") {
+        Some(r) => (true, r),
+        None => (false, m.strip_prefix("st")?),
     };
     let (mode, suffix) = if let Some(s) = rest.strip_prefix("ur") {
         (1, s)
     } else if let Some(s) = rest.strip_prefix("tr") {
         (2, s)
-    } else if let Some(s) = rest.strip_prefix('r') {
-        (0, s)
     } else {
-        return None;
+        (0, rest.strip_prefix('r')?)
     };
     let kind = match suffix {
         "" => 0,
@@ -315,10 +331,8 @@ fn prefetch_op(n: &str) -> Option<u32> {
         (0, r)
     } else if let Some(r) = n.strip_prefix("pli") {
         (1, r)
-    } else if let Some(r) = n.strip_prefix("pst") {
-        (2, r)
     } else {
-        return None;
+        (2, n.strip_prefix("pst")?)
     };
     let (target, pol) = match rest {
         "l1keep" => (0, 0),
@@ -532,7 +546,15 @@ fn excl_load(a: &Args, suffix: &str, o2: u32, o1: u32, o0: u32) -> R {
     a.exact(2)?;
     let (size, t) = data_reg(a, 0, suffix)?;
     let n = base_only(a, 1)?;
-    Ok(0x08400000 | (size << 30) | (o2 << 23) | (o1 << 21) | (31 << 16) | (o0 << 15) | (31 << 10) | (n << 5) | t)
+    Ok(0x08400000
+        | (size << 30)
+        | (o2 << 23)
+        | (o1 << 21)
+        | (31 << 16)
+        | (o0 << 15)
+        | (31 << 10)
+        | (n << 5)
+        | t)
 }
 
 fn lor(a: &Args, suffix: &str, load: bool) -> R {
@@ -591,16 +613,22 @@ fn cas(a: &Args, suffix: &str, acq: bool, rel: bool) -> R {
         return Err("mismatched register widths".into());
     }
     let n = base_only(a, 2)?;
-    Ok(0x08a07c00 | (size << 30) | ((acq as u32) << 22) | ((rel as u32) << 15) | (s << 16) | (n << 5) | t)
+    Ok(0x08a07c00
+        | (size << 30)
+        | ((acq as u32) << 22)
+        | ((rel as u32) << 15)
+        | (s << 16)
+        | (n << 5)
+        | t)
 }
 
 fn even_pair(a: &Args, i: usize) -> Result<(bool, u32), String> {
     let r1 = a.reg_zr(i)?;
     let r2 = a.reg_zr(i + 1)?;
-    if r1.wide != r2.wide || r1.num % 2 != 0 || (r2.num != r1.num + 1 && !(r1.num == 30 && r2.zr)) {
-        if !(r1.num == 30 && r2.zr && r1.wide == r2.wide) {
-            return Err("expected an even-numbered register followed by the next register".into());
-        }
+    if (r1.wide != r2.wide || r1.num % 2 != 0 || (r2.num != r1.num + 1 && !(r1.num == 30 && r2.zr)))
+        && !(r1.num == 30 && r2.zr && r1.wide == r2.wide)
+    {
+        return Err("expected an even-numbered register followed by the next register".into());
     }
     if r1.num == 30 && !r2.zr {
         return Err("invalid register pair".into());
@@ -618,7 +646,13 @@ fn casp(a: &Args, acq: bool, rel: bool) -> R {
     }
     let n = base_only(a, 4)?;
     let sz = (!w1) as u32;
-    Ok(0x08207c00 | (sz << 30) | ((acq as u32) << 22) | ((rel as u32) << 15) | (s << 16) | (n << 5) | t)
+    Ok(0x08207c00
+        | (sz << 30)
+        | ((acq as u32) << 22)
+        | ((rel as u32) << 15)
+        | (s << 16)
+        | (n << 5)
+        | t)
 }
 
 /// LSE operation name (without ordering/size suffix) to opc.
@@ -698,6 +732,52 @@ fn ldapr(a: &Args, m: &str) -> R {
     Ok(0x38bfc000 | (size << 30) | (n << 5) | t)
 }
 
+/// `ldapur`/`stlur` family (FEAT_LRCPC2).
+fn rcpc_imm(a: &Args, m: &str) -> R {
+    a.need_feat(Features::RCPC_IMMO)?;
+    a.exact(2)?;
+    let t = a.gpr(0)?;
+    if t.sp {
+        return Err(ERR_OPS.into());
+    }
+    let (base, wide_ok): (u32, bool) = match m {
+        "ldapur" => (if t.wide { 0x99400000 } else { 0xd9400000 }, true),
+        "stlur" => (if t.wide { 0x99000000 } else { 0xd9000000 }, true),
+        "ldapurb" => (0x19400000, false),
+        "stlurb" => (0x19000000, false),
+        "ldapurh" => (0x59400000, false),
+        "stlurh" => (0x59000000, false),
+        "ldapursb" => (if t.wide { 0x19c00000 } else { 0x19800000 }, true),
+        "ldapursh" => (if t.wide { 0x59c00000 } else { 0x59800000 }, true),
+        _ => (0x99800000, true),
+    };
+    if !wide_ok && !t.wide {
+        return Err("expected a 32-bit register".into());
+    }
+    if m == "ldapursw" && t.wide {
+        return Err("expected a 64-bit register".into());
+    }
+    let addr = mem_operand(a, 1)?;
+    if addr.post.is_some() || addr.pre {
+        return Err(ERR_OPS.into());
+    }
+    let off = match addr.off {
+        MemOff::None => 0,
+        MemOff::Imm(e) => {
+            let v = (a.cx.ev)(e)?;
+            if v.reloc.is_some() {
+                return Err("relocation specifier not allowed here".into());
+            }
+            v.v
+        }
+        MemOff::Reg { .. } => return Err(ERR_OPS.into()),
+    };
+    if !sext(off, 9) {
+        return Err("index must be an integer in range [-256, 255]".into());
+    }
+    Ok(base | (((off as u32) & 0x1ff) << 12) | ((addr.base.num as u32) << 5) | t.num as u32)
+}
+
 fn ldra(a: &Args, b: bool) -> R {
     a.need_feat(Features::PAUTH)?;
     a.exact(2)?;
@@ -712,7 +792,7 @@ fn ldra(a: &Args, b: bool) -> R {
         MemOff::Reg { .. } => return Err(ERR_OPS.into()),
     };
     if off % 8 != 0 || !sext(off / 8, 10) {
-        return Err(format!("index must be a multiple of 8 in range [-4096, 4088]"));
+        return Err("index must be a multiple of 8 in range [-4096, 4088]".into());
     }
     let imm = ((off / 8) as u32) & 0x3ff;
     let s = imm >> 9;

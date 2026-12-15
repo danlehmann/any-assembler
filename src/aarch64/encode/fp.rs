@@ -6,7 +6,9 @@ use crate::aarch64::parser::Operand;
 
 /// Whether the first operand is a vector register (handled by the SIMD encoders).
 fn vector_form(a: &Args) -> bool {
-    a.ops.iter().any(|o| matches!(o, Operand::Vec { .. } | Operand::VList { .. }))
+    a.ops
+        .iter()
+        .any(|o| matches!(o, Operand::Vec { .. } | Operand::VList { .. }))
 }
 
 fn fpr_kinds(a: &Args) -> bool {
@@ -24,10 +26,14 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
             if vector_form(a) && !elem_to_gpr && !gpr_to_elem {
                 return None;
             }
-            if let (Some(Operand::Gpr(_)), Some(Operand::Vec { .. })) = (a.ops.first(), a.ops.get(1)) {
+            if let (Some(Operand::Gpr(_)), Some(Operand::Vec { .. })) =
+                (a.ops.first(), a.ops.get(1))
+            {
                 return Some(fmov_elem(a));
             }
-            if let (Some(Operand::Vec { .. }), Some(Operand::Gpr(_))) = (a.ops.first(), a.ops.get(1)) {
+            if let (Some(Operand::Vec { .. }), Some(Operand::Gpr(_))) =
+                (a.ops.first(), a.ops.get(1))
+            {
                 return Some(fmov_to_elem(a));
             }
             Some(fmov(a))
@@ -93,11 +99,19 @@ fn freg(a: &Args, i: usize) -> Result<(u32, u32), String> {
                 }
                 2 => 0,
                 3 => 1,
-                _ => return Err(format!("invalid operand {}: expected h, s or d register", i + 1)),
+                _ => {
+                    return Err(format!(
+                        "invalid operand {}: expected h, s or d register",
+                        i + 1
+                    ));
+                }
             };
             Ok((ty, *num as u32))
         }
-        _ => Err(format!("invalid operand {}: expected floating-point register", i + 1)),
+        _ => Err(format!(
+            "invalid operand {}: expected floating-point register",
+            i + 1
+        )),
     }
 }
 
@@ -196,10 +210,17 @@ fn fmov(a: &Args) -> R {
             if f == 0.0 && f.is_sign_positive() {
                 // fmov Fd, #0.0 is an alias of fmov Fd, wzr/xzr.
                 let sf = (ty == 1) as u32;
-                let op = if ty == 3 { 0x1ee70000 } else if ty == 1 { 0x1e670000 } else { 0x1e270000 };
+                let op = if ty == 3 {
+                    0x1ee70000
+                } else if ty == 1 {
+                    0x1e670000
+                } else {
+                    0x1e270000
+                };
                 return Ok(op | (sf << 31) | rn(31) | rd(d));
             }
-            let imm = fp_imm8(f).ok_or("expected compatible register or floating-point constant")?;
+            let imm =
+                fp_imm8(f).ok_or("expected compatible register or floating-point constant")?;
             Ok(0x1e201000 | (ty << 22) | (imm << 13) | rd(d))
         }
         (Operand::Gpr(g), Operand::Fpr { .. }) => {
@@ -231,7 +252,11 @@ fn fmov_elem(a: &Args) -> R {
     a.exact(2)?;
     let d = a.x_zr(0)?;
     match &a.ops[1] {
-        Operand::Vec { num, arr: Some(crate::aarch64::parser::Arr::ED), lane: Some(l) } => {
+        Operand::Vec {
+            num,
+            arr: Some(crate::aarch64::parser::Arr::ED),
+            lane: Some(l),
+        } => {
             let lane = (a.cx.ev)(l)?.v;
             if lane != 1 {
                 return Err("lane index must be 1".into());
@@ -247,7 +272,11 @@ fn fmov_to_elem(a: &Args) -> R {
     a.exact(2)?;
     let n = a.x_zr(1)?;
     match &a.ops[0] {
-        Operand::Vec { num, arr: Some(crate::aarch64::parser::Arr::ED), lane: Some(l) } => {
+        Operand::Vec {
+            num,
+            arr: Some(crate::aarch64::parser::Arr::ED),
+            lane: Some(l),
+        } => {
             let lane = (a.cx.ev)(l)?.v;
             if lane != 1 {
                 return Err("lane index must be 1".into());
@@ -332,7 +361,13 @@ fn fcvt_int(a: &Args, m: &str) -> R {
             | rn(n)
             | rd(g.num as u32));
     }
-    Ok(0x1e200000 | (sf << 31) | (ty << 22) | (rmode << 19) | (opcode << 16) | rn(n) | rd(g.num as u32))
+    Ok(0x1e200000
+        | (sf << 31)
+        | (ty << 22)
+        | (rmode << 19)
+        | (opcode << 16)
+        | rn(n)
+        | rd(g.num as u32))
 }
 
 fn int_to_fp(a: &Args, unsigned: bool) -> R {

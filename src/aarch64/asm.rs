@@ -270,17 +270,21 @@ fn bind_dot(e: &Expr, addr: u64) -> Expr {
         Expr::Dot => Expr::Const(addr as i128),
         Expr::Unary(c, x) => Expr::Unary(*c, Box::new(bind_dot(x, addr))),
         Expr::Reloc(n, x) => Expr::Reloc(n.clone(), Box::new(bind_dot(x, addr))),
-        Expr::Binary(o, a, b) => Expr::Binary(
-            *o,
-            Box::new(bind_dot(a, addr)),
-            Box::new(bind_dot(b, addr)),
-        ),
+        Expr::Binary(o, a, b) => {
+            Expr::Binary(*o, Box::new(bind_dot(a, addr)), Box::new(bind_dot(b, addr)))
+        }
         other => other.clone(),
     }
 }
 
 impl Asm<'_> {
-    fn new_section(&mut self, name: &str, exec: bool, line: usize, col: usize) -> Result<(), AsmError> {
+    fn new_section(
+        &mut self,
+        name: &str,
+        exec: bool,
+        line: usize,
+        col: usize,
+    ) -> Result<(), AsmError> {
         if let Some(i) = self.secs.iter().position(|s| s.name == name) {
             self.cur = i;
             return Ok(());
@@ -311,7 +315,9 @@ impl Asm<'_> {
     }
 
     fn dot(&self) -> u64 {
-        self.secs[self.cur].base.wrapping_add(self.secs[self.cur].size)
+        self.secs[self.cur]
+            .base
+            .wrapping_add(self.secs[self.cur].size)
     }
 
     fn grow(&mut self, n: u64, s: &Stmt) -> Result<(), AsmError> {
@@ -323,7 +329,10 @@ impl Asm<'_> {
             }
             _ => Err(err(
                 s,
-                format!("section `{}` exceeds the maximum size of {MAX_SECTION_SIZE} bytes", sec.name),
+                format!(
+                    "section `{}` exceeds the maximum size of {MAX_SECTION_SIZE} bytes",
+                    sec.name
+                ),
             )),
         }
     }
@@ -398,7 +407,8 @@ impl Asm<'_> {
                     self.locals.entry(*n).or_default().push((idx, a));
                 }
                 Kind::Insn(insn) => {
-                    if insn.mnemonic == "ldr" && matches!(insn.ops.get(1), Some(Operand::Literal(_)))
+                    if insn.mnemonic == "ldr"
+                        && matches!(insn.ops.get(1), Some(Operand::Literal(_)))
                     {
                         self.pass1_literal(insn, idx, s)?;
                     }
@@ -438,7 +448,8 @@ impl Asm<'_> {
     }
 
     fn pass1_literal(&mut self, insn: &Insn, idx: usize, s: &Stmt) -> Result<(), AsmError> {
-        let (Some(Operand::Gpr(rt)), Some(Operand::Literal(e))) = (insn.ops.first(), insn.ops.get(1))
+        let (Some(Operand::Gpr(rt)), Some(Operand::Literal(e))) =
+            (insn.ops.first(), insn.ops.get(1))
         else {
             return Err(err(s, "invalid operand for `ldr` with `=`"));
         };
@@ -585,7 +596,7 @@ impl Asm<'_> {
                 let unit = data_unit(name);
                 let mut n = 0;
                 loop {
-                    cur.parse_data_item()?;
+                    cur.parse_data_item(matches!(name, ".float" | ".single" | ".double"))?;
                     n += 1;
                     if !cur.eat(',') {
                         break;
@@ -688,7 +699,11 @@ impl Asm<'_> {
     }
 
     fn pass2(&mut self, stmts: &[Stmt], features: Features) -> Result<AsmOutput, AsmError> {
-        let mut data: Vec<Vec<u8>> = self.secs.iter().map(|s| vec![0u8; s.size as usize]).collect();
+        let mut data: Vec<Vec<u8>> = self
+            .secs
+            .iter()
+            .map(|s| vec![0u8; s.size as usize])
+            .collect();
         let mut feats = features;
         for (idx, s) in stmts.iter().enumerate() {
             let p = self.places[idx];
@@ -753,7 +768,10 @@ impl Asm<'_> {
                 (-(1i128 << 63)..(1i128 << 64)).contains(&v)
             };
             if !ok {
-                return Err(format!("literal pool value {v:#x} does not fit in {} bytes", e.size));
+                return Err(format!(
+                    "literal pool value {v:#x} does not fit in {} bytes",
+                    e.size
+                ));
             }
             put(data, e.off, &(v as u64).to_le_bytes()[..e.size as usize]);
         }
@@ -775,10 +793,7 @@ impl Asm<'_> {
                 (insn.ops.first(), insn.ops.get(1))
         {
             if let Some((imm, shift)) = movz_form(rt, e) {
-                let mut ops = vec![
-                    Operand::Gpr(*rt),
-                    Operand::Expr(Expr::Const(imm as i128)),
-                ];
+                let mut ops = vec![Operand::Gpr(*rt), Operand::Expr(Expr::Const(imm as i128))];
                 if shift != 0 {
                     ops.push(Operand::Shift(
                         super::parser::ExtKind::Lsl,
@@ -803,11 +818,7 @@ impl Asm<'_> {
             insn = &synthetic;
         }
         let ev = |e: &Expr| self.eval_val(e, idx, pc);
-        let ctx = encode::Ctx {
-            pc,
-            feats,
-            ev: &ev,
-        };
+        let ctx = encode::Ctx { pc, feats, ev: &ev };
         encode::encode(insn, &ctx).map_err(|m| err(s, format!("{}: {m}", insn.mnemonic)))
     }
 
@@ -854,7 +865,7 @@ impl Asm<'_> {
             ".float" | ".single" | ".double" => {
                 let mut off = p.off;
                 loop {
-                    let f = cur.parse_data_item()?.unwrap_or(0.0);
+                    let f = cur.parse_data_item(true)?.unwrap_or(0.0);
                     if name == ".double" {
                         put(d, off, &f.to_le_bytes());
                         off += 8;
@@ -954,8 +965,12 @@ impl Asm<'_> {
                     Some(n) if Features::NONE.enable(n).is_ok() => (true, n.to_string()),
                     _ => (false, t.clone()),
                 };
-                *feats = if neg { feats.disable(&n) } else { feats.enable(&n) }
-                    .map_err(|m| err(s, m))?;
+                *feats = if neg {
+                    feats.disable(&n)
+                } else {
+                    feats.enable(&n)
+                }
+                .map_err(|m| err(s, m))?;
             }
             _ => {}
         }
@@ -1074,16 +1089,25 @@ fn movz_form(rt: &Gpr, e: &Expr) -> Option<(u64, u32)> {
 impl Cursor<'_> {
     /// Skip one data item (an expression or float literal); returns the float
     /// value when the item is a float literal.
-    fn parse_data_item(&mut self) -> Result<Option<f64>, AsmError> {
+    fn parse_data_item(&mut self, float: bool) -> Result<Option<f64>, AsmError> {
         match (self.peek().cloned(), self.peek_at(1).cloned()) {
             (Some(Tok::Float(f)), _) => {
                 self.pos += 1;
                 Ok(Some(f))
             }
+            (Some(Tok::Int(v)), _) if float => {
+                self.pos += 1;
+                Ok(Some(v as f64))
+            }
             (Some(Tok::Punct(c @ ('-' | '+'))), Some(Tok::Float(f))) => {
                 self.pos += 2;
                 Ok(Some(if c == '-' { -f } else { f }))
             }
+            (Some(Tok::Punct(c @ ('-' | '+'))), Some(Tok::Int(v))) if float => {
+                self.pos += 2;
+                Ok(Some(if c == '-' { -(v as f64) } else { v as f64 }))
+            }
+            _ if float => Err(self.err("invalid floating point literal")),
             _ => {
                 self.parse_expr()?;
                 Ok(None)

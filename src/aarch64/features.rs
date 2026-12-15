@@ -68,11 +68,9 @@ impl Features {
     pub const BASELINE: Features =
         Features(Self::FP.0 | Self::NEON.0 | Self::EL3.0 | Self::EL2VMSA.0);
     /// Armv8.1-A.
-    const V8_1: Features = Features(
-        Self::CRC.0 | Self::LSE.0 | Self::RDM.0 | Self::PAN.0 | Self::LOR.0 | Self::VH.0,
-    );
-    const V8_2: Features =
-        Features(Self::V8_1.0 | Self::RAS.0 | Self::PAN_RWV.0 | Self::CCPP.0);
+    const V8_1: Features =
+        Features(Self::CRC.0 | Self::LSE.0 | Self::RDM.0 | Self::PAN.0 | Self::LOR.0 | Self::VH.0);
+    const V8_2: Features = Features(Self::V8_1.0 | Self::RAS.0 | Self::PAN_RWV.0 | Self::CCPP.0);
     const V8_3: Features = Features(
         Self::V8_2.0 | Self::PAUTH.0 | Self::JSCVT.0 | Self::FCMA.0 | Self::RCPC.0 | Self::FP16.0,
     );
@@ -216,8 +214,13 @@ impl Features {
             None => (lower.as_str(), None),
         };
         let v = base.strip_prefix("arm").unwrap_or(base);
-        let v = v.strip_prefix('v').ok_or_else(|| format!("unknown architecture `{name}`"))?;
-        let v = v.strip_suffix("-a").or_else(|| v.strip_suffix('a')).unwrap_or(v);
+        let v = v
+            .strip_prefix('v')
+            .ok_or_else(|| format!("unknown architecture `{name}`"))?;
+        let v = v
+            .strip_suffix("-a")
+            .or_else(|| v.strip_suffix('a'))
+            .unwrap_or(v);
         let feats = match v {
             "8" | "8.0" => Self::NONE,
             "8.1" => Self::V8_1,

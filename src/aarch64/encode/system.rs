@@ -50,7 +50,9 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "isb" => isb(a),
         "svc" => exception(a, 0xd4000001, true),
         "hvc" => exception(a, 0xd4000002, true),
-        "smc" => a.need_feat(Features::EL3).and_then(|_| exception(a, 0xd4000003, true)),
+        "smc" => a
+            .need_feat(Features::EL3)
+            .and_then(|_| exception(a, 0xd4000003, true)),
         "brk" => exception(a, 0xd4200000, true),
         "hlt" => exception(a, 0xd4400000, true),
         "dcps1" => exception(a, 0xd4a00001, false),
@@ -110,7 +112,7 @@ fn hint_imm(a: &Args) -> R {
 
 fn bti(a: &Args) -> R {
     a.between(0, 1)?;
-    let n = if a.len() == 0 {
+    let n = if a.is_empty() {
         32
     } else {
         match a.name(0)?.as_str() {
@@ -134,7 +136,11 @@ fn csync(a: &Args, feat: Features, n: u32) -> R {
 
 fn clrex(a: &Args) -> R {
     a.between(0, 1)?;
-    let crm = if a.len() == 1 { a.imm_in(0, 0, 15)? as u32 } else { 15 };
+    let crm = if a.len() == 1 {
+        a.imm_in(0, 0, 15)? as u32
+    } else {
+        15
+    };
     Ok(0xd503305f | (crm << 8))
 }
 
@@ -153,9 +159,11 @@ fn barrier(a: &Args, base: u32) -> R {
 
 fn isb(a: &Args) -> R {
     a.between(0, 1)?;
-    let crm = if a.len() == 0 {
-        15
-    } else if a.expr(0)?.as_name() == Some("sy") || a.expr(0)?.as_name() == Some("SY") {
+    let crm = if a.is_empty()
+        || a.expr(0)?
+            .as_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("sy"))
+    {
         15
     } else if a.expr(0)?.as_name().is_some() {
         return Err("'sy' or #imm operand expected".into());
@@ -167,14 +175,20 @@ fn isb(a: &Args) -> R {
 
 fn exception(a: &Args, base: u32, required: bool) -> R {
     a.between(required as usize, 1)?;
-    let imm = if a.len() == 1 { a.imm_in(0, 0, 65535)? as u32 } else { 0 };
+    let imm = if a.len() == 1 {
+        a.imm_in(0, 0, 65535)? as u32
+    } else {
+        0
+    };
     Ok(base | (imm << 5))
 }
 
 fn mrs(a: &Args) -> R {
     a.exact(2)?;
     let t = a.x_zr(0)?;
-    let name = a.name(1).map_err(|_| "expected readable system register".to_string())?;
+    let name = a
+        .name(1)
+        .map_err(|_| "expected readable system register".to_string())?;
     let (enc, access, feat) =
         sysregs::sysreg(&name).ok_or_else(|| "expected readable system register".to_string())?;
     if access & 1 == 0 {
@@ -186,7 +200,9 @@ fn mrs(a: &Args) -> R {
 
 fn msr(a: &Args) -> R {
     a.exact(2)?;
-    let name = a.name(0).map_err(|_| "expected writable system register or pstate".to_string())?;
+    let name = a
+        .name(0)
+        .map_err(|_| "expected writable system register or pstate".to_string())?;
     if a.is_expr(1) {
         // msr pstatefield, #imm
         let (op1, op2, max, feat) = sysregs::pstate(&name)
