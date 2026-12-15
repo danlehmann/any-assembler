@@ -114,6 +114,77 @@ fn is_label_term(expr: &Expr) -> bool {
     matches!(expr, Expr::Symbol(_) | Expr::Local { .. })
 }
 
+/// Whether an expression denotes an address rather than an assembly-time
+/// constant.  Labels and `.`-derived `.equ` values are addresses; a plain
+/// constant or a difference of two addresses is a constant.  LLVM uses this
+/// distinction for `call`/`jump`/branch operands and for `%hi` range checks.
+fn expr_is_address(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    resolving: &mut Vec<(String, usize)>,
+) -> bool {
+    match expr {
+        Expr::Const(_) => false,
+        Expr::CurrentLocation | Expr::Local { .. } => true,
+        Expr::Symbol(name) => {
+            if layout.labels.contains_key(name) {
+                return true;
+            }
+            let def = layout
+                .equs
+                .get(name)
+                .and_then(|defs| select_equ(defs, name, order, resolving));
+            let Some(def) = def else {
+                return true;
+            };
+            if def.current_location {
+                return true;
+            }
+            if resolving
+                .iter()
+                .any(|(other, other_order)| other == name && *other_order == def.order)
+            {
+                return true;
+            }
+            resolving.push((name.clone(), def.order));
+            let address = expr_is_address(&def.value, layout, def.order, resolving);
+            resolving.pop();
+            address
+        }
+        Expr::Unary { op, value } => match op {
+            UnaryOp::LogicalNot => false,
+            UnaryOp::Plus | UnaryOp::Neg | UnaryOp::Not => {
+                expr_is_address(value, layout, order, resolving)
+            }
+        },
+        Expr::Binary { op, lhs, rhs } => match op {
+            BinaryOp::Eq
+            | BinaryOp::Ne
+            | BinaryOp::Lt
+            | BinaryOp::Gt
+            | BinaryOp::Le
+            | BinaryOp::Ge
+            | BinaryOp::LogicalAnd
+            | BinaryOp::LogicalOr => false,
+            BinaryOp::Sub
+                if expr_is_address(lhs, layout, order, resolving)
+                    && expr_is_address(rhs, layout, order, resolving) =>
+            {
+                false
+            }
+            _ => {
+                expr_is_address(lhs, layout, order, resolving)
+                    || expr_is_address(rhs, layout, order, resolving)
+            }
+        },
+        Expr::Reloc { kind, value } => match kind {
+            RelocKind::Hi | RelocKind::Lo => expr_is_address(value, layout, order, resolving),
+            RelocKind::PcrelHi | RelocKind::PcrelLo => true,
+        },
+    }
+}
+
 fn reject_current_location(
     expr: &Expr,
     line: usize,
@@ -531,12 +602,14 @@ fn apply_layout_directive(
                 .map_err(|_| AsmError::at(line, column, ".space size must be non-negative"))?;
             layout.advance(size, line, column)?;
         }
-        Directive::Fill { count, size, .. } => {
+        Directive::Fill { count, size, value } => {
+            reject_current_location(count, line, column, ".fill count")?;
             let count = eval_in_layout(layout, count, order, line, column)?;
             let count = u64::try_from(count)
                 .map_err(|_| AsmError::at(line, column, ".fill count must be non-negative"))?;
             let size = match size {
                 Some(size) => {
+                    reject_current_location(size, line, column, ".fill size")?;
                     let size = eval_in_layout(layout, size, order, line, column)?;
                     u64::try_from(size)
                         .ok()
@@ -545,6 +618,9 @@ fn apply_layout_directive(
                 }
                 None => 1,
             };
+            if let Some(value) = value {
+                reject_current_location(value, line, column, ".fill value")?;
+            }
             layout.advance(
                 count
                     .checked_mul(size.min(8))
@@ -588,14 +664,27 @@ fn apply_layout_directive(
             }
         }
         Directive::OptionC(enable) => {
-            if *enable && !layout.c_available {
+            if *enable {
+                layout.c_available = true;
+            }
+            layout.c_enabled = *enable;
+        }
+        Directive::OptionArch { xlen, enable_c } => {
+            if *xlen != layout.xlen {
                 return Err(AsmError::at(
                     line,
                     column,
-                    "`.option rvc`/`.option arch, +c` requires a target with the C extension",
+                    format!(
+                        "`.option arch` ISA string is RV{}, but the target is RV{}",
+                        xlen.bits(),
+                        layout.xlen.bits()
+                    ),
                 ));
             }
-            layout.c_enabled = *enable;
+            if *enable_c {
+                layout.c_available = true;
+            }
+            layout.c_enabled = *enable_c;
         }
         Directive::OptionPush => layout.option_stack.push(layout.c_enabled),
         Directive::OptionPop => {
@@ -696,7 +785,8 @@ fn eval_expr(
             match op {
                 UnaryOp::Plus => Ok(value),
                 UnaryOp::Neg => Ok((value as i64).wrapping_neg() as i128),
-                UnaryOp::Not => Ok((!(value as u64)) as i128),
+                UnaryOp::Not => Ok((!(value as u64) as i64) as i128),
+                UnaryOp::LogicalNot => Ok(if value as i64 == 0 { 1 } else { 0 }),
             }
         }
         Expr::Binary { op, lhs, rhs } => {
@@ -734,14 +824,30 @@ fn eval_expr(
                     let shift = (rhs as u64 & 63) as u32;
                     let value = lhs as u64;
                     Ok(if *op == BinaryOp::Shl {
-                        value.wrapping_shl(shift) as i128
+                        value.wrapping_shl(shift) as i64 as i128
                     } else {
-                        (value >> shift) as i128
+                        (value >> shift) as i64 as i128
                     })
                 }
-                BinaryOp::And => Ok(((lhs as u64) & (rhs as u64)) as i128),
-                BinaryOp::Or => Ok(((lhs as u64) | (rhs as u64)) as i128),
-                BinaryOp::Xor => Ok(((lhs as u64) ^ (rhs as u64)) as i128),
+                BinaryOp::And => Ok(((lhs as u64) & (rhs as u64)) as i64 as i128),
+                BinaryOp::Or => Ok(((lhs as u64) | (rhs as u64)) as i64 as i128),
+                BinaryOp::Xor => Ok(((lhs as u64) ^ (rhs as u64)) as i64 as i128),
+                BinaryOp::Eq => Ok(if (lhs as i64) == (rhs as i64) { -1 } else { 0 }),
+                BinaryOp::Ne => Ok(if (lhs as i64) != (rhs as i64) { -1 } else { 0 }),
+                BinaryOp::Lt => Ok(if (lhs as i64) < (rhs as i64) { -1 } else { 0 }),
+                BinaryOp::Gt => Ok(if (lhs as i64) > (rhs as i64) { -1 } else { 0 }),
+                BinaryOp::Le => Ok(if (lhs as i64) <= (rhs as i64) { -1 } else { 0 }),
+                BinaryOp::Ge => Ok(if (lhs as i64) >= (rhs as i64) { -1 } else { 0 }),
+                BinaryOp::LogicalAnd => Ok(if (lhs as i64) != 0 && (rhs as i64) != 0 {
+                    1
+                } else {
+                    0
+                }),
+                BinaryOp::LogicalOr => Ok(if (lhs as i64) != 0 || (rhs as i64) != 0 {
+                    1
+                } else {
+                    0
+                }),
             }
         }
         Expr::Reloc { kind, value } => match kind {
@@ -1083,6 +1189,7 @@ fn instruction_size(
             }
         }
         "call" | "tail" | "jump" => Ok(2 * INSN_SIZE),
+        "zext.h" | "zext.w" | "sext.b" | "sext.h" => Ok(2 * INSN_SIZE),
         "lw" | "lh" | "lb" | "lhu" | "lbu" | "ld" | "lwu"
             if instruction.operands.len() == 2
                 && matches!(instruction.operands[1], Operand::Expr(_)) =>
@@ -1221,14 +1328,11 @@ fn emit_pass(
             StatementKind::Directive(directive) => {
                 match directive {
                     Directive::OptionC(enable) => {
-                        if *enable && !target.extensions.contains(Extensions::C) {
-                            return Err(AsmError::at(
-                                statement.line,
-                                statement.column,
-                                "`.option rvc`/`.option arch, +c` requires a target with the C extension",
-                            ));
-                        }
                         c_enabled = *enable;
+                        continue;
+                    }
+                    Directive::OptionArch { enable_c, .. } => {
+                        c_enabled = *enable_c;
                         continue;
                     }
                     Directive::OptionPush => {
@@ -1267,7 +1371,7 @@ fn emit_pass(
                         "instruction address overflows u64",
                     )
                 })?;
-                let alignment = if target.extensions.contains(Extensions::C) {
+                let alignment = if layout.c_available {
                     C_INSN_SIZE
                 } else {
                     INSN_SIZE
@@ -1345,6 +1449,7 @@ fn emit_directive(
         | Directive::Equ { .. }
         | Directive::Ignored
         | Directive::OptionC(_)
+        | Directive::OptionArch { .. }
         | Directive::OptionPush
         | Directive::OptionPop => {}
         Directive::Align { power, fill }
@@ -1469,7 +1574,12 @@ fn emit_directive(
                 .ok_or_else(|| AsmError::at(line, column, ".fill size must be positive"))?
                 .min(8);
             let value = match value {
-                Some(value) => eval_expr(&ctx, value, &mut Vec::new())? as u64,
+                Some(value) => {
+                    let mut value_ctx =
+                        directive_ctx(layout, sections, *current_section, order, line, column)?;
+                    value_ctx.allow_labels = false;
+                    eval_expr(&value_ctx, value, &mut Vec::new())? as u64
+                }
                 None => 0,
             };
             for _ in 0..count {
@@ -1643,7 +1753,6 @@ impl Encoder<'_> {
     }
 
     fn encode_compressed(&mut self, instruction: &Instruction, pc: u64) -> Result<u16, AsmError> {
-        self.require_extension(Extensions::C, "C")?;
         let mnemonic = instruction.mnemonic.as_str();
         match mnemonic {
             "c.nop" => {
@@ -2013,11 +2122,7 @@ impl Encoder<'_> {
                 let target = self.expr_operand(instruction, 0)?;
                 Ok(vec![self.encode_jal(0, target, pc)?])
             }
-            "jr" => {
-                self.expect_operands(instruction, 1)?;
-                let rs = self.reg_operand(instruction, 0)?;
-                Ok(vec![enc_i(0x67, 0, 0, rs, 0)])
-            }
+            "jr" => self.encode_jr(instruction),
             "ret" => {
                 self.expect_operands(instruction, 0)?;
                 Ok(vec![enc_i(0x67, 0, 0, 1, 0)])
@@ -2034,6 +2139,11 @@ impl Encoder<'_> {
                     self.reg_operand(instruction, 1)?,
                     255,
                 )])
+            }
+            "zext.h" | "sext.b" | "sext.h" => self.encode_extend_pseudo(instruction, mnemonic),
+            "zext.w" => {
+                self.require_rv64(mnemonic)?;
+                self.encode_extend_pseudo(instruction, mnemonic)
             }
             "li" => self.encode_li(instruction),
             "la" | "lla" => self.encode_la(instruction, pc),
@@ -2147,26 +2257,23 @@ impl Encoder<'_> {
         if operands == 2 && instruction.mnemonic == "tail" {
             return Err(self.err("`tail` expects one operand"));
         }
+        if !matches!(target_expr, Expr::Symbol(_) | Expr::Local { .. }) {
+            return Err(self.err(format!(
+                "`{}` target must be a symbol",
+                instruction.mnemonic
+            )));
+        }
         if contains_current_location(target_expr) {
             return Err(self.err(format!(
                 "`.` is not a valid target for `{}`",
                 instruction.mnemonic
             )));
         }
-        // LLVM treats an absolute constant `call` operand as the offset from
-        // the call instruction; labels remain absolute addresses.
-        let value = self.eval(target_expr, pc)?;
-        let delta = if self.eval_constant(target_expr).is_ok() {
-            value
-        } else {
-            value - pc as i128
-        };
-        if !pcrel_delta_fits(delta) {
-            return Err(self.err("PC-relative offset does not fit signed 32 bits"));
-        }
-        let high = high_part(delta);
-        let low = low_part(delta);
-        let target = pc as i128 + delta;
+        // Constants and differences of addresses are offsets from the call;
+        // labels and `.`-derived symbols are addresses.
+        let target_is_address =
+            expr_is_address(target_expr, self.layout, self.order, &mut Vec::new());
+        let (target, high, low) = self.pcrel_parts_with_kind(target_expr, pc, target_is_address)?;
         self.record_pcrel(pc, target);
         let dest = if operands == 2 {
             temp_reg
@@ -2176,21 +2283,51 @@ impl Encoder<'_> {
             0
         };
         Ok(vec![
-            enc_u(0x17, temp_reg, ((high >> 12) & 0xfffff) as u32),
-            enc_i(0x67, 0, dest, temp_reg, low as i32),
+            enc_u(0x17, temp_reg, (high >> 12) & 0xfffff),
+            enc_i(0x67, 0, dest, temp_reg, low),
         ])
     }
 
     fn encode_jump(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u32>, AsmError> {
         self.expect_operands(instruction, 2)?;
         let target_expr = self.expr_operand(instruction, 0)?;
+        if !matches!(target_expr, Expr::Symbol(_) | Expr::Local { .. }) {
+            return Err(self.err("`jump` target must be a symbol"));
+        }
         let temp_reg = self.reg_operand(instruction, 1)?;
-        let (target, high, low) = self.pcrel_parts(target_expr, pc)?;
+        let target_is_address =
+            expr_is_address(target_expr, self.layout, self.order, &mut Vec::new());
+        let (target, high, low) = self.pcrel_parts_with_kind(target_expr, pc, target_is_address)?;
         self.record_pcrel(pc, target);
         Ok(vec![
             enc_u(0x17, temp_reg, high),
             enc_i(0x67, 0, 0, temp_reg, low),
         ])
+    }
+
+    fn encode_extend_pseudo(
+        &mut self,
+        instruction: &Instruction,
+        mnemonic: &str,
+    ) -> Result<Vec<u32>, AsmError> {
+        self.expect_operands(instruction, 2)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let rs = self.reg_operand(instruction, 1)?;
+        let width = u32::from(self.target.xlen.bits());
+        let (shift, signed) = match mnemonic {
+            "zext.h" => (width - 16, false),
+            "zext.w" => (width - 32, false),
+            "sext.b" => (width - 8, true),
+            "sext.h" => (width - 16, true),
+            _ => unreachable!(),
+        };
+        let shift = shift as i32;
+        let second = if signed {
+            enc_i(0x13, 5, rd, rd, shift | 0x400)
+        } else {
+            enc_i(0x13, 5, rd, rd, shift)
+        };
+        Ok(vec![enc_i(0x13, 1, rd, rs, shift), second])
     }
 
     fn encode_counter_read(&mut self, instruction: &Instruction) -> Result<Vec<u32>, AsmError> {
@@ -2684,7 +2821,11 @@ impl Encoder<'_> {
         mnemonic: &str,
     ) -> Result<i32, AsmError> {
         let target = self.eval(expr, pc)?;
-        let delta = target - pc as i128;
+        let delta = if expr_is_address(expr, self.layout, self.order, &mut Vec::new()) {
+            target - pc as i128
+        } else {
+            target
+        };
         if delta.rem_euclid(2) != 0 {
             return Err(self.err(format!("`{mnemonic}` target is not 2-byte aligned")));
         }
@@ -2706,7 +2847,7 @@ impl Encoder<'_> {
                 value,
             } => {
                 let target = self.eval(value, self.pc)?;
-                if self.eval_constant(value).is_err() {
+                if expr_is_address(value, self.layout, self.order, &mut Vec::new()) {
                     self.check_hi_rounding("%hi", target)?;
                 }
                 ((high_part(target) >> 12) & 0xfffff) as u32
@@ -2751,7 +2892,7 @@ impl Encoder<'_> {
                 value,
             } => {
                 let target = self.eval(value, pc)?;
-                if self.eval_constant(value).is_err() {
+                if expr_is_address(value, self.layout, self.order, &mut Vec::new()) {
                     self.check_hi_rounding("%hi", target)?;
                 }
                 Ok(enc_u(
@@ -2846,6 +2987,11 @@ impl Encoder<'_> {
         self.expect_operands(instruction, 2)?;
         let rd = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
+        if matches!(expr, Expr::Reloc { .. })
+            || !expr_is_address(expr, self.layout, self.order, &mut Vec::new())
+        {
+            return Err(self.err("load from a symbol requires an address symbol"));
+        }
         let (target, high, low) = self.pcrel_parts(expr, self.pc)?;
         self.record_pcrel(self.pc, target);
         Ok(vec![
@@ -2869,6 +3015,11 @@ impl Encoder<'_> {
         self.expect_operands(instruction, 3)?;
         let source = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
+        if matches!(expr, Expr::Reloc { .. })
+            || !expr_is_address(expr, self.layout, self.order, &mut Vec::new())
+        {
+            return Err(self.err("store to a symbol requires an address symbol"));
+        }
         let temp = self.reg_operand(instruction, 2)?;
         let (target, high, low) = self.pcrel_parts(expr, self.pc)?;
         self.record_pcrel(self.pc, target);
@@ -2880,17 +3031,22 @@ impl Encoder<'_> {
 
     fn encode_jal(&mut self, rd: u8, target: &Expr, pc: u64) -> Result<u32, AsmError> {
         let target_value = self.eval(target, pc)?;
-        let alignment = if self.target.extensions.contains(Extensions::C) {
+        let target_is_address = expr_is_address(target, self.layout, self.order, &mut Vec::new());
+        let delta = if target_is_address {
+            target_value - pc as i128
+        } else {
+            target_value
+        };
+        let alignment = if self.layout.c_available {
             C_INSN_SIZE
         } else {
             INSN_SIZE
         };
-        if target_value % alignment as i128 != 0 {
+        if delta % alignment as i128 != 0 {
             return Err(self.err(format!(
-                "`jal` target address {target_value:#x} is not {alignment}-byte aligned"
+                "`jal` target offset {delta} is not {alignment}-byte aligned"
             )));
         }
-        let delta = target_value - pc as i128;
         if !(J_IMM_MIN..=J_IMM_MAX).contains(&delta) {
             return Err(self.err(format!(
                 "`jal` target out of range (offset {delta}, range {J_IMM_MIN}..={J_IMM_MAX})"
@@ -2908,17 +3064,22 @@ impl Encoder<'_> {
         pc: u64,
     ) -> Result<u32, AsmError> {
         let target_value = self.eval(target, pc)?;
-        let alignment = if self.target.extensions.contains(Extensions::C) {
+        let target_is_address = expr_is_address(target, self.layout, self.order, &mut Vec::new());
+        let delta = if target_is_address {
+            target_value - pc as i128
+        } else {
+            target_value
+        };
+        let alignment = if self.layout.c_available {
             C_INSN_SIZE
         } else {
             INSN_SIZE
         };
-        if target_value % alignment as i128 != 0 {
+        if delta % alignment as i128 != 0 {
             return Err(self.err(format!(
-                "branch target address {target_value:#x} is not {alignment}-byte aligned"
+                "branch target offset {delta} is not {alignment}-byte aligned"
             )));
         }
-        let delta = target_value - pc as i128;
         if !(B_IMM_MIN..=B_IMM_MAX).contains(&delta) {
             return Err(self.err(format!(
                 "branch target out of range (offset {delta}, range {B_IMM_MIN}..={B_IMM_MAX})"
@@ -2948,9 +3109,9 @@ impl Encoder<'_> {
                         Ok(enc_i(0x67, 0, rd, base.0, immediate))
                     }
                     Operand::Expr(expr) => {
-                        // `jalr rd, imm` is not canonical; reject clearly.
-                        let _ = expr;
-                        Err(self.err("`jalr` requires a register or `offset(base)`"))
+                        // LLVM's `jalr rs1, imm` shorthand links into `ra`.
+                        let immediate = self.i12_value(expr)?;
+                        Ok(enc_i(0x67, 0, 1, rd, immediate))
                     }
                 }
             }
@@ -2961,6 +3122,21 @@ impl Encoder<'_> {
                 Ok(enc_i(0x67, 0, rd, rs1, immediate))
             }
             _ => Err(self.err("`jalr` expects one to three operands")),
+        }
+    }
+
+    fn encode_jr(&mut self, instruction: &Instruction) -> Result<Vec<u32>, AsmError> {
+        match instruction.operands.as_slice() {
+            [Operand::Reg(rs)] => Ok(vec![enc_i(0x67, 0, 0, rs.0, 0)]),
+            [Operand::Mem { base, offset }] => {
+                let immediate = self.i12_value(offset)?;
+                Ok(vec![enc_i(0x67, 0, 0, base.0, immediate)])
+            }
+            [Operand::Reg(base), Operand::Expr(offset)] => {
+                let immediate = self.i12_value(offset)?;
+                Ok(vec![enc_i(0x67, 0, 0, base.0, immediate)])
+            }
+            _ => Err(self.err("`jr` expects a register or `offset(base)`")),
         }
     }
 
@@ -3014,7 +3190,7 @@ impl Encoder<'_> {
         self.require_extension(Extensions::ZICSR, "Zicsr")?;
         self.expect_operands(instruction, 3)?;
         let mnemonic = instruction.mnemonic.as_str();
-        let (funct3, immediate_form) = match mnemonic {
+        let (mut funct3, immediate_form) = match mnemonic {
             "csrrw" => (1, false),
             "csrrs" => (2, false),
             "csrrc" => (3, false),
@@ -3026,6 +3202,9 @@ impl Encoder<'_> {
         let rd = self.reg_operand(instruction, 0)?;
         let csr = self.csr_operand(instruction, 1)?;
         let source = if immediate_form {
+            self.zimm_operand(instruction, 2)?
+        } else if matches!(instruction.operands.get(2), Some(Operand::Expr(_))) {
+            funct3 += 4;
             self.zimm_operand(instruction, 2)?
         } else {
             self.reg_operand(instruction, 2)?
@@ -3188,6 +3367,9 @@ impl Encoder<'_> {
         };
 
         let value = if let Expr::Symbol(name) = expr {
+            if self.target.xlen == Xlen::X64 && csr_name_is_rv32_only(name) {
+                return Err(self.err(format!("unknown CSR `{name}`")));
+            }
             if let Some(number) = csr_number(name) {
                 number as i128
             } else {
@@ -3229,14 +3411,31 @@ impl Encoder<'_> {
     }
 
     fn pcrel_parts(&mut self, expr: &Expr, pc: u64) -> Result<(i128, u32, i32), AsmError> {
+        self.pcrel_parts_with_kind(expr, pc, true)
+    }
+
+    fn pcrel_parts_with_kind(
+        &mut self,
+        expr: &Expr,
+        pc: u64,
+        is_address: bool,
+    ) -> Result<(i128, u32, i32), AsmError> {
         let target = self.eval(expr, pc)?;
-        let delta = target - pc as i128;
+        let delta = if is_address {
+            target - pc as i128
+        } else {
+            target
+        };
         if !pcrel_delta_fits(delta) {
             return Err(self.err("PC-relative offset does not fit signed 32 bits"));
         }
         let high = high_part(delta);
         let low = low_part(delta);
-        Ok((target, ((high >> 12) & 0xfffff) as u32, low as i32))
+        Ok((
+            pc as i128 + delta,
+            ((high >> 12) & 0xfffff) as u32,
+            low as i32,
+        ))
     }
 }
 
@@ -3500,6 +3699,8 @@ fn csr_number(name: &str) -> Option<u16> {
         "mimpid" => 0xf13,
         "mhartid" => 0xf14,
         "mconfigptr" => 0xf15,
+        "mseccfg" => 0x747,
+        "stimecmp" => 0x14d,
         "tselect" => 0x7a0,
         "tdata1" => 0x7a1,
         "tdata2" => 0x7a2,
@@ -3509,17 +3710,27 @@ fn csr_number(name: &str) -> Option<u16> {
         "dscratch0" => 0x7b2,
         "dscratch1" => 0x7b3,
         _ if lower.starts_with("mhpmcounter") => {
-            let index: u16 = lower.strip_prefix("mhpmcounter")?.parse().ok()?;
+            let suffix = lower.strip_prefix("mhpmcounter")?;
+            let (digits, high) = match suffix.strip_suffix('h') {
+                Some(digits) => (digits, true),
+                None => (suffix, false),
+            };
+            let index = parse_csr_index(digits)?;
             if (3..=31).contains(&index) {
-                0xb00 + index
+                if high { 0xb80 + index } else { 0xb00 + index }
             } else {
                 return None;
             }
         }
         _ if lower.starts_with("mhpmevent") => {
-            let index: u16 = lower.strip_prefix("mhpmevent")?.parse().ok()?;
+            let suffix = lower.strip_prefix("mhpmevent")?;
+            let (digits, high) = match suffix.strip_suffix('h') {
+                Some(digits) => (digits, true),
+                None => (suffix, false),
+            };
+            let index = parse_csr_index(digits)?;
             if (3..=31).contains(&index) {
-                0x320 + index
+                if high { 0x720 + index } else { 0x320 + index }
             } else {
                 return None;
             }
@@ -3530,7 +3741,7 @@ fn csr_number(name: &str) -> Option<u16> {
                 Some(digits) => (digits, true),
                 None => (suffix, false),
             };
-            let index: u16 = digits.parse().ok()?;
+            let index = parse_csr_index(digits)?;
             if (3..=31).contains(&index) {
                 if high { 0xc80 + index } else { 0xc00 + index }
             } else {
@@ -3538,7 +3749,7 @@ fn csr_number(name: &str) -> Option<u16> {
             }
         }
         _ if lower.starts_with("pmpcfg") => {
-            let index: u16 = lower.strip_prefix("pmpcfg")?.parse().ok()?;
+            let index = parse_csr_index(lower.strip_prefix("pmpcfg")?)?;
             if index < 16 {
                 0x3a0 + index
             } else {
@@ -3546,7 +3757,7 @@ fn csr_number(name: &str) -> Option<u16> {
             }
         }
         _ if lower.starts_with("pmpaddr") => {
-            let index: u16 = lower.strip_prefix("pmpaddr")?.parse().ok()?;
+            let index = parse_csr_index(lower.strip_prefix("pmpaddr")?)?;
             if index < 64 {
                 0x3b0 + index
             } else {
@@ -3556,4 +3767,27 @@ fn csr_number(name: &str) -> Option<u16> {
         _ => return None,
     };
     Some(number)
+}
+
+fn parse_csr_index(digits: &str) -> Option<u16> {
+    if digits.is_empty() || (digits.len() > 1 && digits.starts_with('0')) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+fn csr_name_is_rv32_only(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "mstatush" | "menvcfgh" | "mcycleh" | "minstreth" | "cycleh" | "timeh" | "instreth"
+    ) {
+        return true;
+    }
+    for prefix in ["mhpmcounter", "mhpmevent", "hpmcounter"] {
+        if let Some(suffix) = lower.strip_prefix(prefix) {
+            return suffix.ends_with('h') && suffix.len() > 1;
+        }
+    }
+    false
 }

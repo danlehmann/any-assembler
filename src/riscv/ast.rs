@@ -4,6 +4,8 @@
 //! pseudo-expansion happens later, during layout/encoding, because several
 //! pseudo-instructions (notably `li` and `la`) do not have a fixed size.
 
+use crate::target::Xlen;
+
 /// A source expression.
 ///
 /// Values are kept as `i128` while parsing so that operations do not overflow
@@ -42,6 +44,7 @@ pub enum UnaryOp {
     Plus,
     Neg,
     Not,
+    LogicalNot,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +59,14 @@ pub enum BinaryOp {
     And,
     Or,
     Xor,
+    Eq,
+    Ne,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    LogicalAnd,
+    LogicalOr,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +113,17 @@ pub enum Directive {
     Section(String),
     Global(Vec<String>),
     /// `.option rvc` / `.option norvc` / `.option arch, +c`.
+    ///
+    /// `arch, -c` disables compressed instructions for subsequent statements,
+    /// including switching `unimp` back to its 4-byte encoding.  LLVM keeps C
+    /// enabled for this option; this backend follows the semantic meaning.
     OptionC(bool),
+    /// A full ISA string in `.option arch`; carries its address width so the
+    /// layout pass can reject an ISA for the wrong RV32/RV64 target.
+    OptionArch {
+        xlen: Xlen,
+        enable_c: bool,
+    },
     OptionPush,
     OptionPop,
     /// `.align`/`.p2align`: alignment is `1 << power` bytes.

@@ -1170,8 +1170,10 @@ fn compressed_instruction_errors() {
     check_error(".text\nc.beqz a6, start\nstart:\n", "rv32ic", "x8..x15");
     check_error(".text\nc.nop a0\n", "rv32ic", "operand");
     check_error(".text\nc.foo\n", "rv32ic", "unknown RISC-V instruction");
-    check_error(".text\n.option rvc\nc.nop\n", "rv32i", ".option rvc");
-    check_error(".text\n.option arch, +c\nc.nop\n", "rv32i", ".option arch");
+    let output = assemble(".text\n.option rvc\nc.nop\n", &config("rv32i", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x01, 0x00]);
+    let output = assemble(".text\n.option arch, +c\nc.nop\n", &config("rv32i", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x01, 0x00]);
     assemble(".text\n.option rvc\nc.nop\n", &config("rv32ic", 0)).unwrap();
     assemble(".text\n.option arch, +c\nc.nop\n", &config("rv32ic", 0)).unwrap();
     check_error(
@@ -1882,4 +1884,209 @@ fn wide_li_and_unknown_arch_extensions_are_rejected() {
         "octal escape out of range",
     );
     check_error(".text\ncsrr a0, ustatus\n", "rv32i", "unknown CSR");
+}
+
+#[test]
+fn ninth_review_call_and_jump_classify_addresses_and_constants() {
+    let source = r#"
+.text
+.option norvc
+nop
+.equ y, .
+nop
+call y
+tail y
+call t0, y
+a:
+nop
+b:
+nop
+.equ z, b - a
+nop
+call z
+tail z
+call t0, z
+jump y, t0
+jump z, t0
+"#;
+    for base in [0, 0x8000_0000] {
+        check_linked(source, "rv64i", base, &[]);
+        check_linked(source, "rv32i", base, &[]);
+    }
+}
+
+#[test]
+fn ninth_review_jal_and_branches_treat_constants_as_offsets() {
+    let source = r#"
+.text
+.option norvc
+nop
+jal 8
+beq a0, a1, 8
+bne a0, a1, -4
+"#;
+    for base in [0, 0x8000_0000] {
+        check_linked(source, "rv64i", base, &[]);
+    }
+    check_raw(".text\n.option rvc\nc.nop\nc.j 8\nc.beqz a0, 8\n", "rv32ic");
+}
+
+#[test]
+fn ninth_review_signed_operator_results_and_comparisons() {
+    let source = r#"
+.text
+.option norvc
+andi a0, a0, ~7
+addi a0, a0, ~0
+lw a0, ~3(t0)
+.word ~0
+.word -1 & -1
+.word 1 == 1
+.word 1 != 2
+.word 1 <> 2
+.word 1 < 2
+.word 2 > 1
+.word 1 <= 1
+.word 2 >= 3
+.word 1 && 0
+.word 1 || 0
+.word !0
+.word 1 + 2 == 3
+.word 1 & 1 == 1
+.word 1 < 2 == 1
+.word 1 == 1 < 2
+.word 1 || 0 && 0
+.quad 0xffffffffffffffff >> 4
+"#;
+    check_raw(source, "rv64i");
+
+    let rv32 = r#"
+.text
+.option norvc
+li a0, ~0
+andi a0, a0, ~7
+addi a0, a0, ~0
+lw a0, ~3(t0)
+.word ~0
+.word -1 & -1
+.word 1 == 1
+.word 1 || 0
+"#;
+    check_raw(rv32, "rv32i");
+}
+
+#[test]
+fn ninth_review_escapes_pseudos_and_csr_immediates() {
+    let rv64 = r#"
+.text
+.option norvc
+zext.h a0, a1
+zext.w a0, a1
+sext.b a0, a1
+sext.h a0, a1
+jalr a0, 4
+jr (a0)
+jr 4(a0)
+jr a0, 4
+csrrw a0, mstatus, 1
+csrrs a0, mstatus, 1
+csrrc a0, mstatus, 1
+.ascii "\b\f\X41\X4"
+.string "a\X41a"
+.word '\''
+"#;
+    check_raw(rv64, "rv64i");
+
+    let rv32 = r#"
+.text
+.option norvc
+zext.h a0, a1
+sext.b a0, a1
+sext.h a0, a1
+jalr a0, 4
+jr (a0)
+jr 4(a0)
+jr a0, 4
+csrrw a0, mstatus, 1
+csrr a0, mhpmcounter3h
+csrr a0, mhpmevent3h
+csrr a0, hpmcounter3h
+csrr a0, mseccfg
+csrr a0, stimecmp
+"#;
+    check_raw(rv32, "rv32i");
+}
+
+#[test]
+fn ninth_review_assignments_fill_and_arch_options() {
+    let source = r#"
+.text
+.option norvc
+.fill count, 1, 7
+count = 4
+y = .
+nop
+la a0, y
+"#;
+    check_raw(source, "rv64i");
+    check_raw(source, "rv32i");
+
+    let output = assemble(".text\n.option arch, +c\nc.nop\n", &config("rv32i", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x01, 0x00]);
+
+    assemble(
+        ".text\n.option arch, +zba, +zca\n.option arch, rv32e\nnop\n",
+        &config("rv32i", 0),
+    )
+    .unwrap();
+}
+
+#[test]
+fn ninth_review_rejects_invalid_forms() {
+    check_error(".text\nlw a0, 4\n", "rv64i", "address symbol");
+    check_error(".text\nlw a0, %lo(t)\nt:\n", "rv64i", "address symbol");
+    check_error(
+        ".text\nt:\nnop\ncall t + 4\n",
+        "rv64i",
+        "target must be a symbol",
+    );
+    check_error(".text\ncall 4\n", "rv64i", "target must be a symbol");
+    check_error(".text\njump 4, t0\n", "rv64i", "target must be a symbol");
+    check_error(
+        ".text\n.fill 1, 4, label\nlabel:\n",
+        "rv64i",
+        "absolute value",
+    );
+    check_error(".text\ncsrr a0, hpmcounter03\n", "rv32i", "unknown CSR");
+    check_error(".text\ncsrr a0, mcycleh\n", "rv64i", "unknown CSR");
+    check_error(".text\nzext.w a0, a1\n", "rv32i", "RV64");
+    check_error(".text\n.ascii \"\\'\"\n", "rv32i", "unsupported escape");
+    check_error(
+        ".text\n.option arch, rv32e\nnop\n",
+        "rv64i",
+        "ISA string is RV32",
+    );
+
+    let err = assemble(
+        ".text\nnop\n.equ y, .\nlui a0, %hi(y)\n",
+        &config("rv64i", 0x8000_0000),
+    )
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("rounds outside signed 32 bits"),
+        "{err}"
+    );
+
+    let err = assemble(
+        ".text\nnop\nlui a0, %hi(.)\n",
+        &config("rv64i", 0x8000_0000),
+    )
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("rounds outside signed 32 bits"),
+        "{err}"
+    );
+
+    let output = assemble(".text\n.option arch, -c\nunimp\n", &config("rv32imac", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x73, 0x10, 0x00, 0xc0]);
 }

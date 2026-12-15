@@ -45,6 +45,21 @@ impl Extensions {
     pub const C: Self = Self(1 << 5);
     pub const ZICSR: Self = Self(1 << 6);
     pub const ZIFENCEI: Self = Self(1 << 7);
+    /// Embedded base ISA.  Accepted for `.option arch` strings; the backend
+    /// still uses the full integer register set.
+    pub const E: Self = Self(1 << 8);
+    /// Extensions accepted by `.option arch` even when this backend does not
+    /// encode their instructions.
+    pub const ZBA: Self = Self(1 << 9);
+    pub const ZBB: Self = Self(1 << 10);
+    pub const ZBC: Self = Self(1 << 11);
+    pub const ZBS: Self = Self(1 << 12);
+    pub const ZCA: Self = Self(1 << 13);
+    pub const ZCB: Self = Self(1 << 14);
+    pub const ZCD: Self = Self(1 << 15);
+    pub const ZCF: Self = Self(1 << 16);
+    pub const ZCMP: Self = Self(1 << 17);
+    pub const ZMMUL: Self = Self(1 << 18);
 
     /// The `G` shorthand: `IMAFD_Zicsr_Zifencei`.
     pub const G: Self = Self(
@@ -79,6 +94,7 @@ impl Extensions {
             'd' => Some(Self::D),
             'c' => Some(Self::C),
             'g' => Some(Self::G),
+            'e' => Some(Self::E),
             _ => None,
         }
     }
@@ -88,6 +104,16 @@ impl Extensions {
         match name.to_ascii_lowercase().as_str() {
             "zicsr" => Some(Self::ZICSR),
             "zifencei" => Some(Self::ZIFENCEI),
+            "zba" => Some(Self::ZBA),
+            "zbb" => Some(Self::ZBB),
+            "zbc" => Some(Self::ZBC),
+            "zbs" => Some(Self::ZBS),
+            "zca" => Some(Self::ZCA),
+            "zcb" => Some(Self::ZCB),
+            "zcd" => Some(Self::ZCD),
+            "zcf" => Some(Self::ZCF),
+            "zcmp" => Some(Self::ZCMP),
+            "zmmul" => Some(Self::ZMMUL),
             _ => None,
         }
     }

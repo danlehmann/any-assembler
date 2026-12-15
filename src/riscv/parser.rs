@@ -38,6 +38,15 @@ enum TokenKind {
     Pipe,
     Caret,
     Tilde,
+    EqEq,
+    Ne,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    LogicalAnd,
+    LogicalOr,
+    Bang,
     Eq,
     At,
     Newline,
@@ -261,19 +270,45 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             continue;
         }
 
-        if (ch == '<' || ch == '>') && i + 1 < chars.len() && chars[i + 1] == ch {
-            let kind = if ch == '<' {
-                TokenKind::ShiftLeft
-            } else {
-                TokenKind::ShiftRight
+        if (ch == '<' || ch == '>') && i + 1 < chars.len() {
+            let next = chars[i + 1];
+            let kind = match (ch, next) {
+                ('<', '<') => Some(TokenKind::ShiftLeft),
+                ('>', '>') => Some(TokenKind::ShiftRight),
+                ('<', '=') => Some(TokenKind::Le),
+                ('>', '=') => Some(TokenKind::Ge),
+                ('<', '>') => Some(TokenKind::Ne),
+                _ => None,
             };
-            tokens.push(Token {
-                kind,
-                line,
-                column: i - line_start + 1,
-            });
-            i += 2;
-            continue;
+            if let Some(kind) = kind {
+                tokens.push(Token {
+                    kind,
+                    line,
+                    column: i - line_start + 1,
+                });
+                i += 2;
+                continue;
+            }
+        }
+
+        if (ch == '=' || ch == '!' || ch == '&' || ch == '|') && i + 1 < chars.len() {
+            let next = chars[i + 1];
+            let kind = match (ch, next) {
+                ('=', '=') => Some(TokenKind::EqEq),
+                ('!', '=') => Some(TokenKind::Ne),
+                ('&', '&') => Some(TokenKind::LogicalAnd),
+                ('|', '|') => Some(TokenKind::LogicalOr),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                tokens.push(Token {
+                    kind,
+                    line,
+                    column: i - line_start + 1,
+                });
+                i += 2;
+                continue;
+            }
         }
 
         let kind = match ch {
@@ -292,6 +327,9 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             '|' => TokenKind::Pipe,
             '^' => TokenKind::Caret,
             '~' => TokenKind::Tilde,
+            '<' => TokenKind::Lt,
+            '>' => TokenKind::Gt,
+            '!' => TokenKind::Bang,
             '=' => TokenKind::Eq,
             '@' => TokenKind::At,
             _ => {
@@ -332,7 +370,7 @@ fn lex_string(
             return Err(AsmError::at(line, column, "unterminated string literal"));
         }
         if chars[i] == '\\' {
-            let (byte, next) = lex_escape(chars, i, line, column)?;
+            let (byte, next) = lex_escape(chars, i, line, column, false)?;
             value.push(byte);
             i = next;
         } else {
@@ -358,7 +396,7 @@ fn lex_char(
         return Err(AsmError::at(line, column, "unterminated character literal"));
     }
     let value = if chars[i] == '\\' {
-        let (byte, next) = lex_escape(chars, i, line, column)?;
+        let (byte, next) = lex_escape(chars, i, line, column, true)?;
         i = next;
         byte as u32
     } else {
@@ -381,6 +419,7 @@ fn lex_escape(
     start: usize,
     line: usize,
     column: usize,
+    allow_single_quote: bool,
 ) -> Result<(u8, usize), AsmError> {
     debug_assert_eq!(chars[start], '\\');
     let mut i = start + 1;
@@ -393,9 +432,11 @@ fn lex_escape(
         'n' => b'\n',
         't' => b'\t',
         'r' => b'\r',
+        'b' => 0x08,
+        'f' => 0x0c,
         '\\' => b'\\',
         '"' => b'"',
-        '\'' => b'\'',
+        '\'' if allow_single_quote => b'\'',
         '0'..='7' => {
             let mut value = c.to_digit(8).unwrap() as u16;
             let mut digits = 1;
@@ -409,7 +450,7 @@ fn lex_escape(
             u8::try_from(value)
                 .map_err(|_| AsmError::at(line, column, "octal escape out of range"))?
         }
-        'x' => {
+        'x' | 'X' => {
             let mut value = 0u8;
             let mut digits = 0;
             while i < chars.len() && chars[i].is_ascii_hexdigit() {
@@ -420,7 +461,11 @@ fn lex_escape(
                 digits += 1;
             }
             if digits == 0 {
-                return Err(AsmError::at(line, column, "\\x escape requires hex digits"));
+                return Err(AsmError::at(
+                    line,
+                    column,
+                    format!("\\{c} escape requires hex digits"),
+                ));
             }
             value
         }
@@ -552,6 +597,19 @@ impl Parser {
             let kind = match self.cur().kind.clone() {
                 TokenKind::Ident(name) if name.starts_with('.') => {
                     StatementKind::Directive(self.parse_directive(name)?)
+                }
+                TokenKind::Ident(name)
+                    if self
+                        .tokens
+                        .get(self.pos + 1)
+                        .is_some_and(|token| token.kind == TokenKind::Eq) =>
+                {
+                    self.advance();
+                    self.advance();
+                    StatementKind::Directive(Directive::Equ {
+                        name,
+                        value: self.parse_expr()?,
+                    })
                 }
                 TokenKind::Ident(name) => StatementKind::Instruction(self.parse_instruction(name)?),
                 other => {
@@ -736,8 +794,9 @@ impl Parser {
                         Ok(Directive::OptionC(true))
                     }
                     // `arch, -c` disables compressed instructions for
-                    // subsequent statements.  LLVM accepts it even when the
-                    // target was not configured with C.
+                    // subsequent statements, including switching `unimp` back
+                    // to its 4-byte encoding.  LLVM keeps C enabled for this
+                    // option; we follow the semantic meaning instead.
                     [(None, arch), (Some('-'), ext)] if arch == "arch" && ext == "c" => {
                         Ok(Directive::OptionC(false))
                     }
@@ -749,9 +808,10 @@ impl Parser {
                                 format!("invalid `.option arch` value: {message}"),
                             )
                         })?;
-                        Ok(Directive::OptionC(
-                            target.extensions.contains(Extensions::C),
-                        ))
+                        Ok(Directive::OptionArch {
+                            xlen: target.xlen,
+                            enable_c: target.extensions.contains(Extensions::C),
+                        })
                     }
                     // Lists such as `arch, +m, -c` are accepted; the last
                     // `+c`/`-c` changes this backend's compressed state.
@@ -1005,7 +1065,75 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Result<Expr, AsmError> {
-        self.parse_additive()
+        self.parse_logical_or()
+    }
+
+    fn parse_logical_or(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_logical_and()?;
+        while self.cur().kind == TokenKind::LogicalOr {
+            self.advance();
+            let rhs = self.parse_logical_and()?;
+            lhs = Expr::Binary {
+                op: BinaryOp::LogicalOr,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_logical_and(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_relational()?;
+        while self.cur().kind == TokenKind::LogicalAnd {
+            self.advance();
+            let rhs = self.parse_relational()?;
+            lhs = Expr::Binary {
+                op: BinaryOp::LogicalAnd,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_relational(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_equality()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::Lt => BinaryOp::Lt,
+                TokenKind::Gt => BinaryOp::Gt,
+                TokenKind::Le => BinaryOp::Le,
+                TokenKind::Ge => BinaryOp::Ge,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_equality()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_equality(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_additive()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::EqEq => BinaryOp::Eq,
+                TokenKind::Ne => BinaryOp::Ne,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_additive()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
     }
 
     fn parse_additive(&mut self) -> Result<Expr, AsmError> {
@@ -1102,6 +1230,13 @@ impl Parser {
                 self.advance();
                 Ok(Expr::Unary {
                     op: UnaryOp::Not,
+                    value: Box::new(self.parse_unary()?),
+                })
+            }
+            TokenKind::Bang => {
+                self.advance();
+                Ok(Expr::Unary {
+                    op: UnaryOp::LogicalNot,
                     value: Box::new(self.parse_unary()?),
                 })
             }
