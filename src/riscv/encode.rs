@@ -22,6 +22,11 @@ mod fp_encode;
 mod vector_encode;
 
 use super::{fp, vector};
+mod bitmanip;
+mod crypto;
+mod csr;
+mod ext;
+mod misc;
 
 const INSN_SIZE: u64 = 4;
 /// Width of a compressed (C extension) instruction.
@@ -1457,7 +1462,7 @@ fn compressible_operands(instruction: &Instruction, layout: &Layout, order: usiz
         }
     }
     instruction.operands.iter().all(|operand| match operand {
-        Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) => true,
+        Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) | Operand::RegList { .. } => true,
         Operand::VReg(_) | Operand::VMask => false,
         Operand::Expr(expr) | Operand::Mem { offset: expr, .. } => constant(expr, layout, order),
     })
@@ -1594,7 +1599,18 @@ fn raw_instruction_size(
             }
         }
         "call" | "tail" | "jump" => Ok(2 * INSN_SIZE),
-        "zext.h" | "zext.w" | "sext.b" | "sext.h" => Ok(2 * INSN_SIZE),
+        "zext.h" | "zext.w" | "sext.b" | "sext.h" => {
+            let enabled =
+                layout
+                    .options
+                    .extensions
+                    .intersects(match instruction.mnemonic.as_str() {
+                        "zext.h" => Extensions::ZBB | Extensions::ZBKB,
+                        "zext.w" => Extensions::ZBA,
+                        _ => Extensions::ZBB,
+                    });
+            Ok(if enabled { INSN_SIZE } else { 2 * INSN_SIZE })
+        }
         "lw" | "lh" | "lb" | "lhu" | "lbu" | "ld" | "lwu"
             if instruction.operands.len() == 2
                 && matches!(instruction.operands[1], Operand::Expr(_)) =>
@@ -2800,6 +2816,9 @@ impl Encoder<'_> {
         instruction: &Instruction,
         pc: u64,
     ) -> Result<Vec<u32>, AsmError> {
+        if let Some(word) = self.encode_ext(instruction) {
+            return word.map(|word| vec![word]);
+        }
         let mnemonic = instruction.mnemonic.as_str();
         match mnemonic {
             _ if fp::is_fp_mnemonic(mnemonic) => self.encode_fp(instruction),
@@ -3943,6 +3962,7 @@ impl Encoder<'_> {
                         let immediate = self.i12_value(expr)?;
                         Ok(enc_i(0x67, 0, 1, rd, immediate))
                     }
+                    Operand::RegList { .. } => Err(self.err("`jalr` takes no register list")),
                     other => Err(self.err(format!(
                         "operand 2 of `jalr` must be a register or memory operand, got {other}"
                     ))),
@@ -4018,7 +4038,8 @@ impl Encoder<'_> {
             | Operand::VReg(_)
             | Operand::VMask
             | Operand::Real(_)
-            | Operand::Mem { .. } => Err(self.err("fence operands must be masks such as `rw`")),
+            | Operand::Mem { .. }
+            | Operand::RegList { .. } => Err(self.err("fence operands must be masks such as `rw`")),
         }
     }
 
@@ -4215,6 +4236,11 @@ impl Encoder<'_> {
                 return Err(self.err(format!("unknown CSR `{name}`")));
             }
             if let Some(number) = csr_number(name) {
+                number as i128
+            } else if let Some((number, rv32_only)) = csr::lookup(name) {
+                if rv32_only && self.target.xlen == Xlen::X64 {
+                    return Err(self.err(format!("unknown CSR `{name}`")));
+                }
                 number as i128
             } else {
                 self.eval(expr, self.pc)

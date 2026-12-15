@@ -33,6 +33,8 @@ enum TokenKind {
     RParen,
     LBracket,
     RBracket,
+    LBrace,
+    RBrace,
     Percent,
     Colon,
     Plus,
@@ -387,6 +389,8 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             ')' => TokenKind::RParen,
             '[' => TokenKind::LBracket,
             ']' => TokenKind::RBracket,
+            '{' => TokenKind::LBrace,
+            '}' => TokenKind::RBrace,
             '%' => TokenKind::Percent,
             ':' => TokenKind::Colon,
             '+' => TokenKind::Plus,
@@ -1146,6 +1150,24 @@ impl Parser {
                 base,
                 offset: Expr::Const(0),
             });
+        }
+
+        if self.eat_kind(&TokenKind::LBrace) {
+            let mut items = Vec::new();
+            loop {
+                let first = self.parse_register_operand()?;
+                let last = if self.eat_kind(&TokenKind::Minus) {
+                    Some(self.parse_register_operand()?)
+                } else {
+                    None
+                };
+                items.push((first, last));
+                if !self.eat_comma() {
+                    break;
+                }
+            }
+            self.expect_kind(&TokenKind::RBrace)?;
+            return Ok(Operand::RegList(items));
         }
 
         if self.eat_lbracket() {

@@ -39,7 +39,7 @@ pub enum Endian {
 ///
 /// The base integer ISA (`I`) is always present; extensions are additive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Extensions(u64);
+pub struct Extensions(u128);
 
 impl Default for Extensions {
     fn default() -> Self {
@@ -160,6 +160,54 @@ impl Extensions {
     pub const ZCF: Self = Self(1 << 57);
     /// Compressed double-precision loads/stores; implies `Zca` and `D`.
     pub const ZCD: Self = Self(1 << 58);
+    // Scalar extensions.  Bits count down from the top of the range; the
+    // floating-point extensions are allocated upwards from the bottom.
+    // Names, implications and conflicts live in `crate::riscv::scalar_ext`.
+    /// RV32E/RV64E: only `x0`-`x15` exist.
+    pub const E: Self = Self(1 << 127);
+    pub const ZBA: Self = Self(1 << 126);
+    pub const ZBB: Self = Self(1 << 125);
+    pub const ZBC: Self = Self(1 << 124);
+    pub const ZBS: Self = Self(1 << 123);
+    /// The `B` letter: Zba, Zbb and Zbs.
+    pub const B: Self = Self(1 << 122);
+    pub const ZBKB: Self = Self(1 << 121);
+    pub const ZBKC: Self = Self(1 << 120);
+    pub const ZBKX: Self = Self(1 << 119);
+    pub const ZKND: Self = Self(1 << 118);
+    pub const ZKNE: Self = Self(1 << 117);
+    pub const ZKNH: Self = Self(1 << 116);
+    pub const ZKSED: Self = Self(1 << 115);
+    pub const ZKSH: Self = Self(1 << 114);
+    pub const ZKR: Self = Self(1 << 113);
+    pub const ZKT: Self = Self(1 << 112);
+    pub const ZK: Self = Self(1 << 111);
+    pub const ZKN: Self = Self(1 << 110);
+    pub const ZKS: Self = Self(1 << 109);
+    pub const ZICOND: Self = Self(1 << 108);
+    pub const ZICBOM: Self = Self(1 << 107);
+    pub const ZICBOP: Self = Self(1 << 106);
+    pub const ZICBOZ: Self = Self(1 << 105);
+    pub const ZIHINTPAUSE: Self = Self(1 << 104);
+    pub const ZIHINTNTL: Self = Self(1 << 103);
+    pub const ZAWRS: Self = Self(1 << 102);
+    pub const ZACAS: Self = Self(1 << 101);
+    pub const ZABHA: Self = Self(1 << 100);
+    pub const ZIMOP: Self = Self(1 << 99);
+    pub const ZCMOP: Self = Self(1 << 98);
+    pub const ZCB: Self = Self(1 << 97);
+    pub const ZCMP: Self = Self(1 << 96);
+    pub const ZCMT: Self = Self(1 << 95);
+    pub const ZCE: Self = Self(1 << 94);
+    pub const ZICFISS: Self = Self(1 << 93);
+    pub const ZICFILP: Self = Self(1 << 92);
+    /// The hypervisor extension (`H`).
+    pub const H: Self = Self(1 << 91);
+    pub const SVINVAL: Self = Self(1 << 90);
+    pub const SMRNMI: Self = Self(1 << 89);
+    pub const ZILSD: Self = Self(1 << 88);
+    pub const ZCLSD: Self = Self(1 << 87);
+    pub const ZALASR: Self = Self(1 << 86);
 
     /// Every `Zvl*b` extension.
     const ZVL_ALL: Self = Self(0xfff << 18);
@@ -177,6 +225,15 @@ impl Extensions {
 
     pub const fn empty() -> Self {
         Self(0)
+    }
+
+    /// The raw bit set, for the scalar-extension tables.
+    pub(crate) const fn bits(self) -> u128 {
+        self.0
+    }
+
+    pub(crate) const fn from_bits(bits: u128) -> Self {
+        Self(bits)
     }
 
     pub const fn contains(self, other: Self) -> bool {
@@ -326,7 +383,7 @@ impl Extensions {
         if self.contains(Self::A) {
             bits |= Self::ZAAMO.0 | Self::ZALRSC.0;
         }
-        Self(bits)
+        Self(bits).scalar_implied()
     }
 
     /// Whether `c.*` mnemonics are available (`C` or `Zca`).
@@ -521,6 +578,9 @@ impl Extensions {
             'v' => Some(Self::V),
             'c' => Some(Self::C),
             'g' => Some(Self::G),
+            'e' => Some(Self::E),
+            'b' => Some(Self::B),
+            'h' => Some(Self::H),
             _ => None,
         }
     }
@@ -589,7 +649,7 @@ impl Extensions {
             "zvksc" => Some(Self::zvks() | Self::ZVBC),
             "zvksg" => Some(Self::zvks() | Self::ZVKG),
             _ if Self::zvl_name(name).is_some() => Self::zvl_name(name),
-            _ => None,
+            _ => Self::scalar_from_name(name),
         }
     }
 
@@ -606,32 +666,7 @@ impl Extensions {
             (Some(letter), None) => Self::from_letter(letter),
             _ => Self::from_name(&lower),
         };
-        known.ok_or_else(|| {
-            if Self::is_unsupported_name(&lower) {
-                format!("RISC-V extension `{name}` is not supported by this assembler")
-            } else {
-                format!("unknown RISC-V extension `{name}`")
-            }
-        })
-    }
-
-    /// Ratified extensions that are recognised only to give a clearer error.
-    fn is_unsupported_name(lower: &str) -> bool {
-        matches!(
-            lower,
-            "e" | "h"
-                | "b"
-                | "zba"
-                | "zbb"
-                | "zbc"
-                | "zbs"
-                | "zcb"
-                | "zcmp"
-                | "zcmt"
-                | "zicond"
-                | "zawrs"
-                | "zacas"
-        )
+        known.ok_or_else(|| format!("unknown RISC-V extension `{name}`"))
     }
 
     /// Parse a comma-separated extension list (`m,a,f`) or an ISA-style
@@ -668,10 +703,11 @@ impl Extensions {
             }
         }
         let extensions = extensions.with_implied();
-        match extensions.conflict() {
-            Some(message) => Err(message.to_string()),
-            None => Ok(extensions),
+        if let Some(message) = extensions.conflict() {
+            return Err(message.to_string());
         }
+        extensions.scalar_conflicts()?;
+        Ok(extensions)
     }
 }
 
@@ -774,18 +810,37 @@ impl RiscVTarget {
         } else {
             return Err(format!("expected rv32 or rv64 in `{march}`"));
         };
-        // The base ISA comes first; RV32E/RV64E are not supported.
-        if !body.starts_with(['i', 'g']) {
-            if body.starts_with('e') {
-                return Err(format!(
-                    "RISC-V extension `e` is not supported by this assembler (in `{march}`)"
-                ));
-            }
+        // The base ISA comes first: `i`, `e` (16 registers) or `g`.
+        if !body.starts_with(['i', 'e', 'g']) {
             return Err(format!(
-                "RISC-V ISA string must name the base ISA `i` or `g` first: `{march}`"
+                "RISC-V ISA string must name the base ISA `i`, `e` or `g` first: `{march}`"
             ));
         }
-        let extensions = Extensions::parse_list(body)?;
+        let extensions = if let Some(rest) = body.strip_prefix('e') {
+            // `rv32e` takes the place of `i`; `rv32ei` is contradictory.
+            let first = rest.split('_').next().unwrap_or("");
+            if !first.starts_with(['z', 's', 'x'])
+                && first
+                    .chars()
+                    .take_while(|c| !c.is_ascii_digit())
+                    .any(|c| c == 'i' || c == 'e')
+            {
+                return Err(format!("`e` and `i` are incompatible in `{march}`"));
+            }
+            let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == 'p');
+            let parsed = if rest.is_empty() {
+                Extensions::empty()
+            } else {
+                Extensions::parse_list(rest.trim_start_matches('_'))?
+            };
+            parsed | Extensions::E | Extensions::I
+        } else {
+            let first = body.split('_').next().unwrap_or("");
+            if first.chars().any(|c| c == 'e') && !first.starts_with(['z', 's', 'x']) {
+                return Err(format!("`e` and `i` are incompatible in `{march}`"));
+            }
+            Extensions::parse_list(body)?
+        };
         if width == Xlen::X32 || !extensions.contains(Extensions::ZCF) {
             Ok(Self::new(width, extensions.with_implied_for(width)))
         } else {
@@ -898,15 +953,9 @@ mod tests {
 
     #[test]
     fn reject_unimplemented_extensions() {
-        for march in [
-            "rv32e",
-            "rv32ie",
-            "rv32imac_zbb",
-            "rv64imac_zba",
-            "rv64i_zcb",
-        ] {
+        for march in ["rv32iq", "rv64imac_zcd_zcmp", "rv32ie", "rv32ei"] {
             let error = RiscVTarget::from_march(march).unwrap_err();
-            assert!(error.contains("not supported"), "{march}: {error}");
+            assert!(!error.is_empty(), "{march}");
         }
         assert!(RiscVTarget::from_march("rv32i_zca_zmmul").is_ok());
         assert!(RiscVTarget::from_march("rv32mac").is_err());

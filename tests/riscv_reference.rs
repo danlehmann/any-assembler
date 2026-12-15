@@ -2124,24 +2124,14 @@ fn option_arch_tracks_the_enabled_extensions() {
 
 #[test]
 fn unimplemented_extensions_are_rejected() {
-    // Accepting these would silently assemble pseudo-instructions such as
-    // `zext.h` differently from an assembler that implements them, or (for
-    // RV32E) accept registers the target does not have.
-    for extension in ["zba", "zbb", "zbc", "zbs", "zcb", "zcmp", "e"] {
+    // Accepting these would silently assemble the instructions they add
+    // differently from an assembler that implements them.
+    for extension in ["v"] {
         check_error(
             &format!(".text\n.option arch, +{extension}\nnop\n"),
             "rv32i",
             "not supported by this assembler",
         );
-    }
-    check_error(
-        ".text\n.option arch, rv32e\nnop\n",
-        "rv32i",
-        "not supported by this assembler",
-    );
-    for march in ["rv32e", "rv32imac_zbb", "rv64imac_zba"] {
-        let error = RiscVTarget::from_march(march).unwrap_err();
-        assert!(error.contains("not supported"), "{march}: {error}");
     }
 }
 

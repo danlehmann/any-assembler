@@ -102,6 +102,9 @@ pub enum Operand {
         base: Reg,
         offset: Expr,
     },
+    /// `{ra, s0-s2}`: a Zcmp register list.  Each entry is a register or a
+    /// `first-last` range.
+    RegList(Vec<(Reg, Option<Reg>)>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
