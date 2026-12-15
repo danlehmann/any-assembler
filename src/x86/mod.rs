@@ -40,6 +40,7 @@ mod regs;
 mod table;
 mod tabledata;
 mod tablevec;
+mod tablevex;
 
 pub use features::X86Features;
 

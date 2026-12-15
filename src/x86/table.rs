@@ -142,12 +142,18 @@ pub struct Form {
     pub modrm: bool,
     pub plus_r: bool,
     pub dup: bool,
+    /// Implicit trailing immediate byte.
+    pub imm_fixed: Option<u8>,
     pub vex: Option<Vex>,
     pub feat: X86Features,
     /// Operands 1 and 2 may be exchanged to reach a 2-byte VEX prefix.
     pub comm: bool,
+    /// Commutative when the compare predicate is symmetric (`vcmpps`).
+    pub commcmp: bool,
     /// Alternate (store-direction) opcode used for the 2-byte VEX trick.
     pub rev: Option<u8>,
+    /// Mandatory prefix of the alternate opcode, when it differs.
+    pub rev_pp: Option<u8>,
     /// Size of the instruction's GPR operands, for AT&T suffix matching.
     pub size: Option<u16>,
     /// The size of an unsized memory operand is not determined by the form.
@@ -287,15 +293,19 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
         modrm: false,
         plus_r: false,
         dup: false,
+        imm_fixed: None,
         vex: None,
         feat: X86Features::NONE,
         comm: false,
+        commcmp: false,
         rev: None,
+        rev_pp: None,
         size: None,
         ambiguous: false,
     };
     let mut fixed_osz = 0u16;
     let mut d64 = false;
+    let mut dflt32 = false;
     let (mut vl, mut vw, mut is_vex) = (0u8, false, false);
     let mut explicit_w = false;
     for tok in rhs.split_whitespace() {
@@ -308,19 +318,32 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
             "o32" => fixed_osz = 32,
             "o64" => fixed_osz = 64,
             "d64" => d64 = true,
+            "dflt32" => dflt32 = true,
             "a32" => form.a32 = true,
             "/r" => form.modrm = true,
             "+r" => form.plus_r = true,
             "dup" => form.dup = true,
             "comm" => form.comm = true,
+            "commcmp" => form.commcmp = true,
             "v128" | "v0" => is_vex = true,
             "v256" => {
                 is_vex = true;
                 vl = 1;
             }
             "vw1" => vw = true,
+            t if t.starts_with("imm=") => {
+                form.imm_fixed = Some(u8::from_str_radix(&t[4..], 16).map_err(|e| e.to_string())?)
+            }
             t if t.starts_with("rev=") => {
-                form.rev = Some(u8::from_str_radix(&t[4..], 16).map_err(|e| e.to_string())?)
+                let (op, pp) = match t[4..].split_once(':') {
+                    Some((op, "66")) => (op, Some(1)),
+                    Some((op, "f3")) => (op, Some(2)),
+                    Some((op, "f2")) => (op, Some(3)),
+                    Some(_) => return Err(format!("bad rev prefix in `{line}`")),
+                    None => (&t[4..], None),
+                };
+                form.rev = Some(u8::from_str_radix(op, 16).map_err(|e| e.to_string())?);
+                form.rev_pp = pp;
             }
             t if t.starts_with('/') && t.len() == 2 => {
                 form.digit = Some(t[1..].parse::<u8>().map_err(|e| e.to_string())?);
@@ -340,7 +363,13 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
     let sizes: Vec<u16> = if fixed_osz != 0 {
         vec![fixed_osz]
     } else if uses_v {
-        if d64 { vec![64, 16] } else { vec![16, 32, 64] }
+        if d64 {
+            vec![64, 16]
+        } else if dflt32 {
+            vec![32, 16, 64]
+        } else {
+            vec![16, 32, 64]
+        }
     } else if uses_y {
         vec![32, 64]
     } else {
@@ -381,13 +410,12 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
             let determinants = f
                 .ops
                 .iter()
-                .filter(|k| matches!(k, K::G(_) | K::Acc(_)))
+                .filter(|k| matches!(k, K::G(_) | K::Acc(_) | K::Hg(_)))
                 .count();
             f.ambiguous = determinants == 0
                 && !d64
-                && f.ops
-                    .iter()
-                    .any(|k| matches!(k, K::E(8) | K::E(16) | K::E(32) | K::E(64)));
+                && !dflt32
+                && ops.iter().any(|t| matches!(*t, "Ev" | "Ey" | "Eb"));
             if let Some(v) = &mut f.vex {
                 v.w = vw || f.w;
             }
@@ -407,7 +435,9 @@ pub fn table() -> &'static Table {
         let mut text = String::new();
         text.push_str(super::tabledata::GPR);
         super::tabledata::generated(&mut text);
-        super::tablevec::all(&mut text);
+        let mut vec_text = String::new();
+        super::tablevec::all(&mut vec_text);
+        text.push_str(&super::tablevec::expand(&vec_text));
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -438,4 +468,29 @@ pub fn table() -> &'static Table {
         }
         map
     })
+}
+
+#[cfg(test)]
+mod dump {
+    #[test]
+    fn dump_forms() {
+        let Ok(path) = std::env::var("DUMP_FORMS") else {
+            return;
+        };
+        let mut out = String::new();
+        let mut names: Vec<_> = super::table().keys().cloned().collect();
+        names.sort();
+        for n in names {
+            for f in &super::table()[&n] {
+                out.push_str(&format!(
+                    "{}\t{:?}\t{}\t{}\n",
+                    n,
+                    f.ops,
+                    f.osz,
+                    f.feat.bits()
+                ));
+            }
+        }
+        std::fs::write(path, out).unwrap();
+    }
 }

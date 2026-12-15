@@ -82,7 +82,7 @@ pub fn generated(t: &mut String) {
         ("btc", 0xBB, 7),
     ] {
         let _ = writeln!(t, "{name} Ev,Gv : 0F {op:02X}");
-        let _ = writeln!(t, "{name} Ev,Ib : 0F BA /{digit}");
+        let _ = writeln!(t, "{name} Ev,Ib : dflt32 0F BA /{digit}");
     }
     // Sized string instructions.
     for (name, op) in [
@@ -174,16 +174,18 @@ mov Gb,Eb : 8A
 mov Gv,Ev : 8B
 mov M16,Sw : 8C
 mov Ev,Sw : 8C
+mov.intel Ew,Sw : 8C
+mov.intel Sw,Ew : o16 8E
 mov Sw,Ew : 8E
 mov Sw,Ed : 8E
-mov Sw,Eq : 8E
+mov Sw,M16 : 8E
+mov Sw,Eq : w 8E
 mov Ob,Ib : B0 +r
 mov Ow,Iw : o16 B8 +r
 mov Od,Id : o32 B8 +r
-mov Eq,Is : w C7 /0
-mov Oq,Iq : w B8 +r
 mov Eb,Ib : C6 /0
 mov Ev,Iz : C7 /0
+mov Oq,Iq : w B8 +r
 mov Rq,CR : o64 0F 20
 mov CR,Rq : o64 0F 22
 mov Rq,DR : o64 0F 21
@@ -416,11 +418,14 @@ sgdt M : 0F 01 /0
 sidt M : 0F 01 /1
 lldt Ew : 0F 00 /2
 ltr Ew : 0F 00 /3
+sldt M16 : 0F 00 /0
 sldt Ev : 0F 00 /0
+str M16 : 0F 00 /1
 str Ev : 0F 00 /1
 verr Ew : 0F 00 /4
 verw Ew : 0F 00 /5
 lmsw Ew : 0F 01 /6
+smsw M16 : 0F 01 /4
 smsw Ev : 0F 01 /4
 lar Gv,Ew : 0F 02
 lsl Gv,Ew : 0F 03

@@ -141,66 +141,85 @@ impl LayoutEnv<'_> {
         })
     }
 
-    /// Value as seen at parse time: either absolute, or a label plus addend.
-    fn parse_val(&self, e: &Expr, depth: u32) -> Option<PVal> {
+    /// Value of an expression made only of numbers and absolute `.equ` symbols.
+    fn parse_val(&self, e: &Expr, depth: u32) -> Option<i128> {
         if depth > 64 {
             return None;
         }
         Some(match e {
-            Expr::Num(n) => PVal::Abs(*n),
-            Expr::Dot => return None,
+            Expr::Num(n) => *n,
+            Expr::Dot | Expr::Local(..) => return None,
             Expr::Sym(name) => {
-                if let Some(eq) = self.equ_for(name) {
-                    let defs = self.syms.equs.get(name)?;
-                    if defs.iter().all(|d| d.seq >= self.seq.get()) {
-                        return None;
-                    }
-                    self.parse_val(eq, depth + 1)?
-                } else {
-                    let id = *self.syms.by_name.get(name)?;
-                    self.label_val(id)?
+                let defs = self.syms.equs.get(name)?;
+                if defs.iter().all(|d| d.seq >= self.seq.get()) {
+                    return None;
                 }
+                self.parse_val(self.equ_for(name)?, depth + 1)?
             }
-            Expr::Local(n, fwd) => {
-                let id = self.local(*n, *fwd)?;
-                self.label_val(id)?
-            }
-            Expr::Neg(a) => match self.parse_val(a, depth)? {
-                PVal::Abs(v) => PVal::Abs(v.wrapping_neg()),
-                _ => return None,
-            },
-            Expr::Not(a) => match self.parse_val(a, depth)? {
-                PVal::Abs(v) => PVal::Abs(!v),
-                _ => return None,
-            },
-            Expr::LNot(a) => match self.parse_val(a, depth)? {
-                PVal::Abs(v) => PVal::Abs((v == 0) as i128),
-                _ => return None,
-            },
+            Expr::Neg(a) => self.parse_val(a, depth)?.wrapping_neg(),
+            Expr::Not(a) => !self.parse_val(a, depth)?,
+            Expr::LNot(a) => (self.parse_val(a, depth)? == 0) as i128,
             Expr::Bin(op, a, b) => {
-                let (x, y) = (self.parse_val(a, depth)?, self.parse_val(b, depth)?);
-                match (op, x, y) {
-                    (_, PVal::Abs(x), PVal::Abs(y)) => PVal::Abs(bin_op(*op, x, y)?),
-                    (BinOp::Add, PVal::Rel(s, f, o), PVal::Abs(y))
-                    | (BinOp::Add, PVal::Abs(y), PVal::Rel(s, f, o)) => PVal::Rel(s, f, o + y),
-                    (BinOp::Sub, PVal::Rel(s, f, o), PVal::Abs(y)) => PVal::Rel(s, f, o - y),
-                    (BinOp::Sub, PVal::Rel(s1, f1, o1), PVal::Rel(s2, f2, o2))
-                        if s1 == s2 && f1 == f2 =>
-                    {
-                        PVal::Abs(o1 - o2)
-                    }
-                    _ => return None,
-                }
+                bin_op(*op, self.parse_val(a, depth)?, self.parse_val(b, depth)?)?
             }
         })
     }
 
-    fn label_val(&self, id: usize) -> Option<PVal> {
-        let l = &self.syms.labels[id];
-        if l.seq >= self.seq.get() {
-            return None;
+    /// Section coefficients of an expression: it is absolute when they all cancel.
+    fn coefficients(
+        &self,
+        e: &Expr,
+        sign: i128,
+        out: &mut HashMap<usize, i128>,
+        depth: u32,
+    ) -> bool {
+        if depth > 64 {
+            return false;
         }
-        Some(PVal::Rel(l.section, l.frag, l.offset.get() as i128))
+        match e {
+            Expr::Num(_) => true,
+            Expr::Dot => {
+                *out.entry(self.section.get()).or_default() += sign;
+                true
+            }
+            Expr::Sym(name) => {
+                if let Some(eq) = self.equ_for(name) {
+                    self.coefficients(eq, sign, out, depth + 1)
+                } else if let Some(&id) = self.syms.by_name.get(name) {
+                    *out.entry(self.syms.labels[id].section).or_default() += sign;
+                    true
+                } else {
+                    true
+                }
+            }
+            Expr::Local(n, fwd) => {
+                if let Some(id) = self.local(*n, *fwd) {
+                    *out.entry(self.syms.labels[id].section).or_default() += sign;
+                }
+                true
+            }
+            Expr::Neg(a) => self.coefficients(a, -sign, out, depth),
+            Expr::Bin(BinOp::Add, a, b) => {
+                self.coefficients(a, sign, out, depth) && self.coefficients(b, sign, out, depth)
+            }
+            Expr::Bin(BinOp::Sub, a, b) => {
+                self.coefficients(a, sign, out, depth) && self.coefficients(b, -sign, out, depth)
+            }
+            other => {
+                // Any other operator needs absolute operands.
+                let mut tmp = HashMap::new();
+                let mut ok = true;
+                match other {
+                    Expr::Not(a) | Expr::LNot(a) => ok = self.coefficients(a, 1, &mut tmp, depth),
+                    Expr::Bin(_, a, b) => {
+                        ok = self.coefficients(a, 1, &mut tmp, depth)
+                            && self.coefficients(b, 1, &mut tmp, depth)
+                    }
+                    _ => {}
+                }
+                ok && tmp.values().all(|c| *c == 0)
+            }
+        }
     }
 
     fn symbols_in_section(&self, e: &Expr, depth: u32) -> bool {
@@ -209,7 +228,8 @@ impl LayoutEnv<'_> {
         }
         let cur = self.section.get();
         match e {
-            Expr::Num(_) | Expr::Dot => true,
+            Expr::Num(_) => true,
+            Expr::Dot => true,
             Expr::Sym(name) => {
                 if let Some(eq) = self.equ_for(name) {
                     self.symbols_in_section(eq, depth + 1)
@@ -230,22 +250,18 @@ impl LayoutEnv<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
-enum PVal {
-    Abs(i128),
-    Rel(usize, usize, i128),
-}
-
 impl Env for LayoutEnv<'_> {
     fn eval(&self, e: &Expr) -> std::result::Result<i128, String> {
         self.eval_depth(e, 0)
     }
 
     fn const_value(&self, e: &Expr) -> Option<i128> {
-        match self.parse_val(e, 0)? {
-            PVal::Abs(v) => Some(v),
-            PVal::Rel(..) => None,
-        }
+        self.parse_val(e, 0)
+    }
+
+    fn is_absolute(&self, e: &Expr) -> bool {
+        let mut m = HashMap::new();
+        self.coefficients(e, 1, &mut m, 0) && m.values().all(|c| *c == 0)
     }
 
     fn short_branch_ok(&self, e: &Expr) -> bool {
@@ -590,7 +606,7 @@ fn nop_fill(mut count: u64, out: &mut Vec<u8>) {
         &[0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00],
         &[0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00],
     ];
-    const MAX: u64 = 15;
+    const MAX: u64 = 10;
     while count > 0 {
         let this = count.min(MAX);
         let prefixes = if this <= 10 { 0 } else { this - 10 };
@@ -759,6 +775,9 @@ fn layout_pass(
                             Err(EncErr::Msg(m)) => {
                                 return Err(AsmError::at(item.line, item.col, m));
                             }
+                            Err(EncErr::NeedWide) => {
+                                return Err(AsmError::at(item.line, item.col, "internal error"));
+                            }
                         }
                     }
                     let _ = relaxable;
@@ -872,6 +891,9 @@ fn emit_section(
                         ));
                     }
                     Err(EncErr::Msg(m)) => return Err(AsmError::at(item.line, item.col, m)),
+                    Err(EncErr::NeedWide) => {
+                        return Err(AsmError::at(item.line, item.col, "internal error"));
+                    }
                 }
             }
             ItemKind::Dir(d) => match d {

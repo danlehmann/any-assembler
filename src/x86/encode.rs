@@ -15,6 +15,9 @@ pub trait Env {
     /// Whether a branch to this expression may use a short form: all its
     /// symbols are labels in the current section.
     fn short_branch_ok(&self, e: &Expr) -> bool;
+    /// Whether the expression resolves to an absolute value at assembly time
+    /// (for example a difference of two labels in one section).
+    fn is_absolute(&self, e: &Expr) -> bool;
 }
 
 pub struct Ctx<'a> {
@@ -30,6 +33,8 @@ pub struct Ctx<'a> {
 
 #[derive(Debug)]
 pub enum EncErr {
+    /// A relaxable `imm8` operand does not fit; use the wide immediate form.
+    NeedWide,
     /// The short branch does not reach; the long form is needed.
     NeedLong,
     Msg(String),
@@ -136,8 +141,11 @@ fn imm_matches(k: K, o: &Opnd) -> bool {
     }
     let c = o.konst;
     let Some(v) = c else {
-        // Relocatable immediates fit the wide forms only.
-        return matches!(k, K::Id | K::Is | K::Iz(_) | K::Iq | K::Iv(_) | K::Iw);
+        // LLVM assumes a non-constant immediate fits and relaxes it later.
+        return matches!(
+            k,
+            K::Ib | K::Ibs(_) | K::Id | K::Is | K::Iz(_) | K::Iq | K::Iv(_) | K::Iw
+        );
     };
     match k {
         K::One => v == 1,
@@ -245,9 +253,17 @@ fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
 }
 
 pub fn encode(instr: &Instr, ctx: &Ctx) -> R<Encoded> {
+    match encode_inner(instr, ctx, false) {
+        Err(EncErr::NeedWide) => encode_inner(instr, ctx, true),
+        r => r,
+    }
+}
+
+fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     // Normalise operands.
     let mut ops: Vec<Operand> = instr.ops.clone();
     let mut mnem = instr.mnemonic.as_str();
+    let swapped: String;
     if matches!(
         mnem,
         "in" | "out" | "inb" | "inw" | "inl" | "outb" | "outw" | "outl"
@@ -262,6 +278,38 @@ pub fn encode(instr: &Instr, ctx: &Ctx) -> R<Encoded> {
             {
                 o.kind = OpKind::Reg(b);
             }
+        }
+    }
+    // AT&T `fsub`/`fdiv` with a register destination other than %st are the
+    // reverse operations (a long-standing AT&T assembler convention).
+    if !instr.intel
+        && matches!(
+            mnem,
+            "fsub" | "fsubr" | "fdiv" | "fdivr" | "fsubp" | "fsubrp" | "fdivp" | "fdivrp"
+        )
+    {
+        let dest_is_sti = match ops.as_slice() {
+            [] => mnem.ends_with('p'),
+            [a, b] => matches!(
+                (&a.kind, &b.kind),
+                (OpKind::Reg(x), OpKind::Reg(y))
+                    if x.class == RegClass::St && y.class == RegClass::St && y.num == 0 && x.num != 0
+            ),
+            _ => false,
+        };
+        if dest_is_sti {
+            let (base, p) = match mnem.strip_suffix('p') {
+                Some(b) => (b, "p"),
+                None => (mnem, ""),
+            };
+            let flipped = match base {
+                "fsub" => "fsubr",
+                "fsubr" => "fsub",
+                "fdiv" => "fdivr",
+                _ => "fdiv",
+            };
+            swapped = format!("{flipped}{p}");
+            mnem = swapped.as_str();
         }
     }
     if mnem == "int" && ops.len() == 1 {
@@ -294,7 +342,29 @@ pub fn encode(instr: &Instr, ctx: &Ctx) -> R<Encoded> {
             },
         })
         .collect();
-    let cands = candidates(mnem, instr.intel);
+    if instr.intel
+        && mnem == "mov"
+        && let [a, b] = &ops[..]
+        && let (OpKind::Reg(x), OpKind::Reg(y)) = (&a.kind, &b.kind)
+        && ((x.class == RegClass::Seg && y.class == RegClass::G16)
+            || (x.class == RegClass::G16 && y.class == RegClass::Seg))
+    {
+        mnem = "mov.intel";
+    }
+    let mut cands = candidates(mnem, instr.intel);
+    if instr.intel {
+        // Intel syntax defaults to the 16-bit forms of these.
+        let seg_stack = matches!(mnem, "push" | "pop")
+            && matches!(&ops[..], [Operand { kind: OpKind::Reg(r), .. }]
+                if r.class == RegClass::Seg && r.num >= 4);
+        if seg_stack {
+            cands = vec![(mnem.to_string(), Some(16))];
+        } else if mnem == "iret" {
+            cands = vec![("iretw".to_string(), None)];
+        } else if mnem == "iretd" {
+            cands = vec![("iretl".to_string(), None)];
+        }
+    }
     if cands.is_empty() {
         return err(format!("invalid instruction mnemonic '{}'", instr.mnemonic));
     }
@@ -322,7 +392,16 @@ pub fn encode(instr: &Instr, ctx: &Ctx) -> R<Encoded> {
     'outer: for (key, sfx) in &cands {
         let forms = &table()[key.as_str()];
         let has_near = forms.iter().any(|f| f.ops.contains(&K::Jz));
+        let has_ibs = forms
+            .iter()
+            .any(|f| f.ops.iter().any(|k| matches!(k, K::Ibs(_))));
         for f in forms {
+            if relaxed
+                && (f.ops.iter().any(|k| matches!(k, K::Ibs(_)))
+                    || (has_ibs && matches!(f.ops.first(), Some(K::Acc(_)))))
+            {
+                continue;
+            }
             if f.ops.len() != opnds.len() {
                 continue;
             }
@@ -724,6 +803,11 @@ impl<'a> Emitter<'a> {
             );
         }
 
+        // `fwait` is emitted before any REX prefix.
+        let fwait = f.opcode.len() > 1 && f.opcode[0] == 0x9b;
+        if fwait {
+            bytes.push(0x9b);
+        }
         if f.pp != 0 {
             bytes.push([0, 0x66, 0xf3, 0xf2][f.pp as usize]);
         }
@@ -740,6 +824,9 @@ impl<'a> Emitter<'a> {
             bytes.push(b);
         }
         let mut opcode = f.opcode.clone();
+        if fwait {
+            opcode.remove(0);
+        }
         if f.plus_r {
             let r = opc_reg.ok_or("missing register operand")?;
             if let Some(last) = opcode.last_mut() {
@@ -749,6 +836,9 @@ impl<'a> Emitter<'a> {
         bytes.extend_from_slice(&opcode);
         self.emit_modrm(&mut bytes, &mut fixups, reg_val, rm_reg, rm_mem.as_ref());
         self.emit_imms(&mut bytes, &mut fixups, &imm_ops, None)?;
+        if let Some(b) = f.imm_fixed {
+            bytes.push(b);
+        }
         self.finish(bytes, fixups, out.relaxable).map(|b| {
             out.bytes = b.0;
             out.relaxable = b.1;
@@ -826,6 +916,11 @@ impl<'a> Emitter<'a> {
                 None => self.ctx.env.eval(&expr)?,
             };
             if matches!(k, K::Ibs(_)) {
+                if !exact && !self.ctx.optimistic {
+                    if !(self.ctx.env.is_absolute(&expr) && (-128..=127).contains(&value)) {
+                        return Err(EncErr::NeedWide);
+                    }
+                }
                 value = value as i8 as i128;
             }
             fixups.push(Fixup {
@@ -864,6 +959,7 @@ impl<'a> Emitter<'a> {
         let mut rm_num = rm_reg.map(|r| r.num);
         let mut vvvv_num = vvvv.map_or(0, |r| r.num);
         let mut opcode = f.opcode.clone();
+        let mut reversed = false;
         let w = vex.w;
         // LLVM swaps operands to reach the two-byte prefix when it can.
         if !self.vex3
@@ -873,7 +969,12 @@ impl<'a> Emitter<'a> {
             && rm_mem.is_none()
             && rm_num.is_some_and(|n| n >= 8)
         {
-            if f.comm && vvvv.is_some() && vvvv_num < 8 {
+            let imm_sym = f
+                .imm_fixed
+                .or_else(|| imm_ops.iter().find_map(|(_, o)| o.konst.map(|v| v as u8)));
+            let comm =
+                f.comm || (f.commcmp && imm_sym.is_some_and(|i| matches!(i & 7, 0 | 3 | 4 | 7)));
+            if comm && vvvv.is_some() && vvvv_num < 8 {
                 let n = rm_num.unwrap_or(0);
                 rm_num = Some(vvvv_num);
                 vvvv_num = n;
@@ -887,6 +988,7 @@ impl<'a> Emitter<'a> {
                 if let Some(last) = opcode.last_mut() {
                     *last = rev;
                 }
+                reversed = true;
             }
         }
         let b_of = |rm_num: Option<u8>, m: &Option<MemEnc>| match (rm_num, m) {
@@ -895,7 +997,10 @@ impl<'a> Emitter<'a> {
             _ => false,
         };
         let x_of = |m: &Option<MemEnc>| m.as_ref().is_some_and(|m| m.rex_x);
-        let pp = f.pp;
+        let mut pp = f.pp;
+        if reversed {
+            pp = f.rev_pp.unwrap_or(pp);
+        }
         let l = vex.l;
         let r_inv = (reg_num < 8) as u8;
         let x_inv = !x_of(&rm_mem) as u8;
@@ -932,6 +1037,9 @@ impl<'a> Emitter<'a> {
             rm_mem.as_ref(),
         );
         self.emit_imms(&mut bytes, &mut fixups, imm_ops, None)?;
+        if let Some(b) = f.imm_fixed {
+            bytes.push(b);
+        }
         if let Some(r) = is4 {
             bytes.push((r.num & 15) << 4);
         }
