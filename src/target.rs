@@ -2,7 +2,7 @@
 
 pub use crate::aarch64::{AArch64Target, Features as AArch64Features};
 use crate::ast::{Cpu, Isa};
-pub use crate::mips::MipsTarget;
+pub use crate::mips::{MipsArch, MipsTarget};
 pub use crate::powerpc::{PowerPcCpu, PowerPcTarget};
 pub use crate::x86::X86Target;
 

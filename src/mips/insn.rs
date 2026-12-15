@@ -48,6 +48,8 @@ pub const GE3: u16 = 1024;
 pub const PS: u16 = 4096;
 /// Needs 64-bit floating-point registers (`.l` conversions to or from FP).
 pub const F64: u16 = 8192;
+/// `recip`/`rsqrt`: like `IDX`, but release 6 keeps them.
+pub const RCP: u16 = 16384;
 /// Unaligned indexed FP accesses: not on MIPS IV/V.
 pub const LUX: u16 = 2048;
 
@@ -61,6 +63,7 @@ pub struct Insn {
 /// Whether an instruction with `caps` exists on `arch`.
 pub fn allowed(arch: MipsArch, fp: FpMode, caps: u16) -> bool {
     use MipsArch::*;
+    let idx = matches!(arch, Mips4 | Mips5 | Mips32r2 | Mips32r3 | Mips32r5) || arch >= Mips64;
     let checks = [
         (M2, arch != Mips1),
         (M3, arch.is_64bit()),
@@ -71,14 +74,12 @@ pub fn allowed(arch: MipsArch, fp: FpMode, caps: u16) -> bool {
         (R6, arch.is_r6()),
         (NOR6, !arch.is_r6()),
         (FPL, arch.is_64bit() || arch.has_r2()),
-        (PS, fp == FpMode::Fp64),
+        (PS, fp == FpMode::Fp64 && arch.has_r2()),
         (F64, fp == FpMode::Fp64),
         (GE3, arch >= Mips3),
         (LUX, !matches!(arch, Mips4 | Mips5)),
-        (
-            IDX,
-            !arch.is_r6() && (matches!(arch, Mips4 | Mips5 | Mips32r2 | Mips32r3 | Mips32r5) || arch >= Mips64),
-        ),
+        (IDX, !arch.is_r6() && idx),
+        (RCP, idx || arch.is_r6()),
     ];
     checks.iter().all(|(cap, ok)| caps & cap == 0 || *ok)
 }
@@ -109,6 +110,7 @@ fn parse_caps(spec: &str) -> u16 {
             "lux" => LUX,
             "ps" => PS,
             "f64" => F64,
+            "rcp" => RCP,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -134,7 +136,8 @@ break - 0000000d -
 break Q 0000000d -
 break Q,q 0000000d -
 sync - 0000000f 2
-sync p 0000000f 2
+sync E 0000000f 2
+sync p 0000000f 32
 mfhi d 00000010 !6
 mthi s 00000011 !6
 mflo d 00000012 !6
@@ -190,8 +193,8 @@ drotrv d,t,s 00000056 r2+3
 movf d,s,f 00000001 4+!6
 movt d,s,f 00010001 4+!6
 jr.hb s 00000408 r2+!6
-jalr.hb s 0000fc09 !6
-jalr.hb d,s 00000409 !6
+jalr.hb s 0000fc09 32+!6
+jalr.hb d,s 00000409 32+!6
 ssnop - 00000040 -
 ehb - 000000c0 -
 pause - 00000140 r2
@@ -271,27 +274,31 @@ lwc2 t,m c8000000 !6
 pref o,m cc000000 ge3+!6
 lld t,m d0000000 3+!6
 ldc1 T,m d4000000 2
-ldc2 t,m d8000000 !6
+ldc2 t,m d8000000 2+!6
 ld t,m dc000000 3
 sc t,m e0000000 2+!6
 swc1 T,m e4000000 -
 swc2 t,m e8000000 !6
 scd t,m f0000000 3+!6
 sdc1 T,m f4000000 2
-sdc2 t,m f8000000 !6
+sdc2 t,m f8000000 2+!6
 sd t,m fc000000 3
 mfc0 t,d 40000000 -
-mfc0 t,d,e 40000000 -
+mfc0 t,d,E 40000000 -
+mfc0 t,d,e 40000000 32
 mtc0 t,d 40800000 -
-mtc0 t,d,e 40800000 -
+mtc0 t,d,E 40800000 -
+mtc0 t,d,e 40800000 32
 dmfc0 t,d 40200000 2
 dmfc0 t,d,e 40200000 3+32
 dmtc0 t,d 40a00000 2
 dmtc0 t,d,e 40a00000 3+32
 mfc2 t,d 48000000 -
-mfc2 t,d,e 48000000 -
+mfc2 t,d,E 48000000 -
+mfc2 t,d,e 48000000 32
 mtc2 t,d 48800000 -
-mtc2 t,d,e 48800000 -
+mtc2 t,d,E 48800000 -
+mtc2 t,d,e 48800000 32
 dmfc2 t,d 48200000 2
 dmtc2 t,d 48a00000 2
 tlbr - 42000001 -
@@ -300,7 +307,7 @@ tlbwr - 42000006 -
 tlbp - 42000008 -
 eret - 42000018 ge3
 deret - 4200001f 32
-wait - 42000020 -
+wait - 42000020 ge3
 di - 41606000 r2
 di t 41606000 r2
 ei - 41606020 r2
@@ -313,10 +320,10 @@ mtc1 t,S 44800000 -
 dmtc1 t,S 44a00000 3
 ctc1 t,y 44c00000 -
 mthc1 t,S 44e00000 r2
-bc1f b 45000000 -
-bc1f f,b 45000000 4
-bc1t b 45010000 -
-bc1t f,b 45010000 4
+bc1f b 45000000 !6
+bc1f f,b 45000000 4+!6
+bc1t b 45010000 !6
+bc1t f,b 45010000 4+!6
 bc1fl b 45020000 2+!6
 bc1fl f,b 45020000 4+!6
 bc1tl b 45030000 2+!6
@@ -363,9 +370,9 @@ dbitswap d,t 7c000024 r6+3
 align d,s,t,P 7c000220 r6
 dalign d,s,t,N 7c000224 r6+3
 aui t,s,i 3c000000 r6
-daui t,s,i 74000000 r6+3
-dahi s,s,i 04060000 r6+3
-dati s,s,i 041e0000 r6+3
+daui t,s,u 74000000 r6+3
+dahi s,Y,u 04060000 r6+3
+dati s,Y,u 041e0000 r6+3
 addiupc s,l ec000000 r6
 lapc s,l ec000000 r6
 lwpc s,l ec080000 r6
@@ -438,7 +445,11 @@ const R6_CONDS: [&str; 16] = [
 ];
 
 fn fmt_of(name: &str) -> u32 {
-    FORMATS.iter().find(|(n, _)| *n == name).map(|(_, v)| *v).unwrap_or(0)
+    FORMATS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, v)| *v)
+        .unwrap_or(0)
 }
 
 fn build() -> Table {
@@ -452,9 +463,14 @@ fn build() -> Table {
     };
     for line in INTEGER.lines().chain(R6_ONLY.lines()) {
         let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() != 4 {
+        if parts.is_empty() {
             continue;
         }
+        assert_eq!(
+            parts.len(),
+            4,
+            "malformed line in the MIPS instruction table: `{line}`"
+        );
         let word = u32::from_str_radix(parts[2], 16).expect("bad table encoding");
         let fmt = if parts[1] == "-" { "" } else { parts[1] };
         add(parts[0], fmt, word, parse_caps(parts[3]));
@@ -476,7 +492,12 @@ fn build() -> Table {
         add(&format!("movz.{f}"), "D,S,t", cop1(f, 0x12), M4 | NOR6 | ps);
         add(&format!("movn.{f}"), "D,S,t", cop1(f, 0x13), M4 | NOR6 | ps);
         add(&format!("movf.{f}"), "D,S,f", cop1(f, 0x11), M4 | NOR6 | ps);
-        add(&format!("movt.{f}"), "D,S,f", cop1(f, 0x11) | 0x10000, M4 | NOR6 | ps);
+        add(
+            &format!("movt.{f}"),
+            "D,S,f",
+            cop1(f, 0x11) | 0x10000,
+            M4 | NOR6 | ps,
+        );
         for (i, cond) in CONDS.iter().enumerate() {
             let word = cop1(f, 0x30 + i as u32);
             add(&format!("c.{cond}.{f}"), "S,T", word, NOR6 | ps);
@@ -492,8 +513,8 @@ fn build() -> Table {
         add(&format!("trunc.w.{f}"), "D,S", cop1(f, 0xd), M2);
         add(&format!("ceil.w.{f}"), "D,S", cop1(f, 0xe), M2);
         add(&format!("floor.w.{f}"), "D,S", cop1(f, 0xf), M2);
-        add(&format!("recip.{f}"), "D,S", cop1(f, 0x15), IDX);
-        add(&format!("rsqrt.{f}"), "D,S", cop1(f, 0x16), IDX);
+        add(&format!("recip.{f}"), "D,S", cop1(f, 0x15), RCP);
+        add(&format!("rsqrt.{f}"), "D,S", cop1(f, 0x16), RCP);
         add(&format!("cvt.w.{f}"), "D,S", cop1(f, 0x24), 0);
         add(&format!("cvt.l.{f}"), "D,S", cop1(f, 0x25), FPL);
     }
@@ -532,10 +553,20 @@ fn build() -> Table {
     add("plu.ps", "D,S,T", cop1("ps", 0x2d), IDX | PS);
     add("pul.ps", "D,S,T", cop1("ps", 0x2e), IDX | PS);
     add("puu.ps", "D,S,T", cop1("ps", 0x2f), IDX | PS);
-    for (base, name) in [(0x20u32, "madd"), (0x28, "msub"), (0x30, "nmadd"), (0x38, "nmsub")] {
+    for (base, name) in [
+        (0x20u32, "madd"),
+        (0x28, "msub"),
+        (0x30, "nmadd"),
+        (0x38, "nmsub"),
+    ] {
         add(&format!("{name}.s"), "D,R,S,T", 0x4c00_0000 | base, IDX);
         add(&format!("{name}.d"), "D,R,S,T", 0x4c00_0000 | base | 1, IDX);
-        add(&format!("{name}.ps"), "D,R,S,T", 0x4c00_0000 | base | 6, IDX | PS);
+        add(
+            &format!("{name}.ps"),
+            "D,R,S,T",
+            0x4c00_0000 | base | 6,
+            IDX | PS,
+        );
     }
     table
 }

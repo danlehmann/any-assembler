@@ -103,6 +103,8 @@ pub struct Asm<'a> {
     label_order: Vec<(String, usize, u64)>,
     local_labels: HashMap<u32, Vec<(usize, u64)>>,
     pub equs: HashMap<String, Expr>,
+    /// First definition of each symbol: forward references resolve to it.
+    equ_first: HashMap<String, Expr>,
     globals: HashSet<String>,
     pub loc: Loc,
     /// A conditional compact branch was just assembled in `.set reorder` mode
@@ -125,8 +127,26 @@ pub fn eval_expr(
     expr: &Expr,
     resolve: &mut dyn FnMut(Sym) -> Result<Option<i128>, String>,
 ) -> Result<Option<i128>, String> {
+    // Like LLVM, arithmetic wraps at 64 bits (`>>` is logical); literals in
+    // `2^63..2^64` are the corresponding negative numbers.
+    Ok(eval_raw(expr, resolve)?.map(wrap64))
+}
+
+fn wrap64(v: i128) -> i128 {
+    i128::from(v as i64)
+}
+
+fn eval_raw(
+    expr: &Expr,
+    resolve: &mut dyn FnMut(Sym) -> Result<Option<i128>, String>,
+) -> Result<Option<i128>, String> {
     Ok(Some(match expr {
-        Expr::Const(v) => *v,
+        Expr::Const(v) => {
+            if !(i128::from(i64::MIN)..=i128::from(u64::MAX)).contains(v) {
+                return Err("integer literal does not fit in 64 bits".into());
+            }
+            wrap64(*v)
+        }
         Expr::Float(_) => return Err("a floating-point value cannot be used here".into()),
         Expr::CurrentLocation => return resolve(Sym::Dot),
         Expr::Symbol(name) => return resolve(Sym::Name(name)),
@@ -166,18 +186,11 @@ pub fn eval_expr(
                     }
                 }
                 BinaryOp::Shl | BinaryOp::Shr => {
-                    let amount = u32::try_from(b).ok().filter(|n| *n < 127);
+                    let amount = u32::try_from(b).ok().filter(|n| *n < 64);
                     match (op, amount) {
-                        (BinaryOp::Shl, Some(n)) => a.wrapping_shl(n),
-                        (_, Some(n)) => a >> n,
-                        (BinaryOp::Shl, None) => 0,
-                        (_, None) => {
-                            if a < 0 {
-                                -1
-                            } else {
-                                0
-                            }
-                        }
+                        (BinaryOp::Shl, Some(n)) => i128::from((a as i64) << n),
+                        (_, Some(n)) => i128::from(((a as i64 as u64) >> n) as i64),
+                        (_, None) => 0,
                     }
                 }
                 BinaryOp::And => a & b,
@@ -232,6 +245,7 @@ impl<'a> Asm<'a> {
             label_order: Vec::new(),
             local_labels: HashMap::new(),
             equs: HashMap::new(),
+            equ_first: HashMap::new(),
             globals: HashSet::new(),
             loc: Loc {
                 line: 0,
@@ -275,7 +289,9 @@ impl<'a> Asm<'a> {
             ));
         };
         if base > self.max_address() {
-            return self.err(format!("section `{name}` base {base:#x} exceeds the address space"));
+            return self.err(format!(
+                "section `{name}` base {base:#x} exceeds the address space"
+            ));
         }
         self.sections.push(Sec {
             name: name.to_string(),
@@ -297,9 +313,10 @@ impl<'a> Asm<'a> {
         let section = &mut self.sections[self.cur];
         let size = section.size.saturating_add(amount);
         if size > MAX_SECTION_SIZE {
-            return Err(self
-                .loc
-                .err(format!("section `{}` exceeds the maximum size", section.name)));
+            return Err(self.loc.err(format!(
+                "section `{}` exceeds the maximum size",
+                section.name
+            )));
         }
         section.size = size;
         Ok(())
@@ -328,6 +345,35 @@ impl<'a> Asm<'a> {
     // -- expressions --------------------------------------------------------
 
     /// Replace symbols that have known `.equ`/`.set` values.
+    fn pin_dot(&mut self, expr: Expr) -> Expr {
+        match expr {
+            Expr::CurrentLocation => {
+                let name = format!(".Ldot{}", self.labels.len());
+                let address = self.here();
+                self.labels.insert(name.clone(), address);
+                Expr::Symbol(name)
+            }
+            Expr::Unary { op, value } => Expr::Unary {
+                op,
+                value: Box::new(self.pin_dot(*value)),
+            },
+            Expr::Binary { op, lhs, rhs } => {
+                let lhs = self.pin_dot(*lhs);
+                let rhs = self.pin_dot(*rhs);
+                Expr::Binary {
+                    op,
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                }
+            }
+            Expr::Reloc { kind, value } => Expr::Reloc {
+                kind,
+                value: Box::new(self.pin_dot(*value)),
+            },
+            other => other,
+        }
+    }
+
     pub fn subst(&self, expr: &Expr) -> Expr {
         self.subst_depth(expr, 0)
     }
@@ -359,7 +405,26 @@ impl<'a> Asm<'a> {
     /// (only literals and already-defined absolute symbols).
     pub fn const_value(&self, expr: &Expr) -> Result<Option<i128>, AsmError> {
         let substituted = self.subst(expr);
-        eval_expr(&substituted, &mut |_| Ok(None)).map_err(|m| self.loc.err(m))
+        if let Some(v) = eval_expr(&substituted, &mut |_| Ok(None)).map_err(|m| self.loc.err(m))? {
+            return Ok(Some(v));
+        }
+        // Differences of labels (`. - start`) are constant even though the
+        // labels are not: they do not change when every label moves.
+        let evaluate = |shift: i128| {
+            eval_expr(&substituted, &mut |symbol| {
+                Ok(match symbol {
+                    Sym::Name(name) => self.labels.get(name).map(|a| i128::from(*a) + shift),
+                    Sym::Dot => Some(i128::from(self.here()) + shift),
+                    Sym::Local { .. } => None,
+                })
+            })
+        };
+        let a = evaluate(0).map_err(|m| self.loc.err(m))?;
+        let b = evaluate(0x1000).map_err(|m| self.loc.err(m))?;
+        Ok(match (a, b) {
+            (Some(a), Some(b)) if a == b => Some(a),
+            _ => None,
+        })
     }
 
     /// Constant value or an error naming `what`.
@@ -410,13 +475,16 @@ impl<'a> Asm<'a> {
         if !address.is_multiple_of(4) {
             // LLVM emits unaligned instructions without complaint, but they
             // can never run on MIPS.
-            return self.err(format!("instruction at address {address:#x} is not word aligned"));
+            return self.err(format!(
+                "instruction at address {address:#x} is not word aligned"
+            ));
         }
         self.assemble_instruction(&insn.mnemonic, &insn.operands)
     }
 
     fn directive(&mut self, directive: &Directive) -> Result<(), AsmError> {
         match directive {
+            Directive::Rept(_) | Directive::Endr => {}
             Directive::Section(name) => self.switch_section(name)?,
             Directive::Global(names) => self.globals.extend(names.iter().cloned()),
             Directive::Ignored => {}
@@ -424,25 +492,34 @@ impl<'a> Asm<'a> {
                 if self.labels.contains_key(name) {
                     return self.err(format!("symbol `{name}` is already defined"));
                 }
-                let value = self.subst(value);
+                // A `.` in the value means the position of the directive, not
+                // of wherever the symbol is used later: pin it to a hidden label.
+                let value = self.pin_dot(self.subst(value));
+                self.equ_first
+                    .entry(name.clone())
+                    .or_insert_with(|| value.clone());
                 self.equs.insert(name.clone(), value);
             }
             Directive::Set(option) => self.set_option(option)?,
-            Directive::Align { power, fill } => {
+            Directive::Align { power, fill, max } => {
                 let power = self.require_const(power, ".align power")?;
                 let power = u32::try_from(power)
                     .ok()
                     .filter(|p| *p < 32)
                     .ok_or_else(|| self.loc.err(".align power must be in 0..31"))?;
-                self.align(1u64 << power, fill.as_ref())?;
+                self.align(1u64 << power, fill.as_ref(), max.as_ref())?;
             }
-            Directive::Balign { alignment, fill } => {
+            Directive::Balign {
+                alignment,
+                fill,
+                max,
+            } => {
                 let value = self.require_const(alignment, ".balign alignment")?;
                 let value = u64::try_from(value)
                     .ok()
                     .filter(|a| a.is_power_of_two() && *a <= 1 << 31)
                     .ok_or_else(|| self.loc.err(".balign alignment must be a power of two"))?;
-                self.align(value, fill.as_ref())?;
+                self.align(value, fill.as_ref(), max.as_ref())?;
             }
             Directive::Byte(values) => self.data(values, 1)?,
             Directive::Short(values) => self.data(values, 2)?,
@@ -518,13 +595,24 @@ impl<'a> Asm<'a> {
         }
     }
 
-    fn align(&mut self, alignment: u64, fill: Option<&Expr>) -> Result<(), AsmError> {
+    fn align(
+        &mut self,
+        alignment: u64,
+        fill: Option<&Expr>,
+        max: Option<&Expr>,
+    ) -> Result<(), AsmError> {
         let fill = match fill {
             Some(fill) => self.require_const(fill, ".align fill")? as u8,
             None => 0,
         };
         let offset = self.sections[self.cur].size;
         let padding = offset.next_multiple_of(alignment) - offset;
+        if let Some(max) = max {
+            let max = self.require_const(max, ".align maximum skip")?;
+            if i128::from(padding) > max {
+                return Ok(());
+            }
+        }
         if padding > 0 {
             self.push_item(Item::Bytes(vec![fill; padding as usize]), padding)?;
         }
@@ -534,6 +622,9 @@ impl<'a> Asm<'a> {
     fn data(&mut self, values: &[Expr], size: u8) -> Result<(), AsmError> {
         for value in values {
             let expr = self.subst(value);
+            if contains_reloc(&expr) {
+                return self.err("relocation operators are not supported in data directives");
+            }
             let loc = self.loc;
             self.push_item(Item::Data { size, expr, loc }, size as u64)?;
         }
@@ -590,18 +681,23 @@ impl<'a> Asm<'a> {
     // -- second pass ----------------------------------------------------------
 
     fn resolve_local(&self, number: u32, forward: bool, order: usize) -> Result<i128, String> {
-        let entries = self
-            .local_labels
-            .get(&number)
-            .ok_or_else(|| format!("undefined local label `{number}{}`", if forward { "f" } else { "b" }))?;
+        let entries = self.local_labels.get(&number).ok_or_else(|| {
+            format!(
+                "undefined local label `{number}{}`",
+                if forward { "f" } else { "b" }
+            )
+        })?;
         let found = if forward {
             entries.iter().find(|(o, _)| *o > order)
         } else {
             entries.iter().rev().find(|(o, _)| *o < order)
         };
-        found
-            .map(|(_, address)| *address as i128)
-            .ok_or_else(|| format!("undefined local label `{number}{}`", if forward { "f" } else { "b" }))
+        found.map(|(_, address)| *address as i128).ok_or_else(|| {
+            format!(
+                "undefined local label `{number}{}`",
+                if forward { "f" } else { "b" }
+            )
+        })
     }
 
     /// Evaluate with the final symbol table; `pc` is the value of `.`.
@@ -626,7 +722,7 @@ impl<'a> Asm<'a> {
         if let Some(address) = self.labels.get(name) {
             return Ok(*address as i128);
         }
-        if let Some(value) = self.equs.get(name) {
+        if let Some(value) = self.equ_first.get(name) {
             if depth > MAX_EQU_DEPTH {
                 return Err(format!("symbol `{name}` is defined recursively"));
             }
@@ -649,8 +745,9 @@ impl<'a> Asm<'a> {
         let mut sections = Vec::new();
         for section in &self.sections {
             let end = section.base.checked_add(section.size);
-            if end.is_none_or(|end| end > self.max_address().saturating_add(1) && self.target.xlen == Xlen::X32)
-            {
+            if end.is_none_or(|end| {
+                end > self.max_address().saturating_add(1) && self.target.xlen == Xlen::X32
+            }) {
                 return Err(AsmError::new(
                     0,
                     format!("section `{}` extends past the address space", section.name),
@@ -667,7 +764,9 @@ impl<'a> Asm<'a> {
                         let min = -(1i128 << (bits - 1));
                         let max = (1i128 << bits) - 1;
                         if !(min..=max).contains(&value) {
-                            return Err(loc.err(format!("value {value} does not fit in {size} byte(s)")));
+                            return Err(
+                                loc.err(format!("value {value} does not fit in {size} byte(s)"))
+                            );
                         }
                         let bytes = (value as u64).to_le_bytes();
                         let n = *size as usize;
@@ -682,7 +781,11 @@ impl<'a> Asm<'a> {
                             Some(fix) => self.apply_fix(*word, fix, loc, pc)?,
                             None => *word,
                         };
-                        let bytes = if big { word.to_be_bytes() } else { word.to_le_bytes() };
+                        let bytes = if big {
+                            word.to_be_bytes()
+                        } else {
+                            word.to_le_bytes()
+                        };
                         data.extend_from_slice(&bytes);
                     }
                 }
@@ -741,9 +844,17 @@ impl<'a> Asm<'a> {
             // PC-relative loads count from the instruction itself.
             FixKind::Pc19 | FixKind::Pc18 => {
                 // `ldpc` counts from the doubleword containing the instruction.
-                let base = if fix.kind == FixKind::Pc18 { (pc & !7) as i128 } else { pc as i128 };
+                let base = if fix.kind == FixKind::Pc18 {
+                    (pc & !7) as i128
+                } else {
+                    pc as i128
+                };
                 let delta = value - base;
-                let (align, bits) = if fix.kind == FixKind::Pc19 { (4, 19) } else { (8, 18) };
+                let (align, bits) = if fix.kind == FixKind::Pc19 {
+                    (4, 19)
+                } else {
+                    (8, 18)
+                };
                 if delta % align != 0 {
                     return Err(loc.err(format!("target is not {align}-byte aligned")));
                 }
@@ -765,6 +876,7 @@ pub fn assemble(
     config: &AsmConfig,
 ) -> Result<AsmOutput, AsmError> {
     let mut asm = Asm::new(target, config)?;
+    let statements = expand_rept(statements)?;
     for (order, statement) in statements.iter().enumerate() {
         asm.statement(statement, order)?;
     }
@@ -773,4 +885,71 @@ pub fn assemble(
         asm.emit(0, None)?;
     }
     asm.finish()
+}
+
+/// The most statements a `.rept` expansion may produce.
+const MAX_EXPANDED_STATEMENTS: usize = 1 << 20;
+
+/// Expand `.rept`/`.endr` blocks (which may nest); counts must be literal.
+fn expand_rept(statements: &[Statement]) -> Result<Vec<Statement>, AsmError> {
+    fn block(
+        statements: &[Statement],
+        pos: &mut usize,
+        out: &mut Vec<Statement>,
+        nested: bool,
+    ) -> Result<(), AsmError> {
+        while *pos < statements.len() {
+            let statement = &statements[*pos];
+            *pos += 1;
+            match &statement.kind {
+                StatementKind::Directive(Directive::Rept(count)) => {
+                    let fail =
+                        |message: &str| AsmError::at(statement.line, statement.column, message);
+                    let count = eval_expr(count, &mut |_| Ok(None))
+                        .map_err(|e| fail(&e))?
+                        .ok_or_else(|| fail("`.rept` needs a constant count"))?;
+                    if count < 0 {
+                        return Err(fail("`.rept` count is negative"));
+                    }
+                    let mut body = Vec::new();
+                    block(statements, pos, &mut body, true)?;
+                    for _ in 0..count {
+                        if out.len() + body.len() > MAX_EXPANDED_STATEMENTS {
+                            return Err(fail("`.rept` expansion is too large"));
+                        }
+                        out.extend(body.iter().cloned());
+                    }
+                }
+                StatementKind::Directive(Directive::Endr) => {
+                    if nested {
+                        return Ok(());
+                    }
+                    return Err(AsmError::at(
+                        statement.line,
+                        statement.column,
+                        "`.endr` without `.rept`",
+                    ));
+                }
+                _ => out.push(statement.clone()),
+            }
+        }
+        if nested {
+            let line = statements.last().map_or(0, |s| s.line);
+            return Err(AsmError::new(line, "`.rept` without `.endr`"));
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    let mut pos = 0;
+    block(statements, &mut pos, &mut out, false)?;
+    Ok(out)
+}
+
+fn contains_reloc(expr: &Expr) -> bool {
+    match expr {
+        Expr::Reloc { .. } => true,
+        Expr::Unary { value, .. } => contains_reloc(value),
+        Expr::Binary { lhs, rhs, .. } => contains_reloc(lhs) || contains_reloc(rhs),
+        _ => false,
+    }
 }

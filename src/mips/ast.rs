@@ -141,16 +141,22 @@ pub enum FpMode {
 /// A directive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Directive {
+    /// `.rept count` ... `.endr`; expanded before assembly.
+    Rept(Expr),
+    Endr,
     Section(String),
     Global(Vec<String>),
     /// `.align`/`.p2align`: alignment is `1 << power` bytes.
     Align {
         power: Expr,
         fill: Option<Expr>,
+        /// Skip the alignment when more padding than this is needed.
+        max: Option<Expr>,
     },
     Balign {
         alignment: Expr,
         fill: Option<Expr>,
+        max: Option<Expr>,
     },
     Byte(Vec<Expr>),
     Short(Vec<Expr>),

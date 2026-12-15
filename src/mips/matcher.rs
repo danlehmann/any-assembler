@@ -81,7 +81,11 @@ impl Asm<'_> {
         }
         if unavailable {
             let shape_ok = entries.iter().any(|e| self.shape_matches(e, ops));
-            if shape_ok || entries.iter().all(|e| !insn::allowed(self.opts.arch, self.opts.fp, e.caps)) {
+            if shape_ok
+                || entries
+                    .iter()
+                    .all(|e| !insn::allowed(self.opts.arch, self.opts.fp, e.caps))
+            {
                 return self.err("instruction requires a CPU feature not currently enabled");
             }
         }
@@ -89,7 +93,11 @@ impl Asm<'_> {
     }
 
     fn shape_matches(&self, entry: &Insn, ops: &[Operand]) -> bool {
-        let wanted = if entry.fmt.is_empty() { 0 } else { entry.fmt.split(',').count() };
+        let wanted = if entry.fmt.is_empty() {
+            0
+        } else {
+            entry.fmt.split(',').count()
+        };
         wanted == ops.len()
     }
 
@@ -233,7 +241,9 @@ impl Asm<'_> {
                     Ok(Imm::Fix(kind, inner)) if letter == b'm' => {
                         *fix = Some(Fix { kind, expr: inner })
                     }
-                    Ok(Imm::Fix(..)) => return Err(range("expected memory with 9-bit signed offset")),
+                    Ok(Imm::Fix(..)) => {
+                        return Err(range("expected memory with 9-bit signed offset"));
+                    }
                     Err(message) => return Err(Mismatch::Range(message)),
                 }
             }
@@ -259,6 +269,11 @@ impl Asm<'_> {
                     Ok(Some(v)) if letter == b'B' => {
                         if v % 4 != 0 || !(0..1 << 32).contains(&v) {
                             return Err(range("jump target must be a word-aligned address"));
+                        }
+                        if v >> 28 != (self.here() as i128 + 4) >> 28 {
+                            return Err(range(
+                                "jump target is outside the 256 MiB region of the jump",
+                            ));
                         }
                         *word |= ((v >> 2) as u32) & 0x03ff_ffff;
                     }
@@ -327,6 +342,21 @@ impl Asm<'_> {
                 }
                 _ => return Err(Mismatch::Shape),
             },
+            b'E' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                if constant(expr, "select")? != 0 {
+                    return Err(range(
+                        "instruction requires a CPU feature not currently enabled",
+                    ));
+                }
+            }
+            b'Y' => match op {
+                Operand::Gpr(r) if u32::from(*r) == (*word >> 21) & 0x1f => {}
+                Operand::Gpr(_) => return Err(range("source and destination must match")),
+                _ => return Err(Mismatch::Shape),
+            },
             b'V' => match op {
                 Operand::Gpr(r) => *word |= (u32::from(*r) << 21) | (u32::from(*r) << 16),
                 _ => return Err(Mismatch::Shape),
@@ -361,13 +391,45 @@ impl Asm<'_> {
 /// Whether the instruction has a branch delay slot (so `.set reorder` adds a
 /// `nop` after it).
 pub fn has_delay_slot(name: &str) -> bool {
-    match name {
-        "jr" | "jalr" | "jr.hb" | "jalr.hb" | "j" | "jal" | "b" | "bal" | "beq" | "bne" | "blez"
-        | "bgtz" | "bltz" | "bgez" | "bltzal" | "bgezal" | "beql" | "bnel" | "blezl" | "bgtzl"
-        | "bltzl" | "bgezl" | "bltzall" | "bgezall" | "bc1f" | "bc1t" | "bc1fl" | "bc1tl"
-        | "bc2f" | "bc2t" | "bc2fl" | "bc2tl" | "bc1eqz" | "bc1nez" | "bc2eqz" | "bc2nez" | "nal" => true,
-        _ => false,
-    }
+    matches!(
+        name,
+        "jr" | "jalr"
+            | "jr.hb"
+            | "jalr.hb"
+            | "j"
+            | "jal"
+            | "b"
+            | "bal"
+            | "beq"
+            | "bne"
+            | "blez"
+            | "bgtz"
+            | "bltz"
+            | "bgez"
+            | "bltzal"
+            | "bgezal"
+            | "beql"
+            | "bnel"
+            | "blezl"
+            | "bgtzl"
+            | "bltzl"
+            | "bgezl"
+            | "bltzall"
+            | "bgezall"
+            | "bc1f"
+            | "bc1t"
+            | "bc1fl"
+            | "bc1tl"
+            | "bc2f"
+            | "bc2t"
+            | "bc2fl"
+            | "bc2tl"
+            | "bc1eqz"
+            | "bc1nez"
+            | "bc2eqz"
+            | "bc2nez"
+            | "nal"
+    )
 }
 
 /// Whether the FP operand `letter` of `name` is a double-width value (held
@@ -385,9 +447,7 @@ fn fpr_is_pair(name: &str, letter: u8) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
     let wide = |fmt: &str| matches!(fmt, "d" | "l" | "ps" | "pl" | "pu");
     match parts.as_slice() {
-        [op, dst, src]
-            if matches!(*op, "cvt" | "round" | "trunc" | "ceil" | "floor") =>
-        {
+        [op, dst, src] if matches!(*op, "cvt" | "round" | "trunc" | "ceil" | "floor") => {
             wide(if letter == b'D' { dst } else { src })
         }
         [.., last] if parts.len() > 1 => wide(last),

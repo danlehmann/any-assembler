@@ -66,7 +66,22 @@ impl Asm<'_> {
         let two_operand = match ops.as_slice() {
             [Operand::Gpr(_), Operand::Gpr(_)] => {
                 TWO_OPERAND.contains(&m)
-                    && !matches!(m, "nor" | "dmulo" | "dmulou" | "dmul" | "dsra" | "addi" | "addiu" | "andi" | "ori" | "xori" | "daddi" | "daddiu")
+                    && !(self.opts.arch.is_r6() && matches!(m, "mul" | "ddiv" | "ddivu"))
+                    && !matches!(
+                        m,
+                        "nor"
+                            | "dmulo"
+                            | "dmulou"
+                            | "dmul"
+                            | "dsra"
+                            | "addi"
+                            | "addiu"
+                            | "andi"
+                            | "ori"
+                            | "xori"
+                            | "daddi"
+                            | "daddiu"
+                    )
             }
             [Operand::Gpr(_), Operand::Expr(_)] => {
                 (TWO_OPERAND.contains(&m) || matches!(m, "slt" | "sltu"))
@@ -166,7 +181,10 @@ impl Asm<'_> {
                 let (lo, hi) = if a <= b { (*a, *b) } else { (*b, *a) };
                 self.op(m, vec![g(hi), g(lo), target.clone()])?;
             }
-            ("ext" | "ins" | "dext" | "dextm" | "dextu" | "dins" | "dinsm" | "dinsu", [Gpr(t), Gpr(s), Expr(pos), Expr(size)]) => {
+            (
+                "ext" | "ins" | "dext" | "dextm" | "dextu" | "dins" | "dinsm" | "dinsu",
+                [Gpr(t), Gpr(s), Expr(pos), Expr(size)],
+            ) => {
                 let pos = self.require_const(pos, "bit position")?;
                 let size = self.require_const(size, "bit size")?;
                 self.bitfield(m, *t, *s, pos, size)?;
@@ -217,7 +235,11 @@ impl Asm<'_> {
                 };
                 self.op(real, vec![g(*s), g(0), ops[1].clone()])?
             }
-            ("j", [Gpr(s)]) => self.op("jr", vec![g(*s)])?,
+            ("j", [Gpr(s)]) => {
+                // Release 6 has no `jr` encoding of its own: LLVM links.
+                let name = if self.opts.arch.is_r6() { "jalr" } else { "jr" };
+                self.op(name, vec![g(*s)])?
+            }
             ("jal", [Gpr(s)]) => self.op("jalr", vec![g(*s)])?,
             ("jal", [Gpr(d), Gpr(s)]) => self.op("jalr", vec![g(*d), g(*s)])?,
             ("beq" | "bne", [Gpr(s), Expr(imm), Expr(_)]) => {
@@ -233,8 +255,8 @@ impl Asm<'_> {
                 }
             }
             (
-                "bgt" | "bge" | "blt" | "ble" | "bgtu" | "bgeu" | "bltu" | "bleu" | "bgtl"
-                | "bgel" | "bltl" | "blel" | "bgtul" | "bgeul" | "bltul" | "bleul",
+                "bgt" | "bge" | "blt" | "ble" | "bgtu" | "bgeu" | "bltu" | "bleu" | "bgtl" | "bgel"
+                | "bltl" | "blel" | "bgtul" | "bgeul" | "bltul" | "bleul",
                 [Gpr(a), rhs @ (Gpr(_) | Expr(_)), Expr(_)],
             ) => self.compare_branch(m, *a, rhs, ops[2].clone())?,
             ("add" | "addu" | "dadd" | "daddu", [Gpr(d), Gpr(s), Expr(e)]) => {
@@ -252,7 +274,7 @@ impl Asm<'_> {
             ("sll" | "srl" | "sra" | "dsll" | "dsrl" | "dsra", [Gpr(d), Gpr(t), Gpr(s)]) => {
                 self.op(&format!("{m}v"), vec![g(*d), g(*t), g(*s)])?
             }
-            ("dsll" | "dsrl" | "dsra", [Gpr(d), Gpr(t), Expr(e)]) => {
+            ("dsll" | "dsrl" | "dsra" | "drotr", [Gpr(d), Gpr(t), Expr(e)]) => {
                 let v = self.require_const(e, "shift amount")?;
                 if (32..=63).contains(&v) {
                     self.op(&format!("{m}32"), vec![g(*d), g(*t), c(v - 32)])?
@@ -276,17 +298,27 @@ impl Asm<'_> {
                 self.op("mflo", vec![g(*d)])?;
             }
             ("mulo" | "mulou", [Gpr(d), Gpr(s), Gpr(t)]) => self.mulo(m, *d, *s, *t)?,
-            ("div" | "divu" | "ddiv" | "ddivu" | "rem" | "remu" | "drem" | "dremu", [Gpr(d), Gpr(s), rhs @ (Gpr(_) | Expr(_))]) => {
+            (
+                "div" | "divu" | "ddiv" | "ddivu" | "rem" | "remu" | "drem" | "dremu",
+                [Gpr(d), Gpr(s), rhs @ (Gpr(_) | Expr(_))],
+            ) => {
                 if self.opts.arch.is_r6() && matches!(m, "div" | "divu" | "ddiv" | "ddivu") {
                     return Ok(false);
                 }
-                if matches!(m, "div" | "divu" | "ddiv" | "ddivu") && *d == 0 && matches!(rhs, Gpr(_)) {
+                if matches!(m, "div" | "divu" | "ddiv" | "ddivu")
+                    && *d == 0
+                    && matches!(rhs, Gpr(_))
+                {
                     return Ok(false);
                 }
                 self.divrem(m, *d, *s, rhs)?
             }
-            ("seq" | "sne" | "sge" | "sgt" | "sle" | "sgeu" | "sgtu" | "sleu", [Gpr(d), Gpr(s), rhs @ (Gpr(_) | Expr(_))]) => {
-                self.set_compare(m, *d, *s, rhs)?
+            (
+                "seq" | "sne" | "sge" | "sgt" | "sle" | "sgeu" | "sgtu" | "sleu",
+                [Gpr(d), Gpr(s), rhs @ (Gpr(_) | Expr(_))],
+            ) => self.set_compare(m, *d, *s, rhs)?,
+            ("ulh" | "ulhu" | "ush", _) if self.opts.arch.is_r6() => {
+                return self.err("instruction requires a CPU feature not currently enabled");
             }
             ("ulw" | "usw" | "ulh" | "ulhu" | "ush", [Gpr(rt), Mem { offset, base }]) => {
                 self.unaligned(m, *rt, offset, *base)?
@@ -295,17 +327,6 @@ impl Asm<'_> {
                 self.unaligned(m, *rt, offset, 0)?
             }
             ("li.s" | "li.d", [Fpr(_) | Gpr(_), Expr(e)]) => self.li_fp(m, &ops[0], e)?,
-            ("tge" | "tgeu" | "tlt" | "tltu" | "teq" | "tne", [Gpr(s), Expr(e)]) => {
-                let real = match m {
-                    "tge" => "tgei",
-                    "tgeu" => "tgeiu",
-                    "tlt" => "tlti",
-                    "tltu" => "tltiu",
-                    "teq" => "teqi",
-                    _ => "tnei",
-                };
-                self.op(real, vec![g(*s), Operand::Expr(e.clone())])?
-            }
             _ => return Ok(false),
         }
         Ok(true)
@@ -382,7 +403,11 @@ impl Asm<'_> {
             Ok(())
         };
         if (-32768..=32767).contains(&v) {
-            let name = if is_addr && !is32 && self.is_64bit_gpr() { "daddiu" } else { "addiu" };
+            let name = if is_addr && !is32 && self.is_64bit_gpr() {
+                "daddiu"
+            } else {
+                "addiu"
+            };
             return self.op(name, vec![g(rd), g(src.unwrap_or(0)), c(v as i128)]);
         }
         if (0..=65535).contains(&v) {
@@ -406,7 +431,10 @@ impl Asm<'_> {
         let (lz, tz) = (bits.leading_zeros(), bits.trailing_zeros());
         if 64 - lz - tz <= 16 {
             let shift = 48 - lz;
-            self.op("ori", vec![g(tmp), g(0), c(((bits >> shift) & 0xffff) as i128)])?;
+            self.op(
+                "ori",
+                vec![g(tmp), g(0), c(((bits >> shift) & 0xffff) as i128)],
+            )?;
             self.shift_left(tmp, shift)?;
             return finish(self);
         }
@@ -503,6 +531,9 @@ impl Asm<'_> {
             "s.d" => ("sdc1", true),
             other => (other, false),
         };
+        if is_fp_alias && self.opts.arch == super::MipsArch::Mips1 {
+            return self.err("instruction requires a CPU feature not currently enabled");
+        }
         let rt = ops[0].clone();
         let (offset, base) = match &ops[1] {
             Operand::Mem { offset, base } => (offset.clone(), *base),
@@ -521,38 +552,66 @@ impl Asm<'_> {
         let no_expand = matches!(real, "lwl" | "lwr" | "ldl" | "ldr");
         let _ = no_expand;
         match self.imm_of(&offset) {
-            Ok(Imm::Const(v)) if self.opts.arch.is_r6() && matches!(real, "ll" | "sc" | "lld" | "scd") => {
+            Ok(Imm::Const(v))
+                if self.opts.arch.is_r6() && matches!(real, "ll" | "sc" | "lld" | "scd") =>
+            {
                 if (-256..256).contains(&v) {
                     return Ok(false);
                 }
-                let limit = if self.is_64bit_gpr() { 1i128 << 63 } else { 1i128 << 31 };
+                let limit = if self.is_64bit_gpr() {
+                    1i128 << 63
+                } else {
+                    1i128 << 31
+                };
                 if !(-limit..limit.max(1i128 << 32)).contains(&v) {
                     return self.err("memory offset is out of range");
                 }
                 let tmp = self.mem_temp(is_load, rt_reg, base)?;
                 self.load_addr_imm_base(tmp, v, Some(base).filter(|b| *b != 0))?;
-                direct(self, Operand::Mem { offset: Expr::Const(0), base: tmp })?;
+                direct(
+                    self,
+                    Operand::Mem {
+                        offset: Expr::Const(0),
+                        base: tmp,
+                    },
+                )?;
                 Ok(true)
             }
             Ok(Imm::Const(v)) => {
                 if fits_i16(v) {
                     if is_fp_alias {
-                        direct(self, Operand::Mem { offset: Expr::Const(v), base })?;
+                        direct(
+                            self,
+                            Operand::Mem {
+                                offset: Expr::Const(v),
+                                base,
+                            },
+                        )?;
                         return Ok(true);
                     }
                     return Ok(false);
                 }
-                if is_fp_alias {
+                if is_fp_alias || real.ends_with("c1") || real.ends_with("c2") {
                     return self.err("expected memory with 16-bit signed offset");
                 }
-                let limit = if self.is_64bit_gpr() { 1i128 << 63 } else { 1i128 << 31 };
+                let limit = if self.is_64bit_gpr() {
+                    1i128 << 63
+                } else {
+                    1i128 << 31
+                };
                 if !(-limit..limit.max(1i128 << 32)).contains(&v) {
                     return self.err("memory offset is out of range");
                 }
                 let tmp = self.mem_temp(is_load, rt_reg, base)?;
                 let lo = (v & 0xffff) as u16 as i16 as i128;
                 self.load_addr_imm_base(tmp, v - lo, Some(base).filter(|b| *b != 0))?;
-                direct(self, Operand::Mem { offset: Expr::Const(lo), base: tmp })?;
+                direct(
+                    self,
+                    Operand::Mem {
+                        offset: Expr::Const(lo),
+                        base: tmp,
+                    },
+                )?;
                 Ok(true)
             }
             Ok(Imm::Fix(kind, inner)) => {
@@ -587,7 +646,16 @@ impl Asm<'_> {
                     let add = self.ptr_addu();
                     self.op(add, vec![g(tmp), g(tmp), g(base)])?;
                 }
-                direct(self, Operand::Mem { offset: Expr::Reloc { kind: RelocKind::Lo, value: Box::new(e) }, base: tmp })?;
+                direct(
+                    self,
+                    Operand::Mem {
+                        offset: Expr::Reloc {
+                            kind: RelocKind::Lo,
+                            value: Box::new(e),
+                        },
+                        base: tmp,
+                    },
+                )?;
                 Ok(true)
             }
         }
@@ -608,15 +676,25 @@ impl Asm<'_> {
 
     fn add_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
         let v = self.require_const(e, "immediate")?;
+        self.add_value(m, d, s, v)
+    }
+
+    fn add_value(&mut self, m: &str, d: u8, s: u8, v: i128) -> Result<bool, AsmError> {
         let imm_name = match m {
             "add" => "addi",
             "addu" => "addiu",
             "dadd" => "daddi",
             _ => "daddiu",
         };
-        if (-32768..=65535).contains(&v) {
+        if fits_i16(v) {
             self.op(imm_name, vec![g(d), g(s), c(v)])?;
             return Ok(true);
+        }
+        if self.opts.arch.is_r6() && matches!(m, "add" | "dadd") {
+            return self.err("instruction requires a CPU feature not currently enabled");
+        }
+        if matches!(m, "dadd" | "daddu") {
+            return self.err("immediate does not fit in 16 bits");
         }
         let tmp = self.tmp_for(d, s)?;
         self.load_imm32(tmp, v, None)?;
@@ -630,20 +708,14 @@ impl Asm<'_> {
 
     fn sub_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
         let v = self.require_const(e, "immediate")?;
-        let imm_name = match m {
-            "sub" => "addi",
-            "subu" => "addiu",
-            "dsub" => "daddi",
-            _ => "daddiu",
+        // LLVM negates the immediate and emits the matching add.
+        let add = match m {
+            "sub" => "add",
+            "subu" => "addu",
+            "dsub" => "dadd",
+            _ => "daddu",
         };
-        if fits_i16(-v) {
-            self.op(imm_name, vec![g(d), g(s), c(-v)])?;
-            return Ok(true);
-        }
-        let tmp = self.tmp_for(d, s)?;
-        self.load_imm32(tmp, v, None)?;
-        self.op(m, vec![g(d), g(s), g(tmp)])?;
-        Ok(true)
+        self.add_value(add, d, s, -v)
     }
 
     fn logic_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
@@ -665,8 +737,16 @@ impl Asm<'_> {
     fn slt_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
         let v = self.require_const(e, "immediate")?;
         if fits_i16(v) {
-            self.op(if m == "slt" { "slti" } else { "sltiu" }, vec![g(d), g(s), c(v)])?;
+            self.op(
+                if m == "slt" { "slti" } else { "sltiu" },
+                vec![g(d), g(s), c(v)],
+            )?;
             return Ok(true);
+        }
+        if d != s {
+            // LLVM builds `slt d, tmp, s` with the constant in `d`, which
+            // computes `imm < s`; refuse rather than reproduce that.
+            return self.err("immediate does not fit in 16 bits; LLVM miscompiles this form");
         }
         let at = self.at()?;
         self.load_imm32(at, v, None)?;
@@ -685,7 +765,10 @@ impl Asm<'_> {
                 let v = self.require_const(e, "rotate amount")?;
                 let width = if dword { 64 } else { 32 };
                 if !(0..width).contains(&v) {
-                    return self.err(format!("expected {}-bit unsigned immediate", if dword { 6 } else { 5 }));
+                    return self.err(format!(
+                        "expected {}-bit unsigned immediate",
+                        if dword { 6 } else { 5 }
+                    ));
                 }
                 let amount = if left { (width - v) % width } else { v };
                 if dword {
@@ -743,11 +826,28 @@ impl Asm<'_> {
         }
         let unsigned = m.ends_with('u');
         let is_rem = m.contains("rem");
-        let hw = format!("{}div{}", if dword { "d" } else { "" }, if unsigned { "u" } else { "" });
+        let hw = format!(
+            "{}div{}",
+            if dword { "d" } else { "" },
+            if unsigned { "u" } else { "" }
+        );
         let t = match rhs {
             Operand::Gpr(t) => *t,
             Operand::Expr(e) => {
                 let v = self.require_const(e, "divisor")?;
+                match v {
+                    0 => return self.op("break", vec![c(7)]),
+                    1 if !is_rem => return self.op("or", vec![g(d), g(s), g(0)]),
+                    1 => return self.op("or", vec![g(d), g(0), g(0)]),
+                    -1 if !unsigned && is_rem => {
+                        return self.op("or", vec![g(d), g(0), g(0)]);
+                    }
+                    -1 if !unsigned => {
+                        let neg = if dword { "dsub" } else { "sub" };
+                        return self.op(neg, vec![g(d), g(0), g(s)]);
+                    }
+                    _ => {}
+                }
                 let at = self.at()?;
                 self.load_imm32(at, v, None)?;
                 at
@@ -779,8 +879,21 @@ impl Asm<'_> {
             "seq" | "sne" => {
                 match (t, imm) {
                     (Some(t), _) => self.op("xor", vec![g(d), g(s), g(t)])?,
-                    (None, Some(v)) if fits_u16(v) => {
-                        self.op("xori", vec![g(d), g(s), c(v)])?
+                    (None, Some(0)) => {
+                        return if kind == "seq" {
+                            self.op("sltiu", vec![g(d), g(s), c(1)])
+                        } else {
+                            self.op("sltu", vec![g(d), g(0), g(s)])
+                        };
+                    }
+                    (None, Some(v)) if fits_u16(v) => self.op("xori", vec![g(d), g(s), c(v)])?,
+                    (None, Some(v)) if fits_i16(-v) => {
+                        let add = if self.is_64bit_gpr() {
+                            "daddiu"
+                        } else {
+                            "addiu"
+                        };
+                        self.op(add, vec![g(d), g(s), c(-v)])?
                     }
                     (None, Some(v)) => {
                         let at = self.at()?;
@@ -806,16 +919,22 @@ impl Asm<'_> {
                             self.op(slt, vec![g(d), g(s), g(t)])?
                         }
                     }
-                    (None, Some(v)) if !swap && fits_i16(v) => {
-                        self.op(if unsigned { "sltiu" } else { "slti" }, vec![g(d), g(s), c(v)])?
+                    (None, Some(v)) if unsigned && v < 0 && !self.is_64bit_gpr() => {
+                        return self.err("unsigned comparison with a negative immediate");
                     }
+                    (None, Some(v)) if !swap && fits_i16(v) => self.op(
+                        if unsigned { "sltiu" } else { "slti" },
+                        vec![g(d), g(s), c(v)],
+                    )?,
                     (None, Some(v)) => {
-                        let at = self.at()?;
-                        self.load_imm32(at, v, None)?;
+                        // LLVM materialises the constant in the destination
+                        // when that does not clobber the source.
+                        let tmp = if d != s { d } else { self.at()? };
+                        self.load_imm32(tmp, v, None)?;
                         if swap {
-                            self.op(slt, vec![g(d), g(at), g(s)])?
+                            self.op(slt, vec![g(d), g(tmp), g(s)])?
                         } else {
-                            self.op(slt, vec![g(d), g(s), g(at)])?
+                            self.op(slt, vec![g(d), g(s), g(tmp)])?
                         }
                     }
                     _ => return self.err("invalid operand"),
@@ -841,6 +960,9 @@ impl Asm<'_> {
         let slt = if unsigned { "sltu" } else { "slt" };
         let kind = m.trim_end_matches('l').replace('u', "");
         let likely = m.len() > 3 && m.ends_with('l') && !m.ends_with("ul") || m.ends_with("ul");
+        if likely && (self.opts.arch.is_r6() || self.opts.arch == super::MipsArch::Mips1) {
+            return self.err("instruction requires a CPU feature not currently enabled");
+        }
         let at = self.at()?;
         let (b, is_imm) = match rhs {
             Operand::Gpr(b) => (*b, false),
@@ -852,32 +974,72 @@ impl Asm<'_> {
             _ => return self.err("invalid operand"),
         };
         let l = if likely { "l" } else { "" };
-        // Comparisons against $zero need no `slt`.
-        if !is_imm && (a == 0 || b == 0) && !(a == 0 && b == 0) {
-            let (reg, zero_left) = if b == 0 { (a, false) } else { (b, true) };
-            let name = |s: &str| format!("{s}{l}");
-            let two = |this: &mut Self, n: &str| this.op(&name(n), vec![g(reg), target.clone()]);
-            if !unsigned {
-                // reg OP 0, or 0 OP reg mirrored.
-                let k = match (kind.as_str(), zero_left) {
-                    ("bgt", false) | ("blt", true) => "bgtz",
-                    ("bgt", true) | ("blt", false) => "bltz",
-                    ("bge", false) | ("ble", true) => "bgez",
-                    ("bge", true) | ("ble", false) => "blez",
-                    _ => return self.err("invalid operand"),
-                };
-                return two(self, k);
+        // Comparisons against $zero need no `slt`.  LLVM's choices are kept
+        // as they are, including that the "likely" forms use ordinary
+        // branches here.
+        if !is_imm && (a == 0 || b == 0) {
+            #[derive(Clone, Copy)]
+            enum Z {
+                Nop,
+                Always,
+                Br(&'static str),
+                NeZero,
+                EqZero,
             }
-            let k = match (kind.as_str(), zero_left) {
-                ("bgt", false) | ("blt", true) => Some("bne"),
-                ("ble", false) | ("bge", true) => Some("beq"),
-                ("bge", false) | ("ble", true) => Some("always"),
-                _ => None,
+            // 0: `reg OP $zero`, 1: `$zero OP reg`, 2: both are $zero.
+            let case = if a == 0 && b == 0 {
+                2
+            } else if b == 0 {
+                0
+            } else {
+                1
             };
-            return match k {
-                Some("always") => self.op(&name("beq"), vec![g(0), g(0), target]),
-                Some(k) => self.op(&name(k), vec![g(reg), g(0), target]),
-                None => Ok(()),
+            let reg = if b == 0 { a } else { b };
+            use Z::*;
+            let plain = if likely { 'l' } else { ' ' };
+            let action = match (kind.as_str(), unsigned) {
+                ("bgt", false) => [
+                    Br("bgtz"),
+                    Br("bltz"),
+                    if likely { Nop } else { Br("bgtz") },
+                ][case],
+                ("bge", false) => [
+                    Br("bgez"),
+                    Br("blez"),
+                    if likely { Always } else { Br("bgez") },
+                ][case],
+                ("blt", false) => [
+                    Br("bltz"),
+                    Br("bgtz"),
+                    if likely { Nop } else { Br("bltz") },
+                ][case],
+                ("ble", false) => [
+                    Br("blez"),
+                    Br("bgez"),
+                    if likely { Always } else { Br("blez") },
+                ][case],
+                ("bgt", true) if plain == ' ' => [NeZero, Nop, NeZero][case],
+                ("bge", true) if plain == ' ' => [Always, EqZero, Always][case],
+                ("blt", true) if plain == ' ' => [Nop, NeZero, Nop][case],
+                ("ble", true) if plain == ' ' => [EqZero, Always, Always][case],
+                ("bgt", true) => [NeZero, NeZero, Nop][case],
+                ("bge", true) => [EqZero, EqZero, Always][case],
+                ("blt", true) => [NeZero, NeZero, Nop][case],
+                ("ble", true) => [EqZero, EqZero, Always][case],
+                _ => return self.err("invalid operand"),
+            };
+            return match action {
+                Nop => self.emit(0, None),
+                Always => self.op("beq", vec![g(0), g(0), target]),
+                NeZero => {
+                    let r = if case == 2 { 0 } else { reg };
+                    self.op("bne", vec![g(r), g(0), target])
+                }
+                EqZero => self.op("beq", vec![g(reg), g(0), target]),
+                Br(name) => {
+                    let r = if case == 2 { 0 } else { reg };
+                    self.op(name, vec![g(r), target])
+                }
             };
         }
         // blt/bge compare a < b; bgt/ble compare b < a.
@@ -886,7 +1048,14 @@ impl Asm<'_> {
         } else {
             self.op(slt, vec![g(at), g(b), g(a)])?;
         }
-        let branch = format!("{}{l}", if matches!(kind.as_str(), "blt" | "bgt") { "bne" } else { "beq" });
+        let branch = format!(
+            "{}{l}",
+            if matches!(kind.as_str(), "blt" | "bgt") {
+                "bne"
+            } else {
+                "beq"
+            }
+        );
         if is_imm {
             self.op_raw(&branch, vec![g(at), g(0), target])
         } else {
@@ -914,10 +1083,17 @@ impl Asm<'_> {
             }
             (at, 0, true)
         };
-        let mem = |o: i128, b: u8| Operand::Mem { offset: Expr::Const(o), base: b };
+        let mem = |o: i128, b: u8| Operand::Mem {
+            offset: Expr::Const(o),
+            base: b,
+        };
         match m {
             "ulw" | "usw" => {
-                let (first, second) = if m == "ulw" { ("lwl", "lwr") } else { ("swl", "swr") };
+                let (first, second) = if m == "ulw" {
+                    ("lwl", "lwr")
+                } else {
+                    ("swl", "swr")
+                };
                 let (o1, o2) = if big { (off, off + 3) } else { (off + 3, off) };
                 let swap = m == "ulw" && !rebased && base == rt && !self.is_64bit_gpr();
                 let dest = if swap { self.at()? } else { rt };
@@ -931,8 +1107,15 @@ impl Asm<'_> {
             "ulh" | "ulhu" => {
                 let at = self.at()?;
                 let (hi, lo) = if big { (off, off + 1) } else { (off + 1, off) };
-                let (first, second) = if rebased && Some(base) == at_reg { (rt, at) } else { (at, rt) };
-                self.op(if m == "ulh" { "lb" } else { "lbu" }, vec![g(first), mem(hi, base)])?;
+                let (first, second) = if rebased && Some(base) == at_reg {
+                    (rt, at)
+                } else {
+                    (at, rt)
+                };
+                self.op(
+                    if m == "ulh" { "lb" } else { "lbu" },
+                    vec![g(first), mem(hi, base)],
+                )?;
                 self.op("lbu", vec![g(second), mem(lo, base)])?;
                 self.op("sll", vec![g(first), g(first), c(8)])?;
                 self.op("or", vec![g(rt), g(rt), g(at)])
@@ -974,8 +1157,15 @@ impl Asm<'_> {
         if !(fits_i16(off) && fits_i16(off + 4)) {
             return self.err("instruction requires a CPU feature not currently enabled");
         }
-        let (name, second) = if m == "ld" { ("lw", (*rt + 1) % 32) } else { ("sw", (*rt + 1) % 32) };
-        let mem = |o: i128| Operand::Mem { offset: Expr::Const(o), base };
+        let (name, second) = if m == "ld" {
+            ("lw", (*rt + 1) % 32)
+        } else {
+            ("sw", (*rt + 1) % 32)
+        };
+        let mem = |o: i128| Operand::Mem {
+            offset: Expr::Const(o),
+            base,
+        };
         if m == "ld" && base == *rt {
             self.op(name, vec![g(second), mem(off + 4)])?;
             self.op(name, vec![g(*rt), mem(off)])?;
@@ -996,7 +1186,8 @@ impl Asm<'_> {
         s: u8,
         rhs: &Operand,
     ) -> Result<(), AsmError> {
-        if m.starts_with('d') {
+        // LLVM silently drops the instruction before MIPS32; refuse instead.
+        if m.starts_with('d') || self.opts.arch < super::MipsArch::Mips32 {
             return self.err("instruction requires a CPU feature not currently enabled");
         }
         let at = self.at()?;
@@ -1015,7 +1206,11 @@ impl Asm<'_> {
                 self.op(second, vec![g(d), g(s), c((32 - v) % 32)])?;
             }
             Operand::Gpr(t) => {
-                let (first, second) = if left { ("srlv", "sllv") } else { ("sllv", "srlv") };
+                let (first, second) = if left {
+                    ("srlv", "sllv")
+                } else {
+                    ("sllv", "srlv")
+                };
                 self.op("subu", vec![g(at), g(0), g(*t)])?;
                 self.op(first, vec![g(at), g(s), g(at)])?;
                 self.op(second, vec![g(d), g(s), g(*t)])?;
@@ -1082,8 +1277,16 @@ impl Asm<'_> {
     pub fn float_value(&self, e: &Expr) -> Result<Option<f64>, AsmError> {
         Ok(match self.subst(e) {
             Expr::Float(bits) => Some(f64::from_bits(bits)),
-            Expr::Unary { op, value } if matches!(op, super::ast::UnaryOp::Neg | super::ast::UnaryOp::Plus) => {
-                self.float_value(&value)?.map(|v| if op == super::ast::UnaryOp::Neg { -v } else { v })
+            Expr::Unary { op, value }
+                if matches!(op, super::ast::UnaryOp::Neg | super::ast::UnaryOp::Plus) =>
+            {
+                self.float_value(&value)?.map(|v| {
+                    if op == super::ast::UnaryOp::Neg {
+                        -v
+                    } else {
+                        v
+                    }
+                })
             }
             other => self.const_value(&other)?.map(|v| v as f64),
         })
@@ -1106,12 +1309,19 @@ impl Asm<'_> {
             return self.err(format!("expected a position in 0..{}", limit - 1));
         }
         if size < 1 || size > limit || pos + size > limit {
-            return self.err(format!("expected a size in 1..{} that fits the position", limit));
+            return self.err(format!(
+                "expected a size in 1..{} that fits the position",
+                limit
+            ));
         }
         let extract = m.contains("ext");
         // (opcode funct, msb/size field, lsb field)
         let (funct, msb, lsb) = if !double {
-            (if extract { 0x00 } else { 0x04 }, if extract { size - 1 } else { pos + size - 1 }, pos)
+            (
+                if extract { 0x00 } else { 0x04 },
+                if extract { size - 1 } else { pos + size - 1 },
+                pos,
+            )
         } else if extract {
             let kind = match m {
                 "dextm" => 1,
@@ -1122,7 +1332,9 @@ impl Asm<'_> {
                 _ => 0,
             };
             match kind {
-                0 if pos < 32 && size <= 32 && m != "dextm" && m != "dextu" => (0x03, size - 1, pos),
+                0 if pos < 32 && size <= 32 && m != "dextm" && m != "dextu" => {
+                    (0x03, size - 1, pos)
+                }
                 1 if pos < 32 && size > 32 => (0x01, size - 33, pos),
                 2 if pos >= 32 && size <= 32 => (0x02, size - 1, pos - 32),
                 _ => return self.err("operands out of range for this instruction"),
@@ -1159,9 +1371,26 @@ impl Asm<'_> {
 fn has_forbidden_slot(m: &str) -> bool {
     matches!(
         m,
-        "beqzc" | "bnezc" | "blezalc" | "bgezalc" | "bgtzalc" | "bltzalc" | "blezc" | "bgezc"
-            | "bgtzc" | "bltzc" | "beqzalc" | "bnezalc" | "bgec" | "bltc" | "bgeuc" | "bltuc"
-            | "beqc" | "bnec" | "bovc" | "bnvc"
+        "beqzc"
+            | "bnezc"
+            | "blezalc"
+            | "bgezalc"
+            | "bgtzalc"
+            | "bltzalc"
+            | "blezc"
+            | "bgezc"
+            | "bgtzc"
+            | "bltzc"
+            | "beqzalc"
+            | "bnezalc"
+            | "bgec"
+            | "bltc"
+            | "bgeuc"
+            | "bltuc"
+            | "beqc"
+            | "bnec"
+            | "bovc"
+            | "bnvc"
     )
 }
 
@@ -1170,5 +1399,8 @@ fn ends_basic_block(m: &str) -> bool {
     (m.starts_with('b') && !matches!(m, "bitswap"))
         || m.starts_with('j')
         || matches!(m, "teq" | "tne" | "tge" | "tgeu" | "tlt" | "tltu")
-        || matches!(m, "eret" | "eretnc" | "deret" | "syscall" | "sdbbp" | "nal" | "wait")
+        || matches!(
+            m,
+            "eret" | "eretnc" | "deret" | "syscall" | "sdbbp" | "nal" | "wait"
+        )
 }

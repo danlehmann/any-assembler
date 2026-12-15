@@ -4,12 +4,12 @@
 //! labels before a directive/instruction, `#`/`//`/`/* ... */` comments, `$`
 //! register names and `%hi`/`%lo`/`%higher`/`%highest` operators.
 
-use crate::AsmError;
 use super::MipsArch;
 use super::ast::{
     BinaryOp, Directive, Expr, FpMode, Instruction, Label, Operand, RelocKind, SetOption,
     Statement, StatementKind, UnaryOp,
 };
+use crate::AsmError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TokenKind {
@@ -57,12 +57,16 @@ struct Token {
     column: usize,
 }
 
-pub fn parse(source: &str) -> Result<Vec<Statement>, AsmError> {
+/// Parse `source`; `n64` selects the N64 register names (`$a4`-`$a7` are
+/// `$8`-`$11`, and `$t0`-`$t7` name `$12`-`$15`, `$t4`-`$t7` being aliases).
+pub fn parse(source: &str, n64: bool) -> Result<Vec<Statement>, AsmError> {
     let tokens = lex(source)?;
     Parser {
         tokens,
+        n64,
         pos: 0,
         expression_depth: 0,
+        binary_nodes: 0,
     }
     .parse_program()
 }
@@ -193,7 +197,11 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
         {
             let text: String = chars[i..end].iter().collect();
             let value: f64 = text.parse().map_err(|_| {
-                AsmError::at(line, i - line_start + 1, format!("invalid float literal {text}"))
+                AsmError::at(
+                    line,
+                    i - line_start + 1,
+                    format!("invalid float literal {text}"),
+                )
             })?;
             tokens.push(Token {
                 kind: TokenKind::Float(value.to_bits()),
@@ -545,9 +553,13 @@ struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     expression_depth: usize,
+    binary_nodes: usize,
+    n64: bool,
 }
 
 const MAX_EXPRESSION_DEPTH: usize = 128;
+/// Most binary operators in one expression.
+const MAX_BINARY_NODES: usize = 1024;
 
 impl Parser {
     fn cur(&self) -> &Token {
@@ -733,18 +745,20 @@ impl Parser {
             }
             ".align" | ".p2align" => {
                 let power = self.parse_expr()?;
-                let fill = self.parse_optional_fill()?;
-                Ok(Directive::Align { power, fill })
+                let (fill, max) = self.parse_optional_fill()?;
+                Ok(Directive::Align { power, fill, max })
             }
             ".balign" => {
                 let alignment = self.parse_expr()?;
-                let fill = self.parse_optional_fill()?;
-                Ok(Directive::Balign { alignment, fill })
+                let (fill, max) = self.parse_optional_fill()?;
+                Ok(Directive::Balign {
+                    alignment,
+                    fill,
+                    max,
+                })
             }
             ".byte" => Ok(Directive::Byte(self.parse_expr_list()?)),
-            ".short" | ".hword" | ".2byte" => {
-                Ok(Directive::Short(self.parse_expr_list()?))
-            }
+            ".short" | ".hword" | ".2byte" => Ok(Directive::Short(self.parse_expr_list()?)),
             ".word" | ".long" | ".4byte" | ".int" => Ok(Directive::Word(self.parse_expr_list()?)),
             ".dword" | ".quad" | ".8byte" => Ok(Directive::Dword(self.parse_expr_list()?)),
             ".float" | ".single" => Ok(Directive::Float(self.parse_expr_list()?)),
@@ -772,12 +786,22 @@ impl Parser {
                 };
                 Ok(Directive::Fill { count, size, value })
             }
+            ".rept" => Ok(Directive::Rept(self.parse_expr()?)),
+            ".endr" => Ok(Directive::Endr),
             ".ascii" => Ok(Directive::Ascii(self.parse_string_list()?)),
             ".asciz" | ".string" => Ok(Directive::Asciz(self.parse_string_list()?)),
             ".equ" | ".equiv" => self.parse_equ(),
             ".set" => {
                 // `.set sym, expr` defines a symbol; `.set option` changes state.
-                if matches!(self.cur().kind, TokenKind::Ident(_))
+                let option_with_value = matches!(
+                    &self.cur().kind,
+                    TokenKind::Ident(name) if matches!(name.as_str(), "at" | "fp" | "arch")
+                ) && matches!(
+                    self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                    Some(TokenKind::Eq)
+                );
+                if !option_with_value
+                    && matches!(self.cur().kind, TokenKind::Ident(_))
                     && matches!(
                         self.tokens.get(self.pos + 1).map(|t| &t.kind),
                         Some(TokenKind::Comma) | Some(TokenKind::Eq)
@@ -790,7 +814,7 @@ impl Parser {
             ".module" => self.parse_set(&directive, "module"),
             ".type" | ".size" | ".file" | ".ident" | ".end" | ".ent" | ".frame" | ".mask"
             | ".fmask" | ".extern" | ".local" | ".hidden" | ".protected" | ".nan" | ".abicalls"
-            | ".previous" | ".loc" | ".cfi_startproc" | ".cfi_endproc" | ".weakref" => {
+            | ".loc" | ".cfi_startproc" | ".cfi_endproc" => {
                 self.skip_to_end_of_statement();
                 Ok(Directive::Ignored)
             }
@@ -856,7 +880,7 @@ impl Parser {
                     let line = self.line();
                     let column = self.column();
                     match self.advance().kind {
-                        TokenKind::Ident(name) => match parse_gpr(&name) {
+                        TokenKind::Ident(name) => match parse_gpr(&name, self.n64) {
                             Some(reg) => SetOption::At(Some(reg)),
                             None => {
                                 return Err(AsmError::at(line, column, "expected register"));
@@ -907,16 +931,20 @@ impl Parser {
                 match MipsArch::parse(&name) {
                     Some(arch) => SetOption::Arch(arch),
                     None => {
-                        return Err(AsmError::at(token.line, token.column, "unknown architecture"));
+                        return Err(AsmError::at(
+                            token.line,
+                            token.column,
+                            "unknown architecture",
+                        ));
                     }
                 }
             }
             "nomips16" | "nomicromips" | "nodsp" | "nodspr2" | "nodspr3" | "nomsa" | "nomt"
             | "nomips3d" | "nomxu" | "noginv" | "nocrc" | "novirt" | "noxpa" | "nosmartmips"
-            | "nogp64" | "hardfloat" | "softfloat" | "nooddspreg" | "oddspreg" | "gp32"
-            | "gp64" | "singlefloat" | "doublefloat" => SetOption::Ignored,
+            | "hardfloat" | "oddspreg" | "doublefloat" => SetOption::Ignored,
             "mips16" | "micromips" | "dsp" | "dspr2" | "dspr3" | "msa" | "mt" | "mips3d"
-            | "mxu" | "ginv" | "crc" | "virt" | "xpa" | "smartmips" | "eva" | "cnmips" => {
+            | "mxu" | "ginv" | "crc" | "virt" | "xpa" | "smartmips" | "eva" | "cnmips"
+            | "softfloat" | "singlefloat" | "nooddspreg" | "gp32" | "gp64" | "nogp64" => {
                 return unsupported("(unimplemented ISA extension) option");
             }
             other => match MipsArch::parse(other) {
@@ -927,17 +955,22 @@ impl Parser {
         self.skip_to_end_of_statement();
         Ok(Directive::Set(option))
     }
-    fn parse_optional_fill(&mut self) -> Result<Option<Expr>, AsmError> {
-        if self.eat_comma() {
-            let fill = self.parse_expr()?;
-            // A third argument (maximum padding) is accepted and ignored.
-            if self.eat_comma() {
-                let _ = self.parse_expr()?;
-            }
-            Ok(Some(fill))
-        } else {
-            Ok(None)
+    /// `[, fill] [, max-skip]`; the fill may be left empty (`, , 2`).
+    fn parse_optional_fill(&mut self) -> Result<(Option<Expr>, Option<Expr>), AsmError> {
+        if !self.eat_comma() {
+            return Ok((None, None));
         }
+        let fill = if self.cur().kind == TokenKind::Comma {
+            None
+        } else {
+            Some(self.parse_expr()?)
+        };
+        let max = if self.eat_comma() {
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+        Ok((fill, max))
     }
 
     fn parse_expr_list(&mut self) -> Result<Vec<Expr>, AsmError> {
@@ -994,7 +1027,7 @@ impl Parser {
 
     fn parse_operand(&mut self) -> Result<Operand, AsmError> {
         if let TokenKind::Ident(name) = &self.cur().kind
-            && let Some(operand) = parse_register(name)
+            && let Some(operand) = parse_register(name, self.n64)
         {
             self.advance();
             if let Operand::Gpr(index) = operand
@@ -1035,7 +1068,7 @@ impl Parser {
         let line = self.line();
         let column = self.column();
         match self.advance().kind {
-            TokenKind::Ident(name) => parse_gpr(&name).ok_or_else(|| {
+            TokenKind::Ident(name) => parse_gpr(&name, self.n64).ok_or_else(|| {
                 AsmError::at(line, column, format!("expected register, got `{name}`"))
             }),
             other => Err(AsmError::at(
@@ -1057,7 +1090,7 @@ impl Parser {
         else {
             return false;
         };
-        parse_gpr(name).is_some()
+        parse_gpr(name, self.n64).is_some()
             && matches!(
                 self.tokens.get(self.pos + 2).map(|token| &token.kind),
                 Some(TokenKind::RParen)
@@ -1104,7 +1137,22 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Result<Expr, AsmError> {
+        if self.expression_depth == 0 {
+            self.binary_nodes = 0;
+        }
         self.parse_logical_or()
+    }
+
+    /// Left-associative chains build deep trees without parser recursion;
+    /// bound them so later passes (and `Drop`) cannot overflow the stack.
+    fn count_binary_node(&mut self) -> Result<(), AsmError> {
+        self.binary_nodes += 1;
+        if self.binary_nodes > MAX_BINARY_NODES {
+            return Err(self.error(format!(
+                "expression has more than {MAX_BINARY_NODES} operators"
+            )));
+        }
+        Ok(())
     }
 
     fn parse_logical_or(&mut self) -> Result<Expr, AsmError> {
@@ -1112,6 +1160,7 @@ impl Parser {
         while self.cur().kind == TokenKind::LogicalOr {
             self.advance();
             let rhs = self.parse_logical_and()?;
+            self.count_binary_node()?;
             lhs = Expr::Binary {
                 op: BinaryOp::LogicalOr,
                 lhs: Box::new(lhs),
@@ -1126,6 +1175,7 @@ impl Parser {
         while self.cur().kind == TokenKind::LogicalAnd {
             self.advance();
             let rhs = self.parse_relational()?;
+            self.count_binary_node()?;
             lhs = Expr::Binary {
                 op: BinaryOp::LogicalAnd,
                 lhs: Box::new(lhs),
@@ -1151,6 +1201,7 @@ impl Parser {
             };
             self.advance();
             let rhs = self.parse_additive()?;
+            self.count_binary_node()?;
             lhs = Expr::Binary {
                 op,
                 lhs: Box::new(lhs),
@@ -1170,6 +1221,7 @@ impl Parser {
             };
             self.advance();
             let rhs = self.parse_bitwise()?;
+            self.count_binary_node()?;
             lhs = Expr::Binary {
                 op,
                 lhs: Box::new(lhs),
@@ -1192,6 +1244,7 @@ impl Parser {
             };
             self.advance();
             let rhs = self.parse_mul_shift()?;
+            self.count_binary_node()?;
             lhs = Expr::Binary {
                 op,
                 lhs: Box::new(lhs),
@@ -1214,6 +1267,7 @@ impl Parser {
             };
             self.advance();
             let rhs = self.parse_unary()?;
+            self.count_binary_node()?;
             lhs = Expr::Binary {
                 op,
                 lhs: Box::new(lhs),
@@ -1334,7 +1388,7 @@ impl Parser {
 }
 
 /// Map a general register name (`$4`, `$a0`, `$fp`, ...) to its number.
-pub fn parse_gpr(name: &str) -> Option<u8> {
+pub fn parse_gpr(name: &str, n64: bool) -> Option<u8> {
     let lower = name.strip_prefix('$')?.to_ascii_lowercase();
     if let Some(first) = lower.chars().next()
         && first.is_ascii_digit()
@@ -1351,6 +1405,9 @@ pub fn parse_gpr(name: &str) -> Option<u8> {
         "a1" => 5,
         "a2" => 6,
         "a3" => 7,
+        "a4" | "a5" | "a6" | "a7" if n64 => 8 + (lower.as_bytes()[1] - b'4'),
+        "t0" | "t1" | "t2" | "t3" if n64 => 12 + (lower.as_bytes()[1] - b'0'),
+        "t4" | "t5" | "t6" | "t7" if n64 => 12 + (lower.as_bytes()[1] - b'4'),
         "t0" => 8,
         "t1" => 9,
         "t2" => 10,
@@ -1382,8 +1439,8 @@ pub fn parse_gpr(name: &str) -> Option<u8> {
 
 /// Map a register operand name to an operand: GPR, FPR (`$f0`), condition
 /// code (`$fcc0`) or DSP accumulator (`$ac0`).
-pub fn parse_register(name: &str) -> Option<Operand> {
-    if let Some(reg) = parse_gpr(name) {
+pub fn parse_register(name: &str, n64: bool) -> Option<Operand> {
+    if let Some(reg) = parse_gpr(name, n64) {
         return Some(Operand::Gpr(reg));
     }
     let lower = name.strip_prefix('$')?.to_ascii_lowercase();
