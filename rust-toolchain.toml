@@ -1,0 +1,12 @@
+# The reference tests compare against the LLVM inside rustc, whose output
+# changes between releases, so local runs and CI use the same toolchain.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt", "llvm-tools-preview"]
+targets = [
+    "thumbv7em-none-eabi",
+    "armv7a-none-eabi",
+    "armv7r-none-eabi",
+    "riscv32imac-unknown-none-elf",
+    "riscv64imac-unknown-none-elf",
+]

@@ -1006,11 +1006,11 @@ fn handle_directive_pass2(
         }
         Directive::Fill { count, size, value } => {
             let sec = &mut state.sections[state.current_section];
-            // As in LLVM, the value is a 32-bit word; larger sizes are
-            // zero-extended.
-            let word = u64::from(*value as u32).to_le_bytes();
+            // As in LLVM, each copy is the low `size` bytes of the 64-bit
+            // value.
+            let bytes = value.to_le_bytes();
             for _ in 0..*count {
-                sec.data.extend_from_slice(&word[..*size as usize]);
+                sec.data.extend_from_slice(&bytes[..*size as usize]);
             }
             sec.offset += count * size;
         }

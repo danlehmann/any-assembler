@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup component add rustfmt
+      - run: rustup toolchain install
       - run: cargo fmt --check
 
   clippy:
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup component add clippy
+      - run: rustup toolchain install
       - run: cargo clippy --all-targets -- -D warnings
 
   test:
@@ -31,11 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The reference tests assemble with rustc's LLVM and link with rust-lld.
-      - name: Install reference Rust targets
-        run: |
-          rustup target add \
-            thumbv7em-none-eabi armv7a-none-eabi armv7r-none-eabi \
-            riscv32imac-unknown-none-elf riscv64imac-unknown-none-elf
-          rustup component add llvm-tools-preview
+      # rust-toolchain.toml pins the toolchain and lists the targets and
+      # llvm-tools the reference tests need (they compare against rustc's LLVM).
+      - run: rustup toolchain install
       - run: cargo test
