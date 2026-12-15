@@ -28,44 +28,12 @@ fn llvm_target(march: &str) -> LlvmTarget {
     }
 }
 
-fn is_instruction_line(line: &str) -> bool {
-    let trimmed = line.trim();
-    if trimmed.is_empty()
-        || trimmed.starts_with('#')
-        || trimmed.starts_with('.')
-        || trimmed.starts_with('@')
-    {
-        return false;
-    }
-    let first = trimmed.split_whitespace().next().unwrap_or("");
-    if first.ends_with(':') {
-        return false;
-    }
-    !first.is_empty()
-}
-
+/// The reference target is always an IMAC one, so the snippet sets the
+/// compression state the target under test implies; like this assembler,
+/// LLVM then compresses whatever it can.
 fn llvm_asm_source(source: &str, c_enabled: bool) -> String {
-    let remapped = remap_text_section(source);
-    if !c_enabled {
-        return format!(".option norvc\n{remapped}");
-    }
-
-    // `rv32imac`/`rv64imac` make LLVM compress ordinary instructions.  Disable
-    // compression around every explicit non-`c.*` instruction so only the
-    // mnemonics under test determine the width.
-    let mut result = String::from(".option rvc\n");
-    for line in remapped.lines() {
-        if is_instruction_line(line) && !line.trim().starts_with("c.") {
-            result.push_str(".option norvc\n");
-            result.push_str(line);
-            result.push('\n');
-            result.push_str(".option rvc\n");
-        } else {
-            result.push_str(line);
-            result.push('\n');
-        }
-    }
-    result
+    let option = if c_enabled { "rvc" } else { "norvc" };
+    format!(".option {option}\n{}", remap_text_section(source))
 }
 
 /// LLVM's bytes for `source`, with `.text` linked at `base`.
@@ -2279,4 +2247,99 @@ fn llvm_lexical_conventions() {
         ".text\n.option arch, rv32i2p1_m2p0\nmul a0, a0, a1\n",
         "rv32i",
     );
+}
+
+#[test]
+fn ordinary_instructions_are_compressed_like_llvm() {
+    let common = r#"
+.text
+addi sp, sp, 16
+addi sp, sp, 32
+addi sp, sp, 0
+addi a0, a0, 0
+addi a0, zero, 0
+addi zero, zero, 0
+addi a0, a1, 0
+addi s0, sp, 4
+add a0, a0, a1
+add a0, a1, a0
+add a0, zero, a1
+add a0, a0, zero
+and a0, a1, a0
+or a0, a0, a1
+xor a0, a1, a0
+sub a0, a1, a0
+sub a0, a0, a1
+lui a0, 1
+lui a0, 0
+lui sp, 1
+lui a0, 0xfffff
+slli a0, a0, 0
+slli a0, a0, 3
+srli a0, a0, 3
+srai s1, s1, 1
+andi a0, a0, -1
+andi a0, a0, 0
+lw a0, 4(a1)
+lw a0, 4(sp)
+lw zero, 4(sp)
+lw a0, 128(a1)
+sw a0, 0(a1)
+sw a0, 252(sp)
+jalr zero, 0(a0)
+jalr ra, 0(a0)
+jalr ra, 4(a0)
+ebreak
+ecall
+li a0, 5
+li a0, 0x12345
+li a0, -1
+mv a0, a1
+not a0, a1
+nop
+ret
+unimp
+.equ K, 5
+addi a0, a0, K
+addi a0, a0, %lo(K)
+lui a0, %hi(K)
+1:
+beqz a0, 1b
+bnez s1, 1b
+beq zero, s1, 1b
+bne a0, zero, 1b
+beqz a6, 1b
+j 1b
+"#;
+    check_raw(common, "rv32imac");
+    check_raw(&format!("{common}jal 1b\n"), "rv32imac");
+    check_raw(
+        &format!(
+            "{common}addiw a0, a0, 0\naddiw a0, zero, 1\naddw a0, a1, a0\nsubw a0, a0, a1\n\
+             ld a0, 8(a1)\nld a0, 8(sp)\nsd a0, 8(sp)\nslli a0, a0, 40\nli a0, 0x123456789\n\
+             sext.w a0, a0\nnegw a0, a0\njal 1b\n"
+        ),
+        "rv64imac",
+    );
+    // Branches start compressed and relax as targets move out of range.
+    check_raw(
+        ".text\nbeqz a0, 1f\nj 1f\n.space 252\n1: nop\nbeqz a0, 2f\n.space 0x1000\n2: nop\n",
+        "rv32imac",
+    );
+}
+
+#[test]
+fn compression_can_be_turned_off() {
+    // `.option norvc` (or a target without C) keeps every instruction
+    // 32 bits wide; `.option push`/`pop` scopes it.
+    let source = ".text\naddi a0, a0, 1\n.option push\n.option norvc\naddi a0, a0, 1\n\
+                  .option pop\naddi a0, a0, 1\n";
+    let output = assemble(source, &config("rv32imac", 0)).unwrap();
+    assert_eq!(
+        output.text_bytes(),
+        [0x05, 0x05, 0x13, 0x05, 0x15, 0x00, 0x05, 0x05]
+    );
+    let output = assemble(".text\naddi a0, a0, 1\n", &config("rv32ima", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x13, 0x05, 0x15, 0x00]);
+    check_raw(source, "rv32imac");
 }

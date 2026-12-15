@@ -3,17 +3,17 @@
 //! The backend covers the base integer ISA (RV32I/RV64I), the M
 //! (multiply/divide, or its Zmmul subset), A (atomics), Zicsr and Zifencei
 //! extensions, explicit `c.*` compressed instructions (C/Zca), and the common
-//! standard pseudo-instructions.  Ordinary instructions are never compressed
-//! automatically.  Floating-point (F/D) and vector instructions are out of
+//! standard pseudo-instructions.  Floating-point (F/D) and vector instructions are out of
 //! scope, and ISA strings naming other extensions are rejected.
 //!
 //! The reference for encodings is LLVM's integrated assembler: `li` and
 //! `la`/`lla` of constants use LLVM's constant-materialization sequences,
 //! out-of-range branches are relaxed the way LLVM relaxes them, and literals
-//! and expressions follow LLVM's syntax.  Known differences:
+//! and expressions follow LLVM's syntax.  With the C (or Zca) extension
+//! enabled, every instruction with a 16-bit form is compressed, as LLVM does;
+//! `.option norvc` (scoped with `.option push`/`.option pop`) or a target
+//! without C turns this off.  Known differences:
 //!
-//! * Ordinary instructions are never compressed automatically, even with the
-//!   C extension; only explicit `c.*` mnemonics produce 16-bit encodings.
 //! * Some forms LLVM rejects are accepted, such as `.` in `li` and `call`
 //!   of symbol arithmetic.
 //! * `%hi` of a value that RV64 `lui`/`auipc` cannot materialise is an

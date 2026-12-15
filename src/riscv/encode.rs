@@ -11,8 +11,8 @@ use crate::target::{Extensions, RiscVTarget, Xlen};
 use crate::{AsmConfig, AsmError, AsmOutput, Section, Symbol};
 
 use super::ast::{
-    BinaryOp, Directive, Expr, Instruction, Label, Operand, RelocKind, Statement, StatementKind,
-    UnaryOp,
+    BinaryOp, Directive, Expr, Instruction, Label, Operand, Reg, RelocKind, Statement,
+    StatementKind, UnaryOp,
 };
 
 /// Width of an uncompressed RISC-V instruction.
@@ -1249,6 +1249,167 @@ fn instruction_size(
     line: usize,
     column: usize,
 ) -> Result<u64, AsmError> {
+    let compressing = layout.options.c_enabled();
+    if compressing
+        && let Some(branch) = auto_compressed_branch(instruction, layout, order, target.xlen)
+    {
+        let level = layout.relax.get(&order).copied().unwrap_or(0);
+        return Ok(compressed_branch_size(&branch.mnemonic, level));
+    }
+    let size = raw_instruction_size(
+        instruction,
+        layout,
+        target,
+        section,
+        address,
+        order,
+        line,
+        column,
+    )?;
+    if compressing
+        && !is_compressed_mnemonic(&instruction.mnemonic)
+        && instruction.mnemonic != "unimp"
+        && compressible_operands(instruction, layout, order)
+    {
+        // Size the instruction as it will be emitted: each word of its
+        // expansion that has a compressed form takes two bytes.
+        let mut records = HashMap::new();
+        let mut last_pcrel = HashMap::new();
+        let mut encoder = Encoder {
+            layout,
+            target,
+            section,
+            extensions: layout.options.extensions,
+            pc: address,
+            order,
+            expected_size: size,
+            line,
+            column,
+            records: &mut records,
+            last_pcrel: &mut last_pcrel,
+            relax_level: 0,
+            relax_request: false,
+        };
+        if let Ok(words) = encoder.encode_uncompressed(instruction, address) {
+            return Ok(words
+                .into_iter()
+                .map(|word| {
+                    if encoder.compress_word(word).is_some() {
+                        C_INSN_SIZE
+                    } else {
+                        INSN_SIZE
+                    }
+                })
+                .sum());
+        }
+    }
+    Ok(size)
+}
+
+/// Size of a compressible branch or jump at a relaxation level: the
+/// 16-bit form, then the 32-bit one, then (for a conditional branch) an
+/// inverted 16-bit branch over a `jal`.
+fn compressed_branch_size(mnemonic: &str, level: u8) -> u64 {
+    match (mnemonic, level) {
+        (_, 0) => C_INSN_SIZE,
+        ("c.beqz" | "c.bnez", 2..) => C_INSN_SIZE + INSN_SIZE,
+        _ => INSN_SIZE,
+    }
+}
+
+/// The 16-bit branch or jump LLVM emits (and relaxes as needed) for a
+/// branch or jump to a label when compression is enabled.
+fn auto_compressed_branch(
+    instruction: &Instruction,
+    layout: &Layout,
+    order: usize,
+    xlen: Xlen,
+) -> Option<Instruction> {
+    let compressed_reg = |reg: &Reg| (8..=15).contains(&reg.0);
+    let (mnemonic, operands): (&str, Vec<Operand>) = match (
+        instruction.mnemonic.as_str(),
+        instruction.operands.as_slice(),
+    ) {
+        ("j", [target]) => ("c.j", vec![target.clone()]),
+        ("jal", [target]) if xlen == Xlen::X32 => ("c.jal", vec![target.clone()]),
+        ("jal", [Operand::Reg(Reg(0)), target]) => ("c.j", vec![target.clone()]),
+        ("jal", [Operand::Reg(Reg(1)), target]) if xlen == Xlen::X32 => {
+            ("c.jal", vec![target.clone()])
+        }
+        ("beqz" | "bnez", [Operand::Reg(reg), target]) if compressed_reg(reg) => (
+            if instruction.mnemonic == "beqz" {
+                "c.beqz"
+            } else {
+                "c.bnez"
+            },
+            vec![Operand::Reg(*reg), target.clone()],
+        ),
+        ("beq" | "bne", [Operand::Reg(reg), Operand::Reg(Reg(0)), target])
+        | ("beq" | "bne", [Operand::Reg(Reg(0)), Operand::Reg(reg), target])
+            if compressed_reg(reg) =>
+        {
+            (
+                if instruction.mnemonic == "beq" {
+                    "c.beqz"
+                } else {
+                    "c.bnez"
+                },
+                vec![Operand::Reg(*reg), target.clone()],
+            )
+        }
+        _ => return None,
+    };
+    let Some(Operand::Expr(target)) = operands.last() else {
+        return None;
+    };
+    if !expr_is_address(target, layout, order, &mut Vec::new()) {
+        return None;
+    }
+    Some(Instruction {
+        mnemonic: mnemonic.to_string(),
+        operands,
+    })
+}
+
+/// Whether every immediate is a constant when the instruction is parsed,
+/// which is when LLVM compresses it.  Labels, `.`, relocation operators and
+/// symbols not yet defined as constants leave the instruction uncompressed.
+fn compressible_operands(instruction: &Instruction, layout: &Layout, order: usize) -> bool {
+    fn constant(expr: &Expr, layout: &Layout, order: usize) -> bool {
+        match expr {
+            Expr::Const(_) => true,
+            Expr::CurrentLocation | Expr::Local { .. } | Expr::Reloc { .. } => false,
+            Expr::Symbol(name) => {
+                !layout.labels.contains_key(name)
+                    && layout
+                        .equs
+                        .get(name)
+                        .is_some_and(|defs| defs.iter().any(|def| def.order < order))
+                    && expr_location(expr, layout, order, &mut Vec::new()) == ExprLocation::Constant
+            }
+            Expr::Unary { value, .. } => constant(value, layout, order),
+            Expr::Binary { lhs, rhs, .. } => {
+                constant(lhs, layout, order) && constant(rhs, layout, order)
+            }
+        }
+    }
+    instruction.operands.iter().all(|operand| match operand {
+        Operand::Reg(_) => true,
+        Operand::Expr(expr) | Operand::Mem { offset: expr, .. } => constant(expr, layout, order),
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn raw_instruction_size(
+    instruction: &Instruction,
+    layout: &Layout,
+    target: RiscVTarget,
+    section: usize,
+    address: u64,
+    order: usize,
+    line: usize,
+    column: usize,
+) -> Result<u64, AsmError> {
     if let Some(level) = layout.relax.get(&order) {
         match instruction.mnemonic.as_str() {
             "beq" | "bne" | "blt" | "bge" | "bltu" | "bgeu" | "beqz" | "bnez" | "blez" | "bgez"
@@ -2022,6 +2183,13 @@ impl Encoder<'_> {
     }
 
     fn encode_bytes(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u8>, AsmError> {
+        let compressing = self.extensions.has_compressed();
+        if compressing
+            && let Some(branch) =
+                auto_compressed_branch(instruction, self.layout, self.order, self.target.xlen)
+        {
+            return self.encode_bytes(&branch, pc);
+        }
         if self.relax_level > 0
             && let Some(bytes) = self.encode_relaxed(instruction, pc)?
         {
@@ -2043,11 +2211,154 @@ impl Encoder<'_> {
             }
             return Ok(0xc000_1073u32.to_le_bytes().to_vec());
         }
-        Ok(self
-            .encode_uncompressed(instruction, pc)?
-            .into_iter()
-            .flat_map(u32::to_le_bytes)
-            .collect())
+        let words = self.encode_uncompressed(instruction, pc)?;
+        let compress = compressing && compressible_operands(instruction, self.layout, self.order);
+        let mut bytes = Vec::with_capacity(words.len() * 4);
+        for word in words {
+            match compress.then(|| self.compress_word(word)).flatten() {
+                Some(halfword) => bytes.extend_from_slice(&halfword.to_le_bytes()),
+                None => bytes.extend_from_slice(&word.to_le_bytes()),
+            }
+        }
+        Ok(bytes)
+    }
+
+    /// The 16-bit encoding LLVM's compression patterns give a 32-bit
+    /// instruction word, if any.
+    fn compress_word(&mut self, word: u32) -> Option<u16> {
+        let opcode = word & 0x7f;
+        let rd = ((word >> 7) & 31) as u8;
+        let funct3 = (word >> 12) & 7;
+        let rs1 = ((word >> 15) & 31) as u8;
+        let rs2 = ((word >> 20) & 31) as u8;
+        let funct7 = word >> 25;
+        let imm_i = i128::from((word as i32) >> 20);
+        let imm_s = i128::from((((word & 0xfe00_0000) as i32) >> 20) | ((word >> 7) & 31) as i32);
+        let shamt = i128::from((word >> 20) & 0x3f);
+        let rv64 = self.target.xlen == Xlen::X64;
+        let c = |r: u8| (8..=15).contains(&r);
+        let reg = |r: u8| Operand::Reg(Reg(r));
+        let imm = |v: i128| Operand::Expr(Expr::Const(v));
+        let mem = |base: u8, offset: i128| Operand::Mem {
+            base: Reg(base),
+            offset: Expr::Const(offset),
+        };
+        let simm6 = |v: i128| (-32..=31).contains(&v);
+        let fits = |v: i128, max: i128, scale: i128| (0..=max).contains(&v) && v % scale == 0;
+        let (mnemonic, operands): (&str, Vec<Operand>) = match (opcode, funct3, funct7) {
+            (0x13, 0, _) => {
+                if rd == 0 && rs1 == 0 && imm_i == 0 {
+                    ("c.nop", vec![])
+                } else if c(rd) && rs1 == 2 && imm_i != 0 && fits(imm_i, 1020, 4) {
+                    ("c.addi4spn", vec![reg(rd), reg(2), imm(imm_i)])
+                } else if rd != 0 && rs1 == 0 && simm6(imm_i) {
+                    ("c.li", vec![reg(rd), imm(imm_i)])
+                } else if rd != 0 && rd == rs1 && imm_i != 0 && simm6(imm_i) {
+                    ("c.addi", vec![reg(rd), imm(imm_i)])
+                } else if rd == 2
+                    && rs1 == 2
+                    && imm_i != 0
+                    && imm_i % 16 == 0
+                    && (-512..=496).contains(&imm_i)
+                {
+                    ("c.addi16sp", vec![reg(2), imm(imm_i)])
+                } else if rd != 0 && rs1 != 0 && imm_i == 0 {
+                    ("c.mv", vec![reg(rd), reg(rs1)])
+                } else {
+                    return None;
+                }
+            }
+            (0x1b, 0, _) if rv64 && rd != 0 && rs1 == 0 && simm6(imm_i) => {
+                ("c.li", vec![reg(rd), imm(imm_i)])
+            }
+            (0x1b, 0, _) if rv64 && rd != 0 && rd == rs1 && simm6(imm_i) => {
+                ("c.addiw", vec![reg(rd), imm(imm_i)])
+            }
+            (0x37, _, _) => {
+                let upper = i128::from(word >> 12);
+                if rd == 0 || rd == 2 || !((1..=31).contains(&upper) || upper >= 0xfffe0) {
+                    return None;
+                }
+                ("c.lui", vec![reg(rd), imm(upper)])
+            }
+            (0x13, 1, _) if rd != 0 && rd == rs1 && shamt != 0 && (rv64 || shamt < 32) => {
+                ("c.slli", vec![reg(rd), imm(shamt)])
+            }
+            (0x13, 5, f) if c(rd) && rd == rs1 && shamt != 0 && (rv64 || shamt < 32) => {
+                let name = if f & 0x20 != 0 { "c.srai" } else { "c.srli" };
+                (name, vec![reg(rd), imm(shamt)])
+            }
+            (0x13, 7, _) if c(rd) && rd == rs1 && simm6(imm_i) => {
+                ("c.andi", vec![reg(rd), imm(imm_i)])
+            }
+            (0x33, 0, 0) => {
+                if rd != 0 && rs1 == 0 && rs2 != 0 {
+                    ("c.mv", vec![reg(rd), reg(rs2)])
+                } else if rd != 0 && rs2 == 0 && rs1 != 0 {
+                    ("c.mv", vec![reg(rd), reg(rs1)])
+                } else if rd != 0 && rd == rs1 && rs2 != 0 {
+                    ("c.add", vec![reg(rd), reg(rs2)])
+                } else if rd != 0 && rd == rs2 && rs1 != 0 {
+                    ("c.add", vec![reg(rd), reg(rs1)])
+                } else {
+                    return None;
+                }
+            }
+            (0x33, 0, 0x20) if c(rd) && rd == rs1 && c(rs2) => ("c.sub", vec![reg(rd), reg(rs2)]),
+            (0x33, 4 | 6 | 7, 0) | (0x3b, 0, 0) => {
+                let name = match (opcode, funct3) {
+                    (0x33, 4) => "c.xor",
+                    (0x33, 6) => "c.or",
+                    (0x33, 7) => "c.and",
+                    _ if rv64 => "c.addw",
+                    _ => return None,
+                };
+                if c(rd) && rd == rs1 && c(rs2) {
+                    (name, vec![reg(rd), reg(rs2)])
+                } else if c(rd) && rd == rs2 && c(rs1) {
+                    (name, vec![reg(rd), reg(rs1)])
+                } else {
+                    return None;
+                }
+            }
+            (0x3b, 0, 0x20) if rv64 && c(rd) && rd == rs1 && c(rs2) => {
+                ("c.subw", vec![reg(rd), reg(rs2)])
+            }
+            (0x03, 2, _) if c(rd) && c(rs1) && fits(imm_i, 124, 4) => {
+                ("c.lw", vec![reg(rd), mem(rs1, imm_i)])
+            }
+            (0x03, 2, _) if rd != 0 && rs1 == 2 && fits(imm_i, 252, 4) => {
+                ("c.lwsp", vec![reg(rd), mem(2, imm_i)])
+            }
+            (0x03, 3, _) if rv64 && c(rd) && c(rs1) && fits(imm_i, 248, 8) => {
+                ("c.ld", vec![reg(rd), mem(rs1, imm_i)])
+            }
+            (0x03, 3, _) if rv64 && rd != 0 && rs1 == 2 && fits(imm_i, 504, 8) => {
+                ("c.ldsp", vec![reg(rd), mem(2, imm_i)])
+            }
+            (0x23, 2, _) if c(rs2) && c(rs1) && fits(imm_s, 124, 4) => {
+                ("c.sw", vec![reg(rs2), mem(rs1, imm_s)])
+            }
+            (0x23, 2, _) if rs1 == 2 && fits(imm_s, 252, 4) => {
+                ("c.swsp", vec![reg(rs2), mem(2, imm_s)])
+            }
+            (0x23, 3, _) if rv64 && c(rs2) && c(rs1) && fits(imm_s, 248, 8) => {
+                ("c.sd", vec![reg(rs2), mem(rs1, imm_s)])
+            }
+            (0x23, 3, _) if rv64 && rs1 == 2 && fits(imm_s, 504, 8) => {
+                ("c.sdsp", vec![reg(rs2), mem(2, imm_s)])
+            }
+            (0x67, 0, _) if imm_i == 0 && rs1 != 0 && rd <= 1 => {
+                (if rd == 0 { "c.jr" } else { "c.jalr" }, vec![reg(rs1)])
+            }
+            _ if word == 0x0010_0073 => ("c.ebreak", vec![]),
+            _ => return None,
+        };
+        let instruction = Instruction {
+            mnemonic: mnemonic.to_string(),
+            operands,
+        };
+        self.encode_compressed(&instruction, self.pc).ok()
     }
 
     fn encode_compressed(&mut self, instruction: &Instruction, pc: u64) -> Result<u16, AsmError> {
