@@ -190,16 +190,6 @@ impl<'a> Cur<'a> {
         }
     }
 
-    fn eat_str(&mut self, s: &str) -> bool {
-        self.ws();
-        if self.s[self.pos..].starts_with(s) {
-            self.pos += s.len();
-            true
-        } else {
-            false
-        }
-    }
-
     fn ident(&mut self) -> Option<&'a str> {
         self.ws();
         let start = self.pos;
@@ -221,6 +211,37 @@ impl<'a> Cur<'a> {
     fn binop(&mut self) -> Option<(BinOp, usize, usize)> {
         self.ws();
         let rest = &self.s[self.pos..];
+        if self.intel {
+            // Intel operator keywords and precedences.
+            for (kw, op, prec) in [
+                ("shl", BinOp::Shl, 4),
+                ("shr", BinOp::Shr, 4),
+                ("and", BinOp::And, 3),
+                ("xor", BinOp::Xor, 2),
+                ("or", BinOp::Or, 1),
+                ("mod", BinOp::Mod, 6),
+            ] {
+                if rest.len() >= kw.len()
+                    && rest[..kw.len()].eq_ignore_ascii_case(kw)
+                    && !rest.as_bytes().get(kw.len()).is_some_and(|b| is_ident(*b))
+                {
+                    return Some((op, prec, kw.len()));
+                }
+            }
+            let sym = |op: BinOp, prec: usize, len: usize| Some((op, prec, len));
+            return match rest.as_bytes().first() {
+                Some(b'*') => sym(BinOp::Mul, 6, 1),
+                Some(b'/') => sym(BinOp::Div, 6, 1),
+                Some(b'+') => sym(BinOp::Add, 5, 1),
+                Some(b'-') => sym(BinOp::Sub, 5, 1),
+                Some(b'&') if !rest.starts_with("&&") => sym(BinOp::And, 3, 1),
+                Some(b'|') if !rest.starts_with("||") => sym(BinOp::Or, 1, 1),
+                Some(b'^') => sym(BinOp::Xor, 2, 1),
+                Some(b'<') if rest.starts_with("<<") => sym(BinOp::Shl, 4, 2),
+                Some(b'>') if rest.starts_with(">>") => sym(BinOp::Shr, 4, 2),
+                _ => None,
+            };
+        }
         let two = |t: &str| rest.starts_with(t);
         Some(if two("||") {
             (BinOp::LOr, 1, 2)
@@ -383,10 +404,11 @@ impl<'a> Cur<'a> {
                 && dir == b'b'
                 && digits.len() > 1
                 && digits.bytes().all(|d| d == b'0' || d == b'1');
-            if (dir == b'f' || dir == b'b') && !binary_literal {
-                if let Ok(n) = digits.parse::<u32>() {
-                    return Ok(Expr::Local(n, dir == b'f'));
-                }
+            if (dir == b'f' || dir == b'b')
+                && !binary_literal
+                && let Ok(n) = digits.parse::<u32>()
+            {
+                return Ok(Expr::Local(n, dir == b'f'));
             }
         }
         let v = if let Some(h) = lower.strip_prefix("0x") {
@@ -476,7 +498,7 @@ impl<'a> Cur<'a> {
 
     fn att_operand(&mut self, state: &State) -> Result<Operand> {
         self.ws();
-        let mut kind;
+        let kind;
         let mut star = false;
         if self.peek() == Some(b'*') {
             self.pos += 1;
@@ -531,7 +553,7 @@ impl<'a> Cur<'a> {
         };
         // A leading `(` followed by a register or `,` starts the register part.
         let paren_regs = |c: &Cur| {
-            let rest = c.s[c.pos..].as_bytes();
+            let rest = &c.s.as_bytes()[c.pos..];
             rest.first() == Some(&b'(') && {
                 let mut i = 1;
                 while rest.get(i) == Some(&b' ') {
@@ -743,7 +765,7 @@ impl<'a> Cur<'a> {
                     });
                 }
                 (1, None) => {
-                    if mem.base.is_none() && mem.index.is_none() {
+                    if mem.base.is_none() {
                         mem.base = Some(regs[0]);
                     } else if mem.index.is_none() {
                         mem.index = Some(regs[0]);
@@ -932,8 +954,6 @@ fn parse_statement(
                 "vex2" => Pseudo::Vex2,
                 "vex3" => Pseudo::Vex3,
                 "evex" => Pseudo::Evex,
-                "load" => Pseudo::Load,
-                "store" => Pseudo::Store,
                 "disp8" => Pseudo::Disp8,
                 "disp32" => Pseudo::Disp32,
                 _ => return cur.err(format!("unknown pseudo prefix `{{{name}}}`")),

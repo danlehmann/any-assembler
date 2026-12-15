@@ -17,12 +17,20 @@
 //! moves/sets/jumps, stack and control flow, bit operations, string
 //! instructions, atomics, system instructions), with prefixes (`lock`,
 //! `rep`, `repne`, segment overrides, `data16`, `addr32`, `notrack`,
-//! `xacquire`/`xrelease`).  See the `table` module for the full list.
+//! `xacquire`/`xrelease`).  Also covered: x87, MMX, SSE through SSE4.2, AES-NI,
+//! PCLMULQDQ, SHA, AVX and AVX2 (including gathers), FMA3, F16C, BMI1/2,
+//! LZCNT/POPCNT, ADX, RDRAND/RDSEED and the smaller system extensions
+//! (see `X86Features`).  Directives: sections, data and string directives,
+//! `.align`/`.p2align`/`.balign`, `.space`/`.fill`/`.org`, `.equ`/`.set`,
+//! `.rept`, `.global`, and `.intel_syntax`/`.att_syntax`.  The `cfi`, `type`,
+//! `size` and similar metadata directives are accepted and ignored.
 //!
 //! Not covered, and rejected with an error: 16- and 32-bit modes
-//! (`.code16`, `.code32`), 16-bit addressing, relocation specifiers such as
-//! `@PLT` and references to undefined symbols (the output has no
-//! relocations).
+//! (`.code16`, `.code32`), 16-bit addressing, AVX-512/EVEX (`zmm`,
+//! `xmm16`-`xmm31`, mask registers, embedded broadcast), AMX, MPX (`bnd`),
+//! the `{load}`/`{store}` pseudo prefixes (LLVM rejects them in assembly
+//! too), relocation specifiers such as `@PLT`, and references to undefined
+//! symbols (the output has no relocations).
 //!
 //! Known differences from LLVM:
 //!

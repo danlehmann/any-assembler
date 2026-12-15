@@ -150,7 +150,6 @@ pub enum Prefix {
     Notrack,
     Xacquire,
     Xrelease,
-    Bnd,
     /// Segment override prefix written as an instruction prefix (`cs`, `ds`...).
     Seg(u8),
     /// `{vex}`, `{vex2}`, `{vex3}`, `{evex}`, `{load}`, `{store}`, `{disp8}`, `{disp32}`.
@@ -165,8 +164,6 @@ pub enum Pseudo {
     Vex2,
     Vex3,
     Evex,
-    Load,
-    Store,
     Disp8,
     Disp32,
 }

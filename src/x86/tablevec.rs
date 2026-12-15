@@ -76,6 +76,7 @@ fn to_y(line: &str, avx2: bool) -> String {
         .replace("UX", "UY")
         .replace("LX", "LY")
         .replace("WX:128", "WY:256")
+        .replace("M128", "M256")
         .replace("v128", "v256");
     if avx2 {
         s = s.replace("@avx", "@avx2");

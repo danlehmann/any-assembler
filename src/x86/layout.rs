@@ -40,8 +40,6 @@ struct SectionData {
 struct Label {
     name: String,
     section: usize,
-    frag: usize,
-    seq: usize,
     offset: Cell<u64>,
     global: bool,
     local: bool,
@@ -322,8 +320,6 @@ impl Builder {
         self.syms.labels.push(Label {
             name: name.to_string(),
             section: self.current,
-            frag: self.frag,
-            seq: self.seq,
             offset: Cell::new(0),
             global: false,
             local: false,
@@ -366,8 +362,6 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
                 b.syms.labels.push(Label {
                     name: format!("{n}"),
                     section: b.current,
-                    frag: b.frag,
-                    seq: b.seq,
                     offset: Cell::new(0),
                     global: false,
                     local: true,
@@ -609,7 +603,7 @@ fn nop_fill(mut count: u64, out: &mut Vec<u8>) {
     const MAX: u64 = 10;
     while count > 0 {
         let this = count.min(MAX);
-        let prefixes = if this <= 10 { 0 } else { this - 10 };
+        let prefixes = this.saturating_sub(10);
         for _ in 0..prefixes {
             out.push(0x66);
         }
@@ -754,7 +748,7 @@ fn layout_pass(
                     long,
                     relaxable,
                 } => {
-                    let mut size;
+                    let size;
                     loop {
                         let ctx = Ctx {
                             env: &env,

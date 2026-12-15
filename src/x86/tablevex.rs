@@ -4,6 +4,7 @@ use std::fmt::Write;
 
 pub fn all(t: &mut String) {
     t.push_str(VEX);
+    t.push_str(GATHER);
     // FMA: opcode = base + 0x10 * (order index); scalar forms are one higher.
     for (name, base) in [
         ("fmadd", 0x98u8),
@@ -97,4 +98,23 @@ rorx Gy,Ey,Ib : v0 pf2 0F 3A F0 @bmi2
 sarx Gy,Ey,By : v0 pf3 0F 38 F7 @bmi2
 shlx Gy,Ey,By : v0 p66 0F 38 F7 @bmi2
 shrx Gy,Ey,By : v0 pf2 0F 38 F7 @bmi2
+"#;
+
+pub const GATHER: &str = r#"
+vgatherdps VX,VSX,HX : v128 p66 0F 38 92 @avx2
+vgatherdps VY,VSY,HY : v256 p66 0F 38 92 @avx2
+vgatherdpd VX,VSX,HX : v128 p66 vw1 0F 38 92 @avx2
+vgatherdpd VY,VSX,HY : v256 p66 vw1 0F 38 92 @avx2
+vgatherqps VX,VSX,HX : v128 p66 0F 38 93 @avx2
+vgatherqps VX,VSY,HX : v256 p66 0F 38 93 @avx2
+vgatherqpd VX,VSX,HX : v128 p66 vw1 0F 38 93 @avx2
+vgatherqpd VY,VSY,HY : v256 p66 vw1 0F 38 93 @avx2
+vpgatherdd VX,VSX,HX : v128 p66 0F 38 90 @avx2
+vpgatherdd VY,VSY,HY : v256 p66 0F 38 90 @avx2
+vpgatherdq VX,VSX,HX : v128 p66 vw1 0F 38 90 @avx2
+vpgatherdq VY,VSX,HY : v256 p66 vw1 0F 38 90 @avx2
+vpgatherqd VX,VSX,HX : v128 p66 0F 38 91 @avx2
+vpgatherqd VX,VSY,HX : v256 p66 0F 38 91 @avx2
+vpgatherqq VX,VSX,HX : v128 p66 vw1 0F 38 91 @avx2
+vpgatherqq VY,VSY,HY : v256 p66 vw1 0F 38 91 @avx2
 "#;

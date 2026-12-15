@@ -121,12 +121,20 @@ fn is_absolute(m: &Mem) -> bool {
     m.base.is_none() && m.index.is_none()
 }
 
+fn has_vec_index(m: &Mem) -> bool {
+    m.index
+        .is_some_and(|i| matches!(i.class, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm))
+}
+
 fn mem_size_ok(m: &Mem, bits: u16) -> bool {
     bits == 0 || m.size.is_none_or(|s| s as u32 * 8 == bits as u32)
 }
 
 /// Memory operands that cannot use ModRM addressing (absolute address beyond 32 bits).
 fn mem_encodable(m: &Mem, env: &dyn Env) -> bool {
+    if has_vec_index(m) {
+        return false;
+    }
     if is_absolute(m)
         && let Some(v) = env.const_value(&m.disp)
     {
@@ -161,10 +169,10 @@ fn imm_matches(k: K, o: &Opnd) -> bool {
             16 | 32 => true,
             _ => fits_signed(v, 32),
         },
-        K::Iq => v >= -(1i128 << 63) && v < (1i128 << 64),
+        K::Iq => (-(1i128 << 63)..(1i128 << 64)).contains(&v),
         K::Iv(osz) => match osz {
             16 | 32 => true,
-            _ => v >= -(1i128 << 63) && v < (1i128 << 64),
+            _ => (-(1i128 << 63)..(1i128 << 64)).contains(&v),
         },
         _ => false,
     }
@@ -221,6 +229,7 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
                 && mem_size_ok(m, b)
         }),
         K::Mo(b) => mem.is_some_and(|m| is_absolute(m) && mem_size_ok(m, b)),
+        K::Vsib(c) => mem.is_some_and(|m| m.index.is_some_and(|i| i.class == vclass(c))),
         K::One | K::Ib | K::Ibs(_) | K::Iw | K::Id | K::Is | K::Iz(_) | K::Iq | K::Iv(_) => {
             imm_matches(k, o)
         }
@@ -312,13 +321,13 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             mnem = swapped.as_str();
         }
     }
-    if mnem == "int" && ops.len() == 1 {
-        if let OpKind::Imm(e) = &ops[0].kind
-            && e.constant() == Some(3)
-        {
-            mnem = "int3";
-            ops.clear();
-        }
+    if mnem == "int"
+        && ops.len() == 1
+        && let OpKind::Imm(e) = &ops[0].kind
+        && e.constant() == Some(3)
+    {
+        mnem = "int3";
+        ops.clear();
     }
     if !instr.intel && matches!(mnem, "call" | "jmp") {
         for o in &ops {
@@ -368,14 +377,6 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     if cands.is_empty() {
         return err(format!("invalid instruction mnemonic '{}'", instr.mnemonic));
     }
-    let load = instr
-        .prefixes
-        .iter()
-        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Load)));
-    let store = instr
-        .prefixes
-        .iter()
-        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Store)));
     let force_vex3 = instr
         .prefixes
         .iter()
@@ -433,21 +434,10 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 continue;
             }
             matched.push(f);
-            if !(load || store) {
-                break 'outer;
-            }
+            break 'outer;
         }
     }
-    let wanted = if load { Role::Reg } else { Role::Rm };
-    let chosen = if load || store {
-        matched
-            .iter()
-            .find(|f| f.ops.first().map(|k| k.role()) == Some(wanted))
-            .or(matched.first())
-            .copied()
-    } else {
-        matched.first().copied()
-    };
+    let chosen = matched.first().copied();
     let Some(form) = chosen else {
         if ambiguous {
             return err("ambiguous operand size for instruction");
@@ -475,10 +465,12 @@ fn ambiguous_mem(f: &Form, opnds: &[Opnd]) -> bool {
 
 fn skip_xchg_short(f: &Form, opnds: &[Opnd]) -> bool {
     // `xchg %eax, %eax` must not become `nop`.
-    if f.opcode == [0x90] && f.plus_r && opnds.len() == 2 {
-        if let (Some(a), Some(b)) = (reg_of(&opnds[0]), reg_of(&opnds[1])) {
-            return a == b && a.class == RegClass::G32;
-        }
+    if f.opcode == [0x90]
+        && f.plus_r
+        && opnds.len() == 2
+        && let (Some(a), Some(b)) = (reg_of(&opnds[0]), reg_of(&opnds[1]))
+    {
+        return a == b && a.class == RegClass::G32;
     }
     false
 }
@@ -557,6 +549,7 @@ impl<'a> Emitter<'a> {
                 RegClass::G64 | RegClass::Rip => 64,
                 RegClass::G32 | RegClass::Eip => 32,
                 RegClass::G16 => return err("16-bit addressing is not supported in 64-bit mode"),
+                RegClass::Xmm | RegClass::Ymm | RegClass::Zmm if Some(r) == index => continue,
                 _ => return err("invalid base or index register"),
             };
             if width.is_some_and(|x| x != w) {
@@ -580,7 +573,7 @@ impl<'a> Emitter<'a> {
             return Ok(e);
         }
         if let Some(i) = index {
-            if i.num == 4 {
+            if i.num == 4 && !has_vec_index(m) {
                 return err("the stack pointer cannot be an index register");
             }
             e.rex_x = i.num >= 8;
@@ -916,10 +909,11 @@ impl<'a> Emitter<'a> {
                 None => self.ctx.env.eval(&expr)?,
             };
             if matches!(k, K::Ibs(_)) {
-                if !exact && !self.ctx.optimistic {
-                    if !(self.ctx.env.is_absolute(&expr) && (-128..=127).contains(&value)) {
-                        return Err(EncErr::NeedWide);
-                    }
+                if !exact
+                    && !self.ctx.optimistic
+                    && !(self.ctx.env.is_absolute(&expr) && (-128..=127).contains(&value))
+                {
+                    return Err(EncErr::NeedWide);
                 }
                 value = value as i8 as i128;
             }
@@ -1005,7 +999,7 @@ impl<'a> Emitter<'a> {
         let r_inv = (reg_num < 8) as u8;
         let x_inv = !x_of(&rm_mem) as u8;
         let b_inv = !b_of(rm_num, &rm_mem) as u8;
-        let v_inv = (!vvvv_num & 0xf) as u8;
+        let v_inv = !vvvv_num & 0xf;
         let two = !self.vex3
             && !self.pseudo(Pseudo::Vex3)
             && vex.map == 1
@@ -1056,7 +1050,7 @@ impl<'a> Emitter<'a> {
         for fx in &fixups {
             let mut v = fx.value;
             if fx.pcrel {
-                v = v - (self.ctx.addr as i128 + len);
+                v -= self.ctx.addr as i128 + len;
                 if fx.size == 1 {
                     relaxable = true;
                     if !fits_signed(v, 8) && self.ctx.optimistic {
@@ -1075,7 +1069,7 @@ impl<'a> Emitter<'a> {
             } else if fx.exact && fx.size < 8 {
                 true
             } else if fx.size == 8 {
-                v >= -(1i128 << 63) && v < (1i128 << 64)
+                (-(1i128 << 63)..(1i128 << 64)).contains(&v)
             } else if fx.signed {
                 fits_signed(v, fx.size as u32 * 8)
             } else {

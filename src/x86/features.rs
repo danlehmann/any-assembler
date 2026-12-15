@@ -218,7 +218,7 @@ impl X86Features {
             "x86-64-v2" | "nehalem" => v2,
             "x86-64-v3" | "haswell" => v3.union(Self::AES).union(Self::PCLMUL),
             "x86-64-v4" | "skylake-avx512" | "skx" => v4.union(Self::AES).union(Self::PCLMUL),
-            "max" | "native" => Self::ALL,
+            "max" => Self::ALL,
             _ => return None,
         })
     }

@@ -79,6 +79,8 @@ pub enum K {
     Yd(u16),
     /// Absolute memory offset (`movabs` forms).
     Mo(u16),
+    /// Memory with a vector index register (VSIB, gathers).
+    Vsib(Vc),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +98,7 @@ impl K {
     pub fn role(self) -> Role {
         match self {
             K::G(_) | K::Seg | K::Cr | K::Dr | K::V(_) => Role::Reg,
-            K::E(_) | K::R(_) | K::M(_) | K::W(..) | K::U(_) => Role::Rm,
+            K::E(_) | K::R(_) | K::M(_) | K::W(..) | K::U(_) | K::Vsib(_) => Role::Rm,
             K::O(_) | K::Sti => Role::Opc,
             K::H(_) | K::Hg(_) => Role::Vvvv,
             K::L(_) => Role::Is4,
@@ -206,6 +208,8 @@ fn kind(tok: &str, osz: u16) -> Result<K, String> {
         "STi" => K::Sti,
         "X0" => K::Xmm0,
         "M" => K::M(0),
+        "VSX" => K::Vsib(Vc::X),
+        "VSY" => K::Vsib(Vc::Y),
         _ => {
             let c: Vec<char> = tok.chars().collect();
             if let Some(n) = tok.strip_prefix('M')
@@ -468,29 +472,4 @@ pub fn table() -> &'static Table {
         }
         map
     })
-}
-
-#[cfg(test)]
-mod dump {
-    #[test]
-    fn dump_forms() {
-        let Ok(path) = std::env::var("DUMP_FORMS") else {
-            return;
-        };
-        let mut out = String::new();
-        let mut names: Vec<_> = super::table().keys().cloned().collect();
-        names.sort();
-        for n in names {
-            for f in &super::table()[&n] {
-                out.push_str(&format!(
-                    "{}\t{:?}\t{}\t{}\n",
-                    n,
-                    f.ops,
-                    f.osz,
-                    f.feat.bits()
-                ));
-            }
-        }
-        std::fs::write(path, out).unwrap();
-    }
 }

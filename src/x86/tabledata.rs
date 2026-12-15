@@ -105,29 +105,19 @@ pub fn generated(t: &mut String) {
         let b = name.to_string() + "b";
         let _ = writeln!(t, "{b} {opsb} : {op:02X}");
         let _ = writeln!(t, "{b} - : {op:02X}");
-        for (sfx, osz) in [("w", "o16"), ("l", "o32"), ("q", "w")] {
-            let o = ops.replace(
-                'v',
-                match sfx {
-                    "w" => "w",
-                    "l" => "d",
-                    _ => "q",
-                },
-            );
-            let o = o.replace(
-                "eAX",
-                match sfx {
-                    "w" => "AX",
-                    "l" => "EAX",
-                    _ => "RAX",
-                },
-            );
-            let _ = writeln!(t, "{name}{sfx} {o} : {osz} {:02X}", op + 1);
-            let _ = writeln!(t, "{name}{sfx} - : {osz} {:02X}", op + 1);
-        }
-        if name == "movs" || name == "cmps" {
-            // Intel `movsd`/`cmpsd` without operands.
-            let _ = writeln!(t, "{name}d - : {:02X}", op + 1);
+        for (sfx, osz, v, acc) in [
+            ("w", "o16", "w", "AX"),
+            ("l/d", "o32", "d", "EAX"),
+            ("q", "w", "q", "RAX"),
+        ] {
+            let o = ops.replace('v', v).replace("eAX", acc);
+            let names = sfx
+                .split('/')
+                .map(|x| format!("{name}{x}"))
+                .collect::<Vec<_>>()
+                .join("/");
+            let _ = writeln!(t, "{names} {o} : {osz} {:02X}", op + 1);
+            let _ = writeln!(t, "{names} - : {osz} {:02X}", op + 1);
         }
     }
 }
@@ -306,12 +296,12 @@ insw Yw,DX : o16 6D
 insw - : o16 6D
 insl/insd Yd,DX : 6D
 insl/insd - : 6D
-outs/outsb Xb,DX : 6E
+outs/outsb DX,Xb : 6E
 outsb - : 6E
-outs Xv,DX : 6F
-outsw Xw,DX : o16 6F
+outs DX,Xv : 6F
+outsw DX,Xw : o16 6F
 outsw - : o16 6F
-outsl/outsd Xd,DX : 6F
+outsl/outsd DX,Xd : 6F
 outsl/outsd - : 6F
 nop - : 90
 nop Ev : 0F 1F /0
