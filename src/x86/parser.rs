@@ -138,12 +138,20 @@ fn is_ident(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'$'
 }
 
+/// Limits on expression size (nesting depth and number of binary operators).
+const MAX_EXPR_DEPTH: usize = 200;
+const MAX_EXPR_OPS: usize = 5000;
+
 struct Cur<'a> {
     s: &'a str,
     pos: usize,
     line: usize,
     col: usize,
     intel: bool,
+    /// Expression nesting depth and operator count, bounded to keep the
+    /// recursive evaluator and destructor within the stack.
+    depth: usize,
+    ops: usize,
 }
 
 impl<'a> Cur<'a> {
@@ -154,6 +162,8 @@ impl<'a> Cur<'a> {
             line,
             col,
             intel,
+            depth: 0,
+            ops: 0,
         }
     }
 
@@ -205,7 +215,16 @@ impl<'a> Cur<'a> {
     // ---- expressions ----
 
     fn expr(&mut self) -> Result<Expr> {
-        self.binary(1)
+        if self.depth == 0 {
+            self.ops = 0;
+        }
+        if self.depth >= MAX_EXPR_DEPTH {
+            return self.err("expression is nested too deeply");
+        }
+        self.depth += 1;
+        let r = self.binary(1);
+        self.depth -= 1;
+        r
     }
 
     fn binop(&mut self) -> Option<(BinOp, usize, usize)> {
@@ -296,6 +315,10 @@ impl<'a> Cur<'a> {
                 break;
             }
             self.pos += len;
+            self.ops += 1;
+            if self.ops > MAX_EXPR_OPS {
+                return self.err("expression is too long");
+            }
             let rhs = self.binary(prec + 1)?;
             lhs = Expr::Bin(op, Box::new(lhs), Box::new(rhs));
         }
@@ -303,6 +326,16 @@ impl<'a> Cur<'a> {
     }
 
     fn unary(&mut self) -> Result<Expr> {
+        if self.depth >= MAX_EXPR_DEPTH {
+            return self.err("expression is nested too deeply");
+        }
+        self.depth += 1;
+        let r = self.unary_inner();
+        self.depth -= 1;
+        r
+    }
+
+    fn unary_inner(&mut self) -> Result<Expr> {
         self.ws();
         match self.peek() {
             Some(b'-') => {
@@ -920,6 +953,28 @@ fn parse_statement(
     }
     cur.ws();
     let column = col + cur.pos;
+    // `symbol = expression` is `.set`.
+    {
+        let save = cur.pos;
+        if let Some(name) = cur.ident() {
+            cur.ws();
+            if cur.peek() == Some(b'=') && !text[cur.pos..].starts_with("==") {
+                cur.pos += 1;
+                let value = cur.expr()?;
+                out.push(Stmt {
+                    kind: StmtKind::Directive(Directive::Equ {
+                        name: name.to_string(),
+                        value,
+                        redefinable: true,
+                    }),
+                    line,
+                    column,
+                });
+                return Ok(());
+            }
+        }
+        cur.pos = save;
+    }
     if cur.peek() == Some(b'.') {
         let save = cur.pos;
         if let Some(name) = cur.ident() {

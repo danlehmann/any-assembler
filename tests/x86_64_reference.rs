@@ -978,6 +978,8 @@ other: .byte 1, 2
     assert_eq!(data.base_address, 0x8000);
     assert_eq!(data.data, [0x44, 0x33, 0x22, 0x11, 1, 2]);
     assert!(out.symbols.iter().any(|s| s.name == "start" && s.global));
+}
+
 #[test]
 fn dot_in_equ_and_data() {
     check("msg: .ascii \"hello\"\n.equ len, . - msg\n.p2align 2\nmov $len, %eax\n");
@@ -988,12 +990,44 @@ fn dot_in_equ_and_data() {
 
 #[test]
 fn nonzero_base_and_sections() {
-    let src = "lea d(%rip), %rax\njmp t\nt: movl d(%rip), %eax\ncall t\n.data\n.byte 1\nd: .quad d\n";
+    let src =
+        "lea d(%rip), %rax\njmp t\nt: movl d(%rip), %eax\ncall t\n.data\n.byte 1\nd: .quad d\n";
     for base in [0u64, 0x1000, 0x40_0000] {
         let expected = llc_bytes(src, &llc_target(None), base, &[]);
         let config = AsmConfig::new(Target::X86_64(target(None))).with_base_address(base);
         let out = assemble(src, &config).unwrap();
-        assert_eq!(out.text_bytes().len(), expected.len(), "length at base {base:#x}");
+        assert_eq!(
+            out.text_bytes().len(),
+            expected.len(),
+            "length at base {base:#x}"
+        );
     }
-    check_with("jmp t\n.skip 300\nt: ret\nlea t(%rip), %rax\n", None, 0x20_0000);
+    check_with(
+        "jmp t\n.skip 300\nt: ret\nlea t(%rip), %rax\n",
+        None,
+        0x20_0000,
+    );
+}
+
+#[test]
+fn set_redefinition_and_align_max_skip() {
+    check(".set x, 1\nmov $x, %eax\n.set x, 2\nmov $x, %eax\n.set x, 0x1000\nmov $x, %eax\n");
+    check("mov $y, %eax\n.set y, 1\nmov $y, %eax\n.set y, 2\n");
+    check(".byte 1\n.p2align 3,,2\nnop\n");
+    check(".byte 1\n.p2align 3,,8\nnop\n");
+    check(".byte 1\n.balign 16,0x90,3\nnop\n");
+    check(".byte 1\n.p2align 4,,15\n.byte 2\n");
+}
+
+#[test]
+fn deep_expressions_do_not_overflow() {
+    let terms = vec!["1"; 100_000].join("+");
+    let src = format!(".quad {terms}\n");
+    let config = AsmConfig::new(Target::X86_64(target(None)));
+    // Either evaluates correctly or fails with an error; it must not crash.
+    if let Ok(out) = assemble(&src, &config) {
+        assert_eq!(out.text_bytes(), &100_000u64.to_le_bytes());
+    }
+    let nested = format!(".quad {}1{}\n", "(".repeat(100_000), ")".repeat(100_000));
+    let _ = assemble(&nested, &config);
 }

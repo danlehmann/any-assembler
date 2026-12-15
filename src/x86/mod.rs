@@ -36,8 +36,14 @@
 //!
 //! * Symbols in other sections are resolved to absolute addresses from the
 //!   configured section bases instead of emitting relocations.
-//! * Some forms that LLVM rejects (for example unusual size/operand
-//!   combinations) are accepted.
+//! * Some forms that LLVM rejects are accepted (an accepted superset; the
+//!   bytes are the natural encoding).  Known classes: AT&T `movsx`, `movzx`
+//!   and `movsxd` without size suffixes; `crc32` with an unsized memory
+//!   source; x87 memory forms without a size suffix (`fadd (%rax)`, `fild`,
+//!   `fst`, ...), which LLVM reports as ambiguous; `ud0` with operands;
+//!   `retf`; AT&T `insd`/`outsd`/`cmpsd` without operands; and in Intel
+//!   syntax `xlat` and `lret`.
+//! * Expressions are limited to 200 nesting levels and 5000 operators.
 
 mod ast;
 mod encode;

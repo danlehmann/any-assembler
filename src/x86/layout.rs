@@ -653,9 +653,11 @@ fn sleb(mut v: i128, out: &mut Vec<u8>) {
 
 fn data_bytes(d: &Directive, env: &LayoutEnv, line: usize, col: usize) -> Result<Vec<u8>> {
     let mut out = Vec::new();
+    let start = env.addr.get();
     match d {
         Directive::Data { size, values } => {
             for v in values {
+                env.addr.set(start.wrapping_add(out.len() as u64));
                 let x = const_u(v, env, "data value", line, col)?;
                 let bits = *size as u32 * 8;
                 let ok = if bits >= 128 {
@@ -692,6 +694,7 @@ fn data_bytes(d: &Directive, env: &LayoutEnv, line: usize, col: usize) -> Result
         }
         Directive::Uleb(vs) => {
             for v in vs {
+                env.addr.set(start.wrapping_add(out.len() as u64));
                 let x = const_u(v, env, "uleb128 value", line, col)?;
                 if x < 0 {
                     return Err(AsmError::at(line, col, "uleb128 value is negative"));
@@ -701,6 +704,7 @@ fn data_bytes(d: &Directive, env: &LayoutEnv, line: usize, col: usize) -> Result
         }
         Directive::Sleb(vs) => {
             for v in vs {
+                env.addr.set(start.wrapping_add(out.len() as u64));
                 sleb(const_u(v, env, "sleb128 value", line, col)?, &mut out);
             }
         }
