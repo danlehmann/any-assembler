@@ -86,7 +86,10 @@ pub fn tokenize_line(line: &str, lineno: usize) -> Result<Vec<Vec<Token>>, AsmEr
             i += len;
             continue;
         }
-        if c == b'.' && b.get(i + 1).is_some_and(|d| d.is_ascii_digit()) {
+        if c == b'.'
+            && !(cur.is_empty() || matches!(cur.last().map(|t| &t.tok), Some(Tok::Punct(':'))))
+            && b.get(i + 1).is_some_and(|d| d.is_ascii_digit())
+        {
             // `.5` style floating point literal.
             let (tok, len) = lex_number(&line[i..]).map_err(|m| err(&m))?;
             cur.push(Token { tok, col });

@@ -36,6 +36,9 @@ struct PoolEntry {
     expr: Expr,
     /// Constant value (when the expression has no symbols).
     constant: Option<i128>,
+    /// Deduplication key: LLVM shares entries for equal constants and for
+    /// plain symbol references (without addend), also across `.ltorg`s.
+    key: Option<String>,
     size: u64,
     /// Section offset assigned when the pool is flushed.
     off: u64,
@@ -46,6 +49,8 @@ struct Pool {
     entries: Vec<PoolEntry>,
     /// Statement index of a `ldr =` to the entry index.
     refs: Vec<(usize, usize)>,
+    /// Entries of already flushed pools: (key, size) to section offset.
+    placed: HashMap<(String, u64), u64>,
 }
 
 struct Asm<'a> {
@@ -253,8 +258,8 @@ fn eval_with(
                 Bin::Gt => -((x > y) as i128),
                 Bin::Le => -((x <= y) as i128),
                 Bin::Ge => -((x >= y) as i128),
-                Bin::LAnd => -((x != 0 && y != 0) as i128),
-                Bin::LOr => -((x != 0 || y != 0) as i128),
+                Bin::LAnd => (x != 0 && y != 0) as i128,
+                Bin::LOr => (x != 0 || y != 0) as i128,
             }
         }
     })
@@ -446,11 +451,23 @@ impl Asm<'_> {
         }
         let size = if rt.wide { 4 } else { 8 };
         let constant = const_eval(e);
-        let pool = &mut self.pools[self.cur];
-        let existing = constant.and_then(|c| {
+        let key = match (constant, e) {
+            (Some(c), _) => Some(format!("c{c}")),
+            (None, Expr::Symbol(n)) => Some(format!("s{n}")),
+            _ => None,
+        };
+        let cur = self.cur;
+        let pool = &mut self.pools[cur];
+        if let Some(k) = &key
+            && let Some(off) = pool.placed.get(&(k.clone(), size))
+        {
+            self.lit_off.insert(idx, (cur, *off));
+            return Ok(());
+        }
+        let existing = key.as_ref().and_then(|k| {
             pool.entries
                 .iter()
-                .position(|p| p.constant == Some(c) && p.size == size)
+                .position(|p| p.key.as_ref() == Some(k) && p.size == size)
         });
         let ei = match existing {
             Some(i) => i,
@@ -458,6 +475,7 @@ impl Asm<'_> {
                 pool.entries.push(PoolEntry {
                     expr: e.clone(),
                     constant,
+                    key,
                     size,
                     off: 0,
                 });
@@ -470,8 +488,9 @@ impl Asm<'_> {
 
     /// Lay out the pending pool of `sec` at the end of the section.
     fn flush_pool(&mut self, sec: usize, s: &Stmt) -> Result<Vec<PoolEntry>, AsmError> {
-        let pool = std::mem::take(&mut self.pools[sec]);
-        let mut entries = pool.entries;
+        let entries_taken = std::mem::take(&mut self.pools[sec].entries);
+        let refs_taken = std::mem::take(&mut self.pools[sec].refs);
+        let mut entries = entries_taken;
         let save = self.cur;
         self.cur = sec;
         for e in entries.iter_mut() {
@@ -482,7 +501,12 @@ impl Asm<'_> {
             self.grow(e.size, s)?;
         }
         self.cur = save;
-        for (idx, ei) in pool.refs {
+        for e in &entries {
+            if let Some(k) = &e.key {
+                self.pools[sec].placed.insert((k.clone(), e.size), e.off);
+            }
+        }
+        for (idx, ei) in refs_taken {
             self.lit_off.insert(idx, (sec, entries[ei].off));
         }
         Ok(entries)
@@ -770,7 +794,10 @@ impl Asm<'_> {
                 let addr = self.secs[sec].base.wrapping_add(off);
                 synthetic = Insn {
                     mnemonic: "ldr".into(),
-                    ops: vec![Operand::Gpr(*rt), Operand::Expr(Expr::Const(addr as i128))],
+                    ops: vec![
+                        Operand::Gpr(*rt),
+                        Operand::Expr(Expr::Const(addr.wrapping_sub(pc) as i64 as i128)),
+                    ],
                 };
             }
             insn = &synthetic;

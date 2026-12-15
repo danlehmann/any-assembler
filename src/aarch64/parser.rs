@@ -735,6 +735,17 @@ fn parse_statement(toks: &[Token], line: usize, out: &mut Vec<Stmt>) -> Result<(
     let Tok::Ident(name) = &first.tok else {
         return Err(AsmError::at(line, first.col, "expected instruction or directive"));
     };
+    if rest.get(1).is_some_and(|t| t.tok == Tok::Punct('=')) && !name.starts_with('.') {
+        // `sym = expr` is `.set sym, expr`.
+        let mut toks = vec![first.clone(), Token { tok: Tok::Punct(','), col: rest[1].col }];
+        toks.extend_from_slice(&rest[2..]);
+        out.push(Stmt {
+            kind: Kind::Directive(".set".into(), toks),
+            line,
+            col: first.col,
+        });
+        return Ok(());
+    }
     if name.starts_with('.') && name.len() > 1 && !name.contains(|c: char| c == '$') {
         // A directive (as opposed to an instruction mnemonic like `b.eq`).
         out.push(Stmt {
