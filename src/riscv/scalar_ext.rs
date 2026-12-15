@@ -196,11 +196,35 @@ impl Extensions {
         Self::from_bits(bits)
     }
 
-    /// Reject combinations of extensions the ISA forbids.
+    /// Reject combinations of extensions the ISA forbids, worded as LLVM
+    /// words them.  `Zcd` and `Zcf` count when implied by `C` with `D`/`F`
+    /// (or by `Zce` with `F`).
     pub(crate) fn scalar_conflicts(self) -> Result<(), String> {
         let zcd = self.contains(Self::ZCD) || self.contains(Self::C | Self::D);
-        if zcd && self.intersects(Self::ZCMP | Self::ZCMT) {
-            return Err("Zcmp and Zcmt conflict with Zcd".to_string());
+        if zcd {
+            if self.contains(Self::ZCMT) {
+                return Err("'zcmt' and 'zcd' extensions are incompatible".to_string());
+            }
+            if self.contains(Self::ZCMP) {
+                return Err("'zcmp' and 'zcd' extensions are incompatible".to_string());
+            }
+        }
+        let zcf = self.contains(Self::ZCF)
+            || (self.contains(Self::F) && self.intersects(Self::C | Self::ZCE));
+        if zcf && self.contains(Self::ZCLSD) {
+            return Err("'zclsd' and 'zcf' extensions are incompatible".to_string());
+        }
+        Ok(())
+    }
+
+    /// Reject extensions that exist only on RV32.
+    pub(crate) fn scalar_xlen_check(self, xlen: crate::target::Xlen) -> Result<(), String> {
+        if xlen == crate::target::Xlen::X64 {
+            for (extension, name) in [(Self::ZCLSD, "zclsd"), (Self::ZILSD, "zilsd")] {
+                if self.contains(extension) {
+                    return Err(format!("'{name}' is only supported for 'rv32'"));
+                }
+            }
         }
         Ok(())
     }

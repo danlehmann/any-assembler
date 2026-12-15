@@ -77,6 +77,7 @@
 //!   extension is still enabled.
 //! * `prefetch.*` accepts `(rs1)` without an offset, which LLVM rejects.
 //! * CSR names are not gated by the extension that defines them, as in LLVM.
+//! * A parenthesised Zcmp stack adjustment such as `-(16)` is accepted.
 //! * `%hi` of a value that RV64 `lui`/`auipc` cannot materialise is an
 //!   error even for constants, as it is for a linker.
 //!

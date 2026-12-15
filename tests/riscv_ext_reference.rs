@@ -5,7 +5,7 @@
 
 mod common;
 
-use any_assembler::{AsmConfig, RiscVTarget, assemble};
+use any_assembler::{AsmConfig, Extensions, RiscVTarget, assemble};
 use common::{LlcTarget, llc_bytes};
 
 /// A target under test: XLEN and the extensions as ISA-string names (single
@@ -678,6 +678,48 @@ fn li_materialisation_with_bitmanip_extensions() {
     }
 }
 
+/// Constants with one or two bits set in each half, empty halves, and a few
+/// bits cleared from or added to a run of ones: the cases where Zbs patches
+/// single bits.
+fn li_bit_pattern_constants() -> Vec<i64> {
+    let mut out = vec![
+        0x8000_0000_8000_0000u64 as i64,
+        18_014_402_804_449_280,
+        9_007_199_252_643_605,
+        4_611_686_017_353_645_567,
+    ];
+    let bits = [0u32, 1, 11, 12, 30, 31, 32, 33, 43, 52, 53, 54, 62, 63];
+    let mut halves = vec![0u64, 0xffff_ffff];
+    for (i, &a) in bits.iter().enumerate().filter(|(_, b)| **b < 32) {
+        halves.push(1 << a);
+        halves.push(!(1u64 << a) & 0xffff_ffff);
+        for &b in bits[i + 1..].iter().filter(|b| **b < 32) {
+            halves.push((1 << a) | (1 << b));
+        }
+    }
+    for &lo in &halves {
+        for &hi in &halves {
+            out.push(((hi << 32) | lo) as i64);
+        }
+    }
+    // A single bit, plus or minus a small amount, and shifted runs.
+    for &a in &bits {
+        for delta in [-3i64, -1, 1, 2, 0x7ff, -0x800, 0x801] {
+            out.push((1i64 << a).wrapping_add(delta));
+            out.push(((1i64 << a) | (1i64 << ((a + 21) % 64))).wrapping_add(delta));
+        }
+    }
+    out
+}
+
+#[test]
+fn li_bit_patterns_match_llvm() {
+    let constants = li_bit_pattern_constants();
+    for exts in ["zbs", "zba,zbb,zbs", "b", "zbs,zbkb"] {
+        check_li_constants(rv64(exts), &constants);
+    }
+}
+
 #[test]
 fn li_materialisation_compresses_with_bitmanip_extensions() {
     let constants = li_constants(1200, 0x1234_5678_9abc_def1);
@@ -1021,4 +1063,109 @@ fn scalar_extensions_coexist_with_floating_point() {
     assert!(RiscVTarget::from_march("rv32imafd_zca_zcmp").is_ok());
     // Zce with F on RV32 includes Zcf.
     check(rv32("zce,f"), "c.flw fa0, 4(a1)\n");
+}
+
+/// Both sides must reject the target itself; ours with `needle`.
+fn check_target_error(case: Case, needle: &str) {
+    let llvm = std::panic::catch_unwind(|| llc_bytes("nop\n", &case.llc(), 0, &[]));
+    assert!(llvm.is_err(), "{}: LLVM accepts the target", case.march());
+    let error = RiscVTarget::from_march(&case.march())
+        .expect_err(&format!("{}: target accepted", case.march()));
+    assert!(error.contains(needle), "{}: {error}", case.march());
+}
+
+#[test]
+fn zext_h_compresses_without_zbb() {
+    for exts in ["c", "zca", "zca,zcb", "zca,zcmp", "zce", "zca,zcmop"] {
+        check(rv64(exts), "zext.h a0, a0\nzext.h s1, a5\n");
+    }
+    check(rv32("zce,f"), "zext.h a0, a0\n");
+    check(rv64("c,zcb,zbb"), "zext.h a0, a0\nzext.h a0, a1\n");
+}
+
+#[test]
+fn tail_uses_t2_with_zicfilp() {
+    check(rv64("zicfilp"), "tail foo\nfoo:\n");
+    check(rv32("c,zicfilp"), "tail foo\nfoo:\ncall foo\n");
+    check(rv64("c"), "tail foo\nfoo:\n");
+}
+
+#[test]
+fn zclsd_conflicts_with_zcf_and_needs_rv32() {
+    check_target_error(
+        rv32("zclsd,zcf"),
+        "'zclsd' and 'zcf' extensions are incompatible",
+    );
+    check_target_error(
+        rv32("c,f,zclsd"),
+        "'zclsd' and 'zcf' extensions are incompatible",
+    );
+    check_target_error(
+        rv32("zce,f,zclsd"),
+        "'zclsd' and 'zcf' extensions are incompatible",
+    );
+    check_target_error(rv64("zilsd"), "'zilsd' is only supported for 'rv32'");
+    check_target_error(rv64("zclsd"), "'zclsd' is only supported for 'rv32'");
+    check(rv32("c,zclsd"), "ld a0, 0(a2)\nsd a0, 8(sp)\n");
+}
+
+#[test]
+fn option_arch_checks_conflicts_and_xlen() {
+    for (name, needle) in [
+        ("zcmp", "'zcmp' and 'zcd' extensions are incompatible"),
+        ("zcmt", "'zcmt' and 'zcd' extensions are incompatible"),
+        ("zce", "'zcmt' and 'zcd' extensions are incompatible"),
+    ] {
+        check_error(
+            rv64("c,d"),
+            &format!(".option arch, +{name}\ncm.push {{ra}}, -16\n"),
+            needle,
+        );
+    }
+    check_error(
+        rv64("c"),
+        ".option arch, +zclsd\nnop\n",
+        "only supported for 'rv32'",
+    );
+    check_error(
+        rv32("c,f,d"),
+        ".option arch, +zclsd\nnop\n",
+        "'zclsd' and 'zcf' extensions are incompatible",
+    );
+    // Without D there is no Zcd, so Zcmp is fine.
+    check(rv64("c"), ".option arch, +zcmp\ncm.push {ra}, -16\n");
+}
+
+#[test]
+fn hypervisor_csr_numbers_and_aliases() {
+    check(
+        rv64("h"),
+        "csrr a0, mtinst\ncsrr a0, mtval2\ncsrr a0, htinst\ncsrr a0, htval\n\
+         csrr a0, sbadaddr\ncsrr a0, mbadaddr\ncsrr a0, sptbr\ncsrr a0, dscratch\n",
+    );
+    for name in [
+        "uie", "ustatus", "utvec", "uscratch", "uepc", "ucause", "utval", "uip",
+    ] {
+        check_error(rv64(""), &format!("csrr a0, {name}\n"), "CSR");
+    }
+}
+
+#[test]
+fn constants_are_required_where_llvm_requires_them() {
+    check_error(rv32("zcmt"), "1:\ncm.jt 1b\n", "constant");
+    check_error(rv32("zcmt"), "cm.jalt 1f\n1:\n", "constant");
+    check_error(rv64("zimop"), "mop.r.01 a0, a1\n", "");
+    check_error(rv64("zcmop"), "c.mop.01\n", "");
+    check_error(rv64("zbb"), "foo:\nclz a0, a1\nrori a0, a1, foo\n", "");
+    check(rv64("zimop,zcmop"), "mop.r.1 a0, a1\nc.mop.1\n");
+}
+
+#[test]
+fn e_and_i_are_exclusive_in_lists() {
+    assert!(Extensions::parse_list("e,i").is_err());
+    assert!(Extensions::parse_list("i,e").is_err());
+    assert!(Extensions::parse_list("e,m").is_ok());
+    // `rv32ei` is rejected by LLVM's ISA-string parser (`-mattr=+e,+i` is
+    // not checked there); the list parser follows the ISA-string rule.
+    assert!(RiscVTarget::from_march("rv32ei").is_err());
 }
