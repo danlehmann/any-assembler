@@ -1,0 +1,990 @@
+//! Instruction selection and encoding.
+
+use super::ast::*;
+use super::features::X86Features;
+use super::regs::{Reg, RegClass};
+use super::table::{Form, K, Role, Vc, table};
+
+/// Symbol and expression services provided by the layout driver.
+pub trait Env {
+    /// Full value of an expression (addresses include section bases).
+    fn eval(&self, e: &Expr) -> Result<i128, String>;
+    /// The value if the expression is a constant at parse time (LLVM folds
+    /// such operands before choosing an instruction form).
+    fn const_value(&self, e: &Expr) -> Option<i128>;
+    /// Whether a branch to this expression may use a short form: all its
+    /// symbols are labels in the current section.
+    fn short_branch_ok(&self, e: &Expr) -> bool;
+}
+
+pub struct Ctx<'a> {
+    pub env: &'a dyn Env,
+    pub features: X86Features,
+    /// Address of the instruction.
+    pub addr: u64,
+    /// Use the near form of a relaxable branch.
+    pub long_branch: bool,
+    /// First relaxation pass: assume every short branch reaches.
+    pub optimistic: bool,
+}
+
+#[derive(Debug)]
+pub enum EncErr {
+    /// The short branch does not reach; the long form is needed.
+    NeedLong,
+    Msg(String),
+}
+
+impl From<String> for EncErr {
+    fn from(s: String) -> Self {
+        EncErr::Msg(s)
+    }
+}
+
+impl From<&str> for EncErr {
+    fn from(s: &str) -> Self {
+        EncErr::Msg(s.to_string())
+    }
+}
+
+type R<T> = Result<T, EncErr>;
+
+fn err<T>(s: impl Into<String>) -> R<T> {
+    Err(EncErr::Msg(s.into()))
+}
+
+#[derive(Debug, Default)]
+pub struct Encoded {
+    pub bytes: Vec<u8>,
+    /// The instruction is a relaxable branch (it began as a short form).
+    pub relaxable: bool,
+}
+
+struct Fixup {
+    pos: usize,
+    size: u8,
+    value: i128,
+    pcrel: bool,
+    /// The field is sign-extended by the CPU.
+    signed: bool,
+    /// The value is known exactly (not a symbol address).
+    exact: bool,
+}
+
+struct Opnd<'a> {
+    op: &'a Operand,
+    konst: Option<i128>,
+}
+
+fn reg_of<'a>(o: &'a Opnd) -> Option<&'a Reg> {
+    match &o.op.kind {
+        OpKind::Reg(r) => Some(r),
+        _ => None,
+    }
+}
+
+fn mem_of<'a>(o: &'a Opnd) -> Option<&'a Mem> {
+    match &o.op.kind {
+        OpKind::Mem(m) => Some(m),
+        _ => None,
+    }
+}
+
+fn fits_signed(v: i128, bits: u32) -> bool {
+    v >= -(1i128 << (bits - 1)) && v < (1i128 << (bits - 1))
+}
+
+fn fits_range(v: i128, bits: u32) -> bool {
+    v >= -(1i128 << (bits - 1)) && v < (1i128 << bits)
+}
+
+fn vclass(c: Vc) -> RegClass {
+    match c {
+        Vc::X => RegClass::Xmm,
+        Vc::Y => RegClass::Ymm,
+        Vc::Z => RegClass::Zmm,
+        Vc::Q => RegClass::Mmx,
+    }
+}
+
+fn gpr_matches(r: &Reg, bits: u16) -> bool {
+    r.gpr_bits() == Some(bits)
+}
+
+/// An absolute memory reference with no base or index register.
+fn is_absolute(m: &Mem) -> bool {
+    m.base.is_none() && m.index.is_none()
+}
+
+fn mem_size_ok(m: &Mem, bits: u16) -> bool {
+    bits == 0 || m.size.is_none_or(|s| s as u32 * 8 == bits as u32)
+}
+
+/// Memory operands that cannot use ModRM addressing (absolute address beyond 32 bits).
+fn mem_encodable(m: &Mem, env: &dyn Env) -> bool {
+    if is_absolute(m)
+        && let Some(v) = env.const_value(&m.disp)
+    {
+        return fits_signed(v, 32);
+    }
+    true
+}
+
+fn imm_matches(k: K, o: &Opnd) -> bool {
+    if !matches!(o.op.kind, OpKind::Imm(_)) {
+        return false;
+    }
+    let c = o.konst;
+    let Some(v) = c else {
+        // Relocatable immediates fit the wide forms only.
+        return matches!(k, K::Id | K::Is | K::Iz(_) | K::Iq | K::Iv(_) | K::Iw);
+    };
+    match k {
+        K::One => v == 1,
+        K::Ib => true,
+        K::Ibs(osz) => match osz {
+            16 => (-128..=127).contains(&v) || (0xff80..=0xffff).contains(&v),
+            32 => (-128..=127).contains(&v) || (0xffff_ff80..=0xffff_ffff).contains(&v),
+            _ => (-128..=127).contains(&v),
+        },
+        K::Iw | K::Id => true,
+        K::Is => fits_signed(v, 32),
+        K::Iz(osz) => match osz {
+            16 | 32 => true,
+            _ => fits_signed(v, 32),
+        },
+        K::Iq => v >= -(1i128 << 63) && v < (1i128 << 64),
+        K::Iv(osz) => match osz {
+            16 | 32 => true,
+            _ => v >= -(1i128 << 63) && v < (1i128 << 64),
+        },
+        _ => false,
+    }
+}
+
+fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
+    let reg = reg_of(o);
+    let mem = mem_of(o);
+    match k {
+        K::G(b) | K::R(b) | K::O(b) | K::Acc(b) | K::Hg(b) => {
+            let Some(r) = reg else { return false };
+            if !gpr_matches(r, b) {
+                return false;
+            }
+            match k {
+                K::Acc(_) => r.num == 0 && r.class != RegClass::G8High,
+                _ => true,
+            }
+        }
+        K::E(b) => match (reg, mem) {
+            (Some(r), _) => gpr_matches(r, b),
+            (_, Some(m)) => mem_size_ok(m, b) && mem_encodable(m, env),
+            _ => false,
+        },
+        K::M(b) => mem.is_some_and(|m| mem_size_ok(m, b) && mem_encodable(m, env)),
+        K::Cl => reg.is_some_and(|r| r.class == RegClass::G8 && r.num == 1),
+        K::Dx => reg.is_some_and(|r| r.class == RegClass::G16 && r.num == 2),
+        K::Fs => reg.is_some_and(|r| r.class == RegClass::Seg && r.num == 4),
+        K::Gs => reg.is_some_and(|r| r.class == RegClass::Seg && r.num == 5),
+        K::Seg => reg.is_some_and(|r| r.class == RegClass::Seg),
+        K::Cr => reg.is_some_and(|r| r.class == RegClass::Cr),
+        K::Dr => reg.is_some_and(|r| r.class == RegClass::Dr),
+        K::St0 => reg.is_some_and(|r| r.class == RegClass::St && r.num == 0),
+        K::Sti => reg.is_some_and(|r| r.class == RegClass::St),
+        K::Xmm0 => reg.is_some_and(|r| r.class == RegClass::Xmm && r.num == 0),
+        K::V(c) | K::U(c) | K::H(c) | K::L(c) => reg.is_some_and(|r| r.class == vclass(c)),
+        K::W(c, b) => match (reg, mem) {
+            (Some(r), _) => r.class == vclass(c),
+            (_, Some(m)) => mem_size_ok(m, b) && mem_encodable(m, env),
+            _ => false,
+        },
+        K::Jb | K::Jz => match &o.op.kind {
+            OpKind::Mem(m) => m.bare,
+            OpKind::Imm(_) => true,
+            _ => false,
+        },
+        K::Xs(b) | K::Yd(b) => mem.is_some_and(|m| {
+            let want = if matches!(k, K::Xs(_)) { 6 } else { 7 };
+            m.index.is_none()
+                && m.base.is_some_and(|r| {
+                    r.num == want && matches!(r.class, RegClass::G64 | RegClass::G32)
+                })
+                && m.disp.constant() == Some(0)
+                && mem_size_ok(m, b)
+        }),
+        K::Mo(b) => mem.is_some_and(|m| is_absolute(m) && mem_size_ok(m, b)),
+        K::One | K::Ib | K::Ibs(_) | K::Iw | K::Id | K::Is | K::Iz(_) | K::Iq | K::Iv(_) => {
+            imm_matches(k, o)
+        }
+    }
+}
+
+/// Resolve a mnemonic to candidate (table key, suffix size) pairs.
+fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
+    let t = table();
+    let mut v = Vec::new();
+    if t.contains_key(name) {
+        v.push((name.to_string(), None));
+    }
+    if !intel && name.len() > 1 {
+        let (base, sz) = name.split_at(name.len() - 1);
+        let size = match sz {
+            "b" => Some(8),
+            "w" => Some(16),
+            "l" => Some(32),
+            "q" => Some(64),
+            _ => None,
+        };
+        if let Some(size) = size
+            && t.contains_key(base)
+        {
+            v.push((base.to_string(), Some(size)));
+        }
+    }
+    v
+}
+
+pub fn encode(instr: &Instr, ctx: &Ctx) -> R<Encoded> {
+    // Normalise operands.
+    let mut ops: Vec<Operand> = instr.ops.clone();
+    let mut mnem = instr.mnemonic.as_str();
+    if matches!(
+        mnem,
+        "in" | "out" | "inb" | "inw" | "inl" | "outb" | "outw" | "outl"
+    ) {
+        for o in &mut ops {
+            if let OpKind::Mem(m) = &o.kind
+                && m.index.is_none()
+                && m.disp.constant() == Some(0)
+                && let Some(b) = m.base
+                && b.class == RegClass::G16
+                && b.num == 2
+            {
+                o.kind = OpKind::Reg(b);
+            }
+        }
+    }
+    if mnem == "int" && ops.len() == 1 {
+        if let OpKind::Imm(e) = &ops[0].kind
+            && e.constant() == Some(3)
+        {
+            mnem = "int3";
+            ops.clear();
+        }
+    }
+    if !instr.intel && matches!(mnem, "call" | "jmp") {
+        for o in &ops {
+            let needs_star = match &o.kind {
+                OpKind::Mem(m) => !m.bare,
+                OpKind::Reg(_) => true,
+                OpKind::Imm(_) => false,
+            };
+            if needs_star && !o.indirect {
+                return err("unknown use of instruction mnemonic without a size suffix");
+            }
+        }
+    }
+    let opnds: Vec<Opnd> = ops
+        .iter()
+        .map(|op| Opnd {
+            op,
+            konst: match &op.kind {
+                OpKind::Imm(e) => ctx.env.const_value(e),
+                _ => None,
+            },
+        })
+        .collect();
+    let cands = candidates(mnem, instr.intel);
+    if cands.is_empty() {
+        return err(format!("invalid instruction mnemonic '{}'", instr.mnemonic));
+    }
+    let load = instr
+        .prefixes
+        .iter()
+        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Load)));
+    let store = instr
+        .prefixes
+        .iter()
+        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Store)));
+    let force_vex3 = instr
+        .prefixes
+        .iter()
+        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Vex3)));
+    let mut matched: Vec<&Form> = Vec::new();
+    let mut feature_miss = false;
+    let mut ambiguous = false;
+    let target_long = ctx.long_branch
+        || opnds.iter().any(|o| match &o.op.kind {
+            OpKind::Mem(m) if m.bare => !ctx.env.short_branch_ok(&m.disp),
+            OpKind::Imm(e) => !ctx.env.short_branch_ok(e),
+            _ => false,
+        });
+    'outer: for (key, sfx) in &cands {
+        let forms = &table()[key.as_str()];
+        let has_near = forms.iter().any(|f| f.ops.contains(&K::Jz));
+        for f in forms {
+            if f.ops.len() != opnds.len() {
+                continue;
+            }
+            if let Some(s) = sfx
+                && f.size.is_some_and(|fs| fs != *s)
+            {
+                continue;
+            }
+            if target_long && has_near && f.ops.contains(&K::Jb) {
+                continue;
+            }
+            if !f
+                .ops
+                .iter()
+                .zip(&opnds)
+                .all(|(k, o)| operand_matches(*k, o, ctx.env))
+            {
+                continue;
+            }
+            if !ctx.features.contains(f.feat) {
+                feature_miss = true;
+                continue;
+            }
+            if f.ambiguous && sfx.is_none() && ambiguous_mem(f, &opnds) {
+                ambiguous = true;
+                continue;
+            }
+            if f.mnem == "xchg" && skip_xchg_short(f, &opnds) {
+                continue;
+            }
+            matched.push(f);
+            if !(load || store) {
+                break 'outer;
+            }
+        }
+    }
+    let wanted = if load { Role::Reg } else { Role::Rm };
+    let chosen = if load || store {
+        matched
+            .iter()
+            .find(|f| f.ops.first().map(|k| k.role()) == Some(wanted))
+            .or(matched.first())
+            .copied()
+    } else {
+        matched.first().copied()
+    };
+    let Some(form) = chosen else {
+        if ambiguous {
+            return err("ambiguous operand size for instruction");
+        }
+        if feature_miss {
+            return err(format!(
+                "instruction `{}` requires a feature that is not enabled",
+                instr.mnemonic
+            ));
+        }
+        return err(format!(
+            "invalid operand for instruction `{}`",
+            instr.mnemonic
+        ));
+    };
+    Emitter::new(form, instr, &opnds, ctx, force_vex3).emit()
+}
+
+fn ambiguous_mem(f: &Form, opnds: &[Opnd]) -> bool {
+    f.ops
+        .iter()
+        .zip(opnds)
+        .any(|(k, o)| matches!(k, K::E(_)) && mem_of(o).is_some_and(|m| m.size.is_none()))
+}
+
+fn skip_xchg_short(f: &Form, opnds: &[Opnd]) -> bool {
+    // `xchg %eax, %eax` must not become `nop`.
+    if f.opcode == [0x90] && f.plus_r && opnds.len() == 2 {
+        if let (Some(a), Some(b)) = (reg_of(&opnds[0]), reg_of(&opnds[1])) {
+            return a == b && a.class == RegClass::G32;
+        }
+    }
+    false
+}
+
+struct Emitter<'a> {
+    form: &'a Form,
+    instr: &'a Instr,
+    ops: &'a [Opnd<'a>],
+    ctx: &'a Ctx<'a>,
+    vex3: bool,
+}
+
+#[derive(Default)]
+struct MemEnc {
+    modrm_mod: u8,
+    modrm_rm: u8,
+    sib: Option<u8>,
+    disp: Option<(u8, i128, bool, bool, bool)>, // size, value, pcrel, signed-ext, exact
+    rex_x: bool,
+    rex_b: bool,
+    addr32: bool,
+    seg: Option<u8>,
+}
+
+impl<'a> Emitter<'a> {
+    fn new(
+        form: &'a Form,
+        instr: &'a Instr,
+        ops: &'a [Opnd<'a>],
+        ctx: &'a Ctx<'a>,
+        vex3: bool,
+    ) -> Self {
+        Self {
+            form,
+            instr,
+            ops,
+            ctx,
+            vex3,
+        }
+    }
+
+    fn has(&self, p: Prefix) -> bool {
+        self.instr.prefixes.contains(&p)
+    }
+
+    fn pseudo(&self, p: Pseudo) -> bool {
+        self.has(Prefix::Pseudo(p))
+    }
+
+    fn encode_mem(&self, m: &Mem) -> R<MemEnc> {
+        let env = self.ctx.env;
+        let mut e = MemEnc {
+            seg: m.seg,
+            ..Default::default()
+        };
+        let disp_const = env.const_value(&m.disp);
+        let sym_disp = disp_const.is_none();
+        let value = match disp_const {
+            Some(v) => v,
+            None => env.eval(&m.disp)?,
+        };
+        let mut base = m.base;
+        let mut index = m.index;
+        let mut force_sib = false;
+        if let Some(i) = index
+            && matches!(i.class, RegClass::Riz | RegClass::Eiz)
+        {
+            force_sib = true;
+            e.addr32 = i.class == RegClass::Eiz;
+            index = None;
+        }
+        // Address size.
+        let mut width: Option<u16> = None;
+        for r in [base, index].into_iter().flatten() {
+            let w = match r.class {
+                RegClass::G64 | RegClass::Rip => 64,
+                RegClass::G32 | RegClass::Eip => 32,
+                RegClass::G16 => return err("16-bit addressing is not supported in 64-bit mode"),
+                _ => return err("invalid base or index register"),
+            };
+            if width.is_some_and(|x| x != w) {
+                return err("base and index registers must have the same size");
+            }
+            width = Some(w);
+        }
+        if width == Some(32) {
+            e.addr32 = true;
+        }
+        if let Some(b) = base
+            && matches!(b.class, RegClass::Rip | RegClass::Eip)
+        {
+            if index.is_some() {
+                return err("rip-relative addressing cannot have an index register");
+            }
+            e.modrm_mod = 0;
+            e.modrm_rm = 5;
+            // A symbolic displacement is the target address; a constant one is literal.
+            e.disp = Some((4, value, sym_disp, true, !sym_disp));
+            return Ok(e);
+        }
+        if let Some(i) = index {
+            if i.num == 4 {
+                return err("the stack pointer cannot be an index register");
+            }
+            e.rex_x = i.num >= 8;
+        }
+        let d8 = !sym_disp && fits_signed(value, 8) && !self.pseudo(Pseudo::Disp32);
+        let scale_bits = match m.scale {
+            1 => 0,
+            2 => 1,
+            4 => 2,
+            _ => 3,
+        };
+        match (base, index) {
+            (None, None) => {
+                e.modrm_mod = 0;
+                e.modrm_rm = 4;
+                e.sib = Some(0x25);
+                e.disp = Some((4, value, false, true, !sym_disp));
+            }
+            (None, Some(i)) => {
+                e.modrm_mod = 0;
+                e.modrm_rm = 4;
+                e.sib = Some((scale_bits << 6) | ((i.num & 7) << 3) | 5);
+                e.disp = Some((4, value, false, true, !sym_disp));
+            }
+            (Some(b), idx) => {
+                e.rex_b = b.num >= 8;
+                let low = b.num & 7;
+                let need_sib = idx.is_some() || low == 4 || force_sib;
+                // Displacement.
+                let (md, disp) = if value == 0
+                    && !sym_disp
+                    && low != 5
+                    && !self.pseudo(Pseudo::Disp8)
+                    && !self.pseudo(Pseudo::Disp32)
+                {
+                    (0, None)
+                } else if d8 || (value == 0 && !sym_disp && self.pseudo(Pseudo::Disp8)) {
+                    (1, Some((1, value, false, true, true)))
+                } else {
+                    (2, Some((4, value, false, true, !sym_disp)))
+                };
+                e.modrm_mod = md;
+                e.disp = disp;
+                if need_sib {
+                    e.modrm_rm = 4;
+                    let (ix, sc) = match idx {
+                        Some(i) => (i.num & 7, scale_bits),
+                        None => (4, 0),
+                    };
+                    e.sib = Some((sc << 6) | (ix << 3) | low);
+                } else {
+                    e.modrm_rm = low;
+                }
+            }
+        }
+        base = base.or(None);
+        let _ = base;
+        Ok(e)
+    }
+
+    fn emit(&self) -> R<Encoded> {
+        let f = self.form;
+        let ops = self.ops;
+        let mut out = Encoded::default();
+        let mut fixups: Vec<Fixup> = Vec::new();
+
+        // Collect operand roles.
+        let mut reg_op: Option<&Reg> = None;
+        let mut rm_reg: Option<&Reg> = None;
+        let mut rm_mem: Option<MemEnc> = None;
+        let mut opc_reg: Option<&Reg> = None;
+        let mut vvvv: Option<&Reg> = None;
+        let mut is4: Option<&Reg> = None;
+        let mut imm_ops: Vec<(K, &Opnd)> = Vec::new();
+        let mut string_seg: Option<u8> = None;
+        let mut string_a32 = false;
+        for (k, o) in f.ops.iter().zip(ops) {
+            match k.role() {
+                Role::Reg => reg_op = reg_of(o),
+                Role::Rm => match &o.op.kind {
+                    OpKind::Reg(r) => rm_reg = Some(r),
+                    OpKind::Mem(m) => rm_mem = Some(self.encode_mem(m)?),
+                    _ => {}
+                },
+                Role::Opc => opc_reg = reg_of(o),
+                Role::Vvvv => vvvv = reg_of(o),
+                Role::Is4 => is4 = reg_of(o),
+                Role::Imm => imm_ops.push((*k, o)),
+                Role::None => {
+                    if let K::Xs(_) | K::Yd(_) = k
+                        && let Some(m) = mem_of(o)
+                    {
+                        if matches!(k, K::Xs(_)) {
+                            string_seg = m.seg.filter(|s| *s != 3);
+                        } else if m.seg.is_some_and(|s| s != 0) {
+                            return err("the destination string operand must use %es");
+                        }
+                        string_a32 = m.base.is_some_and(|b| b.class == RegClass::G32);
+                    }
+                }
+            }
+        }
+        if f.dup {
+            rm_reg = reg_op;
+        }
+        // The reg-role Imm of string operands is handled by `Role::None`.
+        let reg_val: u8 = match (f.digit, reg_op) {
+            (Some(d), _) => d,
+            (None, Some(r)) => r.num,
+            (None, None) => 0,
+        };
+
+        // Vector register numbers above 15 need EVEX.
+        for r in [reg_op, rm_reg, vvvv, is4].into_iter().flatten() {
+            if r.num >= 16 && matches!(r.class, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm) {
+                return err("registers above 15 require AVX-512 (EVEX), which is not supported");
+            }
+        }
+        if matches!(rm_reg, Some(r) if r.class == RegClass::Zmm)
+            || f.ops
+                .iter()
+                .any(|k| matches!(k, K::V(Vc::Z) | K::W(Vc::Z, _)))
+        {
+            return err("zmm registers require AVX-512, which is not supported");
+        }
+
+        // REX bits.
+        let mut rex_w = f.w;
+        if f.mnem == "xchg" && f.plus_r && ops.len() == 2 && reg_of(&ops[0]) == reg_of(&ops[1]) {
+            rex_w = false;
+        }
+        let mut rex_r = reg_val >= 8 && f.digit.is_none();
+        let mut rex_x = false;
+        let mut rex_b = false;
+        if let Some(r) = reg_op
+            && f.digit.is_none()
+        {
+            rex_r = r.num >= 8;
+        }
+        if let Some(r) = rm_reg {
+            rex_b = r.num >= 8;
+        }
+        if let Some(m) = &rm_mem {
+            rex_x = m.rex_x;
+            rex_b = m.rex_b;
+        }
+        if let Some(r) = opc_reg {
+            rex_b = r.num >= 8;
+        }
+        let mut force_rex = false;
+        let mut high_byte = false;
+        for o in ops {
+            if let Some(r) = reg_of(o) {
+                if r.class == RegClass::G8 && (4..8).contains(&r.num) {
+                    force_rex = true;
+                }
+                if r.class == RegClass::G8High {
+                    high_byte = true;
+                }
+            }
+        }
+        if self.has(Prefix::Rex(0)) {
+            rex_w = rex_w || false;
+        }
+
+        // Memory operand prefixes.
+        let mem_enc = rm_mem.as_ref();
+        let mut seg = mem_enc.and_then(|m| m.seg).or(string_seg);
+        if seg.is_none() {
+            for p in &self.instr.prefixes {
+                if let Prefix::Seg(s) = p {
+                    seg = Some(*s);
+                }
+            }
+        }
+        let mo_mem = f.ops.iter().zip(ops).find_map(|(k, o)| {
+            if matches!(k, K::Mo(_)) {
+                mem_of(o)
+            } else {
+                None
+            }
+        });
+        if let Some(m) = mo_mem {
+            seg = m.seg;
+        }
+        let addr32 =
+            f.a32 || self.has(Prefix::Addr32) || mem_enc.is_some_and(|m| m.addr32) || string_a32;
+
+        let mut bytes: Vec<u8> = Vec::new();
+        let seg_byte = |s: u8| [0x26u8, 0x2e, 0x36, 0x3e, 0x64, 0x65][s as usize];
+        if let Some(s) = seg {
+            bytes.push(seg_byte(s));
+        }
+        for p in &self.instr.prefixes {
+            match p {
+                Prefix::Rep | Prefix::Xrelease => bytes.push(0xf3),
+                Prefix::Repne | Prefix::Xacquire => bytes.push(0xf2),
+                _ => {}
+            }
+        }
+        if addr32 {
+            bytes.push(0x67);
+        }
+        if f.p66 {
+            bytes.push(0x66);
+        }
+        if self.has(Prefix::Data16) {
+            bytes.push(0x66);
+        }
+        if self.has(Prefix::Lock) {
+            bytes.push(0xf0);
+        }
+        if self.has(Prefix::Notrack) {
+            bytes.push(0x3e);
+        }
+
+        if let Some(vex) = f.vex {
+            return self.emit_vex(
+                vex, bytes, reg_op, rm_reg, rm_mem, vvvv, is4, &imm_ops, rex_w,
+            );
+        }
+
+        if f.pp != 0 {
+            bytes.push([0, 0x66, 0xf3, 0xf2][f.pp as usize]);
+        }
+        let rex = rex_w || rex_r || rex_x || rex_b || force_rex;
+        if rex {
+            if high_byte {
+                return err("cannot encode a high-byte register in an instruction requiring REX");
+            }
+            let b = 0x40
+                | ((rex_w as u8) << 3)
+                | ((rex_r as u8) << 2)
+                | ((rex_x as u8) << 1)
+                | rex_b as u8;
+            bytes.push(b);
+        }
+        let mut opcode = f.opcode.clone();
+        if f.plus_r {
+            let r = opc_reg.ok_or("missing register operand")?;
+            if let Some(last) = opcode.last_mut() {
+                *last += r.num & 7;
+            }
+        }
+        bytes.extend_from_slice(&opcode);
+        self.emit_modrm(&mut bytes, &mut fixups, reg_val, rm_reg, rm_mem.as_ref());
+        self.emit_imms(&mut bytes, &mut fixups, &imm_ops, None)?;
+        self.finish(bytes, fixups, out.relaxable).map(|b| {
+            out.bytes = b.0;
+            out.relaxable = b.1;
+            out
+        })
+    }
+
+    fn emit_modrm(
+        &self,
+        bytes: &mut Vec<u8>,
+        fixups: &mut Vec<Fixup>,
+        reg_val: u8,
+        rm_reg: Option<&Reg>,
+        rm_mem: Option<&MemEnc>,
+    ) {
+        if !self.form.modrm {
+            return;
+        }
+        if let Some(m) = rm_mem {
+            bytes.push((m.modrm_mod << 6) | ((reg_val & 7) << 3) | m.modrm_rm);
+            if let Some(s) = m.sib {
+                bytes.push(s);
+            }
+            if let Some((size, value, pcrel, signed, exact)) = m.disp {
+                fixups.push(Fixup {
+                    pos: bytes.len(),
+                    size,
+                    value,
+                    pcrel,
+                    signed,
+                    exact,
+                });
+                bytes.extend(std::iter::repeat_n(0, size as usize));
+            }
+        } else {
+            let rm = rm_reg.map_or(0, |r| r.num & 7);
+            bytes.push(0xc0 | ((reg_val & 7) << 3) | rm);
+        }
+    }
+
+    /// Append immediates; `is4` register byte is added by the VEX path.
+    fn emit_imms(
+        &self,
+        bytes: &mut Vec<u8>,
+        fixups: &mut Vec<Fixup>,
+        imm_ops: &[(K, &Opnd)],
+        _unused: Option<()>,
+    ) -> R<()> {
+        for (k, o) in imm_ops {
+            let (size, signed, pcrel): (u8, bool, bool) = match k {
+                K::Ib | K::Ibs(_) => (1, false, false),
+                K::Iw => (2, false, false),
+                K::Id => (4, false, false),
+                K::Is => (4, true, false),
+                K::Iz(osz) => match osz {
+                    16 => (2, false, false),
+                    32 => (4, false, false),
+                    _ => (4, true, false),
+                },
+                K::Iq => (8, false, false),
+                K::Iv(osz) => ((osz / 8) as u8, *osz == 64 && false, false),
+                K::Jb => (1, true, true),
+                K::Jz => (4, true, true),
+                K::Mo(_) => (8, false, false),
+                _ => continue,
+            };
+            let expr = match &o.op.kind {
+                OpKind::Imm(e) => e.clone(),
+                OpKind::Mem(m) => m.disp.clone(),
+                _ => continue,
+            };
+            let exact = self.ctx.env.const_value(&expr).is_some();
+            let mut value = match o.konst {
+                Some(v) => v,
+                None => self.ctx.env.eval(&expr)?,
+            };
+            if matches!(k, K::Ibs(_)) {
+                value = value as i8 as i128;
+            }
+            fixups.push(Fixup {
+                pos: bytes.len(),
+                size,
+                value,
+                pcrel,
+                signed: signed || matches!(k, K::Ibs(_)),
+                exact: exact || matches!(k, K::Jb | K::Jz),
+            });
+            bytes.extend(std::iter::repeat_n(0, size as usize));
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_vex(
+        &self,
+        vex: super::table::Vex,
+        mut bytes: Vec<u8>,
+        reg_op: Option<&Reg>,
+        rm_reg: Option<&Reg>,
+        rm_mem: Option<MemEnc>,
+        vvvv: Option<&Reg>,
+        is4: Option<&Reg>,
+        imm_ops: &[(K, &Opnd)],
+        _w: bool,
+    ) -> R<Encoded> {
+        let f = self.form;
+        let mut fixups = Vec::new();
+        let mut reg_num = match (f.digit, reg_op) {
+            (Some(d), _) => d,
+            (None, Some(r)) => r.num,
+            _ => 0,
+        };
+        let mut rm_num = rm_reg.map(|r| r.num);
+        let mut vvvv_num = vvvv.map_or(0, |r| r.num);
+        let mut opcode = f.opcode.clone();
+        let w = vex.w;
+        // LLVM swaps operands to reach the two-byte prefix when it can.
+        if !self.vex3
+            && !self.pseudo(Pseudo::Vex3)
+            && vex.map == 1
+            && !w
+            && rm_mem.is_none()
+            && rm_num.is_some_and(|n| n >= 8)
+        {
+            if f.comm && vvvv.is_some() && vvvv_num < 8 {
+                let n = rm_num.unwrap_or(0);
+                rm_num = Some(vvvv_num);
+                vvvv_num = n;
+            } else if let Some(rev) = f.rev
+                && reg_num < 8
+                && f.digit.is_none()
+            {
+                let n = rm_num.unwrap_or(0);
+                rm_num = Some(reg_num);
+                reg_num = n;
+                if let Some(last) = opcode.last_mut() {
+                    *last = rev;
+                }
+            }
+        }
+        let b_of = |rm_num: Option<u8>, m: &Option<MemEnc>| match (rm_num, m) {
+            (_, Some(m)) => m.rex_b,
+            (Some(n), None) => n >= 8,
+            _ => false,
+        };
+        let x_of = |m: &Option<MemEnc>| m.as_ref().is_some_and(|m| m.rex_x);
+        let pp = f.pp;
+        let l = vex.l;
+        let r_inv = (reg_num < 8) as u8;
+        let x_inv = !x_of(&rm_mem) as u8;
+        let b_inv = !b_of(rm_num, &rm_mem) as u8;
+        let v_inv = (!vvvv_num & 0xf) as u8;
+        let two = !self.vex3
+            && !self.pseudo(Pseudo::Vex3)
+            && vex.map == 1
+            && !w
+            && x_inv == 1
+            && b_inv == 1;
+        if two {
+            bytes.push(0xc5);
+            bytes.push((r_inv << 7) | (v_inv << 3) | (l << 2) | pp);
+        } else {
+            bytes.push(0xc4);
+            bytes.push((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | vex.map);
+            bytes.push(((w as u8) << 7) | (v_inv << 3) | (l << 2) | pp);
+        }
+        bytes.extend_from_slice(&opcode);
+        let rm_reg_tmp;
+        let rm_reg_ref = match rm_num {
+            Some(n) => {
+                rm_reg_tmp = Reg::new(rm_reg.map_or(RegClass::Xmm, |r| r.class), n);
+                Some(&rm_reg_tmp)
+            }
+            None => None,
+        };
+        self.emit_modrm(
+            &mut bytes,
+            &mut fixups,
+            reg_num,
+            rm_reg_ref,
+            rm_mem.as_ref(),
+        );
+        self.emit_imms(&mut bytes, &mut fixups, imm_ops, None)?;
+        if let Some(r) = is4 {
+            bytes.push((r.num & 15) << 4);
+        }
+        self.finish(bytes, fixups, false).map(|b| Encoded {
+            bytes: b.0,
+            relaxable: b.1,
+        })
+    }
+
+    /// Resolve fixups now that the instruction length is known.
+    fn finish(&self, mut bytes: Vec<u8>, fixups: Vec<Fixup>, _r: bool) -> R<(Vec<u8>, bool)> {
+        let len = bytes.len() as i128;
+        let mut relaxable = false;
+        for fx in &fixups {
+            let mut v = fx.value;
+            if fx.pcrel {
+                v = v - (self.ctx.addr as i128 + len);
+                if fx.size == 1 {
+                    relaxable = true;
+                    if !fits_signed(v, 8) && self.ctx.optimistic {
+                        v = 0;
+                    } else if !fits_signed(v, 8) {
+                        let has_long = self.form_has_long();
+                        if has_long {
+                            return Err(EncErr::NeedLong);
+                        }
+                        return err("branch target out of range");
+                    }
+                }
+            }
+            let ok = if fx.pcrel {
+                fits_signed(v, fx.size as u32 * 8)
+            } else if fx.exact && fx.size < 8 {
+                true
+            } else if fx.size == 8 {
+                v >= -(1i128 << 63) && v < (1i128 << 64)
+            } else if fx.signed {
+                fits_signed(v, fx.size as u32 * 8)
+            } else {
+                fits_range(v, fx.size as u32 * 8)
+            };
+            if !ok {
+                return err(format!("value {v:#x} does not fit in {} bytes", fx.size));
+            }
+            let b = (v as u128).to_le_bytes();
+            bytes[fx.pos..fx.pos + fx.size as usize].copy_from_slice(&b[..fx.size as usize]);
+        }
+        Ok((bytes, relaxable))
+    }
+
+    fn form_has_long(&self) -> bool {
+        table()
+            .get(self.form.mnem.as_str())
+            .is_some_and(|forms| forms.iter().any(|f| f.ops.contains(&K::Jz)))
+    }
+}

@@ -1,0 +1,924 @@
+//! Sections, symbols, relaxation and output generation.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+
+use super::ast::*;
+use super::encode::{self, Ctx, EncErr, Env};
+use super::features::X86Features;
+use crate::{AsmConfig, AsmError, AsmOutput, MAX_SECTION_SIZE, Section, Symbol};
+
+type Result<T> = std::result::Result<T, AsmError>;
+
+enum ItemKind {
+    Instr {
+        instr: Instr,
+        long: bool,
+        relaxable: bool,
+    },
+    Label(usize),
+    Dir(Directive),
+}
+
+struct Item {
+    kind: ItemKind,
+    line: usize,
+    col: usize,
+    /// Position of the statement in source order.
+    seq: usize,
+    size: u64,
+    offset: u64,
+}
+
+struct SectionData {
+    name: String,
+    code: bool,
+    items: Vec<Item>,
+    size: u64,
+}
+
+struct Label {
+    name: String,
+    section: usize,
+    frag: usize,
+    seq: usize,
+    offset: Cell<u64>,
+    global: bool,
+    local: bool,
+}
+
+struct EquDef {
+    expr: Expr,
+    seq: usize,
+}
+
+struct Symbols {
+    labels: Vec<Label>,
+    by_name: HashMap<String, usize>,
+    equs: HashMap<String, Vec<EquDef>>,
+    /// Numeric labels: number -> (seq, label id).
+    locals: HashMap<u32, Vec<(usize, usize)>>,
+}
+
+struct LayoutEnv<'a> {
+    syms: &'a Symbols,
+    bases: &'a [u64],
+    strict: bool,
+    seq: Cell<usize>,
+    section: Cell<usize>,
+    addr: Cell<u64>,
+}
+
+impl LayoutEnv<'_> {
+    fn label_addr(&self, id: usize) -> i128 {
+        let l = &self.syms.labels[id];
+        self.bases[l.section] as i128 + l.offset.get() as i128
+    }
+
+    fn equ_for(&self, name: &str) -> Option<&Expr> {
+        let defs = self.syms.equs.get(name)?;
+        let seq = self.seq.get();
+        defs.iter()
+            .rev()
+            .find(|d| d.seq < seq)
+            .or_else(|| defs.first())
+            .map(|d| &d.expr)
+    }
+
+    fn local(&self, n: u32, fwd: bool) -> Option<usize> {
+        let list = self.syms.locals.get(&n)?;
+        let seq = self.seq.get();
+        if fwd {
+            list.iter().find(|(s, _)| *s > seq).map(|(_, id)| *id)
+        } else {
+            list.iter().rev().find(|(s, _)| *s < seq).map(|(_, id)| *id)
+        }
+    }
+
+    fn eval_depth(&self, e: &Expr, depth: u32) -> std::result::Result<i128, String> {
+        if depth > 64 {
+            return Err("symbol definition is circular".into());
+        }
+        Ok(match e {
+            Expr::Num(n) => *n,
+            Expr::Dot => self.addr.get() as i128,
+            Expr::Sym(name) => {
+                if let Some(eq) = self.equ_for(name) {
+                    self.eval_depth(eq, depth + 1)?
+                } else if let Some(&id) = self.syms.by_name.get(name) {
+                    self.label_addr(id)
+                } else if self.strict {
+                    return Err(format!("undefined symbol `{name}`"));
+                } else {
+                    0
+                }
+            }
+            Expr::Local(n, fwd) => match self.local(*n, *fwd) {
+                Some(id) => self.label_addr(id),
+                None if self.strict => {
+                    return Err(format!(
+                        "undefined local label `{n}{}`",
+                        if *fwd { 'f' } else { 'b' }
+                    ));
+                }
+                None => 0,
+            },
+            Expr::Neg(a) => self.eval_depth(a, depth)?.wrapping_neg(),
+            Expr::Not(a) => !self.eval_depth(a, depth)?,
+            Expr::LNot(a) => (self.eval_depth(a, depth)? == 0) as i128,
+            Expr::Bin(op, a, b) => {
+                let (x, y) = (self.eval_depth(a, depth)?, self.eval_depth(b, depth)?);
+                match bin_op(*op, x, y) {
+                    Some(v) => v,
+                    None => {
+                        if matches!(op, BinOp::Div | BinOp::Mod) && y == 0 {
+                            return Err("division by zero".into());
+                        }
+                        return Err("expression is out of range".into());
+                    }
+                }
+            }
+        })
+    }
+
+    /// Value as seen at parse time: either absolute, or a label plus addend.
+    fn parse_val(&self, e: &Expr, depth: u32) -> Option<PVal> {
+        if depth > 64 {
+            return None;
+        }
+        Some(match e {
+            Expr::Num(n) => PVal::Abs(*n),
+            Expr::Dot => return None,
+            Expr::Sym(name) => {
+                if let Some(eq) = self.equ_for(name) {
+                    let defs = self.syms.equs.get(name)?;
+                    if defs.iter().all(|d| d.seq >= self.seq.get()) {
+                        return None;
+                    }
+                    self.parse_val(eq, depth + 1)?
+                } else {
+                    let id = *self.syms.by_name.get(name)?;
+                    self.label_val(id)?
+                }
+            }
+            Expr::Local(n, fwd) => {
+                let id = self.local(*n, *fwd)?;
+                self.label_val(id)?
+            }
+            Expr::Neg(a) => match self.parse_val(a, depth)? {
+                PVal::Abs(v) => PVal::Abs(v.wrapping_neg()),
+                _ => return None,
+            },
+            Expr::Not(a) => match self.parse_val(a, depth)? {
+                PVal::Abs(v) => PVal::Abs(!v),
+                _ => return None,
+            },
+            Expr::LNot(a) => match self.parse_val(a, depth)? {
+                PVal::Abs(v) => PVal::Abs((v == 0) as i128),
+                _ => return None,
+            },
+            Expr::Bin(op, a, b) => {
+                let (x, y) = (self.parse_val(a, depth)?, self.parse_val(b, depth)?);
+                match (op, x, y) {
+                    (_, PVal::Abs(x), PVal::Abs(y)) => PVal::Abs(bin_op(*op, x, y)?),
+                    (BinOp::Add, PVal::Rel(s, f, o), PVal::Abs(y))
+                    | (BinOp::Add, PVal::Abs(y), PVal::Rel(s, f, o)) => PVal::Rel(s, f, o + y),
+                    (BinOp::Sub, PVal::Rel(s, f, o), PVal::Abs(y)) => PVal::Rel(s, f, o - y),
+                    (BinOp::Sub, PVal::Rel(s1, f1, o1), PVal::Rel(s2, f2, o2))
+                        if s1 == s2 && f1 == f2 =>
+                    {
+                        PVal::Abs(o1 - o2)
+                    }
+                    _ => return None,
+                }
+            }
+        })
+    }
+
+    fn label_val(&self, id: usize) -> Option<PVal> {
+        let l = &self.syms.labels[id];
+        if l.seq >= self.seq.get() {
+            return None;
+        }
+        Some(PVal::Rel(l.section, l.frag, l.offset.get() as i128))
+    }
+
+    fn symbols_in_section(&self, e: &Expr, depth: u32) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        let cur = self.section.get();
+        match e {
+            Expr::Num(_) | Expr::Dot => true,
+            Expr::Sym(name) => {
+                if let Some(eq) = self.equ_for(name) {
+                    self.symbols_in_section(eq, depth + 1)
+                } else if let Some(&id) = self.syms.by_name.get(name) {
+                    self.syms.labels[id].section == cur
+                } else {
+                    false
+                }
+            }
+            Expr::Local(n, fwd) => self
+                .local(*n, *fwd)
+                .is_some_and(|id| self.syms.labels[id].section == cur),
+            Expr::Neg(a) | Expr::Not(a) | Expr::LNot(a) => self.symbols_in_section(a, depth),
+            Expr::Bin(_, a, b) => {
+                self.symbols_in_section(a, depth) && self.symbols_in_section(b, depth)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PVal {
+    Abs(i128),
+    Rel(usize, usize, i128),
+}
+
+impl Env for LayoutEnv<'_> {
+    fn eval(&self, e: &Expr) -> std::result::Result<i128, String> {
+        self.eval_depth(e, 0)
+    }
+
+    fn const_value(&self, e: &Expr) -> Option<i128> {
+        match self.parse_val(e, 0)? {
+            PVal::Abs(v) => Some(v),
+            PVal::Rel(..) => None,
+        }
+    }
+
+    fn short_branch_ok(&self, e: &Expr) -> bool {
+        self.symbols_in_section(e, 0)
+    }
+}
+
+struct Builder {
+    sections: Vec<SectionData>,
+    current: usize,
+    syms: Symbols,
+    seq: usize,
+    frag: usize,
+    globals: Vec<(String, usize, usize)>,
+}
+
+fn is_relaxable_branch(m: &str) -> bool {
+    m == "jmp" || (m.starts_with('j') && !matches!(m, "jrcxz" | "jecxz" | "jcxz"))
+}
+
+impl Builder {
+    fn section_index(&mut self, name: &str, flags: &str) -> usize {
+        if let Some(i) = self.sections.iter().position(|s| s.name == name) {
+            return i;
+        }
+        self.sections.push(SectionData {
+            name: name.to_string(),
+            code: flags.contains('x'),
+            items: Vec::new(),
+            size: 0,
+        });
+        self.sections.len() - 1
+    }
+
+    fn push(&mut self, kind: ItemKind, line: usize, col: usize) {
+        self.seq += 1;
+        let seq = self.seq;
+        self.sections[self.current].items.push(Item {
+            kind,
+            line,
+            col,
+            seq,
+            size: 0,
+            offset: 0,
+        });
+    }
+
+    fn define_label(&mut self, name: &str, line: usize, col: usize) -> Result<()> {
+        if self.syms.by_name.contains_key(name) || self.syms.equs.contains_key(name) {
+            return Err(AsmError::at(
+                line,
+                col,
+                format!("symbol `{name}` is already defined"),
+            ));
+        }
+        let id = self.syms.labels.len();
+        self.seq += 1;
+        self.syms.labels.push(Label {
+            name: name.to_string(),
+            section: self.current,
+            frag: self.frag,
+            seq: self.seq,
+            offset: Cell::new(0),
+            global: false,
+            local: false,
+        });
+        self.syms.by_name.insert(name.to_string(), id);
+        let seq = self.seq;
+        self.sections[self.current].items.push(Item {
+            kind: ItemKind::Label(id),
+            line,
+            col,
+            seq,
+            size: 0,
+            offset: 0,
+        });
+        Ok(())
+    }
+}
+
+pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Result<AsmOutput> {
+    let mut b = Builder {
+        sections: Vec::new(),
+        current: 0,
+        syms: Symbols {
+            labels: Vec::new(),
+            by_name: HashMap::new(),
+            equs: HashMap::new(),
+            locals: HashMap::new(),
+        },
+        seq: 0,
+        frag: 0,
+        globals: Vec::new(),
+    };
+    b.section_index(".text", "ax");
+    for st in stmts {
+        match &st.kind {
+            StmtKind::Label(name) => b.define_label(name, st.line, st.column)?,
+            StmtKind::LocalLabel(n) => {
+                let id = b.syms.labels.len();
+                b.seq += 1;
+                b.syms.labels.push(Label {
+                    name: format!("{n}"),
+                    section: b.current,
+                    frag: b.frag,
+                    seq: b.seq,
+                    offset: Cell::new(0),
+                    global: false,
+                    local: true,
+                });
+                let seq = b.seq;
+                b.syms.locals.entry(*n).or_default().push((seq, id));
+                b.sections[b.current].items.push(Item {
+                    kind: ItemKind::Label(id),
+                    line: st.line,
+                    col: st.column,
+                    seq,
+                    size: 0,
+                    offset: 0,
+                });
+            }
+            StmtKind::Instr(i) => {
+                let relax = is_relaxable_branch(&i.mnemonic);
+                if relax {
+                    b.frag += 1;
+                }
+                b.push(
+                    ItemKind::Instr {
+                        instr: i.clone(),
+                        long: false,
+                        relaxable: relax,
+                    },
+                    st.line,
+                    st.column,
+                );
+                if relax {
+                    b.frag += 1;
+                }
+            }
+            StmtKind::Directive(d) => match d {
+                Directive::Section { name, flags } => {
+                    b.current = b.section_index(name, flags);
+                    b.frag += 1;
+                }
+                Directive::Equ {
+                    name,
+                    value,
+                    redefinable,
+                } => {
+                    if b.syms.by_name.contains_key(name) {
+                        return Err(AsmError::at(
+                            st.line,
+                            st.column,
+                            format!("symbol `{name}` is already defined as a label"),
+                        ));
+                    }
+                    b.seq += 1;
+                    let defs = b.syms.equs.entry(name.clone()).or_default();
+                    if !defs.is_empty() && !redefinable {
+                        return Err(AsmError::at(
+                            st.line,
+                            st.column,
+                            format!("symbol `{name}` is already defined"),
+                        ));
+                    }
+                    defs.push(EquDef {
+                        expr: value.clone(),
+                        seq: b.seq,
+                    });
+                }
+                Directive::Global(names) => {
+                    for n in names {
+                        b.globals.push((n.clone(), st.line, st.column));
+                    }
+                }
+                Directive::Ignored => {}
+                other => {
+                    let breaks = matches!(
+                        other,
+                        Directive::Align { .. }
+                            | Directive::Space { .. }
+                            | Directive::Fill { .. }
+                            | Directive::Org { .. }
+                            | Directive::Uleb(_)
+                            | Directive::Sleb(_)
+                    );
+                    if breaks {
+                        b.frag += 1;
+                    }
+                    b.push(ItemKind::Dir(other.clone()), st.line, st.column);
+                    if breaks {
+                        b.frag += 1;
+                    }
+                }
+            },
+        }
+    }
+    for (name, line, col) in std::mem::take(&mut b.globals) {
+        match b.syms.by_name.get(&name) {
+            Some(&id) => b.syms.labels[id].global = true,
+            None => {
+                if !b.syms.equs.contains_key(&name) {
+                    return Err(AsmError::at(
+                        line,
+                        col,
+                        format!("undefined global symbol `{name}`"),
+                    ));
+                }
+            }
+        }
+    }
+    let Builder {
+        mut sections, syms, ..
+    } = b;
+    let bases: Vec<u64> = sections
+        .iter()
+        .map(|s| config.section_base(&s.name))
+        .collect();
+
+    // Relaxation.
+    let mut optimistic = true;
+    let mut rounds = 0;
+    loop {
+        rounds += 1;
+        if rounds > 1000 {
+            return Err(AsmError::new(0, "branch relaxation did not converge"));
+        }
+        let changed = layout_pass(&mut sections, &syms, &bases, features, optimistic, false)?;
+        if !changed && !optimistic {
+            break;
+        }
+        optimistic = false;
+    }
+    // Final pass: strict evaluation and byte generation.
+    let mut outputs: Vec<Vec<u8>> = Vec::new();
+    loop {
+        let changed = layout_pass(&mut sections, &syms, &bases, features, false, true)?;
+        if !changed {
+            break;
+        }
+    }
+    for (si, sec) in sections.iter().enumerate() {
+        let data = emit_section(sec, si, &syms, &bases, features)?;
+        outputs.push(data);
+    }
+    let out_sections = sections
+        .iter()
+        .zip(outputs)
+        .zip(&bases)
+        .map(|((s, data), base)| Section {
+            name: s.name.clone(),
+            base_address: *base,
+            data,
+        })
+        .collect();
+    let symbols = syms
+        .labels
+        .iter()
+        .filter(|l| !l.local)
+        .map(|l| Symbol {
+            name: l.name.clone(),
+            section_index: l.section,
+            offset: l.offset.get(),
+            global: l.global,
+        })
+        .collect();
+    Ok(AsmOutput {
+        sections: out_sections,
+        symbols,
+    })
+}
+
+fn const_u(e: &Expr, env: &LayoutEnv, what: &str, line: usize, col: usize) -> Result<i128> {
+    env.eval(e)
+        .map_err(|m| AsmError::at(line, col, format!("{what}: {m}")))
+}
+
+/// Size in bytes of an alignment directive at `offset`.
+fn align_size(
+    d: &Directive,
+    offset: u64,
+    code: bool,
+    env: &LayoutEnv,
+    line: usize,
+    col: usize,
+) -> Result<(u64, Option<Vec<u8>>)> {
+    let Directive::Align {
+        align,
+        fill,
+        max,
+        fill_size,
+        pow2,
+    } = d
+    else {
+        return Ok((0, None));
+    };
+    let a = const_u(align, env, "alignment", line, col)?;
+    let bytes = if *pow2 {
+        if !(0..32).contains(&a) {
+            return Err(AsmError::at(line, col, "alignment is out of range"));
+        }
+        1u64 << a
+    } else {
+        if a <= 0 || a > (1 << 31) || (a & (a - 1)) != 0 {
+            return Err(AsmError::at(line, col, "alignment must be a power of 2"));
+        }
+        a as u64
+    };
+    let pad = (bytes - offset % bytes) % bytes;
+    if let Some(m) = max {
+        let m = const_u(m, env, "maximum skip", line, col)?;
+        if pad as i128 > m {
+            return Ok((0, None));
+        }
+    }
+    let fillv = match fill {
+        Some(f) => Some(const_u(f, env, "fill value", line, col)?),
+        None => None,
+    };
+    let pattern = match fillv {
+        Some(v) => {
+            let n = *fill_size as usize;
+            Some((v as u64).to_le_bytes()[..n].to_vec())
+        }
+        None if code => None,
+        None => Some(vec![0u8]),
+    };
+    Ok((pad, pattern))
+}
+
+/// LLVM's multi-byte NOP sequences for code alignment.
+fn nop_fill(mut count: u64, out: &mut Vec<u8>) {
+    const NOPS: [&[u8]; 10] = [
+        &[0x90],
+        &[0x66, 0x90],
+        &[0x0f, 0x1f, 0x00],
+        &[0x0f, 0x1f, 0x40, 0x00],
+        &[0x0f, 0x1f, 0x44, 0x00, 0x00],
+        &[0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00],
+        &[0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00],
+        &[0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00],
+        &[0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00],
+        &[0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00],
+    ];
+    const MAX: u64 = 15;
+    while count > 0 {
+        let this = count.min(MAX);
+        let prefixes = if this <= 10 { 0 } else { this - 10 };
+        for _ in 0..prefixes {
+            out.push(0x66);
+        }
+        let rest = (this - prefixes) as usize;
+        if rest != 0 {
+            out.extend_from_slice(NOPS[rest - 1]);
+        }
+        count -= this;
+    }
+}
+
+fn uleb(mut v: u128, out: &mut Vec<u8>) {
+    loop {
+        let b = (v & 0x7f) as u8;
+        v >>= 7;
+        if v == 0 {
+            out.push(b);
+            return;
+        }
+        out.push(b | 0x80);
+    }
+}
+
+fn sleb(mut v: i128, out: &mut Vec<u8>) {
+    loop {
+        let b = (v & 0x7f) as u8;
+        v >>= 7;
+        let done = (v == 0 && b & 0x40 == 0) || (v == -1 && b & 0x40 != 0);
+        if done {
+            out.push(b);
+            return;
+        }
+        out.push(b | 0x80);
+    }
+}
+
+fn data_bytes(d: &Directive, env: &LayoutEnv, line: usize, col: usize) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    match d {
+        Directive::Data { size, values } => {
+            for v in values {
+                let x = const_u(v, env, "data value", line, col)?;
+                let bits = *size as u32 * 8;
+                let ok = if bits >= 128 {
+                    true
+                } else {
+                    x >= -(1i128 << (bits - 1)) && x < (1i128 << bits)
+                };
+                if !ok {
+                    return Err(AsmError::at(
+                        line,
+                        col,
+                        format!("value {x:#x} does not fit in {size} bytes"),
+                    ));
+                }
+                out.extend_from_slice(&(x as u128).to_le_bytes()[..*size as usize]);
+            }
+        }
+        Directive::Float { double, values } => {
+            for v in values {
+                if *double {
+                    out.extend_from_slice(&v.to_le_bytes());
+                } else {
+                    out.extend_from_slice(&(*v as f32).to_le_bytes());
+                }
+            }
+        }
+        Directive::Ascii { strings, zero } => {
+            for s in strings {
+                out.extend_from_slice(s);
+                if *zero {
+                    out.push(0);
+                }
+            }
+        }
+        Directive::Uleb(vs) => {
+            for v in vs {
+                let x = const_u(v, env, "uleb128 value", line, col)?;
+                if x < 0 {
+                    return Err(AsmError::at(line, col, "uleb128 value is negative"));
+                }
+                uleb(x as u128, &mut out);
+            }
+        }
+        Directive::Sleb(vs) => {
+            for v in vs {
+                sleb(const_u(v, env, "sleb128 value", line, col)?, &mut out);
+            }
+        }
+        _ => {}
+    }
+    Ok(out)
+}
+
+fn check_size(total: u64, line: usize) -> Result<()> {
+    if total > MAX_SECTION_SIZE {
+        return Err(AsmError::new(line, "section is too large"));
+    }
+    Ok(())
+}
+
+/// Run one layout pass: assign offsets and sizes.  Returns whether anything changed.
+fn layout_pass(
+    sections: &mut [SectionData],
+    syms: &Symbols,
+    bases: &[u64],
+    features: X86Features,
+    optimistic: bool,
+    strict: bool,
+) -> Result<bool> {
+    let env = LayoutEnv {
+        syms,
+        bases,
+        strict,
+        seq: Cell::new(0),
+        section: Cell::new(0),
+        addr: Cell::new(0),
+    };
+    let mut changed = false;
+    for (si, sec) in sections.iter_mut().enumerate() {
+        env.section.set(si);
+        let mut off = 0u64;
+        let code = sec.code;
+        for item in sec.items.iter_mut() {
+            env.seq.set(item.seq);
+            env.addr.set(bases[si].wrapping_add(off));
+            if item.offset != off {
+                item.offset = off;
+                changed = true;
+            }
+            let size = match &mut item.kind {
+                ItemKind::Label(id) => {
+                    let l = &syms.labels[*id];
+                    if l.offset.get() != off {
+                        l.offset.set(off);
+                        changed = true;
+                    }
+                    0
+                }
+                ItemKind::Instr {
+                    instr,
+                    long,
+                    relaxable,
+                } => {
+                    let mut size;
+                    loop {
+                        let ctx = Ctx {
+                            env: &env,
+                            features,
+                            addr: bases[si].wrapping_add(off),
+                            long_branch: *long,
+                            optimistic,
+                        };
+                        match encode::encode(instr, &ctx) {
+                            Ok(e) => {
+                                size = e.bytes.len() as u64;
+                                break;
+                            }
+                            Err(EncErr::NeedLong) => {
+                                *long = true;
+                                changed = true;
+                            }
+                            Err(EncErr::Msg(m)) => {
+                                return Err(AsmError::at(item.line, item.col, m));
+                            }
+                        }
+                    }
+                    let _ = relaxable;
+                    size
+                }
+                ItemKind::Dir(d) => match d {
+                    Directive::Align { .. } => {
+                        align_size(d, off, code, &env, item.line, item.col)?.0
+                    }
+                    Directive::Space { size, .. } => {
+                        let n = const_u(size, &env, ".space size", item.line, item.col)?;
+                        if n < 0 || n as u128 > MAX_SECTION_SIZE as u128 {
+                            return Err(AsmError::at(item.line, item.col, "invalid .space size"));
+                        }
+                        n as u64
+                    }
+                    Directive::Fill { count, size, .. } => {
+                        let n = const_u(count, &env, ".fill count", item.line, item.col)?;
+                        let s = match size {
+                            Some(s) => const_u(s, &env, ".fill size", item.line, item.col)?,
+                            None => 1,
+                        };
+                        if n < 0 || !(0..=8).contains(&s) {
+                            return Err(AsmError::at(
+                                item.line,
+                                item.col,
+                                "invalid .fill operands",
+                            ));
+                        }
+                        let total = n as u128 * s as u128;
+                        if total > MAX_SECTION_SIZE as u128 {
+                            return Err(AsmError::at(item.line, item.col, ".fill is too large"));
+                        }
+                        total as u64
+                    }
+                    Directive::Org { offset, .. } => {
+                        let v = const_u(offset, &env, ".org offset", item.line, item.col)?;
+                        let target = if offset.constant().is_some() {
+                            v
+                        } else {
+                            v - bases[si] as i128
+                        };
+                        if target < off as i128 {
+                            return Err(AsmError::at(
+                                item.line,
+                                item.col,
+                                ".org cannot move backwards",
+                            ));
+                        }
+                        if target > MAX_SECTION_SIZE as i128 {
+                            return Err(AsmError::at(item.line, item.col, ".org is too large"));
+                        }
+                        (target - off as i128) as u64
+                    }
+                    Directive::Data { size, values } => *size as u64 * values.len() as u64,
+                    Directive::Float { double, values } => {
+                        values.len() as u64 * if *double { 8 } else { 4 }
+                    }
+                    other => data_bytes(other, &env, item.line, item.col)?.len() as u64,
+                },
+            };
+            if size != item.size {
+                item.size = size;
+                changed = true;
+            }
+            off += size;
+            check_size(off, item.line)?;
+        }
+        sec.size = off;
+    }
+    Ok(changed)
+}
+
+fn emit_section(
+    sec: &SectionData,
+    si: usize,
+    syms: &Symbols,
+    bases: &[u64],
+    features: X86Features,
+) -> Result<Vec<u8>> {
+    let env = LayoutEnv {
+        syms,
+        bases,
+        strict: true,
+        seq: Cell::new(0),
+        section: Cell::new(si),
+        addr: Cell::new(0),
+    };
+    let mut out: Vec<u8> = Vec::with_capacity(sec.size as usize);
+    for item in &sec.items {
+        env.seq.set(item.seq);
+        let addr = bases[si].wrapping_add(item.offset);
+        env.addr.set(addr);
+        match &item.kind {
+            ItemKind::Label(_) => {}
+            ItemKind::Instr { instr, long, .. } => {
+                let ctx = Ctx {
+                    env: &env,
+                    features,
+                    addr,
+                    long_branch: *long,
+                    optimistic: false,
+                };
+                match encode::encode(instr, &ctx) {
+                    Ok(e) => out.extend_from_slice(&e.bytes),
+                    Err(EncErr::NeedLong) => {
+                        return Err(AsmError::at(
+                            item.line,
+                            item.col,
+                            "branch relaxation failed",
+                        ));
+                    }
+                    Err(EncErr::Msg(m)) => return Err(AsmError::at(item.line, item.col, m)),
+                }
+            }
+            ItemKind::Dir(d) => match d {
+                Directive::Align { .. } => {
+                    let (pad, pattern) =
+                        align_size(d, item.offset, sec.code, &env, item.line, item.col)?;
+                    match pattern {
+                        None => nop_fill(pad, &mut out),
+                        Some(p) => {
+                            for i in 0..pad as usize {
+                                out.push(p[i % p.len()]);
+                            }
+                        }
+                    }
+                }
+                Directive::Space { fill, .. } => {
+                    let v = match fill {
+                        Some(f) => const_u(f, &env, ".space fill", item.line, item.col)? as u8,
+                        None => 0,
+                    };
+                    out.extend(std::iter::repeat_n(v, item.size as usize));
+                }
+                Directive::Org { fill, .. } => {
+                    let v = match fill {
+                        Some(f) => const_u(f, &env, ".org fill", item.line, item.col)? as u8,
+                        None => 0,
+                    };
+                    out.extend(std::iter::repeat_n(v, item.size as usize));
+                }
+                Directive::Fill { count, size, value } => {
+                    let n = const_u(count, &env, ".fill count", item.line, item.col)?;
+                    let s = match size {
+                        Some(s) => const_u(s, &env, ".fill size", item.line, item.col)? as usize,
+                        None => 1,
+                    };
+                    let v = match value {
+                        Some(v) => const_u(v, &env, ".fill value", item.line, item.col)?,
+                        None => 0,
+                    };
+                    let bytes = (v as u128).to_le_bytes();
+                    for _ in 0..n {
+                        out.extend_from_slice(&bytes[..s]);
+                    }
+                }
+                other => out.extend(data_bytes(other, &env, item.line, item.col)?),
+            },
+        }
+    }
+    Ok(out)
+}
