@@ -3,41 +3,44 @@ mod encode;
 mod error;
 mod lexer;
 mod parser;
+mod riscv;
+mod target;
 
 use std::collections::HashMap;
 
 pub use ast::{Cpu, Isa};
 pub use error::AsmError;
+pub use target::{ArmTarget, Extensions, RiscVTarget, Target, Xlen};
 
 /// Configuration for the assembler.
 #[derive(Debug, Clone)]
 pub struct AsmConfig {
-    /// Default instruction set. Can be overridden by `.thumb` / `.arm` directives.
-    pub default_isa: Isa,
+    /// Instruction set architecture to assemble for.
+    pub target: Target,
     /// Base address of the `.text` section. Defaults to 0.
     ///
     /// This is the address the first byte of `.text` will have at runtime. It is
     /// added to labels and other absolute values (`.word label`, `ldr r0, =label`,
     /// the symbol table), while PC-relative encodings are unaffected.
     ///
-    /// ARM section bases must be 4-byte aligned.
-    ///
-    /// Sections must end below 2^32; a section ending exactly at 2^32 is
-    /// rejected because addresses are 32-bit.
-    pub base_address: u32,
+    /// ARM section bases must be 4-byte aligned. ARM sections must end below
+    /// 2^32; a section ending exactly at 2^32 is rejected.
+    pub base_address: u64,
     /// Per-section base address overrides, keyed by section name (e.g. `".data"`).
     ///
-    /// Sections not listed here use 0, except `.text`, which uses
-    /// [`base_address`](Self::base_address).
+    /// On ARM, sections not listed here use 0, except `.text`, which uses
+    /// [`base_address`](Self::base_address). On RISC-V every section other
+    /// than `.text` must be listed; switching to an unlisted section is an
+    /// error.
     ///
     /// ARM section bases must be 4-byte aligned.
-    pub section_bases: HashMap<String, u32>,
+    pub section_bases: HashMap<String, u64>,
 }
 
 impl Default for AsmConfig {
     fn default() -> Self {
         Self {
-            default_isa: Isa::A32,
+            target: Target::Arm(ArmTarget::for_cpu(Cpu::CortexA7)),
             base_address: 0,
             section_bases: HashMap::new(),
         }
@@ -45,28 +48,38 @@ impl Default for AsmConfig {
 }
 
 impl AsmConfig {
-    /// Create a config with the given default ISA and no base addresses.
-    pub fn new(default_isa: Isa) -> Self {
+    /// Create a config for `target` with no base addresses.
+    pub fn new(target: Target) -> Self {
         Self {
-            default_isa,
+            target,
             ..Default::default()
         }
     }
 
+    /// Convenience constructor for an ARM target.
+    pub fn arm(cpu: Cpu, isa: Isa) -> Self {
+        Self::new(Target::Arm(ArmTarget::new(cpu, isa)))
+    }
+
+    /// Convenience constructor for a RISC-V target.
+    pub fn riscv(target: RiscVTarget) -> Self {
+        Self::new(Target::RiscV(target))
+    }
+
     /// Set the base address of the `.text` section.
-    pub fn with_base_address(mut self, base_address: u32) -> Self {
+    pub fn with_base_address(mut self, base_address: u64) -> Self {
         self.base_address = base_address;
         self
     }
 
     /// Set the base address of a specific section.
-    pub fn with_section_base(mut self, section: impl Into<String>, base_address: u32) -> Self {
+    pub fn with_section_base(mut self, section: impl Into<String>, base_address: u64) -> Self {
         self.section_bases.insert(section.into(), base_address);
         self
     }
 
     /// Return the base address configured for `section`.
-    pub fn section_base(&self, section: &str) -> u32 {
+    pub fn section_base(&self, section: &str) -> u64 {
         self.section_bases
             .get(section)
             .copied()
@@ -83,7 +96,7 @@ impl AsmConfig {
 pub struct Section {
     pub name: String,
     /// Address of the first byte of the section at runtime.
-    pub base_address: u32,
+    pub base_address: u64,
     pub data: Vec<u8>,
 }
 
@@ -93,7 +106,7 @@ pub struct Symbol {
     pub name: String,
     pub section_index: usize,
     /// Offset of the symbol from the start of its section.
-    pub offset: u32,
+    pub offset: u64,
     pub global: bool,
 }
 
@@ -115,16 +128,39 @@ impl AsmOutput {
     }
 
     /// Return the runtime address of a symbol, including its section's base address.
-    pub fn symbol_address(&self, name: &str) -> Option<u32> {
+    pub fn symbol_address(&self, name: &str) -> Option<u64> {
         let symbol = self.symbols.iter().find(|s| s.name == name)?;
         let section = self.sections.get(symbol.section_index)?;
         Some(section.base_address.wrapping_add(symbol.offset))
     }
 }
 
-/// Assemble ARM source code into machine code.
+/// Assemble source code for the target selected in `config`.
 pub fn assemble(code: &str, config: &AsmConfig) -> Result<AsmOutput, AsmError> {
-    let tokens = lexer::tokenize(code)?;
-    let statements = parser::parse(&tokens)?;
-    encode::assemble(&statements, config)
+    match config.target {
+        Target::Arm(arm) => {
+            validate_arm_addresses(config)?;
+            let tokens = lexer::tokenize(code)?;
+            let statements = parser::parse(&tokens)?;
+            encode::assemble(&statements, arm, config)
+        }
+        Target::RiscV(target) => riscv::assemble(code, target, config),
+    }
+}
+
+fn validate_arm_addresses(config: &AsmConfig) -> Result<(), AsmError> {
+    let check = |name: &str, address: u64| {
+        if address > u32::MAX as u64 {
+            return Err(AsmError::new(
+                0,
+                format!("{name} base address {address:#x} exceeds the ARM 32-bit address space"),
+            ));
+        }
+        Ok(())
+    };
+    check(".text", config.base_address)?;
+    for (name, address) in &config.section_bases {
+        check(name, *address)?;
+    }
+    Ok(())
 }

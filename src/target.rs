@@ -1,0 +1,408 @@
+//! Architecture/target selection shared by every backend.
+
+use crate::ast::{Cpu, Isa};
+
+/// Address width of a target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Xlen {
+    X32,
+    X64,
+}
+
+impl Xlen {
+    /// Width of a general-purpose register/address in bits.
+    pub fn bits(self) -> u8 {
+        match self {
+            Self::X32 => 32,
+            Self::X64 => 64,
+        }
+    }
+
+    /// Width of a register/address in bytes.
+    pub fn bytes(self) -> u8 {
+        self.bits() / 8
+    }
+}
+
+/// RISC-V ISA extensions.
+///
+/// The base integer ISA (`I`) is always present; extensions are additive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extensions(u64);
+
+impl Default for Extensions {
+    fn default() -> Self {
+        Self::I
+    }
+}
+
+impl Extensions {
+    pub const I: Self = Self(1 << 0);
+    pub const M: Self = Self(1 << 1);
+    pub const A: Self = Self(1 << 2);
+    pub const F: Self = Self(1 << 3);
+    pub const D: Self = Self(1 << 4);
+    pub const C: Self = Self(1 << 5);
+    pub const ZICSR: Self = Self(1 << 6);
+    pub const ZIFENCEI: Self = Self(1 << 7);
+    /// Integer subset of `C`.  The backend has no compressed floating-point
+    /// instructions, so `Zca` enables the same `c.*` mnemonics as `C`.
+    pub const ZCA: Self = Self(1 << 8);
+    /// Multiplication subset of `M` (no division or remainder).
+    pub const ZMMUL: Self = Self(1 << 9);
+    /// Atomic memory operations subset of `A` (`amo*`).
+    pub const ZAAMO: Self = Self(1 << 10);
+    /// Load-reserved/store-conditional subset of `A` (`lr.*`, `sc.*`).
+    pub const ZALRSC: Self = Self(1 << 11);
+
+    /// The `G` shorthand: `IMAFD_Zicsr_Zifencei`.
+    pub const G: Self = Self(
+        Self::I.0
+            | Self::M.0
+            | Self::A.0
+            | Self::F.0
+            | Self::D.0
+            | Self::ZICSR.0
+            | Self::ZIFENCEI.0,
+    );
+
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// Whether any extension in `other` is enabled.
+    pub const fn intersects(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    pub fn insert(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+
+    pub fn remove(&mut self, other: Self) {
+        self.0 &= !other.0;
+    }
+
+    /// Add the subsets each enabled extension implies: `M` implies `Zmmul`,
+    /// `C` implies `Zca`, and `A` implies `Zaamo` and `Zalrsc`.
+    #[must_use]
+    pub const fn with_implied(self) -> Self {
+        let mut bits = self.0;
+        if self.contains(Self::M) {
+            bits |= Self::ZMMUL.0;
+        }
+        if self.contains(Self::C) {
+            bits |= Self::ZCA.0;
+        }
+        if self.contains(Self::A) {
+            bits |= Self::ZAAMO.0 | Self::ZALRSC.0;
+        }
+        Self(bits)
+    }
+
+    /// Whether `c.*` mnemonics are available (`C` or `Zca`).
+    pub const fn has_compressed(self) -> bool {
+        self.intersects(Self(Self::C.0 | Self::ZCA.0))
+    }
+
+    /// Parse a single extension letter (`i`, `m`, `a`, `f`, `d`, `c`, `g`).
+    pub fn from_letter(c: char) -> Option<Self> {
+        match c.to_ascii_lowercase() {
+            'i' => Some(Self::I),
+            'm' => Some(Self::M),
+            'a' => Some(Self::A),
+            'f' => Some(Self::F),
+            'd' => Some(Self::D),
+            'c' => Some(Self::C),
+            'g' => Some(Self::G),
+            _ => None,
+        }
+    }
+
+    /// Parse a named extension such as `zicsr` or `zifencei`.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "zicsr" => Some(Self::ZICSR),
+            "zifencei" => Some(Self::ZIFENCEI),
+            "zca" => Some(Self::ZCA),
+            "zmmul" => Some(Self::ZMMUL),
+            "zaamo" => Some(Self::ZAAMO),
+            "zalrsc" => Some(Self::ZALRSC),
+            _ => None,
+        }
+    }
+
+    /// Parse one extension name: a single letter or a multi-letter name.
+    ///
+    /// Extensions whose instructions (or register restrictions) this
+    /// assembler does not implement are rejected rather than silently
+    /// accepted, so code that relies on them cannot assemble differently
+    /// from what a full assembler would produce.
+    pub fn parse_one(name: &str) -> Result<Self, String> {
+        let lower = name.to_ascii_lowercase();
+        let mut chars = lower.chars();
+        let known = match (chars.next(), chars.next()) {
+            (Some(letter), None) => Self::from_letter(letter),
+            _ => Self::from_name(&lower),
+        };
+        known.ok_or_else(|| {
+            if Self::is_unsupported_name(&lower) {
+                format!("RISC-V extension `{name}` is not supported by this assembler")
+            } else {
+                format!("unknown RISC-V extension `{name}`")
+            }
+        })
+    }
+
+    /// Ratified extensions that are recognised only to give a clearer error.
+    fn is_unsupported_name(lower: &str) -> bool {
+        matches!(
+            lower,
+            "e" | "q"
+                | "v"
+                | "h"
+                | "b"
+                | "zba"
+                | "zbb"
+                | "zbc"
+                | "zbs"
+                | "zcb"
+                | "zcd"
+                | "zcf"
+                | "zcmp"
+                | "zcmt"
+                | "zfh"
+                | "zfa"
+                | "zicond"
+                | "zawrs"
+                | "zacas"
+        )
+    }
+
+    /// Parse a comma-separated extension list (`m,a,f`) or an ISA-style
+    /// string (`imafdc_zicsr`). `i` is implied and added automatically, as
+    /// are the subsets of the listed extensions (see [`Self::with_implied`]).
+    pub fn parse_list(s: &str) -> Result<Self, String> {
+        let s = s.trim();
+        if s.is_empty() {
+            return Err("extension list is empty".to_string());
+        }
+
+        let mut extensions = Self::I;
+        for part in s.split([',', '_']) {
+            let part = part.trim();
+            if part.is_empty() {
+                continue;
+            }
+            let lower = part.to_ascii_lowercase();
+            // Multi-letter names start with `z`, `s` or `x`; anything else
+            // is a run of single-letter extensions such as `imac`.
+            if lower.len() > 1 && !lower.starts_with(['z', 's', 'x']) {
+                let mut buf = [0u8; 4];
+                for c in lower.chars() {
+                    extensions.insert(Self::parse_one(c.encode_utf8(&mut buf))?);
+                }
+            } else {
+                extensions.insert(Self::parse_one(&lower)?);
+            }
+        }
+        Ok(extensions.with_implied())
+    }
+}
+
+impl std::ops::BitOr for Extensions {
+    type Output = Self;
+
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl std::ops::BitOrAssign for Extensions {
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
+}
+
+/// ARM target details.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArmTarget {
+    pub cpu: Cpu,
+    pub isa: Isa,
+}
+
+impl ArmTarget {
+    pub fn new(cpu: Cpu, isa: Isa) -> Self {
+        Self { cpu, isa }
+    }
+
+    /// Use the CPU's default ISA.
+    pub fn for_cpu(cpu: Cpu) -> Self {
+        Self {
+            cpu,
+            isa: cpu.default_isa(),
+        }
+    }
+}
+
+/// RISC-V target details.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RiscVTarget {
+    pub xlen: Xlen,
+    pub extensions: Extensions,
+}
+
+impl RiscVTarget {
+    pub fn new(xlen: Xlen, extensions: Extensions) -> Self {
+        Self { xlen, extensions }
+    }
+
+    /// Parse a RISC-V ISA string such as `rv32i`, `rv64imac`, or
+    /// `rv64imafdc_zicsr_zifencei`.
+    pub fn from_march(march: &str) -> Result<Self, String> {
+        let lower = march.trim().to_ascii_lowercase();
+        let rest = lower
+            .strip_prefix("rv")
+            .ok_or_else(|| format!("RISC-V ISA string must start with `rv`: `{march}`"))?;
+        let (width, body) = if let Some(body) = rest.strip_prefix("64") {
+            (Xlen::X64, body)
+        } else if let Some(body) = rest.strip_prefix("32") {
+            (Xlen::X32, body)
+        } else {
+            return Err(format!("expected rv32 or rv64 in `{march}`"));
+        };
+        // The base ISA comes first; RV32E/RV64E are not supported.
+        if !body.starts_with(['i', 'g']) {
+            if body.starts_with('e') {
+                return Err(format!(
+                    "RISC-V extension `e` is not supported by this assembler (in `{march}`)"
+                ));
+            }
+            return Err(format!(
+                "RISC-V ISA string must name the base ISA `i` or `g` first: `{march}`"
+            ));
+        }
+        let extensions = Extensions::parse_list(body)?;
+        Ok(Self::new(width, extensions))
+    }
+}
+
+/// Selected instruction set architecture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Arm(ArmTarget),
+    RiscV(RiscVTarget),
+}
+
+impl Target {
+    /// Address width of the target.
+    pub fn address_width(self) -> Xlen {
+        match self {
+            Self::Arm(_) => Xlen::X32,
+            Self::RiscV(target) => target.xlen,
+        }
+    }
+
+    /// Maximum addressable byte, inclusive.
+    pub fn max_address(self) -> u64 {
+        match self.address_width() {
+            Xlen::X32 => u32::MAX as u64,
+            Xlen::X64 => u64::MAX,
+        }
+    }
+
+    /// Default instruction alignment in bytes.
+    pub fn instruction_alignment(self) -> u64 {
+        match self {
+            Self::Arm(_) => 2,
+            Self::RiscV(_) => 4,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_rv32_march() {
+        let target = RiscVTarget::from_march("rv32imac").unwrap();
+        assert_eq!(target.xlen, Xlen::X32);
+        assert!(target.extensions.contains(Extensions::M));
+        assert!(target.extensions.contains(Extensions::A));
+        assert!(target.extensions.contains(Extensions::C));
+        assert!(!target.extensions.contains(Extensions::F));
+    }
+
+    #[test]
+    fn parse_rv64_march_with_named_extensions() {
+        let target = RiscVTarget::from_march("rv64imafdc_zicsr_zifencei").unwrap();
+        assert_eq!(target.xlen, Xlen::X64);
+        for extension in [
+            Extensions::I,
+            Extensions::M,
+            Extensions::A,
+            Extensions::F,
+            Extensions::D,
+            Extensions::C,
+            Extensions::ZICSR,
+            Extensions::ZIFENCEI,
+        ] {
+            assert!(target.extensions.contains(extension));
+        }
+    }
+
+    #[test]
+    fn parse_extension_list() {
+        let extensions = Extensions::parse_list("m,a,zicsr").unwrap();
+        assert!(extensions.contains(Extensions::I));
+        assert!(extensions.contains(Extensions::M));
+        assert!(extensions.contains(Extensions::A));
+        assert!(extensions.contains(Extensions::ZICSR));
+
+        let spaced = Extensions::parse_list("m, a, zifencei").unwrap();
+        assert!(spaced.contains(Extensions::M));
+        assert!(spaced.contains(Extensions::A));
+        assert!(spaced.contains(Extensions::ZIFENCEI));
+    }
+
+    #[test]
+    fn reject_unknown_extension() {
+        assert!(RiscVTarget::from_march("rv64iq").is_err());
+        assert!(Extensions::parse_list("m,not-an-extension").is_err());
+    }
+
+    #[test]
+    fn reject_unimplemented_extensions() {
+        for march in [
+            "rv32e",
+            "rv32ie",
+            "rv32imac_zbb",
+            "rv64imac_zba",
+            "rv64i_zcb",
+        ] {
+            let error = RiscVTarget::from_march(march).unwrap_err();
+            assert!(error.contains("not supported"), "{march}: {error}");
+        }
+        assert!(RiscVTarget::from_march("rv32i_zca_zmmul").is_ok());
+        assert!(RiscVTarget::from_march("rv32mac").is_err());
+    }
+
+    #[test]
+    fn extensions_imply_their_subsets() {
+        let extensions = RiscVTarget::from_march("rv32imac").unwrap().extensions;
+        for subset in [
+            Extensions::ZMMUL,
+            Extensions::ZCA,
+            Extensions::ZAAMO,
+            Extensions::ZALRSC,
+        ] {
+            assert!(extensions.contains(subset));
+        }
+        assert!(!Extensions::ZCA.with_implied().contains(Extensions::C));
+    }
+}

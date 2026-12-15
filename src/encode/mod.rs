@@ -27,6 +27,7 @@ impl EncodedInst {
         }
     }
 }
+use crate::target::ArmTarget;
 use crate::{AsmConfig, AsmOutput, Section, Symbol};
 
 struct AsmState {
@@ -84,7 +85,11 @@ impl SectionBuilder {
     }
 }
 
-pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, AsmError> {
+pub fn assemble(
+    stmts: &[Statement],
+    target: ArmTarget,
+    config: &AsmConfig,
+) -> Result<AsmOutput, AsmError> {
     for (name, base) in std::iter::once((".text", config.base_address)).chain(
         config
             .section_bases
@@ -100,9 +105,12 @@ pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, As
     }
 
     let mut state = AsmState {
-        sections: vec![SectionBuilder::new(".text", config.section_base(".text"))],
+        sections: vec![SectionBuilder::new(
+            ".text",
+            config.section_base(".text") as u32,
+        )],
         current_section: 0,
-        isa: config.default_isa,
+        isa: target.isa,
         symbols: HashMap::new(),
         globals: Vec::new(),
         equs: HashMap::new(),
@@ -121,7 +129,7 @@ pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, As
         sec.offset = 0;
     }
     state.current_section = 0;
-    state.isa = config.default_isa;
+    state.isa = target.isa;
     state.next_pool_emission = 0;
 
     // Pass 2: encode
@@ -134,7 +142,7 @@ pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, As
         .map(|(name, (sec_idx, address))| Symbol {
             name: name.clone(),
             section_index: *sec_idx,
-            offset: address - state.sections[*sec_idx].base,
+            offset: (address - state.sections[*sec_idx].base) as u64,
             global: state.globals.contains(name),
         })
         .collect();
@@ -144,7 +152,7 @@ pub fn assemble(stmts: &[Statement], config: &AsmConfig) -> Result<AsmOutput, As
         .into_iter()
         .map(|sb| Section {
             name: sb.name,
-            base_address: sb.base,
+            base_address: sb.base as u64,
             data: sb.data,
         })
         .collect();
@@ -434,7 +442,7 @@ fn handle_directive_pass1(
             } else {
                 state
                     .sections
-                    .push(SectionBuilder::new(name, config.section_base(name)));
+                    .push(SectionBuilder::new(name, config.section_base(name) as u32));
                 state.current_section = state.sections.len() - 1;
             }
         }
