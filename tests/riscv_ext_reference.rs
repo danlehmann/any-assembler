@@ -532,3 +532,453 @@ fn zalasr_instructions() {
     );
     check_error(rv32("zalasr"), "ld.aq a0, (a1)\n", "RV64");
 }
+
+/// A small deterministic generator for the constant fuzz tests.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
+/// A mix of random and structured 64-bit constants: shifted, masked,
+/// repeated halves, near powers of two, rotated runs of ones.
+fn li_constants(count: usize, seed: u64) -> Vec<i64> {
+    let mut rng = Rng(seed);
+    let mut out = vec![
+        0,
+        1,
+        -1,
+        0x800,
+        0x7ff,
+        -0x800,
+        0x8000_0000,
+        0xffff_ffff,
+        0x1_0000_0000,
+        0x7fff_ffff,
+        i64::MIN,
+        i64::MAX,
+        0x1234_5678_9abc_def0,
+    ];
+    while out.len() < count {
+        let a = rng.next();
+        let b = rng.next();
+        let value = match b % 17 {
+            0 => a,
+            1 => a >> ((b >> 8) % 64),
+            2 => a << ((b >> 8) % 64),
+            3 => a.rotate_left(32),
+            4 => (a & 0xffff_ffff) * 0x1_0000_0001,
+            5 => 1u64
+                .wrapping_shl(((b >> 8) % 64) as u32)
+                .wrapping_add((a % 5).wrapping_sub(2)),
+            6 => (a & 0xfff) | (u64::MAX << ((b >> 8) % 64)),
+            7 => (!0u64 >> ((b >> 8) % 64)).rotate_left(((b >> 16) % 64) as u32),
+            8 => (a as i32 as i64 as u64) << ((b >> 8) % 33),
+            9 => (a % 100_000) * [3u64, 5, 9, 0x1_0000_0000, 6, 10, 18][((b >> 8) % 7) as usize],
+            10 => ((a as u32) as u64) << ((b >> 8) % 32),
+            11 => ((a % 4096) << 12) | ((b >> 40) << 32 & 0xffff_0000_0000_0000),
+            12 => a & 0x0000_ffff_ffff_0fff,
+            // A random low half with a few bits set (or cleared) above it.
+            13 => (a & 0xffff_ffff) | (1 << (32 + (b >> 8) % 32)) | (1 << (32 + (b >> 16) % 32)),
+            14 => (a & 0xffff_ffff) | (1 << (32 + (b >> 8) % 32)),
+            15 => (a & 0xffff_ffff) | (u64::MAX << 32) & !(1 << (32 + (b >> 8) % 32)),
+            16 => (a % 0x2000) ^ (0x1000 | (b << 32)),
+            _ => a ^ (1 << ((b >> 8) % 64)),
+        };
+        out.push(value as i64);
+    }
+    out
+}
+
+/// Compare `li` sequences for `constants` between this crate and LLVM,
+/// reporting the first constants that differ.
+fn check_li_constants(case: Case, constants: &[i64]) {
+    let mut failures = Vec::new();
+    for chunk in constants.chunks(250) {
+        let mut source = String::new();
+        for value in chunk {
+            source.push_str(&format!("li a0, {value}\necall\n"));
+        }
+        let expected = llc_bytes(&source, &case.llc(), 0, &[]);
+        let actual = assemble(&source, &AsmConfig::riscv(case.target()))
+            .unwrap_or_else(|e| panic!("{e}"))
+            .text_bytes()
+            .to_vec();
+        if expected == actual {
+            continue;
+        }
+        let split = |bytes: &[u8]| -> Vec<Vec<u32>> {
+            let mut groups = vec![Vec::new()];
+            for word in bytes.chunks(4) {
+                let word = u32::from_le_bytes(word.try_into().unwrap());
+                if word == 0x73 {
+                    groups.push(Vec::new());
+                } else {
+                    groups.last_mut().unwrap().push(word);
+                }
+            }
+            groups
+        };
+        let (e, a) = (split(&expected), split(&actual));
+        for (index, value) in chunk.iter().enumerate() {
+            if e.get(index) != a.get(index) {
+                failures.push(format!(
+                    "li {value} ({value:#x}): expected {:x?}, got {:x?}",
+                    e.get(index),
+                    a.get(index)
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {} constants differ for {}:\n{}",
+        failures.len(),
+        constants.len(),
+        case.march(),
+        failures[..failures.len().min(25)].join("\n")
+    );
+}
+
+fn li_count() -> usize {
+    std::env::var("LI_FUZZ_COUNT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1500)
+}
+
+#[test]
+fn li_materialisation_with_bitmanip_extensions() {
+    for exts in [
+        "",
+        "zba",
+        "zbb",
+        "zbs",
+        "zba,zbb,zbs",
+        "b",
+        "zbkb",
+        "zba,zbs",
+        "zbb,zbs",
+        "zba,zbb,zbs,zbkb",
+        "zba,zbkb",
+    ] {
+        check_li_constants(rv64(exts), &li_constants(li_count(), 0x9e37_79b9_7f4a_7c15));
+    }
+    for exts in ["zba,zbb,zbs", "zbs"] {
+        let small: Vec<i64> = li_constants(500, 7)
+            .iter()
+            .map(|v| *v as i32 as i64)
+            .collect();
+        check_li_constants(rv32(exts), &small);
+    }
+}
+
+#[test]
+fn li_materialisation_compresses_with_bitmanip_extensions() {
+    let constants = li_constants(1200, 0x1234_5678_9abc_def1);
+    for exts in ["c,zba,zbb,zbs", "c,zbs,zbkb", "c,zcb,zba,zbb"] {
+        for chunk in constants.chunks(100) {
+            let source: String = chunk
+                .iter()
+                .map(|value| format!("li a1, {value}\nli a0, {value}\n"))
+                .collect();
+            let case = rv64(exts);
+            let expected = llc_bytes(&source, &case.llc(), 0, &[]);
+            let actual = assemble(&source, &AsmConfig::riscv(case.target())).unwrap();
+            if actual.text_bytes() != expected {
+                // Narrow the failure down to one constant.
+                for value in chunk {
+                    check(case, &format!("li a1, {value}\nli a0, {value}\n"));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn zcb_explicit_instructions() {
+    let source = "c.lbu a0, 0(a1)\nc.lbu s0, 3(s1)\nc.lbu a5, 1(a4)\nc.lbu a2, 2(a3)\n\
+                  c.lhu a0, 0(a1)\nc.lhu s0, 2(s1)\nc.lh a0, 0(a1)\nc.lh a5, 2(a4)\n\
+                  c.sb a0, 0(a1)\nc.sb s0, 3(s1)\nc.sb a5, 2(a4)\nc.sb a2, 1(a3)\n\
+                  c.sh a0, 0(a1)\nc.sh s0, 2(s1)\nc.zext.b a0\nc.zext.b s1\nc.not a2\nc.not a5\n\
+                  c.mul a0, a1\nc.mul s0, a5\n";
+    check(rv32("zcb,m"), source);
+    check(rv64("zcb,m"), source);
+    check(rv64("zcb,zmmul"), "c.mul a0, a1\n");
+    check(
+        rv64("zcb,zbb"),
+        "c.sext.b a0\nc.sext.h s1\nc.zext.h a5\nc.sext.b s0\n",
+    );
+    check(rv32("zcb,zbb"), "c.sext.b a0\nc.sext.h s1\nc.zext.h a5\n");
+    check(rv64("zcb,zba"), "c.zext.w a0\nc.zext.w s1\n");
+    check_error(rv64("zcb"), "c.mul a0, a1\n", "M");
+    check_error(rv64("zcb"), "c.sext.b a0\n", "Zbb");
+    check_error(rv64("zcb"), "c.zext.w a0\n", "Zba");
+    check_error(rv32("zcb,zba"), "c.zext.w a0\n", "RV64");
+    check_error(rv64("zcb"), "c.lbu a0, 4(a1)\n", "out of range");
+    check_error(rv64("zcb"), "c.lhu a0, 1(a1)\n", "out of range");
+    check_error(rv64("zcb"), "c.lbu a0, 0(t0)\n", "compressed register");
+    check_error(rv64("c"), "c.not a0\n", "Zcb");
+}
+
+#[test]
+fn zcb_compression_of_ordinary_instructions() {
+    let source = "lbu a0, 0(a1)\nlbu s0, 3(s1)\nlbu a0, 4(a1)\nlbu t0, 0(a1)\nlhu a0, 2(a1)\n\
+                  lhu a0, 4(a1)\nlh a0, 0(a1)\nlh a5, 2(a4)\nsb a0, 1(a1)\nsb a0, 4(a1)\n\
+                  sh a0, 0(a1)\nsh a1, 2(a1)\nsh a1, 3(a1)\nandi a0, a0, 255\nandi a0, a1, 255\n\
+                  zext.b a1, a1\nzext.b a1, a2\nxori a0, a0, -1\nnot a2, a2\nnot a0, a1\n\
+                  mul a0, a0, a1\nmul a0, a1, a0\nmul a0, a1, a2\nmul s0, s0, s1\nmul t0, t0, a1\n";
+    check(rv32("c,zcb,m"), source);
+    check(rv64("c,zcb,m"), source);
+    check(rv64("c,zcb,zmmul"), source);
+    check(rv64("zcb,m"), source);
+    check(rv64("c,m"), source);
+    check(
+        rv64("c,zcb,zbb,zbkb"),
+        "sext.b a0, a0\nsext.h a1, a1\nsext.b a0, a1\nzext.h a0, a0\nzext.h a0, a1\n\
+         pack a0, a0, zero\npackw a0, a0, zero\nzext.h t0, t0\n",
+    );
+    check(
+        rv32("c,zcb,zbb,zbkb"),
+        "sext.b a0, a0\nsext.h a1, a1\nzext.h a0, a0\nzext.h a2, a1\npack a0, a0, zero\npack a0, a0, a1\n",
+    );
+    check(
+        rv64("c,zcb,zbb"),
+        "sext.b s0, s0\nsext.h s1, s1\nsext.b t0, t0\n",
+    );
+    check(
+        rv64("c,zcb,zba"),
+        "zext.w a0, a0\nzext.w a0, a1\nadd.uw a0, a0, zero\nadd.uw a0, a0, a1\n",
+    );
+    check(rv64("c,zba"), "zext.w a0, a0\n");
+    check(rv64("c,zcb"), "sext.w a0, a0\nzext.b a0, a0\nnot a0, a0\n");
+}
+
+/// Register lists and the number of registers (`ra` included) each saves.
+const ZCMP_LISTS: &[(&str, u32)] = &[
+    ("{ra}", 1),
+    ("{ra, s0}", 2),
+    ("{ra, s0-s1}", 3),
+    ("{ra, s0-s2}", 4),
+    ("{ra, s0-s3}", 5),
+    ("{ra, s0-s4}", 6),
+    ("{ra, s0-s5}", 7),
+    ("{ra, s0-s6}", 8),
+    ("{ra, s0-s7}", 9),
+    ("{ra, s0-s8}", 10),
+    ("{ra, s0-s9}", 11),
+    ("{ra, s0-s11}", 13),
+    ("{x1}", 1),
+    ("{x1, x8}", 2),
+    ("{x1, x8-x9}", 3),
+    ("{x1, x8-x9, x18}", 4),
+    ("{x1, x8-x9, x18-x20}", 6),
+    ("{x1, x8-x9, x18-x25}", 11),
+    ("{x1, x8-x9, x18-x27}", 13),
+    ("{ra, fp}", 2),
+    ("{ra, fp-s1}", 3),
+    ("{ra,s0-s2}", 4),
+];
+
+fn zcmp_source(case: Case) -> String {
+    let bytes = case.xlen / 8;
+    let mut source = String::new();
+    for (list, registers) in ZCMP_LISTS {
+        let base = (registers * bytes).div_ceil(16) * 16;
+        for extra in [0, 16, 32, 48] {
+            let adjustment = base + extra;
+            source.push_str(&format!("cm.push {list}, -{adjustment}\n"));
+            source.push_str(&format!("cm.pop {list}, {adjustment}\n"));
+            source.push_str(&format!("cm.popret {list}, {adjustment}\n"));
+            source.push_str(&format!("cm.popretz {list}, {adjustment}\n"));
+        }
+    }
+    source.push_str(
+        "cm.push {ra, s0-s1}, -0x20\ncm.mva01s s0, s1\ncm.mva01s s7, s2\ncm.mva01s s0, s0\n\
+         cm.mva01s s3, s4\ncm.mvsa01 s0, s1\ncm.mvsa01 s3, s7\ncm.mvsa01 s1, s0\n\
+         cm.mvsa01 s6, s5\ncm.mva01s x8, x9\ncm.mvsa01 x18, x23\n",
+    );
+    source
+}
+
+#[test]
+fn zcmp_instructions() {
+    for case in [
+        rv32("zcmp"),
+        rv64("zcmp"),
+        rv64("zce"),
+        rv64("zcmp,c"),
+        rv32("zcmp,c,m"),
+    ] {
+        check(case, &zcmp_source(case));
+    }
+    check_error(rv64("c"), "cm.push {ra}, -16\n", "Zcmp");
+    for bad in [
+        "cm.push {ra, s0-s10}, -112\n",
+        "cm.push {s0}, -16\n",
+        "cm.push {ra, s1}, -16\n",
+        "cm.push {ra}, 16\n",
+        "cm.pop {ra}, -16\n",
+        "cm.push {ra}, -80\n",
+        "cm.push {ra, s0-s11}, -48\n",
+        "cm.push {ra, x8-x9}, -32\n",
+        "cm.push {x1, s0-s1}, -32\n",
+        "cm.push {x1, x8-x10}, -32\n",
+        "cm.push {x1, x8, x9}, -32\n",
+        "cm.push {x1, x8-x9, x18-x26}, -112\n",
+        "cm.push {ra, s0-s1, s2}, -32\n",
+        "cm.push {ra, s0-s0}, -32\n",
+        "cm.push {ra}, 0\n",
+        "cm.mvsa01 s0, s0\n",
+        "cm.mva01s a0, s1\n",
+        "cm.mva01s s0, s8\n",
+    ] {
+        check_error(rv64("zcmp"), bad, "");
+    }
+}
+
+#[test]
+fn zcmt_instructions() {
+    check(
+        rv32("zcmt"),
+        "cm.jt 0\ncm.jt 31\ncm.jt 5\ncm.jalt 32\ncm.jalt 255\ncm.jalt 100\ncsrr a0, jvt\n\
+         csrw jvt, a0\n",
+    );
+    check(rv64("zce"), "cm.jt 1\ncm.jalt 40\n");
+    check_error(rv64("zcmt"), "cm.jt 32\n", "0..=31");
+    check_error(rv64("zcmt"), "cm.jalt 31\n", "32..=255");
+    check_error(rv64("zcmt"), "cm.jalt 256\n", "32..=255");
+    check_error(rv64("c"), "cm.jt 1\n", "Zcmt");
+}
+
+#[test]
+fn zcmop_and_zihintntl_compressed() {
+    let mut source = String::new();
+    for n in [1, 3, 5, 7, 9, 11, 13, 15] {
+        source.push_str(&format!("c.mop.{n}\n"));
+    }
+    check(rv64("zcmop"), &source);
+    check(rv32("zcmop"), &source);
+    check_error(rv64("zcmop"), "c.mop.2\n", "valid");
+    check_error(rv64("zcmop"), "c.mop.17\n", "valid");
+    check_error(rv64("c"), "c.mop.1\n", "Zcmop");
+    check(
+        rv64("c,zihintntl"),
+        "c.ntl.p1\nc.ntl.pall\nc.ntl.s1\nc.ntl.all\nntl.p1\nntl.all\n",
+    );
+    check(
+        rv64("c,zicfiss,zcmop"),
+        "c.sspush ra\nc.sspopchk t0\nsspush ra\nsspush t0\nsspopchk ra\nsspopchk t0\n\
+         mop.rr.7 zero, zero, ra\nmop.r.28 zero, t0\nc.mop.1\n",
+    );
+    check_error(rv64("c,zicfiss,zcmop"), "c.sspush t0\n", "x1");
+    check_error(rv64("c,zicfiss,zcmop"), "c.sspopchk ra\n", "x5");
+}
+
+#[test]
+fn embedded_base_isa() {
+    let source = "add a0, a1, a2\naddi a5, a4, 3\nlw a0, 4(sp)\nsw s1, 0(s0)\nlui a5, 1\nli a0, 0x12345678\n\
+                  li a1, -1\nmv a3, a4\nj 1f\n1:\nbeq a0, a5, 1b\njalr ra, 0(a2)\nmul a0, a1, a2\n";
+    check(rv32("e,m"), source);
+    check(rv32("e,m,c"), source);
+    check(
+        rv64("e,m"),
+        "li a0, 0x123456789abcdef0\nadd a0, a1, a2\naddiw a0, a1, 1\n",
+    );
+    check(
+        rv32("e,zcmp"),
+        "cm.push {ra}, -16\ncm.push {ra, s0}, -16\ncm.push {ra, s0-s1}, -16\n\
+                           cm.pop {ra, s0-s1}, 16\ncm.popret {ra}, 16\ncm.mva01s s0, s1\n",
+    );
+    for bad in [
+        "add a6, a1, a2\n",
+        "add a0, x16, a2\n",
+        "lw a0, 0(s2)\n",
+        "mv t3, a0\n",
+        "li t6, 1\n",
+    ] {
+        check_error(rv32("e"), bad, "RV32E");
+    }
+    check_error(rv32("e,zcmp"), "cm.push {ra, s0-s2}, -16\n", "RV32E");
+    // Without E the same registers are fine.
+    check(rv32(""), "add a6, a1, a2\n");
+    assert!(RiscVTarget::from_march("rv32e").is_ok());
+    assert!(RiscVTarget::from_march("rv64emac_zba").is_ok());
+    assert!(RiscVTarget::from_march("rv32ei").is_err());
+    assert!(RiscVTarget::from_march("rv32ie").is_err());
+}
+
+#[test]
+fn zilsd_and_zclsd() {
+    let source = "ld a0, 8(a2)\nsd a0, 8(a2)\nld t1, 0(sp)\nsd t1, 2047(sp)\nld s0, -2048(a0)\nld zero, 0(a0)\n\
+                  sd s2, 8(s0)\nld a4, 4(a2)\nsd x30, 0(x31)\n";
+    check(rv32("zilsd"), source);
+    check(rv32("zilsd,c"), source);
+    check(rv32("zilsd,zclsd"), source);
+    check(
+        rv32("zclsd"),
+        "c.ld a0, 8(a2)\nc.sd a4, 8(s0)\nc.ldsp a0, 8(sp)\nc.sdsp a2, 504(sp)\nc.ldsp t1, 0(sp)\nc.ld s0, 248(a0)\n",
+    );
+    check_error(rv32("zilsd"), "ld a1, 0(a0)\n", "even");
+    check_error(rv32("zilsd"), "sd a3, 0(a0)\n", "even");
+    check_error(rv32(""), "ld a0, 0(a1)\n", "RV64");
+    check_error(rv32("c"), "c.ld a0, 8(a1)\n", "Zclsd");
+    check_error(rv32("zclsd"), "c.ld a1, 8(a1)\n", "even");
+}
+
+#[test]
+fn option_arch_enables_scalar_extensions() {
+    check(
+        rv64(""),
+        ".option arch, +zbb, +zba\nclz a0, a1\nzext.w a0, a1\nli a0, 0xffffffff0\n\
+         .option push\n.option arch, +zbs\nbseti a0, a1, 3\n.option pop\n.option arch, -zbb\n\
+         zext.h a0, a1\n",
+    );
+    check(
+        rv32("c"),
+        ".option arch, +zcb\nc.not a0\n.option arch, +zcmp\ncm.push {ra}, -16\n",
+    );
+    let result = assemble(
+        ".option arch, +zbb\n.option arch, -zbb\nclz a0, a1\n",
+        &AsmConfig::riscv(rv64("").target()),
+    );
+    assert!(result.is_err());
+}
+
+#[test]
+fn extension_names_and_implications() {
+    for march in [
+        "rv64imac_zba_zbb_zbc_zbs",
+        "rv64gcb",
+        "rv64i_zk_zks_zkt",
+        "rv32i_zkn_zkr_ztso_zama16b",
+        "rv64i_zicond_zicbom_zicbop_zicboz_zihintpause_zihintntl_zawrs_zacas_zabha",
+        "rv64i_zimop_zcmop_zca_zcb_zcmp_zcmt_zce",
+        "rv64i_zicfiss_zicfilp_svinval_smrnmi",
+        "rv32ih_zilsd_zclsd",
+        "rv64i2p1_zba1p0_zbb1p0",
+        "rv64i_sstc_svnapot_svpbmt_zic64b_ziccif",
+    ] {
+        RiscVTarget::from_march(march).unwrap_or_else(|e| panic!("{march}: {e}"));
+    }
+    for march in [
+        "rv64i_zcmp_zcd",
+        "rv64imafdc_zcmp",
+        "rv64i_zfoo",
+        "rv32ei",
+        "rv64i_zcmt_zcd",
+    ] {
+        assert!(RiscVTarget::from_march(march).is_err(), "{march}");
+    }
+    // `zce` implies its parts, `b` implies Zba/Zbb/Zbs.
+    check(rv32("zce"), "c.not a0\ncm.push {ra}, -16\ncm.jt 1\n");
+    check(
+        rv64("b"),
+        "clz a0, a1\nsh1add a0, a1, a2\nbseti a0, a1, 1\n",
+    );
+}
