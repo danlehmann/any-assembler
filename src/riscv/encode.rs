@@ -498,8 +498,20 @@ impl OptionState {
                         // Enabling what is already on changes nothing, in
                         // particular it does not re-derive `Zcd`/`Zcf`.
                         if !self.extensions.contains(*extension) {
+                            let had_zca = self.extensions.contains(Extensions::ZCA);
                             self.extensions.insert(extension.with_implied());
                             self.extensions = self.extensions.with_implied_for(target_xlen);
+                            // LLVM derives `Zcd`/`Zcf` when `D`/`F` is enabled
+                            // while `Zca` is already on, but not the other way
+                            // round.
+                            if had_zca {
+                                if extension.contains(Extensions::D) {
+                                    self.extensions.insert(Extensions::ZCD);
+                                }
+                                if extension.contains(Extensions::F) && target_xlen == Xlen::X32 {
+                                    self.extensions.insert(Extensions::ZCF);
+                                }
+                            }
                         }
                         continue;
                     }

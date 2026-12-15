@@ -565,6 +565,9 @@ impl Extensions {
                 return Some(format!("'{name}' requires '{required_name}'"));
             }
         }
+        if let Some(message) = self.scalar_missing_dependency() {
+            return Some(message);
+        }
         (self.contains(Self::ZFINX) && !self.contains(Self::ZICSR))
             .then(|| "'zfinx' requires 'zicsr'".to_string())
     }
