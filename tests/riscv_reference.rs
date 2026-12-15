@@ -1746,3 +1746,140 @@ target:
     let output = assemble(direct, &config("rv32i", 0x8000_0000)).unwrap();
     assert_eq!(output.text_bytes(), expected.as_slice());
 }
+
+#[test]
+fn string_escapes_match_llvm() {
+    check_raw(
+        r#"
+.text
+.ascii "\012"
+.ascii "\00"
+.ascii "\7"
+.ascii "\101"
+.ascii "\x41a"
+.asciz "A\012"
+"#,
+        "rv32i",
+    );
+}
+
+#[test]
+fn expression_operators_and_wide_arithmetic_match_llvm() {
+    check_raw(
+        r#"
+.text
+.quad 2147483648 - 2147483647*(2147483648)*31 / -3 / 3
+.quad 1 << 4
+.quad 0xffffffffffffffff + 1
+.quad 0xffffffffffffffff >> 4
+.quad -1 >> 4
+.quad 6 % 4
+.quad 5 & 3 | 8 ^ 1
+.quad ~0
+.quad 7 / -2
+.quad 2 | 1 + 2
+.quad 1 + 1 | 2
+.quad 1 << 64
+.quad 1 << -1
+"#,
+        "rv64i",
+    );
+}
+
+#[test]
+fn new_pseudos_symbol_memory_and_fill_match_llvm() {
+    check_raw(
+        r#"
+.text
+.option norvc
+rdcycle a0
+rdtime a0
+rdinstret a0
+zext.b a0, a1
+jump target, t0
+call t0, target
+jalr (a0)
+csrs mstatus, 1
+csrc mstatus, 1
+csrw mstatus, 1
+lw a1, target
+sw a0, target, t0
+.fill 3, 2, 0x1234
+target:
+.word 0
+"#,
+        "rv64i",
+    );
+}
+
+#[test]
+fn rv32_counter_pseudos_and_new_csr_names_match_llvm() {
+    check_raw(
+        r#"
+.text
+.option norvc
+rdcycleh a0
+rdtimeh a0
+rdinstreth a0
+csrr a1, tselect
+csrr a2, tdata1
+csrr a3, tdata2
+csrr a4, tdata3
+csrr a5, dcsr
+csrr a6, dpc
+csrr a7, dscratch0
+csrr s0, dscratch1
+csrr s1, mcountinhibit
+csrr s2, mhpmcounter3
+csrr s3, mhpmevent3
+csrr s4, hpmcounter3
+csrr s5, hpmcounter3h
+csrr s6, mconfigptr
+"#,
+        "rv32imac",
+    );
+}
+
+#[test]
+fn rv64_la_small_constants_and_hi_constants_match_llvm() {
+    check_raw(
+        r#"
+.text
+.option norvc
+la a0, 4
+la a1, 2047
+lui a2, %hi(0x80000000)
+lui a3, %hi(0x7fffffff)
+lui a4, %hi(0x7ffff800)
+lui a5, %hi(0x7ffff7ff)
+lui a6, %hi(0xffffffff)
+lui a7, %hi(0x100000000)
+"#,
+        "rv64i",
+    );
+}
+
+#[test]
+fn wide_li_and_unknown_arch_extensions_are_rejected() {
+    check_error(
+        ".text\nli a0, 0x10000000000000001\n",
+        "rv64i",
+        "does not fit in 64 bits",
+    );
+    check_error(
+        ".text\n.equ huge, 0x10000000000000001\nli a0, huge\n",
+        "rv64i",
+        "does not fit in 64 bits",
+    );
+    check_error(
+        ".text\n.option arch, +xyz\nnop\n",
+        "rv64i",
+        "unknown RISC-V extension",
+    );
+    check_error(
+        ".text\n.ascii \"\\777\"\n",
+        "rv32i",
+        "octal escape out of range",
+    );
+    check_error(".text\ncsrr a0, ustatus\n", "rv32i", "unknown CSR");
+}

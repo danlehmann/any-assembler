@@ -41,6 +41,7 @@ pub enum Expr {
 pub enum UnaryOp {
     Plus,
     Neg,
+    Not,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +50,12 @@ pub enum BinaryOp {
     Sub,
     Mul,
     Div,
+    Mod,
+    Shl,
+    Shr,
+    And,
+    Or,
+    Xor,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,8 +123,13 @@ pub enum Directive {
         size: Expr,
         fill: Option<Expr>,
     },
-    Ascii(Vec<String>),
-    Asciz(Vec<String>),
+    Fill {
+        count: Expr,
+        size: Option<Expr>,
+        value: Option<Expr>,
+    },
+    Ascii(Vec<Vec<u8>>),
+    Asciz(Vec<Vec<u8>>),
     Equ {
         name: String,
         value: Expr,

@@ -19,7 +19,7 @@ use super::ast::{
 enum TokenKind {
     Ident(String),
     Number(i128),
-    StringLit(String),
+    StringLit(Vec<u8>),
     LocalRef { number: u32, forward: bool },
     Comma,
     LParen,
@@ -32,6 +32,12 @@ enum TokenKind {
     Minus,
     Star,
     Slash,
+    ShiftLeft,
+    ShiftRight,
+    Amp,
+    Pipe,
+    Caret,
+    Tilde,
     Eq,
     At,
     Newline,
@@ -255,6 +261,21 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             continue;
         }
 
+        if (ch == '<' || ch == '>') && i + 1 < chars.len() && chars[i + 1] == ch {
+            let kind = if ch == '<' {
+                TokenKind::ShiftLeft
+            } else {
+                TokenKind::ShiftRight
+            };
+            tokens.push(Token {
+                kind,
+                line,
+                column: i - line_start + 1,
+            });
+            i += 2;
+            continue;
+        }
+
         let kind = match ch {
             ',' => TokenKind::Comma,
             '(' => TokenKind::LParen,
@@ -267,6 +288,10 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             '-' => TokenKind::Minus,
             '*' => TokenKind::Star,
             '/' => TokenKind::Slash,
+            '&' => TokenKind::Amp,
+            '|' => TokenKind::Pipe,
+            '^' => TokenKind::Caret,
+            '~' => TokenKind::Tilde,
             '=' => TokenKind::Eq,
             '@' => TokenKind::At,
             _ => {
@@ -299,9 +324,9 @@ fn lex_string(
     start: usize,
     line: usize,
     column: usize,
-) -> Result<(String, usize), AsmError> {
+) -> Result<(Vec<u8>, usize), AsmError> {
     let mut i = start + 1;
-    let mut value = String::new();
+    let mut value = Vec::new();
     while i < chars.len() && chars[i] != '"' {
         if chars[i] == '\n' {
             return Err(AsmError::at(line, column, "unterminated string literal"));
@@ -311,7 +336,8 @@ fn lex_string(
             value.push(byte);
             i = next;
         } else {
-            value.push(chars[i]);
+            let mut buf = [0; 4];
+            value.extend_from_slice(chars[i].encode_utf8(&mut buf).as_bytes());
             i += 1;
         }
     }
@@ -355,7 +381,7 @@ fn lex_escape(
     start: usize,
     line: usize,
     column: usize,
-) -> Result<(char, usize), AsmError> {
+) -> Result<(u8, usize), AsmError> {
     debug_assert_eq!(chars[start], '\\');
     let mut i = start + 1;
     if i >= chars.len() {
@@ -364,24 +390,39 @@ fn lex_escape(
     let c = chars[i];
     i += 1;
     let value = match c {
-        'n' => '\n',
-        't' => '\t',
-        'r' => '\r',
-        '0' => '\0',
-        '\\' => '\\',
-        '"' => '"',
-        '\'' => '\'',
-        'x' => {
-            let mut digits = String::new();
-            while i < chars.len() && digits.len() < 2 && chars[i].is_ascii_hexdigit() {
-                digits.push(chars[i]);
+        'n' => b'\n',
+        't' => b'\t',
+        'r' => b'\r',
+        '\\' => b'\\',
+        '"' => b'"',
+        '\'' => b'\'',
+        '0'..='7' => {
+            let mut value = c.to_digit(8).unwrap() as u16;
+            let mut digits = 1;
+            while i < chars.len() && digits < 3 && ('0'..='7').contains(&chars[i]) {
+                value = value
+                    .wrapping_mul(8)
+                    .wrapping_add(chars[i].to_digit(8).unwrap() as u16);
                 i += 1;
+                digits += 1;
             }
-            if digits.is_empty() {
+            u8::try_from(value)
+                .map_err(|_| AsmError::at(line, column, "octal escape out of range"))?
+        }
+        'x' => {
+            let mut value = 0u8;
+            let mut digits = 0;
+            while i < chars.len() && chars[i].is_ascii_hexdigit() {
+                value = value
+                    .wrapping_mul(16)
+                    .wrapping_add(chars[i].to_digit(16).unwrap() as u8);
+                i += 1;
+                digits += 1;
+            }
+            if digits == 0 {
                 return Err(AsmError::at(line, column, "\\x escape requires hex digits"));
             }
-            char::from_u32(u32::from_str_radix(&digits, 16).unwrap())
-                .ok_or_else(|| AsmError::at(line, column, "invalid \\x escape"))?
+            value
         }
         _ => {
             return Err(AsmError::at(
@@ -540,7 +581,9 @@ impl Parser {
                 let token = self.advance();
                 let section = match token.kind {
                     TokenKind::Ident(name) => name,
-                    TokenKind::StringLit(name) => name,
+                    TokenKind::StringLit(name) => String::from_utf8(name).map_err(|_| {
+                        AsmError::at(token.line, token.column, "section name must be UTF-8")
+                    })?,
                     other => {
                         return Err(AsmError::at(
                             token.line,
@@ -603,6 +646,20 @@ impl Parser {
                     None
                 };
                 Ok(Directive::Space { size, fill })
+            }
+            ".fill" => {
+                let count = self.parse_expr()?;
+                let size = if self.eat_comma() {
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                let value = if self.eat_comma() {
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(Directive::Fill { count, size, value })
             }
             ".ascii" => Ok(Directive::Ascii(self.parse_string_list()?)),
             ".asciz" | ".string" => Ok(Directive::Asciz(self.parse_string_list()?)),
@@ -703,6 +760,16 @@ impl Parser {
                             && !rest.is_empty()
                             && rest.iter().all(|(sign, _)| sign.is_some()) =>
                     {
+                        if let Some((_, extension)) = rest
+                            .iter()
+                            .find(|(_, extension)| !is_known_extension(extension))
+                        {
+                            return Err(AsmError::at(
+                                directive.line,
+                                directive.column,
+                                format!("unknown RISC-V extension `{extension}`"),
+                            ));
+                        }
                         let c_state = rest
                             .iter()
                             .filter(|(_, ext)| ext == "c")
@@ -761,7 +828,7 @@ impl Parser {
         Ok(values)
     }
 
-    fn parse_string_list(&mut self) -> Result<Vec<String>, AsmError> {
+    fn parse_string_list(&mut self) -> Result<Vec<Vec<u8>>, AsmError> {
         let mut values = Vec::new();
         loop {
             let token = self.advance();
@@ -942,7 +1009,7 @@ impl Parser {
     }
 
     fn parse_additive(&mut self) -> Result<Expr, AsmError> {
-        let mut lhs = self.parse_multiplicative()?;
+        let mut lhs = self.parse_bitwise()?;
         loop {
             let op = match self.cur().kind {
                 TokenKind::Plus => BinaryOp::Add,
@@ -950,7 +1017,7 @@ impl Parser {
                 _ => break,
             };
             self.advance();
-            let rhs = self.parse_multiplicative()?;
+            let rhs = self.parse_bitwise()?;
             lhs = Expr::Binary {
                 op,
                 lhs: Box::new(lhs),
@@ -960,12 +1027,35 @@ impl Parser {
         Ok(lhs)
     }
 
-    fn parse_multiplicative(&mut self) -> Result<Expr, AsmError> {
+    fn parse_bitwise(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_mul_shift()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::Amp => BinaryOp::And,
+                TokenKind::Pipe => BinaryOp::Or,
+                TokenKind::Caret => BinaryOp::Xor,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_mul_shift()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_mul_shift(&mut self) -> Result<Expr, AsmError> {
         let mut lhs = self.parse_unary()?;
         loop {
             let op = match self.cur().kind {
                 TokenKind::Star => BinaryOp::Mul,
                 TokenKind::Slash => BinaryOp::Div,
+                TokenKind::Percent => BinaryOp::Mod,
+                TokenKind::ShiftLeft => BinaryOp::Shl,
+                TokenKind::ShiftRight => BinaryOp::Shr,
                 _ => break,
             };
             self.advance();
@@ -1005,6 +1095,13 @@ impl Parser {
                 self.advance();
                 Ok(Expr::Unary {
                     op: UnaryOp::Neg,
+                    value: Box::new(self.parse_unary()?),
+                })
+            }
+            TokenKind::Tilde => {
+                self.advance();
+                Ok(Expr::Unary {
+                    op: UnaryOp::Not,
                     value: Box::new(self.parse_unary()?),
                 })
             }
@@ -1118,4 +1215,14 @@ pub fn parse_register(name: &str) -> Option<u8> {
         _ => return None,
     };
     Some(reg)
+}
+
+fn is_known_extension(name: &str) -> bool {
+    if name.chars().count() == 1 {
+        return name
+            .chars()
+            .next()
+            .is_some_and(|c| Extensions::from_letter(c).is_some());
+    }
+    Extensions::from_name(name).is_some()
 }

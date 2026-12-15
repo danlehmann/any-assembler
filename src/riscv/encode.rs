@@ -531,6 +531,28 @@ fn apply_layout_directive(
                 .map_err(|_| AsmError::at(line, column, ".space size must be non-negative"))?;
             layout.advance(size, line, column)?;
         }
+        Directive::Fill { count, size, .. } => {
+            let count = eval_in_layout(layout, count, order, line, column)?;
+            let count = u64::try_from(count)
+                .map_err(|_| AsmError::at(line, column, ".fill count must be non-negative"))?;
+            let size = match size {
+                Some(size) => {
+                    let size = eval_in_layout(layout, size, order, line, column)?;
+                    u64::try_from(size)
+                        .ok()
+                        .filter(|size| *size > 0)
+                        .ok_or_else(|| AsmError::at(line, column, ".fill size must be positive"))?
+                }
+                None => 1,
+            };
+            layout.advance(
+                count
+                    .checked_mul(size.min(8))
+                    .ok_or_else(|| AsmError::at(line, column, ".fill size is too large"))?,
+                line,
+                column,
+            )?;
+        }
         Directive::Ascii(strings) => {
             let size = strings.iter().map(|s| s.len() as u64).sum::<u64>();
             layout.advance(size, line, column)?;
@@ -673,25 +695,19 @@ fn eval_expr(
             let value = eval_expr(ctx, value, resolving)?;
             match op {
                 UnaryOp::Plus => Ok(value),
-                UnaryOp::Neg => value
-                    .checked_neg()
-                    .ok_or_else(|| AsmError::at(ctx.line, ctx.column, "expression overflows i128")),
+                UnaryOp::Neg => Ok((value as i64).wrapping_neg() as i128),
+                UnaryOp::Not => Ok((!(value as u64)) as i128),
             }
         }
         Expr::Binary { op, lhs, rhs } => {
             let lhs = eval_expr(ctx, lhs, resolving)?;
             let rhs = eval_expr(ctx, rhs, resolving)?;
             match op {
-                BinaryOp::Add => lhs
-                    .checked_add(rhs)
-                    .ok_or_else(|| AsmError::at(ctx.line, ctx.column, "expression overflows i128")),
-                BinaryOp::Sub => lhs
-                    .checked_sub(rhs)
-                    .ok_or_else(|| AsmError::at(ctx.line, ctx.column, "expression overflows i128")),
-                BinaryOp::Mul => lhs
-                    .checked_mul(rhs)
-                    .ok_or_else(|| AsmError::at(ctx.line, ctx.column, "expression overflows i128")),
+                BinaryOp::Add => Ok((lhs as i64).wrapping_add(rhs as i64) as i128),
+                BinaryOp::Sub => Ok((lhs as i64).wrapping_sub(rhs as i64) as i128),
+                BinaryOp::Mul => Ok((lhs as i64).wrapping_mul(rhs as i64) as i128),
                 BinaryOp::Div => {
+                    let rhs = rhs as i64;
                     if rhs == 0 {
                         Err(AsmError::at(
                             ctx.line,
@@ -699,11 +715,33 @@ fn eval_expr(
                             "division by zero in expression",
                         ))
                     } else {
-                        lhs.checked_div(rhs).ok_or_else(|| {
-                            AsmError::at(ctx.line, ctx.column, "division overflows i128")
-                        })
+                        Ok((lhs as i64).checked_div(rhs).unwrap_or(i64::MIN) as i128)
                     }
                 }
+                BinaryOp::Mod => {
+                    let rhs = rhs as i64;
+                    if rhs == 0 {
+                        Err(AsmError::at(
+                            ctx.line,
+                            ctx.column,
+                            "remainder by zero in expression",
+                        ))
+                    } else {
+                        Ok((lhs as i64).checked_rem(rhs).unwrap_or(0) as i128)
+                    }
+                }
+                BinaryOp::Shl | BinaryOp::Shr => {
+                    let shift = (rhs as u64 & 63) as u32;
+                    let value = lhs as u64;
+                    Ok(if *op == BinaryOp::Shl {
+                        value.wrapping_shl(shift) as i128
+                    } else {
+                        (value >> shift) as i128
+                    })
+                }
+                BinaryOp::And => Ok(((lhs as u64) & (rhs as u64)) as i128),
+                BinaryOp::Or => Ok(((lhs as u64) | (rhs as u64)) as i128),
+                BinaryOp::Xor => Ok(((lhs as u64) ^ (rhs as u64)) as i128),
             }
         }
         Expr::Reloc { kind, value } => match kind {
@@ -1013,7 +1051,7 @@ fn instruction_size(
                         reg_from_operand(&instruction.operands[0], line, column)?,
                         value,
                         target.xlen,
-                        false,
+                        true,
                     )
                     .len() as u64
                         * INSN_SIZE);
@@ -1036,7 +1074,7 @@ fn instruction_size(
                     reg_from_operand(&instruction.operands[0], line, column)?,
                     value,
                     target.xlen,
-                    false,
+                    true,
                 )
                 .len() as u64
                     * INSN_SIZE)
@@ -1044,7 +1082,19 @@ fn instruction_size(
                 Ok(2 * INSN_SIZE)
             }
         }
-        "call" | "tail" => Ok(2 * INSN_SIZE),
+        "call" | "tail" | "jump" => Ok(2 * INSN_SIZE),
+        "lw" | "lh" | "lb" | "lhu" | "lbu" | "ld" | "lwu"
+            if instruction.operands.len() == 2
+                && matches!(instruction.operands[1], Operand::Expr(_)) =>
+        {
+            Ok(2 * INSN_SIZE)
+        }
+        "sw" | "sh" | "sb" | "sd"
+            if instruction.operands.len() == 3
+                && matches!(instruction.operands[1], Operand::Expr(_)) =>
+        {
+            Ok(2 * INSN_SIZE)
+        }
         "unimp" => Ok(if layout.c_enabled {
             C_INSN_SIZE
         } else {
@@ -1060,6 +1110,13 @@ fn check_li_range(value: i128, xlen: Xlen, line: usize, column: usize) -> Result
             line,
             column,
             format!("RV32 `li` constant {value} is out of range (-2147483648..=4294967295)"),
+        ));
+    }
+    if xlen == Xlen::X64 && !(-(1i128 << 63)..=((1i128 << 64) - 1)).contains(&value) {
+        return Err(AsmError::at(
+            line,
+            column,
+            format!("RV64 `li` constant {value} does not fit in 64 bits"),
         ));
     }
     Ok(())
@@ -1090,9 +1147,8 @@ fn sign_extend_12(value: i64) -> i64 {
 
 /// Expand a constant exactly like GNU `as`'s `load_const`.
 ///
-/// `top_level` enables the `li` optimization which emits a single `addi` for
-/// constants in the signed 12-bit range.  `la` with a constant expression calls
-/// `load_const` directly and therefore does not get that shortcut.
+/// `top_level` enables the `addi` shortcut for constants in the signed 12-bit
+/// range.  Both `li` and `la`/`lla` use it for constant operands.
 fn load_const_ops(reg: u8, value: i64, xlen: Xlen, top_level: bool) -> Vec<u32> {
     if top_level && (-2048..=2047).contains(&value) {
         return vec![enc_i(0x13, 0, reg, 0, value as i32)];
@@ -1398,18 +1454,38 @@ fn emit_directive(
                 .data
                 .extend(std::iter::repeat_n(fill, size));
         }
-        Directive::Ascii(strings) => {
-            for string in strings {
+        Directive::Fill { count, size, value } => {
+            let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
+            let count = eval_expr(&ctx, count, &mut Vec::new())?;
+            let count = usize::try_from(count)
+                .map_err(|_| AsmError::at(line, column, ".fill count must be non-negative"))?;
+            let size = match size {
+                Some(size) => eval_expr(&ctx, size, &mut Vec::new())?,
+                None => 1,
+            };
+            let size = usize::try_from(size)
+                .ok()
+                .filter(|size| *size > 0)
+                .ok_or_else(|| AsmError::at(line, column, ".fill size must be positive"))?
+                .min(8);
+            let value = match value {
+                Some(value) => eval_expr(&ctx, value, &mut Vec::new())? as u64,
+                None => 0,
+            };
+            for _ in 0..count {
                 sections[*current_section]
                     .data
-                    .extend_from_slice(string.as_bytes());
+                    .extend_from_slice(&value.to_le_bytes()[..size]);
+            }
+        }
+        Directive::Ascii(strings) => {
+            for string in strings {
+                sections[*current_section].data.extend_from_slice(string);
             }
         }
         Directive::Asciz(strings) => {
             for string in strings {
-                sections[*current_section]
-                    .data
-                    .extend_from_slice(string.as_bytes());
+                sections[*current_section].data.extend_from_slice(string);
                 sections[*current_section].data.push(0);
             }
         }
@@ -1946,10 +2022,24 @@ impl Encoder<'_> {
                 self.expect_operands(instruction, 0)?;
                 Ok(vec![enc_i(0x67, 0, 0, 1, 0)])
             }
+            "rdcycle" | "rdtime" | "rdinstret" | "rdcycleh" | "rdtimeh" | "rdinstreth" => {
+                self.encode_counter_read(instruction)
+            }
+            "zext.b" => {
+                self.expect_operands(instruction, 2)?;
+                Ok(vec![enc_i(
+                    0x13,
+                    7,
+                    self.reg_operand(instruction, 0)?,
+                    self.reg_operand(instruction, 1)?,
+                    255,
+                )])
+            }
             "li" => self.encode_li(instruction),
             "la" | "lla" => self.encode_la(instruction, pc),
             "call" => self.encode_call(instruction, pc, 1),
             "tail" => self.encode_call(instruction, pc, 6),
+            "jump" => self.encode_jump(instruction, pc),
             "beqz" | "bnez" | "blez" | "bgez" | "bltz" | "bgtz" => {
                 self.encode_branch_zero(instruction, pc)
             }
@@ -1958,6 +2048,18 @@ impl Encoder<'_> {
             "sgt" | "sgtu" => self.encode_sgt(instruction),
             "csrr" | "csrw" | "csrs" | "csrc" | "csrwi" | "csrsi" | "csrci" => {
                 self.encode_csr_pseudo(instruction)
+            }
+            "lb" | "lh" | "lw" | "ld" | "lbu" | "lhu" | "lwu"
+                if instruction.operands.len() == 2
+                    && matches!(instruction.operands[1], Operand::Expr(_)) =>
+            {
+                self.encode_symbol_load(instruction)
+            }
+            "sb" | "sh" | "sw" | "sd"
+                if instruction.operands.len() == 3
+                    && matches!(instruction.operands[1], Operand::Expr(_)) =>
+            {
+                self.encode_symbol_store(instruction)
             }
             _ => {
                 let word = self.encode_real(instruction, pc)?;
@@ -1996,7 +2098,7 @@ impl Encoder<'_> {
                 return Ok(ops);
             }
             let value = normalize_constant(value, self.target.xlen);
-            let mut ops = load_const_ops(rd, value, self.target.xlen, false);
+            let mut ops = load_const_ops(rd, value, self.target.xlen, true);
             let expected = self.expected_size as usize;
             if ops.len() * INSN_SIZE as usize > expected {
                 return Err(self.err(format!(
@@ -2014,7 +2116,7 @@ impl Encoder<'_> {
             && let Ok(value) = self.eval_constant(expr)
         {
             let value = normalize_constant(value, self.target.xlen);
-            return Ok(load_const_ops(rd, value, self.target.xlen, false));
+            return Ok(load_const_ops(rd, value, self.target.xlen, true));
         }
 
         let (target, high, low) = self.pcrel_parts(expr, pc)?;
@@ -2028,8 +2130,23 @@ impl Encoder<'_> {
         pc: u64,
         temp_reg: u8,
     ) -> Result<Vec<u32>, AsmError> {
-        self.expect_operands(instruction, 1)?;
-        let target_expr = self.expr_operand(instruction, 0)?;
+        let operands = instruction.operands.len();
+        let (target_expr, temp_reg) = match operands {
+            1 => (self.expr_operand(instruction, 0)?, temp_reg),
+            2 => (
+                self.expr_operand(instruction, 1)?,
+                self.reg_operand(instruction, 0)?,
+            ),
+            _ => {
+                return Err(self.err(format!(
+                    "`{}` expects one or two operands",
+                    instruction.mnemonic
+                )));
+            }
+        };
+        if operands == 2 && instruction.mnemonic == "tail" {
+            return Err(self.err("`tail` expects one operand"));
+        }
         if contains_current_location(target_expr) {
             return Err(self.err(format!(
                 "`.` is not a valid target for `{}`",
@@ -2051,11 +2168,51 @@ impl Encoder<'_> {
         let low = low_part(delta);
         let target = pc as i128 + delta;
         self.record_pcrel(pc, target);
-        let dest = if temp_reg == 1 { 1 } else { 0 };
+        let dest = if operands == 2 {
+            temp_reg
+        } else if instruction.mnemonic == "call" {
+            1
+        } else {
+            0
+        };
         Ok(vec![
             enc_u(0x17, temp_reg, ((high >> 12) & 0xfffff) as u32),
             enc_i(0x67, 0, dest, temp_reg, low as i32),
         ])
+    }
+
+    fn encode_jump(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u32>, AsmError> {
+        self.expect_operands(instruction, 2)?;
+        let target_expr = self.expr_operand(instruction, 0)?;
+        let temp_reg = self.reg_operand(instruction, 1)?;
+        let (target, high, low) = self.pcrel_parts(target_expr, pc)?;
+        self.record_pcrel(pc, target);
+        Ok(vec![
+            enc_u(0x17, temp_reg, high),
+            enc_i(0x67, 0, 0, temp_reg, low),
+        ])
+    }
+
+    fn encode_counter_read(&mut self, instruction: &Instruction) -> Result<Vec<u32>, AsmError> {
+        self.require_extension(Extensions::ZICSR, "Zicsr")?;
+        self.expect_operands(instruction, 1)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let csr = match instruction.mnemonic.as_str() {
+            "rdcycle" => 0xc00,
+            "rdtime" => 0xc01,
+            "rdinstret" => 0xc02,
+            "rdcycleh" => 0xc80,
+            "rdtimeh" => 0xc81,
+            "rdinstreth" => 0xc82,
+            _ => unreachable!(),
+        };
+        if csr >= 0xc80 && self.target.xlen != Xlen::X32 {
+            return Err(self.err(format!(
+                "`{}` is only available on RV32",
+                instruction.mnemonic
+            )));
+        }
+        Ok(vec![enc_i(0x73, 2, rd, 0, csr)])
     }
 
     fn encode_branch_zero(
@@ -2135,14 +2292,33 @@ impl Encoder<'_> {
             }
             "csrw" | "csrs" | "csrc" => {
                 let csr = self.csr_operand(instruction, 0)?;
-                let rs = self.reg_operand(instruction, 1)?;
-                let funct3 = match instruction.mnemonic.as_str() {
-                    "csrw" => 1,
-                    "csrs" => 2,
-                    "csrc" => 3,
-                    _ => unreachable!(),
-                };
-                enc_i(0x73, funct3, 0, rs, csr)
+                match instruction.operands.get(1) {
+                    Some(Operand::Reg(reg)) => {
+                        let funct3 = match instruction.mnemonic.as_str() {
+                            "csrw" => 1,
+                            "csrs" => 2,
+                            "csrc" => 3,
+                            _ => unreachable!(),
+                        };
+                        enc_i(0x73, funct3, 0, reg.0, csr)
+                    }
+                    Some(Operand::Expr(_)) => {
+                        let zimm = self.zimm_operand(instruction, 1)?;
+                        let funct3 = match instruction.mnemonic.as_str() {
+                            "csrw" => 5,
+                            "csrs" => 6,
+                            "csrc" => 7,
+                            _ => unreachable!(),
+                        };
+                        enc_i(0x73, funct3, 0, zimm, csr)
+                    }
+                    other => {
+                        return Err(self.err(format!(
+                            "operand 2 of `{}` must be a register or immediate, got {other:?}",
+                            instruction.mnemonic
+                        )));
+                    }
+                }
             }
             "csrwi" | "csrsi" | "csrci" => {
                 let csr = self.csr_operand(instruction, 0)?;
@@ -2530,7 +2706,9 @@ impl Encoder<'_> {
                 value,
             } => {
                 let target = self.eval(value, self.pc)?;
-                self.check_hi_rounding("%hi", target)?;
+                if self.eval_constant(value).is_err() {
+                    self.check_hi_rounding("%hi", target)?;
+                }
                 ((high_part(target) >> 12) & 0xfffff) as u32
             }
             Expr::Reloc {
@@ -2573,7 +2751,9 @@ impl Encoder<'_> {
                 value,
             } => {
                 let target = self.eval(value, pc)?;
-                self.check_hi_rounding("%hi", target)?;
+                if self.eval_constant(value).is_err() {
+                    self.check_hi_rounding("%hi", target)?;
+                }
                 Ok(enc_u(
                     0x17,
                     rd,
@@ -2648,6 +2828,56 @@ impl Encoder<'_> {
         Ok(enc_s(0x23, funct3, source, base, immediate))
     }
 
+    fn encode_symbol_load(&mut self, instruction: &Instruction) -> Result<Vec<u32>, AsmError> {
+        let mnemonic = instruction.mnemonic.as_str();
+        let funct3 = match mnemonic {
+            "lb" => 0,
+            "lh" => 1,
+            "lw" => 2,
+            "ld" => 3,
+            "lbu" => 4,
+            "lhu" => 5,
+            "lwu" => 6,
+            _ => unreachable!(),
+        };
+        if matches!(mnemonic, "ld" | "lwu") {
+            self.require_rv64(mnemonic)?;
+        }
+        self.expect_operands(instruction, 2)?;
+        let rd = self.reg_operand(instruction, 0)?;
+        let expr = self.expr_operand(instruction, 1)?;
+        let (target, high, low) = self.pcrel_parts(expr, self.pc)?;
+        self.record_pcrel(self.pc, target);
+        Ok(vec![
+            enc_u(0x17, rd, high),
+            enc_i(0x03, funct3, rd, rd, low),
+        ])
+    }
+
+    fn encode_symbol_store(&mut self, instruction: &Instruction) -> Result<Vec<u32>, AsmError> {
+        let mnemonic = instruction.mnemonic.as_str();
+        let funct3 = match mnemonic {
+            "sb" => 0,
+            "sh" => 1,
+            "sw" => 2,
+            "sd" => 3,
+            _ => unreachable!(),
+        };
+        if mnemonic == "sd" {
+            self.require_rv64(mnemonic)?;
+        }
+        self.expect_operands(instruction, 3)?;
+        let source = self.reg_operand(instruction, 0)?;
+        let expr = self.expr_operand(instruction, 1)?;
+        let temp = self.reg_operand(instruction, 2)?;
+        let (target, high, low) = self.pcrel_parts(expr, self.pc)?;
+        self.record_pcrel(self.pc, target);
+        Ok(vec![
+            enc_u(0x17, temp, high),
+            enc_s(0x23, funct3, source, temp, low),
+        ])
+    }
+
     fn encode_jal(&mut self, rd: u8, target: &Expr, pc: u64) -> Result<u32, AsmError> {
         let target_value = self.eval(target, pc)?;
         let alignment = if self.target.extensions.contains(Extensions::C) {
@@ -2699,10 +2929,16 @@ impl Encoder<'_> {
 
     fn encode_jalr(&mut self, instruction: &Instruction) -> Result<u32, AsmError> {
         match instruction.operands.len() {
-            1 => {
-                let rs1 = self.reg_operand(instruction, 0)?;
-                Ok(enc_i(0x67, 0, 1, rs1, 0))
-            }
+            1 => match &instruction.operands[0] {
+                Operand::Reg(reg) => Ok(enc_i(0x67, 0, 1, reg.0, 0)),
+                Operand::Mem { base, offset } => {
+                    let immediate = self.i12_value(offset)?;
+                    Ok(enc_i(0x67, 0, 1, base.0, immediate))
+                }
+                other => Err(self.err(format!(
+                    "operand 1 of `jalr` must be a register or `(base)`, got {other:?}"
+                ))),
+            },
             2 => {
                 let rd = self.reg_operand(instruction, 0)?;
                 match &instruction.operands[1] {
@@ -3210,7 +3446,6 @@ fn amo_word(funct5: u32, aq: bool, rl: bool, funct3: u32, rd: u8, rs1: u8, rs2: 
 fn csr_number(name: &str) -> Option<u16> {
     let lower = name.to_ascii_lowercase();
     let number = match lower.as_str() {
-        "ustatus" => 0x000,
         "fflags" => 0x001,
         "frm" => 0x002,
         "fcsr" => 0x003,
@@ -3247,6 +3482,7 @@ fn csr_number(name: &str) -> Option<u16> {
         "mcause" => 0x342,
         "mtval" => 0x343,
         "mip" => 0x344,
+        "mcountinhibit" => 0x320,
         "mtval2" => 0x34a,
         "mtinst" => 0x34b,
         "mcycle" => 0xb00,
@@ -3263,6 +3499,44 @@ fn csr_number(name: &str) -> Option<u16> {
         "marchid" => 0xf12,
         "mimpid" => 0xf13,
         "mhartid" => 0xf14,
+        "mconfigptr" => 0xf15,
+        "tselect" => 0x7a0,
+        "tdata1" => 0x7a1,
+        "tdata2" => 0x7a2,
+        "tdata3" => 0x7a3,
+        "dcsr" => 0x7b0,
+        "dpc" => 0x7b1,
+        "dscratch0" => 0x7b2,
+        "dscratch1" => 0x7b3,
+        _ if lower.starts_with("mhpmcounter") => {
+            let index: u16 = lower.strip_prefix("mhpmcounter")?.parse().ok()?;
+            if (3..=31).contains(&index) {
+                0xb00 + index
+            } else {
+                return None;
+            }
+        }
+        _ if lower.starts_with("mhpmevent") => {
+            let index: u16 = lower.strip_prefix("mhpmevent")?.parse().ok()?;
+            if (3..=31).contains(&index) {
+                0x320 + index
+            } else {
+                return None;
+            }
+        }
+        _ if lower.starts_with("hpmcounter") => {
+            let suffix = lower.strip_prefix("hpmcounter")?;
+            let (digits, high) = match suffix.strip_suffix('h') {
+                Some(digits) => (digits, true),
+                None => (suffix, false),
+            };
+            let index: u16 = digits.parse().ok()?;
+            if (3..=31).contains(&index) {
+                if high { 0xc80 + index } else { 0xc00 + index }
+            } else {
+                return None;
+            }
+        }
         _ if lower.starts_with("pmpcfg") => {
             let index: u16 = lower.strip_prefix("pmpcfg")?.parse().ok()?;
             if index < 16 {
