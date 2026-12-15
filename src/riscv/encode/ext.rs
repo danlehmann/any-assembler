@@ -283,6 +283,25 @@ impl Encoder<'_> {
     }
 
     /// An operand that must be a constant in `0..=max`.
+    /// An operand that must be a plain constant: LLVM rejects labels here.
+    pub(super) fn constant_operand(
+        &mut self,
+        instruction: &Instruction,
+        index: usize,
+    ) -> Result<i128, AsmError> {
+        let expr = self.expr_operand(instruction, index)?;
+        if super::expr_location(expr, self.layout, self.order, &mut Vec::new())
+            != super::ExprLocation::Constant
+        {
+            return Err(self.err(format!(
+                "operand {} of `{}` must be a constant",
+                index + 1,
+                instruction.mnemonic
+            )));
+        }
+        self.eval(expr, self.pc)
+    }
+
     pub(super) fn small_immediate(
         &mut self,
         instruction: &Instruction,
@@ -290,8 +309,7 @@ impl Encoder<'_> {
         max: u32,
         what: &str,
     ) -> Result<u32, AsmError> {
-        let expr = self.expr_operand(instruction, index)?;
-        let value = self.eval(expr, self.pc)?;
+        let value = self.constant_operand(instruction, index)?;
         u32::try_from(value)
             .ok()
             .filter(|value| *value <= max)

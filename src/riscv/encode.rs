@@ -447,6 +447,26 @@ impl OptionState {
         }
     }
 
+    fn check_scalar_extensions(
+        &self,
+        xlen: Xlen,
+        line: usize,
+        column: usize,
+    ) -> Result<(), AsmError> {
+        // `Zcd`/`Zcf` that `C` implies count here even after `-zcd`.
+        let implied = self.extensions.with_implied_for(xlen);
+        implied
+            .scalar_conflicts()
+            .and_then(|()| implied.scalar_xlen_check(xlen))
+            .map_err(|message| {
+                AsmError::at(
+                    line,
+                    column,
+                    format!("`.option arch` is invalid: {message}"),
+                )
+            })
+    }
+
     fn c_enabled(&self) -> bool {
         self.extensions.has_compressed()
     }
@@ -515,6 +535,7 @@ impl OptionState {
                         format!("`.option arch` is invalid: {message}"),
                     ));
                 }
+                self.check_scalar_extensions(target_xlen, line, column)?;
                 if let Some(message) = self.extensions.missing_dependency() {
                     return Err(AsmError::at(
                         line,
@@ -536,6 +557,7 @@ impl OptionState {
                     ));
                 }
                 self.extensions = *extensions;
+                self.check_scalar_extensions(target_xlen, line, column)?;
             }
             Directive::OptionPush => self.stack.push(self.extensions),
             Directive::OptionPop => {
@@ -2764,7 +2786,15 @@ impl Encoder<'_> {
             "li" => self.encode_li(instruction),
             "la" | "lla" => self.encode_la(instruction, pc),
             "call" => self.encode_call(instruction, pc, 1),
-            "tail" => self.encode_call(instruction, pc, 6),
+            "tail" => {
+                // With Zicfilp, indirect tail calls must use `t2` (x7).
+                let temp = if self.extensions.contains(Extensions::ZICFILP) {
+                    7
+                } else {
+                    6
+                };
+                self.encode_call(instruction, pc, temp)
+            }
             "jump" => self.encode_jump(instruction, pc),
             "beqz" | "bnez" | "blez" | "bgez" | "bltz" | "bgtz" => {
                 self.encode_branch_zero(instruction, pc)
@@ -4415,13 +4445,11 @@ fn csr_number(name: &str) -> Option<u16> {
         "vl" => 0xc20,
         "vtype" => 0xc21,
         "vlenb" => 0xc22,
-        "uie" => 0x004,
-        "utvec" => 0x005,
-        "uscratch" => 0x040,
-        "uepc" => 0x041,
-        "ucause" => 0x042,
-        "utval" => 0x043,
-        "uip" => 0x044,
+        // Legacy aliases LLVM still accepts.
+        "sbadaddr" => 0x143,
+        "mbadaddr" => 0x343,
+        "sptbr" => 0x180,
+        "dscratch" => 0x7b2,
         "sstatus" => 0x100,
         "sie" => 0x104,
         "stvec" => 0x105,
@@ -4449,8 +4477,8 @@ fn csr_number(name: &str) -> Option<u16> {
         "mtval" => 0x343,
         "mip" => 0x344,
         "mcountinhibit" => 0x320,
-        "mtval2" => 0x34a,
-        "mtinst" => 0x34b,
+        "mtval2" => 0x34b,
+        "mtinst" => 0x34a,
         "mcycle" => 0xb00,
         "minstret" => 0xb02,
         "mcycleh" => 0xb80,

@@ -277,6 +277,9 @@ fn mat_sequence(value: i64, f: Features) -> Sequence {
 
     // Zbs: patch single bits with BCLRI/BSETI.
     if seq.len() > 2 && f.zbs {
+        // LLVM measures the BCLRI fix-up against the sequence after the
+        // `addi 1; slli N` fold, and everything else before it.
+        let foldable = usize::from(is_foldable(&seq));
         let (opcode, new_value) = if value < 0 {
             (MatOp::Bclri(31), value | 0x8000_0000)
         } else {
@@ -302,12 +305,16 @@ fn mat_sequence(value: i64, f: Features) -> Sequence {
                 i64::from(value as i32)
             };
             let mut candidate = Sequence::new();
-            mat_impl(lo, f, &mut candidate);
+            // An empty low half needs no setup: the first BSETI reads x0.
+            if lo != 0 {
+                mat_impl(lo, f, &mut candidate);
+            }
             let extra = usize::from(flip);
-            let set = if lo > 0 && candidate.len() + extra + (hi.count_ones() as usize) < seq.len()
+            let set = if lo >= 0 && candidate.len() + extra + (hi.count_ones() as usize) < seq.len()
             {
                 Some(true)
-            } else if lo < 0 && candidate.len() + extra + ((!hi).count_ones() as usize) < seq.len()
+            } else if lo < 0
+                && candidate.len() + extra + ((!hi).count_ones() as usize) < seq.len() - foldable
             {
                 Some(false)
             } else {
@@ -317,7 +324,7 @@ fn mat_sequence(value: i64, f: Features) -> Sequence {
             if flip {
                 // A positive flipped half had bit 31 set, a negative one
                 // had it clear.
-                candidate.push(if lo > 0 {
+                candidate.push(if lo >= 0 {
                     MatOp::Bseti(31)
                 } else {
                     MatOp::Bclri(31)
@@ -389,5 +396,17 @@ fn mat_sequence(value: i64, f: Features) -> Sequence {
             seq = vec![MatOp::Addi(imm), MatOp::Rori(rotate)];
         }
     }
+    // `addi rd, x0, 1; slli rd, rd, N` is `bseti rd, x0, N`.
+    if f.zbs
+        && is_foldable(&seq)
+        && let MatOp::Slli(bit) = seq[1]
+    {
+        seq.remove(0);
+        seq[0] = MatOp::Bseti(bit);
+    }
     seq
+}
+
+fn is_foldable(seq: &[MatOp]) -> bool {
+    matches!(seq, [MatOp::Addi(1), MatOp::Slli(_), ..])
 }

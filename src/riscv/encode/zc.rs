@@ -126,7 +126,11 @@ impl Encoder<'_> {
 
     /// `c.mop.N` for odd `N` in `1..=15` (Zcmop).
     fn encode_c_mop(&mut self, instruction: &Instruction) -> Option<Result<u16, AsmError>> {
-        let number: u16 = instruction.mnemonic.strip_prefix("c.mop.")?.parse().ok()?;
+        let text = instruction.mnemonic.strip_prefix("c.mop.")?;
+        let number: u16 = text.parse().ok()?;
+        if number.to_string() != text {
+            return None;
+        }
         Some((|| {
             self.require_any(Extensions::ZCMOP)?;
             if number.is_multiple_of(2) || number > 15 {
@@ -291,8 +295,7 @@ impl Encoder<'_> {
         } else {
             (32, 255)
         };
-        let expr = self.expr_operand(instruction, 0)?;
-        let value = self.eval(expr, self.pc)?;
+        let value = self.constant_operand(instruction, 0)?;
         if !(low..=high).contains(&value) {
             return Err(self.err(format!(
                 "table index for `{}` must be in {low}..={high}",
@@ -392,14 +395,20 @@ impl Encoder<'_> {
                 let rd = ((word >> 7) & 31) as u8;
                 let rs1 = ((word >> 15) & 31) as u8;
                 let zero_rs2 = (word >> 20) & 31 == 0;
-                (self.extensions.contains(Extensions::ZCB | Extensions::ZBB)
+                let candidate = (self.extensions.contains(Extensions::ZCB | Extensions::ZBB)
                     && zero_rs2
                     && (8..=15).contains(&rd)
                     && rd == rs1)
                     .then(|| Instruction {
                         mnemonic: "c.zext.h".to_string(),
                         operands: vec![Operand::Reg(Reg(rd))],
-                    })
+                    });
+                // Without Zbb `zext.h` is the `slli`/`srli` expansion, whose
+                // words compress like any others.
+                if candidate.is_none() {
+                    return self.compress_word(word);
+                }
+                candidate
             }
             "sspush" | "sspopchk" if self.extensions.contains(Extensions::ZCMOP) => match word {
                 0xce10_4073 => Some("c.sspush"),

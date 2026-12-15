@@ -682,6 +682,7 @@ impl Extensions {
         }
 
         let mut extensions = Self::I;
+        let (mut explicit_i, mut explicit_e) = (false, false);
         for part in s.split([',', '_']) {
             let part = part.trim();
             if part.is_empty() {
@@ -699,11 +700,20 @@ impl Extensions {
                         extensions.insert(Self::parse_one(&lower[index..])?);
                         break;
                     }
-                    extensions.insert(Self::parse_one(c.encode_utf8(&mut buf))?);
+                    let parsed = Self::parse_one(c.encode_utf8(&mut buf))?;
+                    explicit_i |= parsed == Self::I;
+                    explicit_e |= parsed == Self::E;
+                    extensions.insert(parsed);
                 }
             } else {
-                extensions.insert(Self::parse_one(&lower)?);
+                let parsed = Self::parse_one(&lower)?;
+                explicit_i |= parsed == Self::I;
+                explicit_e |= parsed == Self::E;
+                extensions.insert(parsed);
             }
+        }
+        if explicit_e && explicit_i {
+            return Err("'e' and 'i' extensions are incompatible".to_string());
         }
         let extensions = extensions.with_implied();
         if let Some(message) = extensions.conflict() {
@@ -845,7 +855,9 @@ impl RiscVTarget {
             Extensions::parse_list(body)?
         };
         if width == Xlen::X32 || !extensions.contains(Extensions::ZCF) {
-            Ok(Self::new(width, extensions.with_implied_for(width)))
+            let extensions = extensions.with_implied_for(width);
+            extensions.scalar_xlen_check(width)?;
+            Ok(Self::new(width, extensions))
         } else {
             Err(format!("'zcf' is only supported for 'rv32' (in `{march}`)"))
         }

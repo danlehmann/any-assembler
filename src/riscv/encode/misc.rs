@@ -109,7 +109,12 @@ fn encode_mop(
     } else {
         (false, name.strip_prefix("mop.r.")?)
     };
-    let number: u32 = number.parse().ok()?;
+    let value: u32 = number.parse().ok()?;
+    // LLVM spells the number without leading zeros or signs.
+    if value.to_string() != number {
+        return None;
+    }
+    let number = value;
     Some((|| {
         encoder.require_any(E::ZIMOP)?;
         let limit = if two_source { 7 } else { 31 };
