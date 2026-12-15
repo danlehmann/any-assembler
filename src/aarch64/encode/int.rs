@@ -84,6 +84,8 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "umnegl" => dp3_long(a, 0x9ba08000, true),
         "smulh" => mulh(a, 0x9b407c00),
         "umulh" => mulh(a, 0x9bc07c00),
+        "crc32b" | "crc32h" | "crc32w" | "crc32x" | "crc32cb" | "crc32ch" | "crc32cw"
+        | "crc32cx" => crc32(a, m),
         "b" => uncond(a, 0x14000000),
         "bl" => uncond(a, 0x94000000),
         "br" => reg_branch(a, 0xd61f0000),
@@ -974,4 +976,20 @@ fn ret(a: &Args) -> R {
 #[allow(dead_code)]
 pub fn need_pauth(a: &Args) -> Result<(), String> {
     a.need_feat(Features::PAUTH)
+}
+
+fn crc32(a: &Args, m: &str) -> R {
+    a.need_feat(Features::CRC)?;
+    a.exact(3)?;
+    let d = a.w_zr(0)?;
+    let n = a.w_zr(1)?;
+    let c = m.contains('c') as u32 & (m.starts_with("crc32c") as u32);
+    let sz = match m.as_bytes()[m.len() - 1] {
+        b'b' => 0,
+        b'h' => 1,
+        b'w' => 2,
+        _ => 3,
+    };
+    let rm_n = if sz == 3 { a.x_zr(2)? } else { a.w_zr(2)? };
+    Ok(0x1ac04000 | (((sz == 3) as u32) << 31) | rm(rm_n) | (((c << 2) | sz) << 10) | rn(n) | d)
 }

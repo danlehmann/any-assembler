@@ -54,6 +54,7 @@ features! {
     (UAO, 35, "uaops"),
     (DIT, 36, "dit"),
     (NMI, 37, "nmi"),
+    (FRINTTS, 38, "fptoint"),
 }
 
 impl Features {

@@ -283,7 +283,7 @@ fn pauth_br(a: &Args, base: u32) -> R {
     a.exact(2)?;
     let n = a.x_zr(0)?;
     let m = a.x_sp(1)?;
-    Ok(base | rn(n) | rm(m))
+    Ok(base | rn(n) | m)
 }
 
 fn pauth_dp(a: &Args, base: u32) -> R {
