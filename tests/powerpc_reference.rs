@@ -112,6 +112,12 @@ fn check_lines_sized(v: &Variant, lines: &[&str], width: usize) {
         "reference size for {}",
         v.name
     );
+    assert_eq!(
+        actual.len(),
+        expected.len(),
+        "{}: output size differs from the reference",
+        v.name
+    );
     let mut failures = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         let range = i * width..(i + 1) * width;
@@ -561,4 +567,310 @@ fn target_construction_and_cli() {
     let e = PowerPcTarget::from_cli("powerpc", None, Some("e500"), None).unwrap_err();
     assert!(e.contains("not supported"), "{e}");
     assert!(PowerPcTarget::from_cli("ppc", None, None, None).is_err());
+}
+
+/// Run `source` against LLVM on the variants that accept Power10 code.
+fn check_power10(source: &str, base: u64) {
+    for v in VARIANTS.iter().filter(|v| v.cpu == PowerPcCpu::Pwr10) {
+        check_at(v, source, base);
+    }
+}
+
+#[test]
+fn equ_with_current_location_is_evaluated_where_defined() {
+    for v in &VARIANTS {
+        check_at(
+            v,
+            "msg: .ascii \"hello\"
+            .equ len, . - msg
+            .p2align 2
+            li 3, len
+            here = .
+            nop
+            .long here
+            .set later, . + 4
+            .long later, later",
+            0x100,
+        );
+    }
+}
+
+#[test]
+fn modifiers_apply_to_the_whole_expression() {
+    // A label at 0x12347ff4 and a constant with the same value.
+    let body = "lis 3, foo@ha+4
+        lis 3, foo@ha-0x10000
+        li 3, foo@h+1
+        lis 3, 1+foo@ha
+        lis 3, 4+foo@ha+4
+        lis 3, foo@l+0x8000
+        lis 3, (foo)@ha
+        lis 3, 1+(foo)@ha
+        lis 3, (foo@ha)+1
+        lis 3, (foo+1)@ha
+        .set c, 0x18000
+        lis 3, c@ha+1
+        lis 3, c@ha*2
+        lis 3, -c@ha
+        lis 3, 5-c@ha
+        lis 3, -0x18000@ha
+        li 3, 2*0x18000@ha
+        lis 3, -32768@ha
+        li 3, 0x10000+0x8000@ha
+        li 3, ~0x18000@l
+        li 3, (0x18000@ha)+1
+        li 3, (1 + 0x18000)@ha
+        li 3, 0x18000 @ ha
+        li 3, 1 + 0x18000@ha
+        lwz 3, foo@l+4(4)
+        addi 3, 3, foo@l-0x8000";
+    for v in &VARIANTS {
+        // Only a constant can be scaled; a label with a modifier cannot.
+        check_at(
+            v,
+            &format!(
+                ".set foo, 0x12347ff4\nlis 3, 3+foo@highesta\nli 3, foo@higher+1\nlis 3, 2*(foo@ha)\nlis 3, foo@ha*2\nlis 3, foo@ha&0xffff\nlis 3, -foo@ha\n{body}"
+            ),
+            0,
+        );
+        if v.xlen == Xlen::X64 {
+            check_at(
+                v,
+                ".space 0x7ff4\nfoo: nop\nlis 3, 3+foo@highesta\nli 3, foo@higher+1\nlis 3, foo@highest-1\n",
+                0x1_2345_0000,
+            );
+        }
+        check_at(
+            v,
+            &format!(".space 0x7ff4\nfoo: nop\n.set c, 0x18000\n{body}").replace(
+                ".set c, 0x18000\n        lis 3, foo",
+                ".set c, 0x18000\n        lis 3, foo",
+            ),
+            0x1234_0000,
+        );
+    }
+    check_error("li 3, 0x18000@ha+1", "");
+    check_error("li 3, (foo)@ha+1", "");
+    check_error("lis 3, foo@ha@l", "");
+    check_error("foo: lis 3, foo@ha-foo@l", "more than one");
+    check_error("foo: lis 3, foo@ha*2", "");
+}
+
+#[test]
+fn modifiers_in_data_directives() {
+    for v in &VARIANTS {
+        check_at(
+            v,
+            "nop\nlab: nop\n.long lab@ha, lab@l, lab@h, lab@l+4, 0x18000@ha, (lab+4)@ha\n.long lab@pcrel\n",
+            0x1000,
+        );
+    }
+    check_error("lab: .quad lab@h", "");
+    check_error("lab: .short lab@l", "");
+    check_error(".set foo, 1\n.long foo@pcrel", "");
+}
+
+#[test]
+fn dot_advances_within_data_directives() {
+    for v in &VARIANTS {
+        check_at(v, ".long 0, .+4, .\n.long ., .\n", 0x40);
+    }
+}
+
+#[test]
+fn prefixed_pc_relative_labels() {
+    check_power10(
+        "pla 3, foo
+        paddi 3, 0, foo, 1
+        plwz 3, foo(0), 1
+        pld 3, foo(0), 1
+        plfd 3, foo(0), 1
+        pstw 3, foo(0), 1
+        paddi 3, 0, foo+4, 1
+        paddi 3, 0, .+8, 1
+        pla 3, foo@pcrel
+        plwz 3, foo@pcrel(0), 1
+        .space 0x100
+        foo: nop",
+        0x1008,
+    );
+    check_error("paddi 3, 0, foo, 0\nfoo: nop", "R=1");
+    check_error("plwz 3, foo(0), 0\nfoo: nop", "R=1");
+    check_error("paddi 3, 0, foo@l, 0\nfoo: nop", "relocation");
+    check_error("plwz 3, foo@pcrel(0), 0\nfoo: nop", "pcrel");
+    check_error("li 3, foo@pcrel\nfoo: nop", "pcrel");
+    check_error("b foo@pcrel\nfoo: nop", "");
+}
+
+#[test]
+fn prefixed_padding_from_unaligned_offsets() {
+    for pad in [56, 57, 59, 60, 61, 62, 63, 64, 65, 120, 125] {
+        let source = format!(
+            "{}\npaddi 3, 4, 5\nnop\nxxspltiw 3, 5\n",
+            ".byte 1\n".repeat(pad)
+        );
+        check_power10(&source, 0);
+    }
+    check_power10(
+        ".rept 15\nnop\n.endr\n.byte 1\npaddi 3,4,5\n.p2align 2\npaddi 3,4,6",
+        0,
+    );
+}
+
+#[test]
+fn optional_operands_take_llvms_defaults() {
+    check(
+        "rfebb
+        rfebb 0
+        rfebb 1
+        sync
+        sync 1
+        sync 1, 1
+        sync 7, 3
+        wait
+        wait 2
+        dcbf 3, 4
+        dcbf 3, 4, 3
+        mbar
+        mbar 1
+        sc
+        sc 1
+        tlbie 3
+        tlbie 3, 4, 1, 1, 1
+        mtfsf 1, 2
+        mtfsf 1, 2, 1, 1
+        mtmsr 3
+        mtmsr 3, 1
+        lwarx 3, 4, 5
+        lwarx 3, 4, 5, 1
+        bclr 12, 2
+        bclr 12, 2, 3
+        dcbt 3, 4
+        dcbt 3, 4, 16",
+    );
+    check_power10(
+        "paste. 3, 4
+paste. 3, 4, 0
+paste. 3, 4, 1",
+        0,
+    );
+}
+
+#[test]
+fn ds_and_dq_forms_keep_their_alignment_with_modifiers() {
+    for source in [
+        "ld 3, 0x12348@l(4)\nlxv 3, 0x12340@l(4)\nlq 4, 0x12340@l(4)\nstd 3, 0x12348@l(4)",
+        ".space 0x10\nfoo: nop\nld 3, foo@l(4)\nlwa 3, foo@l(4)\nlxv 3, foo@l(4)",
+    ] {
+        check_at(&VARIANTS[1], source, 0);
+    }
+    check_error("ld 3, 0x12346@l(4)", "multiple of 4");
+    check_error("lxv 3, 0x12348@l(4)", "multiple of 16");
+    check_error("lq 4, 0x12344@l(4)", "multiple of 16");
+    check_error("std 3, 0x12345@l(4)", "multiple of 4");
+    check_error(
+        "nop\nld 3, foo@l(4)\n.space 6\n.byte 0\nfoo: nop",
+        "multiple of 4",
+    );
+}
+
+#[test]
+fn condition_register_names_only_in_cr_operands() {
+    check(
+        "crand lt, gt, eq
+        crand 4*cr1+lt, 4*cr2+gt, 4*cr7+so
+        cmpw cr1, 3, 4
+        cmpw 3, 4
+        cmpwi cr2, 3, 4
+        bt lt, .+8
+        bt 4*cr1+eq, .+8
+        beq cr1, .+8
+        bne cr7, .+8
+        isel 3, 4, 5, 4*cr1+eq
+        mcrf cr1, cr2
+        crset eq
+        crnot 4*cr1+lt, gt
+        bclr 12, lt
+        bc 4, 4*cr1+un, .+8",
+    );
+    check_error("li 3, cr1", "condition register");
+    check_error("li 3, lt", "condition register");
+    check_error("addi 3, 4, eq", "condition register");
+    check_error("lwz 3, lt(4)", "condition register");
+    check_error("bc lt, 0, .+8", "BO");
+    check_error("bc cr1, 0, .+8", "BO");
+    // A user symbol of the same name wins.
+    let out = assemble("nop\nlt: nop\nli 3, lt", &config(&VARIANTS[0], 0x10)).unwrap();
+    assert_eq!(&out.text_bytes()[8..], &[0x38, 0x60, 0x00, 0x14]);
+}
+
+#[test]
+fn registers_must_stand_alone() {
+    check_error("li 3, %r3+1", "register");
+    check_error("li 3, 1+%r3", "register");
+    check("addi %r3, %r4, 5\nlwz %r3, 8(%r4)\nli 3, 1+(2)");
+}
+
+#[test]
+fn accepted_and_rejected_corner_cases() {
+    check(
+        "subi 3, 4, -32768
+        subi 3, 4, 32767
+        subic 3, 4, -32768
+        subic. 3, 4, -32768
+        subis 3, 4, -32768
+        subis 3, 4, 32767
+        subpcis 3, 5
+        subpcis 3, -5
+        subpcis 3, 32767
+        subpcis 3, -32768
+        bc+ 12, 2, .+8
+        bc- 12, 2, .+8
+        bcl+ 12, 2, .+8
+        bca+ 12, 2, 8
+        bca- 4, 2, 8
+        bdnz -8
+        bdnz- 8
+        bne +8
+        dcbtct 3, 4, 5
+        dcbtds 3, 4, 31
+        dcbtstct 3, 4, 5
+        dcbtstds 3, 4, 5
+        mfasr 3
+        mtasr 3
+        mfdccr 3
+        mtdccr 3
+        mficcr 3
+        mticcr 3
+        ba 0x1fffffc
+        ba 0-0x2000000
+        bla 0xfffffffffe090238
+        sync 0, 3
+        dquai 15, 1, 2, 3
+        dquai 0, 1, 2, 3
+        dquaiq 15, 2, 4, 3
+        .fill 2, 9, 1
+        .fill 2, -1, 1
+        .fill 3, 4, 0x1122334455
+        nop",
+    );
+    for source in [
+        "ba -4",
+        "bla -0x1000",
+        "b -4",
+        "subi 3, 4, 32768",
+        "subi 3, 4, -32769",
+        "subic 3, 4, 32768",
+        "subic. 3, 4, 32768",
+        "subis 3, 4, 32768",
+        "subpcis 3, 32768",
+        "sync 1, 15",
+        "sync 0, 4",
+        "dquai -16, 1, 2, 3",
+        "dquai 16, 1, 2, 3",
+        "dcbtct 3, 4",
+        "bc+ 12, 2",
+    ] {
+        check_error(source, "");
+    }
 }

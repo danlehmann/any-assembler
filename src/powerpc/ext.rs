@@ -20,18 +20,21 @@ fn num(v: i128) -> Opd {
         v,
         section: None,
         sliced: false,
+        pcrel: false,
+        crname: false,
+        reloc: false,
     })
 }
 
 fn table(name: &str, ops: &[Opd]) -> Result<u64, String> {
     let entry = isa::lookup(name).ok_or_else(|| format!("unknown instruction `{name}`"))?;
-    encode_table(name, entry, ops)
+    encode_table(name, entry, ops, (0, false))
 }
 
 /// The constant value of an operand, or an error naming what was expected.
 fn constant(op: &Opd, what: &str) -> Result<i128, String> {
     match op {
-        Opd::Val(v) if v.section.is_none() => Ok(v.v),
+        Opd::Val(v) if v.section.is_none() && !v.crname => Ok(v.v),
         _ => Err(format!("{what} must be a constant")),
     }
 }
@@ -58,7 +61,7 @@ fn encode_word(ctx: &InsnCtx<'_>, insn: &Instruction) -> Result<u64, String> {
         return result;
     }
     let entry = isa::lookup(name).ok_or_else(|| format!("unknown instruction `{name}`"))?;
-    encode_table(name, entry, &ops)
+    encode_table(name, entry, &ops, (ctx.pc(), ctx.little_endian()))
 }
 
 // ---------------------------------------------------------------------------
@@ -69,7 +72,38 @@ fn alias(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Option<Result<u64, Strin
     if let Some(r) = branch(ctx, name, ops) {
         return Some(r);
     }
+    if name == "pla" {
+        return Some(pla(ctx, ops));
+    }
     simple_alias(name, ops)
+}
+
+/// `pla rt, d(ra)` is `paddi rt, ra, d, 0` and `pla rt, label` is the
+/// PC-relative `paddi rt, 0, label, 1`.
+fn pla(ctx: &InsnCtx<'_>, ops: &[Opd]) -> Result<u64, String> {
+    let (rt, base, disp, r) = match ops {
+        [rt, Opd::Mem { disp, base }] => (*rt, *base, *disp, num(0)),
+        [rt, Opd::Val(target)] => (*rt, *num_val(0), *target, num(1)),
+        _ => return Err("invalid operands for `pla`".into()),
+    };
+    let entry = isa::lookup("paddi").ok_or("unknown instruction `paddi`")?;
+    encode_table(
+        "pla",
+        entry,
+        &[rt, Opd::Val(base), Opd::Val(disp), r],
+        (ctx.pc(), ctx.little_endian()),
+    )
+}
+
+fn num_val(v: i128) -> Box<Val> {
+    Box::new(Val {
+        v,
+        section: None,
+        sliced: false,
+        pcrel: false,
+        crname: false,
+        reloc: false,
+    })
 }
 
 /// A derived operand: its value is a slice of the computation, so the
@@ -79,6 +113,9 @@ fn derived(v: i128) -> Opd {
         v,
         section: None,
         sliced: true,
+        pcrel: false,
+        crname: false,
+        reloc: false,
     })
 }
 
@@ -108,6 +145,9 @@ const SPRS: &[(&str, Option<u16>, Option<u16>)] = &[
     ("amr", Some(29), Some(29)),
     ("pid", Some(48), Some(48)),
     ("vrsave", Some(256), Some(256)),
+    ("asr", Some(280), Some(280)),
+    ("dccr", Some(1018), Some(1018)),
+    ("iccr", Some(1019), Some(1019)),
     ("spefscr", Some(512), Some(512)),
     ("pvr", Some(287), None),
     ("tbl", Some(268), Some(284)),
@@ -216,7 +256,21 @@ fn simple_alias(name: &str, ops: &[Opd]) -> Option<Result<u64, String>> {
             if v.sliced || v.section.is_some() {
                 return Some(Err("operand 3 must be a constant".into()));
             }
-            to(real, &[ops[0], ops[1], num(-v.v)])
+            if !(-32768..=32767).contains(&v.v) {
+                return Some(Err("operand 3 is out of range (-32768 to 32767)".into()));
+            }
+            // The negated value is stored as a 16-bit field.
+            to(real, &[ops[0], ops[1], derived(-v.v)])
+        }
+        "subpcis" if dot.is_empty() => {
+            tryit!(arity(2));
+            let Opd::Val(v) = ops[1] else {
+                return Some(Err("invalid operand".into()));
+            };
+            if v.section.is_some() || !(-32768..=32767).contains(&v.v) {
+                return Some(Err("operand 2 is out of range (-32768 to 32767)".into()));
+            }
+            table("addpcis", &[ops[0], derived(-v.v)])
         }
         "la" if dot.is_empty() => {
             tryit!(arity(2));
@@ -270,23 +324,6 @@ fn simple_alias(name: &str, ops: &[Opd]) -> Option<Result<u64, String>> {
                     table(real, &[ops[0], ops[1], ops[1]])
                 }
             }
-        }
-        "pla" if dot.is_empty() => {
-            let (rt, disp, base, r) = match ops {
-                [rt, Opd::Mem { disp, base }] => (*rt, *disp, *base, num(0)),
-                [rt, Opd::Val(target)] => (
-                    *rt,
-                    *target,
-                    Val {
-                        v: 0,
-                        section: None,
-                        sliced: false,
-                    },
-                    num(1),
-                ),
-                _ => return Some(Err("invalid operands for `pla`".into())),
-            };
-            table("paddi", &[rt, Opd::Val(base), Opd::Val(disp), r])
         }
         "crset" | "crclr" => {
             tryit!(arity(1));
@@ -616,7 +653,13 @@ fn branch(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Option<Result<u64, Stri
             return Some(direct_branch(ctx, name, ops).map(u64::from));
         }
         "bc" | "bca" | "bcl" | "bcla" => {
-            return Some(conditional_branch(ctx, name, ops).map(u64::from));
+            return Some(conditional_branch(ctx, name, ops, 0).map(u64::from));
+        }
+        // `bc+` and `bc-` hint the branch: they set the two low BO bits.
+        "bc+" | "bca+" | "bcl+" | "bcla+" | "bc-" | "bca-" | "bcl-" | "bcla-" => {
+            let hint = if name.ends_with('+') { 3 } else { 2 };
+            let base = &name[..name.len() - 1];
+            return Some(conditional_branch(ctx, base, ops, hint).map(u64::from));
         }
         "bclr" | "bclrl" | "bcctr" | "bcctrl" => {
             return Some(register_branch(name, ops).map(u64::from));
@@ -635,8 +678,20 @@ fn branch(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Option<Result<u64, Stri
     Some(extended_branch(ctx, name, &b, ops).map(u64::from))
 }
 
+/// Like `constant` for a CR field or bit, where `cr1`, `lt`... are valid.
+fn cr_constant(op: &Opd, what: &str) -> Result<i128, String> {
+    match op {
+        Opd::Val(v) if v.section.is_none() => Ok(v.v),
+        _ => Err(format!("{what} must be a constant")),
+    }
+}
+
 fn field(op: &Opd, what: &str, max: i128) -> Result<u32, String> {
-    let v = constant(op, what)?;
+    let v = if what == "BO" {
+        constant(op, what)?
+    } else {
+        cr_constant(op, what)?
+    };
     if !(0..=max).contains(&v) {
         return Err(format!("{what} out of range (0 to {max})"));
     }
@@ -648,6 +703,9 @@ fn branch_field(ctx: &InsnCtx<'_>, target: &Opd, absolute: bool, bits: u32) -> R
     let Opd::Val(val) = target else {
         return Err("invalid branch target".into());
     };
+    if val.sliced {
+        return Err("unsupported relocation type in a branch target".into());
+    }
     let value = if absolute {
         val.v
     } else if val.section.is_none() {
@@ -680,13 +738,18 @@ fn direct_branch(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Result<u32, Stri
     Ok((18 << 26) | field | u32::from(absolute) << 1 | u32::from(link))
 }
 
-fn conditional_branch(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Result<u32, String> {
+fn conditional_branch(
+    ctx: &InsnCtx<'_>,
+    name: &str,
+    ops: &[Opd],
+    hint: u32,
+) -> Result<u32, String> {
     let [bo, bi, target] = ops else {
         return Err(format!("`{name}` takes three operands"));
     };
     let absolute = name == "bca" || name == "bcla";
     let link = name == "bcl" || name == "bcla";
-    let bo = field(bo, "BO", 31)?;
+    let bo = field(bo, "BO", 31)? | hint;
     let bi = field(bi, "BI", 31)?;
     let field = branch_field(ctx, target, absolute, 16)?;
     Ok((16 << 26) | bo << 21 | bi << 16 | field | u32::from(absolute) << 1 | u32::from(link))

@@ -7,6 +7,8 @@ use super::ast::{
     UnaryOp,
 };
 use super::ext;
+use std::cell::RefCell;
+
 use super::isa::{self, Slot};
 use super::{Endian, PowerPcTarget, Xlen};
 use crate::{AsmConfig, AsmError, AsmOutput, MAX_SECTION_SIZE, Section, Symbol};
@@ -21,6 +23,14 @@ pub struct Val {
     /// Set when an `@l`/`@ha`/... operator was applied: the value is a 16-bit
     /// slice and is exempt from range checks.
     pub sliced: bool,
+    /// A `sym@pcrel` distance, valid only as the displacement of a
+    /// prefixed instruction.
+    pub pcrel: bool,
+    /// The value came from a condition-register name (`cr1`, `lt`, ...),
+    /// which is only meaningful in a CR operand.
+    pub crname: bool,
+    /// A `sym@mod` slice of an address: needs a relocation in LLVM.
+    pub reloc: bool,
 }
 
 impl Val {
@@ -29,6 +39,9 @@ impl Val {
             v,
             section: None,
             sliced: false,
+            pcrel: false,
+            crname: false,
+            reloc: false,
         }
     }
 }
@@ -67,6 +80,10 @@ pub struct Assembler<'a> {
     label_order: Vec<String>,
     locals: HashMap<u32, Vec<(usize, usize, u64)>>,
     equs: HashMap<String, Vec<(usize, Expr)>>,
+    /// Where each `.equ` statement (by order) sits, for `.` in its value.
+    equ_at: HashMap<usize, (usize, u64)>,
+    /// Modifiers met while evaluating the current expression.
+    marks: RefCell<Vec<Modifier>>,
     globals: HashSet<String>,
 }
 
@@ -86,6 +103,8 @@ pub fn assemble(
         label_order: Vec::new(),
         locals: HashMap::new(),
         equs: HashMap::new(),
+        equ_at: HashMap::new(),
+        marks: RefCell::new(Vec::new()),
         globals: HashSet::new(),
     };
     for (order, statement) in statements.iter().enumerate() {
@@ -234,12 +253,20 @@ impl Assembler<'_> {
                 StatementKind::Instruction(insn) => {
                     let size = ext::size_of(insn).map_err(|m| err_at(statement, m))?;
                     let mut pos = pos;
-                    // A prefixed instruction must not cross a 64-byte
-                    // boundary: LLVM puts a `nop` in front of one that would.
-                    if size == 2 && pos.offset % 64 == 60 {
-                        let nop = self.word_bytes(0x6000_0000, 4);
-                        self.put(statement, &nop)?;
-                        pos.offset += 4;
+                    // A prefixed instruction must not cross a 64-byte boundary:
+                    // LLVM aligns it to 64 bytes when at most 4 bytes of padding
+                    // do (a `nop` for four, zero bytes for fewer).
+                    if size == 2 {
+                        let pad = pos.offset.wrapping_neg() & 63;
+                        if (1..=4).contains(&pad) {
+                            if pad == 4 {
+                                let nop = self.word_bytes(0x6000_0000, 4);
+                                self.put(statement, &nop)?;
+                            } else {
+                                self.put_repeat(statement, 0, pad)?;
+                            }
+                            pos.offset += pad;
+                        }
                     }
                     let words = if emit {
                         let words = self.instruction(statement, insn, pos)?;
@@ -287,7 +314,12 @@ impl Assembler<'_> {
             Directive::Global(names) => {
                 self.globals.extend(names.iter().cloned());
             }
-            Directive::Ignored | Directive::Equ { .. } => {}
+            Directive::Ignored => {}
+            Directive::Equ { .. } => {
+                if !emit {
+                    self.equ_at.insert(pos.order, (pos.section, pos.offset));
+                }
+            }
             Directive::Align { power, fill, max } => {
                 let p = self.const_value(statement, power, pos, "alignment")?;
                 if !(0..=30).contains(&p) {
@@ -308,14 +340,21 @@ impl Assembler<'_> {
             }
             Directive::Data { size, values } => {
                 let size = usize::from(*size);
-                for expr in values {
+                for (n, expr) in values.iter().enumerate() {
                     if !emit {
                         self.grow(statement, size as u64)?;
                         let len = self.sections[self.current].data.len() + size;
                         self.sections[self.current].data.resize(len, 0);
                         continue;
                     }
-                    let val = self.eval(expr, pos).map_err(|m| err_at(statement, m))?;
+                    // `.` is the address of the value being emitted.
+                    let at = Pos {
+                        offset: pos.offset + (n * size) as u64,
+                        ..pos
+                    };
+                    let val = self
+                        .eval_data(expr, at, size)
+                        .map_err(|m| err_at(statement, m))?;
                     let (min, max) = match size {
                         1 => (-128i128, 255i128),
                         2 => (-32768, 65535),
@@ -353,9 +392,11 @@ impl Assembler<'_> {
                     Some(v) => self.const_value(statement, v, pos, "fill value")?,
                     None => 0,
                 };
-                if n < 0 || !(0..=8).contains(&size) {
-                    return Err(err_at(statement, "invalid .fill count or size"));
+                if n < 0 {
+                    return Err(err_at(statement, "invalid .fill count"));
                 }
+                // LLVM truncates a size above 8 to 8 and ignores a negative one.
+                let size = size.clamp(0, 8);
                 let n = u64::try_from(n).unwrap_or(u64::MAX);
                 self.grow(statement, n.saturating_mul(size as u64))?;
                 if size > 0 {
@@ -425,9 +466,81 @@ impl Assembler<'_> {
         ) + i128::from(offset)
     }
 
-    /// Evaluate `expr` as seen from `pos`.
+    /// Evaluate `expr` as seen from `pos`.  A `sym@mod` anywhere in the
+    /// expression applies to the value of the whole expression.
     pub fn eval(&self, expr: &Expr, pos: Pos) -> Result<Val, String> {
-        self.eval_depth(expr, pos, 0)
+        let (val, mark) = self.eval_marked(expr, pos)?;
+        match mark {
+            Some(kind) => self.apply_modifier(kind, val, pos),
+            None => Ok(val),
+        }
+    }
+
+    /// Evaluate `expr`, returning the pending `sym@mod` modifier if any.
+    pub fn eval_marked(&self, expr: &Expr, pos: Pos) -> Result<(Val, Option<Modifier>), String> {
+        self.marks.borrow_mut().clear();
+        let val = self.eval_depth(expr, pos, 0)?;
+        let marks = std::mem::take(&mut *self.marks.borrow_mut());
+        if marks.len() > 1 {
+            return Err("an expression cannot contain more than one relocation specifier".into());
+        }
+        Ok((val, marks.first().copied()))
+    }
+
+    /// Evaluate a value of a data directive.  A `sym@mod` there stands for a
+    /// relocation: LLVM resolves it to the full address in a 4-byte value and
+    /// has no relocation for the other sizes, which are rejected.
+    fn eval_data(&self, expr: &Expr, pos: Pos, size: usize) -> Result<Val, String> {
+        let (val, mark) = self.eval_marked(expr, pos)?;
+        match mark {
+            None => Ok(val),
+            Some(_) if size == 4 && val.section.is_some() => Ok(val),
+            Some(_) => Err(format!(
+                "a relocation modifier needs an address in a 4-byte value, not {size} bytes"
+            )),
+        }
+    }
+
+    fn apply_modifier(&self, kind: Modifier, a: Val, pos: Pos) -> Result<Val, String> {
+        if kind == Modifier::PcRel {
+            if a.section.is_none() {
+                return Err("`@pcrel` needs a label".into());
+            }
+            let distance = a.v - self.section_address(pos.section, pos.offset);
+            if !(-(1i128 << 33)..(1i128 << 33)).contains(&distance) {
+                return Err("`@pcrel` distance out of range".into());
+            }
+            return Ok(Val {
+                v: distance,
+                section: None,
+                sliced: true,
+                pcrel: true,
+                crname: false,
+                reloc: false,
+            });
+        }
+        if a.section.is_some() && a.v < 0 {
+            return Err("negative address".into());
+        }
+        let v = a.v as i64 as u64;
+        let sliced = match kind {
+            Modifier::Lo => v & 0xffff,
+            Modifier::Hi => (v >> 16) & 0xffff,
+            Modifier::Ha => (v.wrapping_add(0x8000) >> 16) & 0xffff,
+            Modifier::Higher => (v >> 32) & 0xffff,
+            Modifier::HigherA => (v.wrapping_add(0x8000) >> 32) & 0xffff,
+            Modifier::Highest => (v >> 48) & 0xffff,
+            Modifier::HighestA => (v.wrapping_add(0x8000) >> 48) & 0xffff,
+            Modifier::PcRel => unreachable!("handled above"),
+        };
+        Ok(Val {
+            v: i128::from(sliced),
+            section: None,
+            sliced: true,
+            pcrel: false,
+            crname: false,
+            reloc: a.section.is_some(),
+        })
     }
 
     fn eval_depth(&self, expr: &Expr, pos: Pos, depth: usize) -> Result<Val, String> {
@@ -446,6 +559,9 @@ impl Assembler<'_> {
                 v: self.section_address(pos.section, pos.offset),
                 section: Some(pos.section),
                 sliced: false,
+                pcrel: false,
+                crname: false,
+                reloc: false,
             }),
             Expr::Symbol(name) => self.symbol(name, pos, depth),
             Expr::Local { number, forward } => {
@@ -462,6 +578,9 @@ impl Assembler<'_> {
                         v: self.section_address(section, offset),
                         section: Some(section),
                         sliced: false,
+                        pcrel: false,
+                        crname: false,
+                        reloc: false,
                     }),
                     None => Err(format!(
                         "undefined local label `{number}{}`",
@@ -486,50 +605,38 @@ impl Assembler<'_> {
                 let b = ev(rhs)?;
                 self.binary(*op, a, b)
             }
-            Expr::Modifier {
-                kind: Modifier::PcRel,
-                value,
-            } => {
-                let a = ev(value)?;
-                if a.section.is_none() {
-                    return Err("`@pcrel` needs a label".into());
-                }
-                let distance = a.v - self.section_address(pos.section, pos.offset);
-                if !(-(1i128 << 33)..(1i128 << 33)).contains(&distance) {
-                    return Err("`@pcrel` distance out of range".into());
-                }
-                Ok(Val {
-                    v: distance,
-                    section: None,
-                    sliced: true,
-                })
-            }
             Expr::Modifier { kind, value } => {
-                let a = ev(value)?;
-                if a.section.is_some() && a.v < 0 {
-                    return Err("negative address".into());
+                if *kind == Modifier::PcRel {
+                    return Err("invalid modifier `pcrel` (no symbols present)".into());
                 }
-                let v = a.v as i64 as u64;
-                let sliced = match kind {
-                    Modifier::Lo => v & 0xffff,
-                    Modifier::Hi => (v >> 16) & 0xffff,
-                    Modifier::Ha => (v.wrapping_add(0x8000) >> 16) & 0xffff,
-                    Modifier::Higher => (v >> 32) & 0xffff,
-                    Modifier::HigherA => (v.wrapping_add(0x8000) >> 32) & 0xffff,
-                    Modifier::Highest => (v >> 48) & 0xffff,
-                    Modifier::HighestA => (v.wrapping_add(0x8000) >> 48) & 0xffff,
-                    Modifier::PcRel => unreachable!("handled above"),
-                };
-                Ok(Val {
-                    v: i128::from(sliced),
-                    section: None,
-                    sliced: true,
-                })
+                // The inner expression's own `sym@mod` would be stacked.
+                let before = self.marks.borrow().len();
+                let a = ev(value)?;
+                if self.marks.borrow().len() != before {
+                    return Err("only one `@` modifier is allowed".into());
+                }
+                if a.section.is_some() {
+                    // An address needs a relocation: the modifier applies to
+                    // the whole expression, like `sym@mod`.
+                    self.marks.borrow_mut().push(*kind);
+                    return Ok(a);
+                }
+                self.apply_modifier(*kind, a, pos)
+            }
+            Expr::Marked { kind, value } => {
+                self.marks.borrow_mut().push(*kind);
+                ev(value)
             }
         }
     }
 
     fn binary(&self, op: BinaryOp, a: Val, b: Val) -> Result<Val, String> {
+        let mut result = self.binary_values(op, a, b)?;
+        result.crname = a.crname || b.crname;
+        Ok(result)
+    }
+
+    fn binary_values(&self, op: BinaryOp, a: Val, b: Val) -> Result<Val, String> {
         use BinaryOp::*;
         match (op, a.section, b.section) {
             (Add, Some(s), None) | (Add, None, Some(s)) => {
@@ -537,6 +644,9 @@ impl Assembler<'_> {
                     v: i128::from((a.v as i64).wrapping_add(b.v as i64)),
                     section: Some(s),
                     sliced: false,
+                    pcrel: false,
+                    crname: false,
+                    reloc: false,
                 });
             }
             (Sub, Some(s), None) => {
@@ -544,6 +654,9 @@ impl Assembler<'_> {
                     v: i128::from((a.v as i64).wrapping_sub(b.v as i64)),
                     section: Some(s),
                     sliced: false,
+                    pcrel: false,
+                    crname: false,
+                    reloc: false,
                 });
             }
             (Sub, Some(s), Some(t)) if s == t => {
@@ -592,9 +705,16 @@ impl Assembler<'_> {
                 .find(|(order, _)| *order < pos.order)
                 .or_else(|| defs.first());
             if let Some((order, expr)) = def {
+                // `.` in the value is the address of the definition.
+                let (section, offset) = self
+                    .equ_at
+                    .get(order)
+                    .copied()
+                    .unwrap_or((pos.section, pos.offset));
                 let inner = Pos {
                     order: *order,
-                    ..pos
+                    section,
+                    offset,
                 };
                 return self.eval_depth(expr, inner, depth + 1);
             }
@@ -604,8 +724,18 @@ impl Assembler<'_> {
                 v: self.section_address(info.section, info.offset),
                 section: Some(info.section),
                 sliced: false,
+                pcrel: false,
+                crname: false,
+                reloc: false,
             }),
-            None => Err(format!("undefined symbol `{name}`")),
+            None => match cr_name(name) {
+                Some(v) => Ok(Val {
+                    crname: true,
+                    reloc: false,
+                    ..Val::abs(v)
+                }),
+                None => Err(format!("undefined symbol `{name}`")),
+            },
         }
     }
 
@@ -657,13 +787,41 @@ impl InsnCtx<'_> {
     }
 
     /// Address of the instruction being encoded.
+    /// Whether the target is little endian.
+    pub fn little_endian(&self) -> bool {
+        self.asm.target.endian == Endian::Little
+    }
+
     pub fn pc(&self) -> i128 {
         self.asm.section_address(self.pos.section, self.pos.offset)
     }
 }
 
-/// Encode one table instruction from evaluated operands.
-pub fn encode_table(name: &str, entry: &isa::Entry, ops: &[Opd]) -> Result<u64, String> {
+/// Encode one table instruction from evaluated operands; `pc` is the
+/// address of the instruction, for PC-relative prefixed forms.
+pub fn encode_table(
+    name: &str,
+    entry: &isa::Entry,
+    ops: &[Opd],
+    at: (i128, bool),
+) -> Result<u64, String> {
+    let (pc, little_endian) = at;
+    let resolved_label = std::cell::Cell::new(false);
+    let prefixed = isa::is_prefixed(entry);
+    // The value of the trailing `R` operand decides how a label is read.
+    let mut r_set = false;
+    {
+        let mut index = 0;
+        for op in ops {
+            let Some(spec) = entry.operands.get(index) else {
+                break;
+            };
+            if spec.is_r_bit() {
+                r_set = matches!(op, Opd::Val(v) if v.section.is_none() && v.v == 1);
+            }
+            index += if matches!(op, Opd::Mem { .. }) { 2 } else { 1 };
+        }
+    }
     let mut word = entry.opcode;
     let mut spec_index = 0;
     let mut given = 0;
@@ -672,22 +830,53 @@ pub fn encode_table(name: &str, entry: &isa::Entry, ops: &[Opd]) -> Result<u64, 
             return Err(format!("too many operands for `{name}`"));
         };
         let place = |spec: &isa::OperandSpec, val: &Val, n: usize| -> Result<u64, String> {
+            if val.crname && !spec.cr {
+                return Err(format!(
+                    "operand {n} of `{name}` is not valid: a condition register name is only \
+                     accepted in a CR operand"
+                ));
+            }
+            let wide = prefixed && spec.hi >= (1 << 32);
+            let mut val = *val;
+            if val.pcrel && !(wide && r_set) {
+                return Err(format!(
+                    "operand {n} of `{name}`: `@pcrel` is only valid in the displacement of a \
+                     prefixed instruction with R=1"
+                ));
+            }
+            if val.reloc && wide {
+                return Err(format!(
+                    "operand {n} of `{name}`: unsupported relocation in a prefixed instruction"
+                ));
+            }
+            if val.section.is_some() && prefixed {
+                // A label is the distance from the instruction when PC-relative
+                // and a relocation otherwise, which cannot be resolved here.
+                if wide && r_set {
+                    val.v -= pc;
+                    resolved_label.set(true);
+                } else {
+                    return Err(format!(
+                        "operand {n} of `{name}`: a label needs R=1 in a prefixed instruction"
+                    ));
+                }
+            }
             let Ok(v) = i64::try_from(val.v) else {
                 return Err(format!("operand {n} of `{name}` is out of range"));
             };
-            if !val.sliced {
-                if v < spec.lo || v > spec.hi {
-                    return Err(format!(
-                        "operand {n} of `{name}` is out of range ({} to {})",
-                        spec.lo, spec.hi
-                    ));
-                }
-                if v % spec.step != 0 {
-                    return Err(format!(
-                        "operand {n} of `{name}` must be a multiple of {}",
-                        spec.step
-                    ));
-                }
+            // `@l` and friends yield a slice of an address: no range check, but
+            // the value must still fit the field's alignment.
+            if !val.sliced && (v < spec.lo || v > spec.hi) {
+                return Err(format!(
+                    "operand {n} of `{name}` is out of range ({} to {})",
+                    spec.lo, spec.hi
+                ));
+            }
+            if v % spec.step != 0 {
+                return Err(format!(
+                    "operand {n} of `{name}` must be a multiple of {}",
+                    spec.step
+                ));
             }
             Ok(spec.place(v))
         };
@@ -709,13 +898,43 @@ pub fn encode_table(name: &str, entry: &isa::Entry, ops: &[Opd]) -> Result<u64, 
     if given < entry.required {
         return Err(format!("too few operands for `{name}`"));
     }
+    // Operands left out take the value LLVM gives them.
+    for spec in &entry.operands[spec_index..] {
+        word |= spec.place(spec.default);
+    }
     // PC-relative forms have no base register.
-    if isa::is_prefixed(entry)
+    if prefixed
         && entry.operands.iter().any(isa::OperandSpec::is_r_bit)
         && word & (1 << 52) != 0
         && word & (0x1f << 16) != 0
     {
         return Err(format!("`{name}` with R=1 requires a zero base register"));
     }
+    if resolved_label.get() && little_endian {
+        // LLVM resolves a PC-relative label itself and, on little-endian
+        // targets, stores the two halves of the 34-bit distance swapped (the
+        // low 16 bits OR-ed into the prefix word, the high 18 into the
+        // suffix).  The output is reproduced as is.
+        let high = (word >> 32) & 0x3_ffff;
+        let low = word & 0xffff;
+        word &= !((0x3_ffff << 32) | 0xffff);
+        word |= (low << 32) | high;
+    }
     Ok(word)
+}
+
+/// The condition-register names LLVM knows without a definition: fields
+/// `cr0`-`cr7` and bits `lt`, `gt`, `eq`, `so`/`un`.
+fn cr_name(name: &str) -> Option<i128> {
+    let lower = name.to_ascii_lowercase();
+    match lower.as_str() {
+        "lt" => Some(0),
+        "gt" => Some(1),
+        "eq" => Some(2),
+        "so" | "un" => Some(3),
+        _ => lower
+            .strip_prefix("cr")
+            .filter(|d| d.len() == 1 && (b'0'..b'8').contains(&d.as_bytes()[0]))
+            .and_then(|d| d.parse().ok()),
+    }
 }

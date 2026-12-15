@@ -33,6 +33,17 @@
 //! - A few odd operand ranges of `dquai`/`dquaiq` differ.
 //! - LLVM's assembler does not gate instructions by CPU, so neither does this
 //!   one: the CPU is accepted and validated but does not change the output.
+//! - A `@l`/`@ha`/... modifier on a symbol applies to the whole expression
+//!   (`foo@ha+4` is `ha(foo+4)`), as in LLVM.  In data directives only a
+//!   4-byte value may carry one (it yields the full address, as LLVM's
+//!   relocation resolves to); other sizes are rejected.  `foo@pcrel` is
+//!   valid only as the displacement of a prefixed instruction with R=1.
+//! - A PC-relative label in a prefixed instruction (`pla r3, label`) is
+//!   resolved like LLVM does, including its quirk of storing the two halves
+//!   of the 34-bit distance swapped on little-endian targets.
+//! - Condition register names (`cr1`, `lt`, ...) are accepted only in CR
+//!   operands; elsewhere they are undefined symbols, as in LLVM.  Bare
+//!   `lr`/`ctr`/... as an SPR operand (`mfspr 3, lr`) are not supported.
 //! - `.half`/`.hword` are unknown to LLVM and are rejected here too.
 //! - `0xffffffffffffffff` is read as -1, as LLVM does for most operands.
 //!

@@ -42,6 +42,10 @@ pub struct OperandSpec {
     pub slot: Slot,
     /// Subtracted from the value before it is split into segments.
     bias: i64,
+    /// The value LLVM uses when an optional operand is left out.
+    pub default: i64,
+    /// Whether a condition register name (`cr1`, `lt`, ...) is accepted.
+    pub cr: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -71,15 +75,18 @@ impl OperandSpec {
     }
 }
 
+/// The table files, in order: later lines override earlier ones.
+const TABLE_FILES: [&str; 3] = [
+    include_str!("table.txt"),
+    include_str!("table_prefixed.txt"),
+    include_str!("table_extra.txt"),
+];
+
 fn table() -> &'static HashMap<&'static str, Entry> {
     static TABLE: OnceLock<HashMap<&'static str, Entry>> = OnceLock::new();
     TABLE.get_or_init(|| {
         let mut map = HashMap::new();
-        for text in [
-            include_str!("table.txt"),
-            include_str!("table_prefixed.txt"),
-            include_str!("table_extra.txt"),
-        ] {
+        for text in TABLE_FILES {
             for line in text.lines().filter(|l| !l.trim().is_empty()) {
                 if let Some((name, entry)) = parse_line(line) {
                     map.insert(name, entry);
@@ -113,13 +120,20 @@ fn parse_line(line: &'static str) -> Option<(&'static str, Entry)> {
         let lo = fields.next()?.parse().ok()?;
         let hi = fields.next()?.parse().ok()?;
         let step = fields.next()?.parse().ok()?;
-        let slot = match fields.next()? {
-            "d" => Slot::Disp,
-            "b" => Slot::Base,
+        let kind = fields.next()?;
+        let slot = match kind.as_bytes().first()? {
+            b'd' => Slot::Disp,
+            b'b' => Slot::Base,
             _ => Slot::Plain,
         };
+        // A trailing `c` marks operands that accept condition register names.
+        let cr = kind.ends_with('c');
         let bias = match fields.next() {
             Some(bias) => bias.parse().ok()?,
+            None => 0,
+        };
+        let default = match fields.next() {
+            Some(default) => default.parse().ok()?,
             None => 0,
         };
         operands.push(OperandSpec {
@@ -129,6 +143,8 @@ fn parse_line(line: &'static str) -> Option<(&'static str, Entry)> {
             step,
             slot,
             bias,
+            default,
+            cr,
         });
     }
     let mut entry = Entry {
@@ -152,4 +168,24 @@ pub fn is_prefixed(entry: &Entry) -> bool {
 /// Look up a mnemonic in the table.
 pub fn lookup(mnemonic: &str) -> Option<&'static Entry> {
     table().get(mnemonic)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A malformed table line would silently drop an instruction.
+    #[test]
+    fn every_table_line_parses() {
+        let mut count = 0;
+        for text in TABLE_FILES {
+            for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                let (name, entry) =
+                    parse_line(line).unwrap_or_else(|| panic!("table line does not parse: {line}"));
+                assert!(entry.required <= entry.operands.len(), "{name}");
+                count += 1;
+            }
+        }
+        assert!(count > 1500, "only {count} table lines");
+    }
 }

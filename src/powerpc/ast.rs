@@ -22,8 +22,16 @@ pub enum Expr {
         lhs: Box<Expr>,
         rhs: Box<Expr>,
     },
-    /// `expr@l`, `expr@ha`, ...: a 16-bit slice of the value.
+    /// `(expr)@l`, `1+2@ha`, ...: a modifier after a number or group applies
+    /// to the whole expression at that nesting level and ends it.
     Modifier {
+        kind: Modifier,
+        value: Box<Expr>,
+    },
+    /// `sym@l`, `sym@ha`, ...: a modifier on a symbol.  It applies to the
+    /// value of the whole expression the symbol is part of (`sym@ha+4` is
+    /// `ha(sym+4)`), because it stands for a relocation.
+    Marked {
         kind: Modifier,
         value: Box<Expr>,
     },

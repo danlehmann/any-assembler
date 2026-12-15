@@ -65,6 +65,7 @@ pub fn parse(source: &str) -> Result<Vec<Statement>, AsmError> {
         tokens,
         pos: 0,
         expression_depth: 0,
+        registers: 0,
     }
     .parse_program(&mut statements, 0)?;
     Ok(statements)
@@ -502,6 +503,8 @@ struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     expression_depth: usize,
+    /// How many `%reg` primaries have been parsed so far.
+    registers: usize,
 }
 
 const MAX_EXPRESSION_DEPTH: usize = 128;
@@ -710,6 +713,7 @@ impl Parser {
                 tokens: body.clone(),
                 pos: 0,
                 expression_depth: 0,
+                registers: 0,
             }
             .parse_program(statements, rept_depth + 1)?;
             if body.len() <= 1 {
@@ -911,13 +915,13 @@ impl Parser {
     fn parse_instruction(&mut self, mnemonic: String) -> Result<Instruction, AsmError> {
         self.advance();
         let mut mnemonic = mnemonic.to_ascii_lowercase();
-        // Branch prediction hints are glued to the mnemonic: `bne+`.
+        // A `+` or `-` right after the mnemonic is a branch prediction hint,
+        // whether or not a space separates them (`bne+ x`, `bne -8`).
         if let Some(sign) = match self.cur().kind {
             TokenKind::Plus => Some('+'),
             TokenKind::Minus => Some('-'),
             _ => None,
-        } && self.adjacent_to_previous()
-        {
+        } {
             self.advance();
             mnemonic.push(sign);
         }
@@ -933,23 +937,22 @@ impl Parser {
         Ok(Instruction { mnemonic, operands })
     }
 
-    /// Whether the current token starts right after the previous one.
-    fn adjacent_to_previous(&self) -> bool {
-        if self.pos == 0 {
-            return false;
+    /// An expression in which a `%reg` register name, if any, stands alone.
+    fn parse_operand_expr(&mut self) -> Result<Expr, AsmError> {
+        let (start, registers) = (self.pos, self.registers);
+        let expr = self.parse_expr()?;
+        if self.registers != registers && self.pos - start != 2 {
+            return Err(
+                self.error("unexpected token: a register name cannot be part of an expression")
+            );
         }
-        let prev = &self.tokens[self.pos - 1];
-        let width = match &prev.kind {
-            TokenKind::Ident(name) => name.chars().count(),
-            _ => return false,
-        };
-        prev.line == self.cur().line && prev.column + width == self.cur().column
+        Ok(expr)
     }
 
     fn parse_operand(&mut self) -> Result<Operand, AsmError> {
-        let offset = self.parse_expr()?;
+        let offset = self.parse_operand_expr()?;
         if self.eat_lparen() {
-            let base = self.parse_expr()?;
+            let base = self.parse_operand_expr()?;
             self.expect_rparen()?;
             Ok(Operand::Mem { offset, base })
         } else {
@@ -987,7 +990,45 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Result<Expr, AsmError> {
-        self.parse_logical_or()
+        let expr = self.parse_logical_or()?;
+        // A modifier after a number or a group covers the whole expression.
+        if self.cur().kind == TokenKind::At {
+            let kind = self.parse_modifier()?;
+            if self.cur().kind == TokenKind::At {
+                return Err(self.error("only one `@` modifier is allowed"));
+            }
+            return Ok(Expr::Modifier {
+                kind,
+                value: Box::new(expr),
+            });
+        }
+        Ok(expr)
+    }
+
+    /// Parse `@name`, the cursor being on the `@`.
+    fn parse_modifier(&mut self) -> Result<Modifier, AsmError> {
+        let (line, column) = (self.line(), self.column());
+        self.advance();
+        let TokenKind::Ident(name) = self.advance().kind else {
+            return Err(AsmError::at(line, column, "expected modifier after `@`"));
+        };
+        Ok(match name.to_ascii_lowercase().as_str() {
+            "l" => Modifier::Lo,
+            "h" => Modifier::Hi,
+            "ha" => Modifier::Ha,
+            "higher" => Modifier::Higher,
+            "highera" => Modifier::HigherA,
+            "highest" => Modifier::Highest,
+            "highesta" => Modifier::HighestA,
+            "pcrel" => Modifier::PcRel,
+            other => {
+                return Err(AsmError::at(
+                    line,
+                    column,
+                    format!("unsupported relocation modifier `@{other}`"),
+                ));
+            }
+        })
     }
 
     fn binary_level(
@@ -1106,14 +1147,12 @@ impl Parser {
 
     fn parse_primary(&mut self) -> Result<Expr, AsmError> {
         let token = self.advance();
+        let is_symbol = matches!(token.kind, TokenKind::Ident(_) | TokenKind::LocalRef { .. });
         let mut expr = match token.kind {
             TokenKind::Number(value) => Expr::Const(value),
             TokenKind::LocalRef { number, forward } => Expr::Local { number, forward },
             TokenKind::Ident(name) if name == "." => Expr::CurrentLocation,
-            TokenKind::Ident(name) => match named_constant(&name) {
-                Some(value) => Expr::Const(value),
-                None => Expr::Symbol(name),
-            },
+            TokenKind::Ident(name) => Expr::Symbol(name),
             TokenKind::LParen => {
                 let value = self.parse_expr()?;
                 self.expect_rparen()?;
@@ -1122,7 +1161,10 @@ impl Parser {
             // `%r3`, `%f1`, `%cr2`, `%lr`: register names are immediates.
             TokenKind::Percent => match self.advance().kind {
                 TokenKind::Ident(name) => match register_value(&name) {
-                    Some(value) => Expr::Const(value),
+                    Some(value) => {
+                        self.registers += 1;
+                        Expr::Const(value)
+                    }
                     None => {
                         return Err(AsmError::at(
                             token.line,
@@ -1147,31 +1189,13 @@ impl Parser {
                 ));
             }
         };
-        // `@l`, `@ha`, ...
-        if self.cur().kind == TokenKind::At {
-            let (line, column) = (self.line(), self.column());
-            self.advance();
-            let TokenKind::Ident(name) = self.advance().kind else {
-                return Err(AsmError::at(line, column, "expected modifier after `@`"));
-            };
-            let kind = match name.to_ascii_lowercase().as_str() {
-                "l" => Modifier::Lo,
-                "h" => Modifier::Hi,
-                "ha" => Modifier::Ha,
-                "higher" => Modifier::Higher,
-                "highera" => Modifier::HigherA,
-                "highest" => Modifier::Highest,
-                "highesta" => Modifier::HighestA,
-                "pcrel" => Modifier::PcRel,
-                other => {
-                    return Err(AsmError::at(
-                        line,
-                        column,
-                        format!("unsupported relocation modifier `@{other}`"),
-                    ));
-                }
-            };
-            expr = Expr::Modifier {
+        // `sym@l`, `sym@ha`, ...
+        if self.cur().kind == TokenKind::At && is_symbol {
+            let kind = self.parse_modifier()?;
+            if self.cur().kind == TokenKind::At {
+                return Err(self.error("only one `@` modifier is allowed"));
+            }
+            expr = Expr::Marked {
                 kind,
                 value: Box::new(expr),
             };
@@ -1198,20 +1222,4 @@ fn register_value(name: &str) -> Option<i128> {
         }
     }
     None
-}
-
-/// Identifiers LLVM evaluates to constants without a `%`: the condition
-/// register fields and bits, and `lr`/`ctr`/`vrsave`.
-fn named_constant(name: &str) -> Option<i128> {
-    let lower = name.to_ascii_lowercase();
-    match lower.as_str() {
-        "lt" => Some(0),
-        "gt" => Some(1),
-        "eq" => Some(2),
-        "so" | "un" => Some(3),
-        _ => lower
-            .strip_prefix("cr")
-            .filter(|d| d.len() == 1 && d.as_bytes()[0] < b'8' && d.as_bytes()[0] >= b'0')
-            .and_then(|d| d.parse().ok()),
-    }
 }
