@@ -74,6 +74,9 @@ struct Asm<'a> {
     hide_labels: std::cell::Cell<bool>,
     /// Values of resolved definitions (by statement index) and their expressions.
     memo: std::cell::RefCell<HashMap<usize, i128>>,
+    /// Bytes LLVM leaves out of the output after unit-sized alignment fills:
+    /// (section, offset, length).
+    trims: Vec<(usize, u64, u64)>,
     def_exprs: HashMap<usize, Expr>,
     /// `ldr Rt, =const` statements folded to `movz`: statement index to value.
     folded: HashMap<usize, i128>,
@@ -109,6 +112,7 @@ pub fn assemble(
         active: std::cell::RefCell::new(Vec::new()),
         hide_labels: std::cell::Cell::new(false),
         memo: std::cell::RefCell::new(HashMap::new()),
+        trims: Vec::new(),
         def_exprs: HashMap::new(),
         folded: HashMap::new(),
         globals: HashSet::new(),
@@ -397,21 +401,19 @@ impl Asm<'_> {
                     .0,
             )
         };
-        let mut stack = vec![start];
-        let mut on_stack: HashSet<usize> = HashSet::from([start]);
-        while let Some(&top) = stack.last() {
+        let deps_of = |top: usize| -> Result<Vec<usize>, String> {
             let Some(expr) = self.def_exprs.get(&top) else {
                 return Err(format!("symbol `{name}` has no definition"));
             };
-            let mut pending = Vec::new();
+            let mut deps = Vec::new();
             let mut work = vec![expr];
             while let Some(x) = work.pop() {
                 match x {
                     Expr::Symbol(s) => {
                         if let Some(d) = pick(s, top)
-                            && !self.memo.borrow().contains_key(&d)
+                            && !deps.contains(&d)
                         {
-                            pending.push(d);
+                            deps.push(d);
                         }
                     }
                     Expr::Unary(_, y) | Expr::Reloc(_, y) => work.push(y),
@@ -422,19 +424,29 @@ impl Asm<'_> {
                     _ => {}
                 }
             }
-            if pending.is_empty() {
+            Ok(deps)
+        };
+        // Depth-first walk; `on_path` holds only the current ancestors.
+        let mut frames: Vec<(usize, Vec<usize>, usize)> = vec![(start, deps_of(start)?, 0)];
+        let mut on_path: HashSet<usize> = HashSet::from([start]);
+        while let Some(frame) = frames.last_mut() {
+            if frame.2 < frame.1.len() {
+                let d = frame.1[frame.2];
+                frame.2 += 1;
+                if self.memo.borrow().contains_key(&d) {
+                    continue;
+                }
+                if !on_path.insert(d) {
+                    return Err(format!("symbol `{name}` is defined recursively"));
+                }
+                frames.push((d, deps_of(d)?, 0));
+            } else {
+                let top = frame.0;
+                let expr = &self.def_exprs[&top];
                 let v = self.eval_depth(expr, top, 0, 0)?;
                 self.memo.borrow_mut().insert(top, v);
-                stack.pop();
-                on_stack.remove(&top);
-            } else {
-                for d in pending {
-                    if on_stack.contains(&d) {
-                        return Err(format!("symbol `{name}` is defined recursively"));
-                    }
-                    on_stack.insert(d);
-                    stack.push(d);
-                }
+                on_path.remove(&top);
+                frames.pop();
             }
         }
         Ok(())
@@ -484,7 +496,8 @@ impl Asm<'_> {
             };
             hit.map(|(_, a)| *a as i128)
         };
-        eval_with(e, dot, &sym, &local, depth)
+        // Values are 64-bit and wrap, as in LLVM.
+        eval_with(e, dot, &sym, &local, depth).map(|v| v as i64 as i128)
     }
 
     /// The value of `e` if it is an absolute constant at statement `idx`:
@@ -762,6 +775,26 @@ impl Asm<'_> {
                 if let Some(v) = self.abs_value(&e, idx) {
                     bound = Expr::Const(v);
                 }
+                if !self.equs.contains_key(&n) {
+                    // Earlier forward uses now resolve to this first definition.
+                    let (old, new) = (format!("s{n}"), format!("s{n}@{idx}"));
+                    for pool in &mut self.pools {
+                        for e in pool
+                            .entries
+                            .iter_mut()
+                            .filter(|e| e.key.as_ref() == Some(&old))
+                        {
+                            e.key = Some(new.clone());
+                        }
+                        let moved: Vec<_> =
+                            pool.placed.keys().filter(|k| k.0 == old).cloned().collect();
+                        for k in moved {
+                            if let Some(v) = pool.placed.remove(&k) {
+                                pool.placed.insert((new.clone(), k.1), v);
+                            }
+                        }
+                    }
+                }
                 self.def_exprs.insert(idx, bound.clone());
                 self.equs.entry(n).or_default().push((idx, bound));
             }
@@ -863,12 +896,15 @@ impl Asm<'_> {
                     pad = 0;
                 }
                 let unit = align_unit(name);
-                // Code padding without a fill value is not rounded to the unit.
-                size = if !has_fill && self.secs[self.cur].exec {
-                    pad
-                } else {
-                    pad / unit * unit
-                };
+                // LLVM lays out the full padding, but for `.balignw`/`.balignl`
+                // (and `.p2alignw`/`.p2alignl`) it only emits whole fill units,
+                // except for NOP-filled code, so the bytes after the padding
+                // move down while symbols keep their laid-out addresses.
+                size = pad;
+                let emitted = pad / unit * unit;
+                if emitted != pad && (has_fill || !self.secs[self.cur].exec) {
+                    self.trims.push((self.cur, off + emitted, pad - emitted));
+                }
                 self.grow(size, s)?;
             }
             ".ltorg" | ".pool" => {
@@ -922,6 +958,14 @@ impl Asm<'_> {
         for k in keys {
             let (sec, entries) = self.flushed[&k].clone();
             self.emit_pool(&entries, sec, &mut data[sec])?;
+        }
+        let mut trims = self.trims.clone();
+        trims.sort_unstable();
+        for &(sec, off, len) in trims.iter().rev() {
+            let (off, len) = (off as usize, len as usize);
+            if off + len <= data[sec].len() {
+                data[sec].drain(off..off + len);
+            }
         }
         let mut sections = Vec::new();
         for (sec, d) in self.secs.iter().zip(data) {

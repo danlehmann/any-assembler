@@ -1001,3 +1001,79 @@ fn expression_semantics_match_llvm() {
         &[],
     );
 }
+
+// ---------------------------------------------------------------------------
+// Third review round
+// ---------------------------------------------------------------------------
+
+#[test]
+fn unit_aligns_in_data_sections() {
+    for dir in [
+        ".balignw 8",
+        ".balignl 8",
+        ".balignw 8, 0x1234",
+        ".p2alignl 3",
+        ".p2alignw 3, 0xabcd",
+        ".balign 8",
+        ".balignl 16, 0x11223344",
+    ] {
+        let src = format!("nop\n.quad d2\n.data\n.byte 1\n{dir}\n.byte 2\nd2: .byte 9");
+        check_at(&src, None, 0x1000, &[(".data", 0x4000)]);
+    }
+}
+
+#[test]
+fn diamond_and_repeated_symbol_dependencies() {
+    check(".word a\na = b + b\nb = 1", None);
+    check("a = b + b\nb = 1\n.word a", None);
+    check(".word a\na = b + c\nb = c + 1\nc = 5", None);
+    check(
+        ".word a\na = b + c + b + c\nb = d + d\nc = d + b\nd = 2",
+        None,
+    );
+    check_error(".word a\na = b + b\nb = a", None, "recursively");
+    check_error(".word a\na = b + c\nb = c\nc = a", None, "recursively");
+}
+
+#[test]
+fn adrp_page_numbers_wrap() {
+    check_at("nop\nadrp x0, . - 0x1000", None, 0, &[]);
+    check_at("nop\nadrp x0, lab - 0x3000\nlab:", None, 0, &[]);
+    check_at("nop\nadrp x0, . - 0x1000", None, 0x10_0000, &[]);
+}
+
+#[test]
+fn forward_symbol_pool_entries_resolve_to_the_first_definition() {
+    check_at(
+        "ldr x0, =y\n.set y, lab\nldr x1, =y\nlab: nop",
+        None,
+        0x1000,
+        &[],
+    );
+    check_at(
+        "ldr x0, =y\n.set y, lab\n.ltorg\nldr x1, =y\nlab: nop",
+        None,
+        0x1000,
+        &[],
+    );
+    check_at(
+        "ldr x0, =y\n.set y, lab\nldr x1, =y\n.set y, lab2\nldr x2, =y\nlab: nop\nlab2: nop",
+        None,
+        0x1000,
+        &[],
+    );
+}
+
+#[test]
+fn wide_literals_wrap_to_64_bits() {
+    check(
+        ".word 0xffffffffffffffff\n.byte 0xffffffffffffffff\n.hword 0xffffffffffff8000\n\
+         .quad -0xffffffffffffffff\n.quad ~0xffffffffffffffff\n.quad -0x8000000000000000",
+        None,
+    );
+    check(
+        "add x0, x1, #0xffffffffffffffff\nldr x0, [x1, #0xfffffffffffffff8]\nmov x0, #-1",
+        None,
+    );
+    reject("movz x0, #0xffffffffffffffff", None, "range");
+}

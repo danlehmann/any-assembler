@@ -644,7 +644,9 @@ fn adr(a: &Args, page: bool) -> R {
             }
             imm = val.v >> 12;
         } else {
-            imm = (((val.v as u64) >> 12) as i64 - ((a.cx.pc >> 12) as i64)) as i128;
+            // Page numbers are 52 bits and wrap.
+            let pages = ((val.v as u64) >> 12).wrapping_sub(a.cx.pc >> 12);
+            imm = (((pages << 12) as i64) >> 12) as i128;
         }
         if !(-(1 << 20)..(1 << 20)).contains(&imm) {
             return Err("fixup value out of range".into());
