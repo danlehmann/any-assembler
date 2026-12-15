@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::process;
 
 use any_assembler::{
-    ArmTarget, AsmConfig, Cpu, Extensions, Isa, RiscVTarget, Target, Xlen, assemble,
+    AArch64Target, ArmTarget, AsmConfig, Cpu, Extensions, Isa, MipsTarget, PowerPcTarget,
+    RiscVTarget, Target, X86Target, Xlen, assemble,
 };
 
 fn main() {
@@ -10,9 +11,11 @@ fn main() {
 
     if args.len() < 3 {
         eprintln!(
-            "Usage: {} <input.s> -o <output.bin> [--target arm|riscv32|riscv64] \
+            "Usage: {} <input.s> -o <output.bin> [--target TARGET] \
              [--isa thumb|a32] [--cpu CPU] [--march rvXX...] [--extensions LIST] \
-             [--base ADDR] [--section-base NAME=ADDR]",
+             [--base ADDR] [--section-base NAME=ADDR]\n\
+             TARGET: arm, riscv32, riscv64, aarch64, x86_64, mips, mipsel, mips64, \
+             mips64el, powerpc, powerpc64, powerpc64le",
             args[0]
         );
         process::exit(1);
@@ -129,12 +132,19 @@ fn select_target(
     isa: Option<&str>,
     source: &str,
 ) -> Target {
+    if let Some(name) = target
+        && let Some(target) = select_other_target(name, march, cpu, isa, extensions)
+    {
+        return target;
+    }
+
     let riscv_from_target = match target {
         Some("arm") => None,
         Some("riscv32") => Some(Xlen::X32),
         Some("riscv64") => Some(Xlen::X64),
         Some(other) => fail(format!(
-            "Unknown target `{other}` (expected arm, riscv32, riscv64)"
+            "Unknown target `{other}` (expected arm, riscv32, riscv64, aarch64, x86_64, \
+             mips, mipsel, mips64, mips64el, powerpc, powerpc64, powerpc64le)"
         )),
         None => None,
     };
@@ -195,6 +205,31 @@ fn select_target(
         },
     };
     Target::Arm(ArmTarget::new(cpu, isa))
+}
+
+/// Targets other than ARM and RISC-V: each backend parses its own options.
+fn select_other_target(
+    name: &str,
+    march: Option<&str>,
+    cpu: Option<&str>,
+    isa: Option<&str>,
+    extensions: Option<&str>,
+) -> Option<Target> {
+    let target = match name {
+        "aarch64" => AArch64Target::from_cli(name, march, cpu, extensions).map(Target::AArch64),
+        "x86_64" => X86Target::from_cli(name, march, cpu, extensions).map(Target::X86_64),
+        "mips" | "mipsel" | "mips64" | "mips64el" => {
+            MipsTarget::from_cli(name, march, cpu, extensions).map(Target::Mips)
+        }
+        "powerpc" | "powerpc64" | "powerpc64le" => {
+            PowerPcTarget::from_cli(name, march, cpu, extensions).map(Target::PowerPc)
+        }
+        _ => return None,
+    };
+    if isa.is_some() {
+        fail(format!("--isa is only valid for ARM targets, not `{name}`"));
+    }
+    Some(target.unwrap_or_else(|error| fail(format!("--target {name}: {error}"))))
 }
 
 fn fail(message: impl std::fmt::Display) -> ! {

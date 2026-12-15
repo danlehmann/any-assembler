@@ -1,16 +1,23 @@
+mod aarch64;
 mod ast;
 mod encode;
 mod error;
 mod lexer;
+mod mips;
 mod parser;
+mod powerpc;
 mod riscv;
 mod target;
+mod x86;
 
 use std::collections::HashMap;
 
 pub use ast::{Cpu, Isa};
 pub use error::AsmError;
-pub use target::{ArmTarget, Extensions, RiscVTarget, Target, Xlen};
+pub use target::{
+    AArch64Target, ArmTarget, Endian, Extensions, MipsTarget, PowerPcTarget, RiscVTarget, Target,
+    X86Target, Xlen,
+};
 
 /// Largest section the assembler produces, in bytes.  Larger sections (for
 /// example from `.space` or `.fill` with huge sizes) are an error, checked
@@ -151,6 +158,10 @@ pub fn assemble(code: &str, config: &AsmConfig) -> Result<AsmOutput, AsmError> {
             encode::assemble(&statements, arm, config)
         }
         Target::RiscV(target) => riscv::assemble(code, target, config),
+        Target::AArch64(target) => aarch64::assemble(code, target, config),
+        Target::X86_64(target) => x86::assemble(code, target, config),
+        Target::Mips(target) => mips::assemble(code, target, config),
+        Target::PowerPc(target) => powerpc::assemble(code, target, config),
     }
 }
 

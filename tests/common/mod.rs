@@ -1,6 +1,11 @@
 //! Shared reference harness: assemble a snippet with LLVM's integrated
-//! assembler (through `rustc`'s `global_asm!`), link it with `rust-lld`, and
-//! extract the bytes with `rust-objcopy`.  No GNU binutils are required.
+//! assembler, link it with `rust-lld`, and extract the bytes with
+//! `rust-objcopy`.  No GNU binutils are required.
+//!
+//! There are two ways in: [`llvm_bytes`] goes through `rustc`'s
+//! `global_asm!` and needs the target's libcore installed, while [`llc_bytes`]
+//! feeds the snippet to `llc` as module-level inline assembly and works for
+//! every architecture rustc's LLVM was built with.  Both use the same LLVM.
 //! Missing targets or tools fail the suite with installation instructions
 //! rather than skipping it.
 
@@ -14,7 +19,20 @@ use std::sync::OnceLock;
 /// code into `.text`, so the reference bytes come from a dedicated section.
 pub const TEST_SECTION: &str = ".asmtest";
 
-/// How to produce reference bytes for one architecture variant.
+/// How to produce reference bytes with `llc` for one architecture variant.
+#[derive(Debug, Clone, Copy)]
+pub struct LlcTarget {
+    /// LLVM target triple, e.g. `mips64el-unknown-linux-gnuabi64`.
+    pub triple: &'static str,
+    /// Optional `-mcpu`.
+    pub cpu: Option<&'static str>,
+    /// Optional `-mattr`, e.g. `+zbb,+zba`.
+    pub mattr: Option<&'static str>,
+    /// `ld -m` emulation name.
+    pub emulation: &'static str,
+}
+
+/// How to produce reference bytes through `rustc` for one architecture variant.
 #[derive(Debug, Clone, Copy)]
 pub struct LlvmTarget {
     /// Rust target triple whose LLVM backend assembles the snippet.
@@ -47,6 +65,7 @@ struct LlvmEnv {
     local_sysroot: PathBuf,
     lld: PathBuf,
     objcopy: PathBuf,
+    llc: PathBuf,
 }
 
 fn llvm_env() -> &'static LlvmEnv {
@@ -100,7 +119,9 @@ fn llvm_env() -> &'static LlvmEnv {
                 bin.display(),
             );
         }
+        let llc = bin.join("llc");
         LlvmEnv {
+            llc,
             rustc,
             toolchain_sysroot,
             requested_sysroot,
@@ -179,8 +200,6 @@ pub fn llvm_bytes(
     let sysroot = target_sysroot(env, target.rust_target);
     let dir = tempfile::tempdir().expect("tempdir");
     let obj = dir.path().join("input.o");
-    let elf = dir.path().join("input.elf");
-    let bin = dir.path().join("input.bin");
     let rs = dir.path().join("input.rs");
     // `global_asm!` treats braces as format placeholders.
     let asm_source = asm_source.replace('{', "{{").replace('}', "}}");
@@ -214,23 +233,106 @@ fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
         rustc.arg("-C").arg(format!("target-cpu={cpu}"));
     }
     run(&mut rustc);
+    link_and_extract(
+        env,
+        dir.path(),
+        target.emulation,
+        Some(target.rustc_text_base),
+        base,
+        section_bases,
+    )
+}
 
+/// Assemble `asm_source` with `llc` (as module-level inline assembly), link
+/// [`TEST_SECTION`] at `base` (and any other sections at `section_bases`),
+/// and return the test section's bytes.
+///
+/// The snippet is not processed by rustc, so `{`/`}` need no escaping and x86
+/// starts in AT&T syntax, as in a standalone assembler.
+pub fn llc_bytes(
+    asm_source: &str,
+    target: &LlcTarget,
+    base: u64,
+    section_bases: &[(&str, u64)],
+) -> Vec<u8> {
+    let env = llvm_env();
+    if !env.llc.is_file() {
+        panic!(
+            "LLVM reference tests require llc under {}. \
+             Install it with `rustup component add llvm-tools-preview`.",
+            env.llc.display(),
+        );
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let obj = dir.path().join("input.o");
+    let ll = dir.path().join("input.ll");
+    let mut module = format!("target triple = \"{}\"\n", target.triple);
+    let snippet = format!(".section {TEST_SECTION},\"ax\"\n{asm_source}\n");
+    for line in snippet.lines() {
+        module.push_str("module asm \"");
+        for byte in line.bytes() {
+            if byte == b'"' || byte == b'\\' || !(0x20..0x7f).contains(&byte) {
+                module.push_str(&format!("\\{byte:02X}"));
+            } else {
+                module.push(byte as char);
+            }
+        }
+        module.push_str("\"\n");
+    }
+    std::fs::write(&ll, module).unwrap();
+
+    let mut llc = Command::new(&env.llc);
+    llc.args([
+        "-filetype=obj",
+        &format!("-mtriple={}", target.triple),
+        "-o",
+        obj.to_str().unwrap(),
+        ll.to_str().unwrap(),
+    ]);
+    if let Some(cpu) = target.cpu {
+        llc.arg(format!("-mcpu={cpu}"));
+    }
+    if let Some(mattr) = target.mattr {
+        llc.arg(format!("-mattr={mattr}"));
+    }
+    llc.env(
+        "LD_LIBRARY_PATH",
+        env.toolchain_sysroot.join("lib").to_str().unwrap(),
+    );
+    run(&mut llc);
+    link_and_extract(env, dir.path(), target.emulation, None, base, section_bases)
+}
+
+/// Link `dir/input.o` and return the bytes of [`TEST_SECTION`].
+fn link_and_extract(
+    env: &LlvmEnv,
+    dir: &Path,
+    emulation: &str,
+    rustc_text_base: Option<u64>,
+    base: u64,
+    section_bases: &[(&str, u64)],
+) -> Vec<u8> {
+    let obj = dir.join("input.o");
+    let elf = dir.join("input.elf");
+    let bin = dir.join("input.bin");
     let mut ld = Command::new(&env.lld);
     ld.args([
         "-flavor",
         "gnu",
         "-m",
-        target.emulation,
+        emulation,
         "-e",
         "0",
         "--no-relax",
         "--image-base=0",
-        &format!("--section-start=.text=0x{:x}", target.rustc_text_base),
         &format!("--section-start={TEST_SECTION}=0x{base:x}"),
         "-o",
         elf.to_str().unwrap(),
         obj.to_str().unwrap(),
     ]);
+    if let Some(text_base) = rustc_text_base {
+        ld.arg(format!("--section-start=.text=0x{text_base:x}"));
+    }
     for (name, address) in section_bases {
         ld.arg(format!("--section-start={name}=0x{address:x}"));
     }
