@@ -3,7 +3,7 @@
 pub use crate::aarch64::{AArch64Target, Features as AArch64Features};
 use crate::ast::{Cpu, Isa};
 pub use crate::mips::MipsTarget;
-pub use crate::powerpc::PowerPcTarget;
+pub use crate::powerpc::{PowerPcCpu, PowerPcTarget};
 pub use crate::x86::X86Target;
 
 /// Address width of a target.
@@ -564,6 +564,9 @@ impl Extensions {
             if self.contains(extension) && !self.contains(required) {
                 return Some(format!("'{name}' requires '{required_name}'"));
             }
+        }
+        if let Some(message) = self.scalar_missing_dependency() {
+            return Some(message);
         }
         (self.contains(Self::ZFINX) && !self.contains(Self::ZICSR))
             .then(|| "'zfinx' requires 'zicsr'".to_string())

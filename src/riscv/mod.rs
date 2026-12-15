@@ -128,6 +128,11 @@ fn validate_extensions(target: RiscVTarget) -> Result<(), AsmError> {
             format!("invalid RISC-V target: {message}"),
         ));
     }
+    let implied = target.extensions.with_implied_for(target.xlen);
+    implied
+        .scalar_conflicts()
+        .and_then(|()| implied.scalar_xlen_check(target.xlen))
+        .map_err(|message| AsmError::new(0, format!("invalid RISC-V target: {message}")))?;
     if target.xlen == Xlen::X64 && target.extensions.contains(Extensions::ZCF) {
         return Err(AsmError::new(
             0,

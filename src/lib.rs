@@ -15,8 +15,8 @@ use std::collections::HashMap;
 pub use ast::{Cpu, Isa};
 pub use error::AsmError;
 pub use target::{
-    AArch64Features, AArch64Target, ArmTarget, Endian, Extensions, MipsTarget, PowerPcTarget,
-    RiscVTarget, Target, X86Target, Xlen,
+    AArch64Features, AArch64Target, ArmTarget, Endian, Extensions, MipsTarget, PowerPcCpu,
+    PowerPcTarget, RiscVTarget, Target, X86Target, Xlen,
 };
 
 /// Largest section the assembler produces, in bytes.  Larger sections (for
