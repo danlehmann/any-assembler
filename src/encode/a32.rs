@@ -721,6 +721,16 @@ pub fn encode_a32(
         Wfe => Ok(emit32(0x0320_F002 | (cond_bits(inst) << 28))),
         Sev => Ok(emit32(0x0320_F004 | (cond_bits(inst) << 28))),
         Yield => Ok(emit32(0x0320_F001 | (cond_bits(inst) << 28))),
+        Udf => match inst.operands.as_slice() {
+            [Operand::Imm(imm)] if (0..=0xFFFF).contains(imm) && inst.condition.is_none() => {
+                let imm = *imm as u32;
+                Ok(emit32(0xE7F0_00F0 | ((imm >> 4) << 8) | (imm & 0xF)))
+            }
+            _ => Err(AsmError::new(
+                inst.line,
+                "UDF: immediate must be 0..65535 and the instruction unconditional",
+            )),
+        },
         _ => Err(AsmError::new(
             inst.line,
             format!("{:?} not yet supported in A32 mode", inst.mnemonic),
@@ -767,7 +777,7 @@ fn dp_opcode(m: Mnemonic) -> u4 {
 }
 
 /// Encode a 32-bit immediate as (imm8, rotate) or return None if not representable.
-fn encode_imm12(value: u32) -> Option<(u8, u8)> {
+pub(super) fn encode_imm12(value: u32) -> Option<(u8, u8)> {
     for rot in 0..16u8 {
         let shift = (rot as u32) * 2;
         let candidate = value.rotate_left(shift);
@@ -1078,7 +1088,7 @@ fn encode_ldr_a32(
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset.wrapping_add(8); // ARM PC = current + 8
             let disp = target.wrapping_sub(pc) as i32;
-            let (add, abs_disp) = if disp > 0 {
+            let (add, abs_disp) = if disp >= 0 {
                 (true, disp as u32)
             } else {
                 (false, disp.unsigned_abs())

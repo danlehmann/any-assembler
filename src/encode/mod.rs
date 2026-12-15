@@ -2,7 +2,9 @@ mod a32;
 mod thumb;
 mod vfp;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+use arbitrary_int::prelude::*;
 
 use crate::ast::*;
 use crate::error::AsmError;
@@ -34,6 +36,11 @@ struct AsmState {
     sections: Vec<SectionBuilder>,
     current_section: usize,
     isa: Isa,
+    cpu: Cpu,
+    /// Instructions (by statement index) that LLVM assembles as a different
+    /// instruction: `ldr Rt, =constant` that fits a move, and `nop` on cores
+    /// without the NOP hint.
+    replacements: HashMap<usize, Instruction>,
     symbols: HashMap<String, (usize, u32)>, // (section_index, offset)
     globals: Vec<String>,
     equs: HashMap<String, i64>,
@@ -67,16 +74,37 @@ struct SectionBuilder {
     base: u32,
     data: Vec<u8>,
     offset: u32,
+    /// Executable section: alignment padding is filled with NOPs.
+    code: bool,
 }
 
 impl SectionBuilder {
-    fn new(name: &str, base: u32) -> Self {
+    fn new(name: &str, base: u32, code: bool) -> Self {
         Self {
             name: name.to_string(),
             base,
             data: Vec::new(),
             offset: 0,
+            code,
         }
+    }
+
+    /// Advance the section by `amount` bytes, rejecting sizes past 2^32.
+    fn grow(&mut self, amount: u32, line: usize) -> Result<(), AsmError> {
+        self.offset = self
+            .offset
+            .checked_add(amount)
+            .filter(|end| u64::from(self.base) + u64::from(*end) <= u64::from(u32::MAX))
+            .ok_or_else(|| {
+                AsmError::new(
+                    line,
+                    format!(
+                        "section `{}` would end at or past 2^32 (base {:#010x})",
+                        self.name, self.base
+                    ),
+                )
+            })?;
+        Ok(())
     }
 
     /// Address of the next byte to be emitted, including the section base.
@@ -103,74 +131,103 @@ pub fn assemble(
             ));
         }
     }
+    check_isa(target.cpu, target.isa, 0)?;
 
-    let mut state = AsmState {
-        sections: vec![SectionBuilder::new(
-            ".text",
-            config.section_base(".text") as u32,
-        )],
-        current_section: 0,
-        isa: target.isa,
-        symbols: HashMap::new(),
-        globals: Vec::new(),
-        equs: HashMap::new(),
-        local_labels: HashMap::new(),
-        pending_pool: Vec::new(),
-        pool_map: HashMap::new(),
-        pool_emissions: Vec::new(),
-        next_pool_emission: 0,
-    };
+    // Thumb instructions start out in their 16-bit form where one exists.
+    // Like LLVM's relaxation, any that turn out not to fit (a branch or
+    // literal load whose target is out of range or misaligned) are widened
+    // and the layout is redone until it is stable.
+    let mut widened = HashSet::new();
+    loop {
+        let mut state = AsmState {
+            sections: vec![SectionBuilder::new(
+                ".text",
+                config.section_base(".text") as u32,
+                true,
+            )],
+            current_section: 0,
+            isa: target.isa,
+            cpu: target.cpu,
+            replacements: HashMap::new(),
+            symbols: HashMap::new(),
+            globals: Vec::new(),
+            equs: HashMap::new(),
+            local_labels: HashMap::new(),
+            pending_pool: Vec::new(),
+            pool_map: HashMap::new(),
+            pool_emissions: Vec::new(),
+            next_pool_emission: 0,
+        };
 
-    // Pass 1: collect labels, compute sizes
-    pass1(stmts, &mut state, config)?;
+        // Pass 1: collect labels, compute sizes
+        pass1(stmts, &mut state, config, &widened)?;
 
-    // Reset for pass 2
-    for sec in &mut state.sections {
-        sec.offset = 0;
+        // Reset for pass 2
+        for sec in &mut state.sections {
+            sec.offset = 0;
+        }
+        state.current_section = 0;
+        state.isa = target.isa;
+        state.next_pool_emission = 0;
+
+        // Pass 2: encode
+        if let Some(index) = pass2(stmts, &mut state, &widened)? {
+            widened.insert(index);
+            continue;
+        }
+
+        // Build output
+        let symbols = state
+            .symbols
+            .iter()
+            .map(|(name, (sec_idx, address))| Symbol {
+                name: name.clone(),
+                section_index: *sec_idx,
+                offset: (address - state.sections[*sec_idx].base) as u64,
+                global: state.globals.contains(name),
+            })
+            .collect();
+
+        let sections = state
+            .sections
+            .into_iter()
+            .map(|sb| Section {
+                name: sb.name,
+                base_address: sb.base as u64,
+                data: sb.data,
+            })
+            .collect();
+
+        return Ok(AsmOutput { sections, symbols });
     }
-    state.current_section = 0;
-    state.isa = target.isa;
-    state.next_pool_emission = 0;
-
-    // Pass 2: encode
-    pass2(stmts, &mut state)?;
-
-    // Build output
-    let symbols = state
-        .symbols
-        .iter()
-        .map(|(name, (sec_idx, address))| Symbol {
-            name: name.clone(),
-            section_index: *sec_idx,
-            offset: (address - state.sections[*sec_idx].base) as u64,
-            global: state.globals.contains(name),
-        })
-        .collect();
-
-    let sections = state
-        .sections
-        .into_iter()
-        .map(|sb| Section {
-            name: sb.name,
-            base_address: sb.base as u64,
-            data: sb.data,
-        })
-        .collect();
-
-    Ok(AsmOutput { sections, symbols })
 }
 
-fn pass1(stmts: &[Statement], state: &mut AsmState, config: &AsmConfig) -> Result<(), AsmError> {
-    for stmt in stmts {
+/// The instruction as assembled: LLVM's replacement if there is one, forced
+/// to its 32-bit Thumb form if relaxation widened it.
+fn effective_instruction(
+    inst: &Instruction,
+    index: usize,
+    state: &AsmState,
+    widened: &HashSet<usize>,
+) -> Instruction {
+    let mut inst = state.replacements.get(&index).unwrap_or(inst).clone();
+    if widened.contains(&index) {
+        inst.wide = true;
+    }
+    inst
+}
+
+fn pass1(
+    stmts: &[Statement],
+    state: &mut AsmState,
+    config: &AsmConfig,
+    widened: &HashSet<usize>,
+) -> Result<(), AsmError> {
+    for (index, stmt) in stmts.iter().enumerate() {
         match stmt {
             Statement::Label(name, line) => {
                 let sec = &state.sections[state.current_section];
-                let address = sec.base.checked_add(sec.offset).ok_or_else(|| {
-                    AsmError::new(
-                        *line,
-                        format!("label `{name}` overflows 32-bit address space"),
-                    )
-                })?;
+                let address = sec.addr();
                 if let Ok(n) = name.parse::<u32>() {
                     // Numeric (local) label — can be defined multiple times
                     state
@@ -178,93 +235,352 @@ fn pass1(stmts: &[Statement], state: &mut AsmState, config: &AsmConfig) -> Resul
                         .entry(n)
                         .or_default()
                         .push((state.current_section, address));
-                } else {
-                    state
-                        .symbols
-                        .insert(name.clone(), (state.current_section, address));
+                } else if state
+                    .symbols
+                    .insert(name.clone(), (state.current_section, address))
+                    .is_some()
+                {
+                    return Err(AsmError::new(
+                        *line,
+                        format!("symbol `{name}` is already defined"),
+                    ));
                 }
             }
             Statement::Instruction(inst) => {
-                // Register literal pool entries before computing size
-                if let [_, Operand::Pool(expr)] = inst.operands.as_slice() {
-                    let sec = state.current_section;
-                    let offset = state.sections[sec].addr();
-                    state.pending_pool.push(PendingPoolEntry {
-                        expr: expr.clone(),
-                        line: inst.line,
-                        section: sec,
-                        ldr_offset: offset,
-                    });
-                }
-                let size = instruction_size(inst, state.isa);
-                state.sections[state.current_section].offset += size;
+                let replacement = ldr_constant_replacement(inst, state)
+                    .or_else(|| nop_replacement(inst, state.isa, state.cpu))
+                    .or_else(|| llvm_alias(inst, state.isa, state.cpu));
+                let size = if let Some(replacement) = replacement {
+                    state.replacements.insert(index, replacement);
+                    let inst = effective_instruction(inst, index, state, widened);
+                    instruction_size(&inst, state.isa)
+                } else {
+                    // Register literal pool entries before computing size
+                    if let [_, Operand::Pool(expr)] = inst.operands.as_slice() {
+                        let sec = state.current_section;
+                        let offset = state.sections[sec].addr();
+                        state.pending_pool.push(PendingPoolEntry {
+                            expr: expr.clone(),
+                            line: inst.line,
+                            section: sec,
+                            ldr_offset: offset,
+                        });
+                    }
+                    let inst = effective_instruction(inst, index, state, widened);
+                    instruction_size(&inst, state.isa)
+                };
+                state.sections[state.current_section].grow(size, inst.line)?;
             }
-            Statement::Directive(dir, _line) => {
-                handle_directive_pass1(dir, state, config)?;
+            Statement::Directive(dir, line) => {
+                handle_directive_pass1(dir, *line, state, config)?;
             }
         }
-        check_section_bounds(state)?;
     }
     // Auto-flush remaining pool entries at end of assembly
-    flush_pool(state);
-    check_section_bounds(state)
+    flush_pool(state, 0)
 }
 
-fn check_section_bounds(state: &AsmState) -> Result<(), AsmError> {
-    for sec in &state.sections {
-        if sec.base as u64 + sec.offset as u64 > u32::MAX as u64 {
-            return Err(AsmError::new(
-                0,
-                format!(
-                    "section `{}` would end at or past 2^32 (base {:#010x}, size {})",
-                    sec.name, sec.base, sec.offset
-                ),
-            ));
+/// Reject an instruction set the CPU does not have (M-profile cores have no
+/// ARM state).
+/// Whether the instruction encodes as written (ignoring symbol values).
+fn encodes(inst: &Instruction, isa: Isa) -> bool {
+    encode_instruction_inner(
+        inst,
+        isa,
+        0,
+        &HashMap::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+        0,
+    )
+    .is_ok()
+}
+
+/// The instructions LLVM assembles in place of what was written: the
+/// complementary data-processing instruction when only the negated or
+/// inverted immediate encodes (`add` #-1 is `sub` #1, `mov` #-1 is `mvn` #0,
+/// `and` with `bic`, `adc` with `sbc`, `cmp` with `cmn`, `orr` with `orn`),
+/// `movw`/`addw`/`subw` for 16-bit and 12-bit immediates, `ror` #0 as `mov`,
+/// and a few 16-bit Thumb forms.
+fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
+    use Mnemonic::*;
+    // BKPT's immediate defaults to 0.
+    if inst.mnemonic == Bkpt && inst.operands.is_empty() {
+        return Some(Instruction {
+            operands: vec![Operand::Imm(0)],
+            ..inst.clone()
+        });
+    }
+    if isa == Isa::Thumb && !has_v6t2(cpu) {
+        return None;
+    }
+    let replace = |mnemonic: Mnemonic, operands: Vec<Operand>| {
+        Some(Instruction {
+            mnemonic,
+            operands,
+            ..inst.clone()
+        })
+    };
+    let reg_low = |operand: &Operand| matches!(operand, Operand::Reg(r) if r.value() <= 7);
+    let narrow_context = (inst.set_flags || inst.condition.is_some()) && !inst.wide;
+
+    // Register forms.
+    match (inst.mnemonic, inst.operands.as_slice()) {
+        // ROR #0 is MOV (the encoding of ROR #0 means RRX).
+        (Ror, [rd, rm, Operand::Imm(0)]) => return replace(Mov, vec![rd.clone(), rm.clone()]),
+        // ADD Rdn, Rdn, Rm without flags has a 16-bit form.
+        // (ADD is commutative, so Rd may equal either source.)
+        (Add, [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)])
+            if isa == Isa::Thumb && !inst.set_flags && !inst.wide && (rd == rn || rd == rm) =>
+        {
+            let other = if rd == rn { rm } else { rn };
+            return replace(Add, vec![Operand::Reg(*rd), Operand::Reg(*other)]);
         }
+        // RSBS Rd, Rm, #0 is the 16-bit NEGS.
+        (Rsb, [rd, rm, Operand::Imm(0)])
+            if isa == Isa::Thumb && narrow_context && reg_low(rd) && reg_low(rm) =>
+        {
+            return replace(Neg, vec![rd.clone(), rm.clone()]);
+        }
+        _ => {}
+    }
+
+    let Some(Operand::Imm(value)) = inst.operands.last() else {
+        return None;
+    };
+    if !(i64::from(i32::MIN)..=i64::from(u32::MAX)).contains(value) {
+        return None;
+    }
+    let bits = *value as u32;
+    let signed = bits as i32;
+    let fits = |v: u32| match isa {
+        Isa::A32 => a32::encode_imm12(v).is_some(),
+        Isa::Thumb => thumb::thumb_expand_imm_encoding(v).is_some(),
+    };
+    let with_imm = |mnemonic: Mnemonic, imm: u32| {
+        let mut operands = inst.operands.clone();
+        *operands.last_mut().unwrap() = Operand::Imm(i64::from(imm));
+        replace(mnemonic, operands)
+    };
+    let flip = |m: Mnemonic| match m {
+        Add => Sub,
+        Sub => Add,
+        Adc => Sbc,
+        Sbc => Adc,
+        And => Bic,
+        Bic => And,
+        Orr => Orn,
+        Orn => Orr,
+        Cmp => Cmn,
+        Cmn => Cmp,
+        Mov => Mvn,
+        Mvn => Mov,
+        other => other,
+    };
+    let negated = bits.wrapping_neg();
+    let inverted = !bits;
+
+    if isa == Isa::Thumb && matches!(inst.mnemonic, Add | Sub) {
+        let rn = match inst.operands.as_slice() {
+            [_, Operand::Reg(rn), _] | [Operand::Reg(rn), _] => *rn,
+            _ => return None,
+        };
+        if !inst.set_flags {
+            // Small negative immediates use the other instruction.
+            let (mnemonic, imm) = if (-4095..=-1).contains(&signed) {
+                (flip(inst.mnemonic), negated)
+            } else {
+                (inst.mnemonic, bits)
+            };
+            let wide_form = if mnemonic == Add { Addw } else { Subw };
+            // ADD with PC is always ADR.W (ADDW); SUB with PC uses SUB.W
+            // when the immediate allows.
+            if rn.value() == 15 && mnemonic == Add {
+                return with_imm(wide_form, imm);
+            }
+            let candidate = with_imm(mnemonic, imm)?;
+            if encodes(&candidate, isa) {
+                return (mnemonic != inst.mnemonic).then_some(candidate);
+            }
+            if imm <= 0xFFF {
+                return with_imm(wide_form, imm);
+            }
+            if fits(imm.wrapping_neg()) {
+                return with_imm(flip(mnemonic), imm.wrapping_neg());
+            }
+            return None;
+        }
+        // 16-bit ADDS/SUBS forms with a negated immediate.
+        let three_low =
+            matches!(inst.operands.as_slice(), [rd, rn, _] if reg_low(rd) && reg_low(rn));
+        let two_low = matches!(inst.operands.as_slice(), [rd, _] if reg_low(rd));
+        if !inst.wide
+            && ((three_low && (-7..=-1).contains(&signed))
+                || (two_low && inst.mnemonic == Sub && (-255..=-1).contains(&signed)))
+        {
+            return with_imm(flip(inst.mnemonic), negated);
+        }
+        if !encodes(inst, isa) && fits(negated) {
+            return with_imm(flip(inst.mnemonic), negated);
+        }
+        return None;
+    }
+
+    // A Thumb MOV without flags or .W uses MOVW for 256..=65535, even when
+    // the value is also a modified immediate.
+    if isa == Isa::Thumb
+        && inst.mnemonic == Mov
+        && !inst.set_flags
+        && !inst.wide
+        && (256..=0xFFFF).contains(value)
+    {
+        return with_imm(Movw, bits);
+    }
+    if fits(bits) {
+        return None;
+    }
+    match inst.mnemonic {
+        // The CMN alias of CMP is the 32-bit T2 encoding.
+        Cmn if isa == Isa::Thumb && fits(negated) => with_imm(Cmp, negated).map(|mut cmp| {
+            cmp.wide = true;
+            cmp
+        }),
+        Add | Sub | Cmp | Cmn if fits(negated) => with_imm(flip(inst.mnemonic), negated),
+        Adc | Sbc | And | Bic if fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
+        Orr | Orn if isa == Isa::Thumb && fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
+        Mov | Mvn if !inst.set_flags && fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
+        Mov if !inst.set_flags && has_v6t2(cpu) && (0..=0xFFFF).contains(value) => {
+            with_imm(Movw, bits)
+        }
+        _ => None,
+    }
+}
+
+/// Before the ARMv6K/ARMv6T2 NOP hint, LLVM encodes `nop` as `mov r0, r0`
+/// (ARM) or `mov r8, r8` (Thumb).
+fn nop_replacement(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
+    if inst.mnemonic != Mnemonic::Nop || has_v6t2(cpu) || !inst.operands.is_empty() {
+        return None;
+    }
+    let reg = Operand::Reg(u4::new(if isa == Isa::Thumb { 8 } else { 0 }));
+    Some(Instruction {
+        mnemonic: Mnemonic::Mov,
+        set_flags: false,
+        operands: vec![reg.clone(), reg],
+        ..inst.clone()
+    })
+}
+
+fn check_isa(cpu: Cpu, isa: Isa, line: usize) -> Result<(), AsmError> {
+    if isa == Isa::A32 && cpu == Cpu::CortexM4 {
+        return Err(AsmError::new(
+            line,
+            format!("{} does not support ARM mode", cpu.gnu_name()),
+        ));
     }
     Ok(())
 }
 
+/// Whether the CPU implements ARMv6T2 or later (MOVW and Thumb-2).
+fn has_v6t2(cpu: Cpu) -> bool {
+    cpu != Cpu::Arm7Tdmi
+}
+
+/// The replacement LLVM uses for `ldr Rt, =constant` when the constant is
+/// known at that point and fits a move: `mov` or `mvn` with a modified
+/// immediate, or `movw` for 16-bit values on ARMv6T2 and later.  Other
+/// constants, symbols, SP and PC use the literal pool.
+fn ldr_constant_replacement(inst: &Instruction, state: &AsmState) -> Option<Instruction> {
+    let [Operand::Reg(rt), Operand::Pool(Expr::Num(value))] = inst.operands.as_slice() else {
+        return None;
+    };
+    if inst.mnemonic != Mnemonic::Ldr || matches!(rt.value(), 13 | 15) {
+        return None;
+    }
+    let value = u32::try_from(*value)
+        .ok()
+        .or_else(|| i32::try_from(*value).ok().map(|value| value as u32))?;
+    let fits = |value: u32| match state.isa {
+        Isa::A32 => a32::encode_imm12(value).is_some(),
+        Isa::Thumb => thumb::thumb_expand_imm_encoding(value).is_some(),
+    };
+    if state.isa == Isa::Thumb && !has_v6t2(state.cpu) {
+        return None;
+    }
+    let (mnemonic, immediate) = if fits(value) {
+        (Mnemonic::Mov, value)
+    } else if fits(!value) {
+        (Mnemonic::Mvn, !value)
+    } else if has_v6t2(state.cpu) && value <= 0xffff {
+        (Mnemonic::Movw, value)
+    } else {
+        return None;
+    };
+    Some(Instruction {
+        mnemonic,
+        set_flags: false,
+        // Inside an IT block a 16-bit MOV fits, as LLVM picks it.
+        wide: inst.wide,
+        writeback: false,
+        operands: vec![Operand::Reg(*rt), Operand::Imm(i64::from(immediate))],
+        ..inst.clone()
+    })
+}
+
 /// Flush pending literal pool entries, assigning offsets and recording for pass2.
-fn flush_pool(state: &mut AsmState) {
+fn flush_pool(state: &mut AsmState, line: usize) -> Result<(), AsmError> {
     if state.pending_pool.is_empty() {
-        return;
+        return Ok(());
     }
     let sec_idx = state.current_section;
     let sec = &mut state.sections[sec_idx];
 
     // Align pool to 4 bytes
     let padding = (4 - (sec.offset % 4)) % 4;
-    sec.offset += padding;
+    sec.grow(padding, line)?;
 
     let base = sec.base.wrapping_add(sec.offset);
-    let entries: Vec<(Expr, usize, u32)> = state
-        .pending_pool
-        .drain(..)
-        .enumerate()
-        .map(|(i, entry)| {
-            let pool_word_offset = base.wrapping_add((i as u32) * 4);
-            state
-                .pool_map
-                .insert((entry.section, entry.ldr_offset), pool_word_offset);
-            (entry.expr, entry.line, entry.ldr_offset)
-        })
-        .collect();
+    // As in LLVM, loads of the same constant or the same symbol share one
+    // pool entry.
+    let mut entries: Vec<(Expr, usize, u32)> = Vec::new();
+    for entry in state.pending_pool.drain(..) {
+        let shared = matches!(entry.expr, Expr::Num(_) | Expr::Symbol(_))
+            .then(|| entries.iter().position(|(expr, _, _)| *expr == entry.expr))
+            .flatten();
+        let index = shared.unwrap_or_else(|| {
+            entries.push((entry.expr, entry.line, entry.ldr_offset));
+            entries.len() - 1
+        });
+        state.pool_map.insert(
+            (entry.section, entry.ldr_offset),
+            base.wrapping_add(index as u32 * 4),
+        );
+    }
 
     let sec = &mut state.sections[sec_idx];
-    sec.offset += (entries.len() as u32) * 4;
+    sec.grow((entries.len() as u32).saturating_mul(4), line)?;
     state.pool_emissions.push(PoolEmission {
         section: sec_idx,
         padding,
         entries,
     });
+    Ok(())
 }
 
-fn pass2(stmts: &[Statement], state: &mut AsmState) -> Result<(), AsmError> {
-    for stmt in stmts {
+/// Encode everything.  Returns the index of a Thumb instruction that needs
+/// its 32-bit form but was laid out as 16 bits; the caller then redoes the
+/// layout with that instruction widened.
+fn pass2(
+    stmts: &[Statement],
+    state: &mut AsmState,
+    widened: &HashSet<usize>,
+) -> Result<Option<usize>, AsmError> {
+    for (index, stmt) in stmts.iter().enumerate() {
         match stmt {
             Statement::Label(_, _) => {}
             Statement::Instruction(inst) => {
+                let inst = effective_instruction(inst, index, state, widened);
+                let inst = &inst;
                 let offset = state.sections[state.current_section].addr();
                 let enc = encode_instruction(
                     inst,
@@ -276,14 +592,19 @@ fn pass2(stmts: &[Statement], state: &mut AsmState) -> Result<(), AsmError> {
                     state.current_section,
                     &state.pool_map,
                 )?;
-                debug_assert_eq!(
-                    enc.len(),
-                    instruction_size(inst, state.isa),
-                    "instruction size mismatch at line {}: predicted {} bytes, encoded {}",
-                    inst.line,
-                    instruction_size(inst, state.isa),
-                    enc.len()
-                );
+                let predicted = instruction_size(inst, state.isa);
+                if state.isa == Isa::Thumb && predicted == 2 && enc.len() == 4 {
+                    return Ok(Some(index));
+                }
+                if enc.len() != predicted {
+                    return Err(AsmError::new(
+                        inst.line,
+                        format!(
+                            "internal error: instruction predicted as {predicted} bytes but encoded as {}",
+                            enc.len()
+                        ),
+                    ));
+                }
                 let sec = &mut state.sections[state.current_section];
                 enc.extend_into(&mut sec.data);
                 sec.offset += enc.len();
@@ -295,7 +616,7 @@ fn pass2(stmts: &[Statement], state: &mut AsmState) -> Result<(), AsmError> {
     }
     // Emit any remaining pools at end of assembly
     emit_pool(state)?;
-    Ok(())
+    Ok(None)
 }
 
 /// Emit the next pending pool emission in pass2.
@@ -421,67 +742,139 @@ fn instruction_size(inst: &Instruction, isa: Isa) -> u32 {
                 | Mnemonic::Sxtab16 | Mnemonic::Uxtab16
                 | Mnemonic::Sxtb16 | Mnemonic::Uxtb16
                 => 4,
-                // Narrow 16-bit instructions by default (may widen via fallback)
-                _ => thumb::thumb_instruction_size(inst),
+                // Instructions that do not depend on symbols are sized by
+                // encoding them.  The rest (branches, literal loads, ADR)
+                // start in their 16-bit form when they have one, and
+                // relaxation widens them when the target does not fit.
+                _ => {
+                    let no_symbols = HashMap::new();
+                    match encode_instruction_inner(
+                        inst,
+                        Isa::Thumb,
+                        0,
+                        &no_symbols,
+                        &HashMap::new(),
+                        &HashMap::new(),
+                        0,
+                    ) {
+                        Ok(encoded) if !references_symbols(inst) => encoded.len(),
+                        _ => thumb::thumb_instruction_size(inst),
+                    }
+                }
             }
         }
     }
 }
 
+/// Padding needed to align `offset` to `alignment`, or zero when it would
+/// exceed `max_skip`.
+fn align_padding(offset: u32, alignment: u32, max_skip: Option<u32>) -> u32 {
+    let padding = (alignment - offset % alignment) % alignment;
+    if max_skip.is_some_and(|max| padding > max) {
+        0
+    } else {
+        padding
+    }
+}
+
+/// Alignment padding for code, as LLVM emits it: whole NOPs for the current
+/// instruction set, with any remainder that cannot hold a NOP at the end.
+fn code_padding(padding: u32, isa: Isa, cpu: Cpu) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(padding as usize);
+    match isa {
+        Isa::A32 => {
+            let nop: u32 = if has_v6t2(cpu) {
+                0xe320_f000
+            } else {
+                0xe1a0_0000 // mov r0, r0
+            };
+            for _ in 0..padding / 4 {
+                bytes.extend_from_slice(&nop.to_le_bytes());
+            }
+            bytes.extend_from_slice(&[0x00, 0x00, 0xa0][..(padding % 4) as usize]);
+        }
+        Isa::Thumb => {
+            let nop: u16 = if has_v6t2(cpu) {
+                0xbf00
+            } else {
+                0x46c0 // mov r8, r8
+            };
+            for _ in 0..padding / 2 {
+                bytes.extend_from_slice(&nop.to_le_bytes());
+            }
+            if padding % 2 == 1 {
+                bytes.push(0);
+            }
+        }
+    }
+    bytes
+}
+
 fn handle_directive_pass1(
     dir: &Directive,
+    line: usize,
     state: &mut AsmState,
     config: &AsmConfig,
 ) -> Result<(), AsmError> {
+    let current = state.current_section;
     match dir {
-        Directive::Section(name) => {
+        Directive::Section { name, code } => {
             // Flush pool before switching sections
-            flush_pool(state);
+            flush_pool(state, line)?;
             if let Some(idx) = state.sections.iter().position(|s| s.name == *name) {
                 state.current_section = idx;
             } else {
-                state
-                    .sections
-                    .push(SectionBuilder::new(name, config.section_base(name) as u32));
+                state.sections.push(SectionBuilder::new(
+                    name,
+                    config.section_base(name) as u32,
+                    *code,
+                ));
                 state.current_section = state.sections.len() - 1;
             }
         }
-        Directive::Global(name) => {
-            state.globals.push(name.clone());
+        Directive::Global(names) => {
+            state.globals.extend(names.iter().cloned());
         }
-        Directive::Align(power, _fill) => {
-            let alignment = 1u32 << power;
-            let sec = &mut state.sections[state.current_section];
-            let padding = (alignment - (sec.offset % alignment)) % alignment;
-            sec.offset += padding;
-        }
-        Directive::Balign(alignment, _fill) => {
-            let sec = &mut state.sections[state.current_section];
-            let padding = (alignment - (sec.offset % alignment)) % alignment;
-            sec.offset += padding;
+        Directive::Align {
+            alignment,
+            max_skip,
+            ..
+        } => {
+            let sec = &mut state.sections[current];
+            let padding = align_padding(sec.offset, *alignment, *max_skip);
+            sec.grow(padding, line)?;
         }
         Directive::Word(vals) => {
-            state.sections[state.current_section].offset += (vals.len() * 4) as u32;
+            state.sections[current].grow(vals.len() as u32 * 4, line)?;
         }
         Directive::Short(vals) => {
-            state.sections[state.current_section].offset += (vals.len() * 2) as u32;
+            state.sections[current].grow(vals.len() as u32 * 2, line)?;
         }
         Directive::Byte(vals) => {
-            state.sections[state.current_section].offset += vals.len() as u32;
+            state.sections[current].grow(vals.len() as u32, line)?;
+        }
+        Directive::Quad(vals) => {
+            state.sections[current].grow(vals.len() as u32 * 8, line)?;
         }
         Directive::Space(size, _fill) => {
-            state.sections[state.current_section].offset += size;
+            state.sections[current].grow(*size, line)?;
         }
-        Directive::Ascii(s) => {
-            state.sections[state.current_section].offset += s.len() as u32;
+        Directive::Fill { count, size, .. } => {
+            let total = count
+                .checked_mul(*size)
+                .ok_or_else(|| AsmError::new(line, ".fill size is too large"))?;
+            state.sections[current].grow(total, line)?;
         }
-        Directive::Asciz(s) => {
-            state.sections[state.current_section].offset += s.len() as u32 + 1;
+        Directive::Bytes(bytes) => {
+            let len = u32::try_from(bytes.len())
+                .map_err(|_| AsmError::new(line, "string data is too large"))?;
+            state.sections[current].grow(len, line)?;
         }
         Directive::Thumb => {
             state.isa = Isa::Thumb;
         }
         Directive::Arm => {
+            check_isa(state.cpu, Isa::A32, line)?;
             state.isa = Isa::A32;
         }
         Directive::Equ(name, val) => {
@@ -499,9 +892,52 @@ fn handle_directive_pass1(
             }
         }
         Directive::Pool => {
-            flush_pool(state);
+            flush_pool(state, line)?;
         }
-        Directive::SyntaxUnified | Directive::Type(_, _) | Directive::Fpu(_) => {}
+        Directive::Ignored => {}
+    }
+    Ok(())
+}
+
+/// Reject data values that fit neither the signed nor the unsigned range of
+/// `bits`, as LLVM does.
+fn check_data_value(value: i64, bits: u32, directive: &str, line: usize) -> Result<(), AsmError> {
+    if bits >= 64 {
+        return Ok(());
+    }
+    let min = -(1i64 << (bits - 1));
+    let max = (1i64 << bits) - 1;
+    if !(min..=max).contains(&value) {
+        return Err(AsmError::new(
+            line,
+            format!("{directive} value {value:#x} is out of range"),
+        ));
+    }
+    Ok(())
+}
+
+fn emit_values(
+    vals: &[Expr],
+    width: usize,
+    directive: &str,
+    line: usize,
+    state: &mut AsmState,
+) -> Result<(), AsmError> {
+    for v in vals {
+        let offset = state.sections[state.current_section].addr();
+        let resolved = resolve_expr(
+            v,
+            &state.symbols,
+            &state.equs,
+            &state.local_labels,
+            state.current_section,
+            offset,
+            line,
+        )?;
+        check_data_value(resolved, width as u32 * 8, directive, line)?;
+        let sec = &mut state.sections[state.current_section];
+        sec.data.extend_from_slice(&resolved.to_le_bytes()[..width]);
+        sec.offset += width as u32;
     }
     Ok(())
 }
@@ -512,100 +948,52 @@ fn handle_directive_pass2(
     state: &mut AsmState,
 ) -> Result<(), AsmError> {
     match dir {
-        Directive::Section(name) => {
+        Directive::Section { name, .. } => {
             // Emit pool before switching sections
             emit_pool(state)?;
             if let Some(idx) = state.sections.iter().position(|s| s.name == *name) {
                 state.current_section = idx;
             }
         }
-        Directive::Align(power, fill) => {
-            let alignment = 1u32 << power;
+        Directive::Align {
+            alignment,
+            fill,
+            max_skip,
+        } => {
+            let (isa, cpu) = (state.isa, state.cpu);
             let sec = &mut state.sections[state.current_section];
-            let fill_byte = fill.unwrap_or(0);
-            let padding = (alignment - (sec.offset % alignment)) % alignment;
-            for _ in 0..padding {
-                sec.data.push(fill_byte);
-            }
+            let padding = align_padding(sec.offset, *alignment, *max_skip);
+            let bytes = match fill {
+                Some(fill) => vec![*fill; padding as usize],
+                None if sec.code => code_padding(padding, isa, cpu),
+                None => vec![0; padding as usize],
+            };
+            sec.data.extend_from_slice(&bytes);
             sec.offset += padding;
         }
-        Directive::Balign(alignment, fill) => {
-            let sec = &mut state.sections[state.current_section];
-            let fill_byte = fill.unwrap_or(0);
-            let padding = (alignment - (sec.offset % alignment)) % alignment;
-            for _ in 0..padding {
-                sec.data.push(fill_byte);
-            }
-            sec.offset += padding;
-        }
-        Directive::Word(vals) => {
-            for v in vals {
-                let offset = state.sections[state.current_section].addr();
-                let resolved = resolve_expr(
-                    v,
-                    &state.symbols,
-                    &state.equs,
-                    &state.local_labels,
-                    state.current_section,
-                    offset,
-                    line,
-                )?;
-                let sec = &mut state.sections[state.current_section];
-                sec.data.extend_from_slice(&(resolved as u32).to_le_bytes());
-                sec.offset += 4;
-            }
-        }
-        Directive::Short(vals) => {
-            for v in vals {
-                let offset = state.sections[state.current_section].addr();
-                let resolved = resolve_expr(
-                    v,
-                    &state.symbols,
-                    &state.equs,
-                    &state.local_labels,
-                    state.current_section,
-                    offset,
-                    line,
-                )?;
-                let sec = &mut state.sections[state.current_section];
-                sec.data.extend_from_slice(&(resolved as u16).to_le_bytes());
-                sec.offset += 2;
-            }
-        }
-        Directive::Byte(vals) => {
-            for v in vals {
-                let offset = state.sections[state.current_section].addr();
-                let resolved = resolve_expr(
-                    v,
-                    &state.symbols,
-                    &state.equs,
-                    &state.local_labels,
-                    state.current_section,
-                    offset,
-                    line,
-                )?;
-                let sec = &mut state.sections[state.current_section];
-                sec.data.push(resolved as u8);
-                sec.offset += 1;
-            }
-        }
+        Directive::Word(vals) => emit_values(vals, 4, ".word", line, state)?,
+        Directive::Short(vals) => emit_values(vals, 2, ".short", line, state)?,
+        Directive::Byte(vals) => emit_values(vals, 1, ".byte", line, state)?,
+        Directive::Quad(vals) => emit_values(vals, 8, ".quad", line, state)?,
         Directive::Space(size, fill) => {
             let sec = &mut state.sections[state.current_section];
-            for _ in 0..*size {
-                sec.data.push(*fill);
-            }
+            sec.data.extend(std::iter::repeat_n(*fill, *size as usize));
             sec.offset += size;
         }
-        Directive::Ascii(s) => {
+        Directive::Fill { count, size, value } => {
             let sec = &mut state.sections[state.current_section];
-            sec.data.extend_from_slice(s.as_bytes());
-            sec.offset += s.len() as u32;
+            // As in LLVM, the value is a 32-bit word; larger sizes are
+            // zero-extended.
+            let word = u64::from(*value as u32).to_le_bytes();
+            for _ in 0..*count {
+                sec.data.extend_from_slice(&word[..*size as usize]);
+            }
+            sec.offset += count * size;
         }
-        Directive::Asciz(s) => {
+        Directive::Bytes(bytes) => {
             let sec = &mut state.sections[state.current_section];
-            sec.data.extend_from_slice(s.as_bytes());
-            sec.data.push(0);
-            sec.offset += s.len() as u32 + 1;
+            sec.data.extend_from_slice(bytes);
+            sec.offset += bytes.len() as u32;
         }
         Directive::Thumb => {
             state.isa = Isa::Thumb;
@@ -629,12 +1017,17 @@ fn handle_directive_pass2(
         Directive::Pool => {
             emit_pool(state)?;
         }
-        Directive::SyntaxUnified
-        | Directive::Type(_, _)
-        | Directive::Global(_)
-        | Directive::Fpu(_) => {}
+        Directive::Global(_) | Directive::Ignored => {}
     }
     Ok(())
+}
+
+/// Whether an instruction's encoding can depend on symbol values (and so on
+/// layout).
+fn references_symbols(inst: &Instruction) -> bool {
+    inst.operands
+        .iter()
+        .any(|operand| matches!(operand, Operand::Expr(_) | Operand::Pool(_)))
 }
 
 /// Convenience: resolve expression to u32 (for label/address contexts).
@@ -738,16 +1131,10 @@ pub fn resolve_expr(
         Expr::LocalLabel(n, forward) => {
             resolve_local_label(*n, *forward, local_labels, section, offset, line).map(|v| v as i64)
         }
-        Expr::Add(a, b) => Ok(r(a)? + r(b)?),
-        Expr::Sub(a, b) => Ok(r(a)? - r(b)?),
-        Expr::Mul(a, b) => Ok(r(a)? * r(b)?),
-        Expr::Div(a, b) => {
-            let divisor = r(b)?;
-            if divisor == 0 {
-                return Err(AsmError::new(line, "division by zero in expression"));
-            }
-            Ok(r(a)? / divisor)
-        }
+        Expr::Unary(op, value) => Ok(op.apply(r(value)?)),
+        Expr::Binary(op, a, b) => op
+            .apply(r(a)?, r(b)?)
+            .map_err(|message| AsmError::new(line, message)),
     }
 }
 

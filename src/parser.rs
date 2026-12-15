@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use arbitrary_int::prelude::*;
 
 use crate::ast::*;
@@ -9,6 +11,8 @@ pub fn parse(tokens: &[Token]) -> Result<Vec<Statement>, AsmError> {
         tokens,
         pos: 0,
         if_stack: Vec::new(),
+        consts: HashMap::new(),
+        ended: false,
     };
     parser.parse_program()
 }
@@ -18,6 +22,12 @@ struct Parser<'a> {
     pos: usize,
     /// Stack of `.if` condition states: true = emitting, false = skipping.
     if_stack: Vec<IfState>,
+    /// Absolute values of `.equ`/`.set`/`=` symbols defined so far.  As in
+    /// LLVM, a symbol defined earlier can be used where a constant is
+    /// required, such as an immediate operand.
+    consts: HashMap<String, i64>,
+    /// Set by `.end`: the rest of the input is ignored.
+    ended: bool,
 }
 
 /// State of a single `.if`/`.else`/`.endif` block.
@@ -90,10 +100,62 @@ impl<'a> Parser<'a> {
 
     fn parse_program(&mut self) -> Result<Vec<Statement>, AsmError> {
         let mut stmts = Vec::new();
+        self.parse_block(usize::MAX, &mut stmts)?;
 
+        if !self.if_stack.is_empty() {
+            return Err(AsmError::new(self.line(), "unterminated .if block"));
+        }
+
+        Ok(stmts)
+    }
+
+    /// `.rept count` ... `.endr`: assemble the body `count` times.
+    fn parse_rept(&mut self, stmts: &mut Vec<Statement>) -> Result<(), AsmError> {
+        let line = self.line();
+        self.advance(); // .rept
+        let count = self.parse_number()?;
+        let count = u32::try_from(count)
+            .map_err(|_| AsmError::new(line, ".rept count must be non-negative"))?;
+        if !self.at_end_of_statement() {
+            return Err(AsmError::new(line, "unexpected token after .rept count"));
+        }
+        let body_start = self.pos;
+        // Find the matching `.endr`, allowing nested `.rept` blocks.
+        let mut depth = 0usize;
+        let mut at_statement_start = true;
+        let body_end = loop {
+            match &self.tokens[self.pos.min(self.tokens.len() - 1)].kind {
+                TokenKind::Eof => return Err(AsmError::new(line, ".rept without matching .endr")),
+                TokenKind::Newline => at_statement_start = true,
+                TokenKind::Ident(name) if at_statement_start => {
+                    at_statement_start = false;
+                    if name.eq_ignore_ascii_case(".rept") {
+                        depth += 1;
+                    } else if name.eq_ignore_ascii_case(".endr") {
+                        if depth == 0 {
+                            break self.pos;
+                        }
+                        depth -= 1;
+                    }
+                }
+                _ => at_statement_start = false,
+            }
+            self.pos += 1;
+        };
+        for _ in 0..count {
+            self.pos = body_start;
+            self.parse_block(body_end, stmts)?;
+        }
+        self.pos = body_end + 1; // skip `.endr`
+        Ok(())
+    }
+
+    /// Parse statements until token position `end` (exclusive) or the end of
+    /// the input.
+    fn parse_block(&mut self, end: usize, stmts: &mut Vec<Statement>) -> Result<(), AsmError> {
         loop {
             self.skip_newlines();
-            if matches!(self.peek_kind(), TokenKind::Eof) {
+            if self.ended || self.pos >= end || matches!(self.peek_kind(), TokenKind::Eof) {
                 break;
             }
 
@@ -134,7 +196,19 @@ impl<'a> Parser<'a> {
             }
 
             if self.emitting() {
-                self.parse_line(&mut stmts)?;
+                if let TokenKind::Ident(name) = self.peek_kind()
+                    && name.eq_ignore_ascii_case(".rept")
+                {
+                    self.parse_rept(stmts)?;
+                    continue;
+                }
+                self.parse_line(stmts)?;
+                if !self.at_end_of_statement() {
+                    return Err(AsmError::new(
+                        self.line(),
+                        format!("unexpected {:?} at end of statement", self.peek_kind()),
+                    ));
+                }
             } else {
                 // Skip this line
                 while !self.at_end_of_statement() {
@@ -142,18 +216,13 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-
-        if !self.if_stack.is_empty() {
-            return Err(AsmError::new(self.line(), "unterminated .if block"));
-        }
-
-        Ok(stmts)
+        Ok(())
     }
 
     fn parse_line(&mut self, stmts: &mut Vec<Statement>) -> Result<(), AsmError> {
-        // Check for label: ident followed by colon
-        if let TokenKind::Ident(ref name) = self.peek_kind().clone()
-            && !name.starts_with('.')
+        // Labels: an identifier (possibly starting with `.`, as in `.Lloop`)
+        // followed by a colon.  Several may share a line.
+        while let TokenKind::Ident(ref name) = self.peek_kind().clone()
             && let Some(Token {
                 kind: TokenKind::Colon,
                 ..
@@ -168,7 +237,23 @@ impl<'a> Parser<'a> {
             if self.at_end_of_statement() {
                 return Ok(());
             }
-            // Fall through to parse instruction/directive on same line
+        }
+
+        // Assignment: `name = expr`, equivalent to `.set name, expr`.
+        if let TokenKind::Ident(ref name) = self.peek_kind().clone()
+            && let Some(Token {
+                kind: TokenKind::Eq,
+                ..
+            }) = self.tokens.get(self.pos + 1)
+        {
+            let name = name.clone();
+            let line = self.line();
+            self.advance(); // ident
+            self.advance(); // =
+            let value = self.parse_full_expr()?;
+            self.define_symbol(&name, &value);
+            stmts.push(Statement::Directive(Directive::Equ(name, value), line));
+            return Ok(());
         }
 
         // Check for numeric (local) label: number followed by colon
@@ -209,124 +294,235 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_directive(&mut self) -> Result<Directive, AsmError> {
+        let line = self.line();
         let name = match self.advance().kind.clone() {
             TokenKind::Ident(s) => s.to_ascii_lowercase(),
-            _ => return Err(AsmError::new(self.line(), "expected directive")),
+            _ => return Err(AsmError::new(line, "expected directive")),
         };
 
         match name.as_str() {
-            ".text" => Ok(Directive::Section(".text".into())),
-            ".data" => Ok(Directive::Section(".data".into())),
-            ".bss" => Ok(Directive::Section(".bss".into())),
+            ".text" => Ok(Directive::Section {
+                name: ".text".into(),
+                code: true,
+            }),
+            ".data" => Ok(Directive::Section {
+                name: ".data".into(),
+                code: false,
+            }),
+            ".bss" => Ok(Directive::Section {
+                name: ".bss".into(),
+                code: false,
+            }),
             ".section" => {
-                let sec = self.parse_ident()?;
-                Ok(Directive::Section(sec))
-            }
-            ".global" | ".globl" => {
-                let sym = self.parse_ident()?;
-                Ok(Directive::Global(sym))
-            }
-            ".align" | ".p2align" => {
-                let align = self.parse_number()? as u32;
-                let fill = if self.eat(&TokenKind::Comma) {
-                    Some(self.parse_number()? as u8)
-                } else {
-                    None
+                let name = self.parse_section_name()?;
+                let mut flags = None;
+                if self.eat(&TokenKind::Comma) {
+                    flags = Some(String::from_utf8_lossy(&self.parse_string()?).into_owned());
+                    // The section type and any further arguments do not
+                    // affect the bytes produced.
+                    self.skip_to_end_of_statement();
+                }
+                // As in LLVM, a section without explicit flags is code only
+                // when its name says so.
+                let code = match flags {
+                    Some(flags) => flags.contains('x'),
+                    None => name == ".text" || name.starts_with(".text."),
                 };
-                Ok(Directive::Align(align, fill))
+                Ok(Directive::Section { name, code })
             }
-            ".balign" => {
-                let align = self.parse_number()? as u32;
-                let fill = if self.eat(&TokenKind::Comma) {
-                    Some(self.parse_number()? as u8)
+            ".global" | ".globl" | ".weak" => {
+                let mut names = vec![self.parse_ident()?];
+                while self.eat(&TokenKind::Comma) {
+                    names.push(self.parse_ident()?);
+                }
+                Ok(Directive::Global(names))
+            }
+            ".align" | ".p2align" | ".balign" => {
+                let value = self.parse_number()?;
+                let alignment = if name == ".balign" {
+                    u32::try_from(value)
+                        .ok()
+                        .filter(|value| value.is_power_of_two())
+                        .ok_or_else(|| AsmError::new(line, "alignment must be a power of 2"))?
                 } else {
-                    None
+                    u32::try_from(value)
+                        .ok()
+                        .filter(|power| *power < 32)
+                        .map(|power| 1u32 << power)
+                        .ok_or_else(|| {
+                            AsmError::new(line, "alignment power must be in the range 0..=31")
+                        })?
                 };
-                Ok(Directive::Balign(align, fill))
+                let mut fill = None;
+                let mut max_skip = None;
+                if self.eat(&TokenKind::Comma) {
+                    if !matches!(self.peek_kind(), TokenKind::Comma) {
+                        fill = Some(self.parse_byte_value(".align fill")?);
+                    }
+                    if self.eat(&TokenKind::Comma) {
+                        let max = self.parse_number()?;
+                        max_skip = Some(u32::try_from(max).map_err(|_| {
+                            AsmError::new(line, "alignment maximum must be non-negative")
+                        })?);
+                    }
+                }
+                Ok(Directive::Align {
+                    alignment,
+                    fill,
+                    max_skip,
+                })
             }
-            ".word" | ".long" | ".4byte" => {
-                let vals = self.parse_expr_list()?;
-                Ok(Directive::Word(vals))
-            }
-            ".short" | ".hword" | ".2byte" => {
-                let vals = self.parse_expr_list()?;
-                Ok(Directive::Short(vals))
-            }
-            ".byte" => {
-                let vals = self.parse_expr_list()?;
-                Ok(Directive::Byte(vals))
-            }
-            ".space" | ".skip" => {
-                let size = self.parse_number()? as u32;
+            ".word" | ".long" | ".4byte" | ".int" => Ok(Directive::Word(self.parse_expr_list()?)),
+            ".short" | ".hword" | ".2byte" => Ok(Directive::Short(self.parse_expr_list()?)),
+            ".byte" => Ok(Directive::Byte(self.parse_expr_list()?)),
+            ".quad" | ".8byte" => Ok(Directive::Quad(self.parse_expr_list()?)),
+            ".space" | ".skip" | ".zero" => {
+                let size = self.parse_number()?;
+                let size = u32::try_from(size).map_err(|_| {
+                    AsmError::new(line, format!("{name} size must be non-negative"))
+                })?;
                 let fill = if self.eat(&TokenKind::Comma) {
-                    self.parse_number()? as u8
+                    self.parse_byte_value(&format!("{name} fill"))?
                 } else {
                     0
                 };
                 Ok(Directive::Space(size, fill))
             }
-            ".ascii" => {
-                let s = self.parse_string()?;
-                Ok(Directive::Ascii(s))
+            ".fill" => {
+                let count = self.parse_number()?;
+                let count = u32::try_from(count)
+                    .map_err(|_| AsmError::new(line, ".fill count must be non-negative"))?;
+                let mut size = 1;
+                let mut value = 0;
+                if self.eat(&TokenKind::Comma) {
+                    let raw = self.parse_number()?;
+                    // LLVM clamps sizes above 8 to 8.
+                    size = u32::try_from(raw)
+                        .map_err(|_| AsmError::new(line, ".fill size must be non-negative"))?
+                        .min(8);
+                    if self.eat(&TokenKind::Comma) {
+                        value = self.parse_number()?;
+                    }
+                }
+                Ok(Directive::Fill { count, size, value })
             }
-            ".asciz" | ".string" => {
-                let s = self.parse_string()?;
-                Ok(Directive::Asciz(s))
+            ".ascii" | ".asciz" | ".string" => {
+                let terminate = name != ".ascii";
+                let mut bytes = Vec::new();
+                loop {
+                    bytes.extend(self.parse_string()?);
+                    if terminate {
+                        bytes.push(0);
+                    }
+                    if !self.eat(&TokenKind::Comma) {
+                        break;
+                    }
+                }
+                Ok(Directive::Bytes(bytes))
             }
-            ".thumb" => Ok(Directive::Thumb),
+            ".thumb" | ".code16" | ".force_thumb" => Ok(Directive::Thumb),
             ".arm" | ".code32" => Ok(Directive::Arm),
+            ".code" => match self.parse_number()? {
+                16 => Ok(Directive::Thumb),
+                32 => Ok(Directive::Arm),
+                _ => Err(AsmError::new(line, ".code expects 16 or 32")),
+            },
             ".syntax" => {
                 let syntax = self.parse_ident()?;
                 if syntax.eq_ignore_ascii_case("unified") {
-                    Ok(Directive::SyntaxUnified)
+                    Ok(Directive::Ignored)
                 } else {
-                    Err(AsmError::new(
-                        self.line(),
-                        "only .syntax unified is supported",
-                    ))
+                    Err(AsmError::new(line, "only .syntax unified is supported"))
                 }
             }
             ".equ" | ".set" => {
                 let name = self.parse_ident()?;
                 self.expect(&TokenKind::Comma)?;
                 let val = self.parse_full_expr()?;
+                self.define_symbol(&name, &val);
                 Ok(Directive::Equ(name, val))
             }
-            ".type" => {
-                let name = self.parse_ident()?;
-                self.expect(&TokenKind::Comma)?;
-                let ty = self.parse_ident()?;
-                Ok(Directive::Type(name, ty))
-            }
-            ".fpu" => {
-                // .fpu names can contain hyphens (e.g. vfpv3-d16), so consume all tokens
-                let mut name = String::new();
-                while !self.at_end_of_statement() {
-                    let tok = self.advance();
-                    match &tok.kind {
-                        TokenKind::Ident(s) => name.push_str(s),
-                        TokenKind::Minus => name.push('-'),
-                        TokenKind::Number(n) => name.push_str(&n.to_string()),
-                        _ => break,
-                    }
-                }
-                Ok(Directive::Fpu(name))
-            }
             ".pool" | ".ltorg" => Ok(Directive::Pool),
-            ".thumb_func" | ".fnstart" | ".fnend" | ".cantunwind" | ".size" | ".ident"
-            | ".file" => {
-                // Skip to end of line (ignore these directives)
-                while !self.at_end_of_statement() {
-                    self.advance();
+            ".end" => {
+                self.ended = true;
+                Ok(Directive::Ignored)
+            }
+            // Directives that only affect symbol attributes, debug/unwind
+            // information or object-file metadata, none of which is part of
+            // the raw output.
+            ".type" | ".size" | ".thumb_func" | ".fnstart" | ".fnend" | ".cantunwind"
+            | ".personality" | ".personalityindex" | ".handlerdata" | ".save" | ".vsave"
+            | ".setfp" | ".pad" | ".movsp" | ".unwind_raw" | ".ident" | ".file" | ".loc"
+            | ".local" | ".hidden" | ".protected" | ".internal" | ".extern" | ".fpu" | ".cpu"
+            | ".arch" | ".arch_extension" | ".object_arch" | ".eabi_attribute" | ".addrsig"
+            | ".addrsig_sym" => {
+                self.skip_to_end_of_statement();
+                Ok(Directive::Ignored)
+            }
+            _ if name.starts_with(".cfi_") => {
+                self.skip_to_end_of_statement();
+                Ok(Directive::Ignored)
+            }
+            _ => Err(AsmError::new(line, format!("unknown directive `{name}`"))),
+        }
+    }
+
+    fn skip_to_end_of_statement(&mut self) {
+        while !self.at_end_of_statement() {
+            self.advance();
+        }
+    }
+
+    /// A section name: a string, or the source text up to the next comma
+    /// (names such as `.note.GNU-stack` contain characters that are not part
+    /// of an identifier).
+    fn parse_section_name(&mut self) -> Result<String, AsmError> {
+        if let TokenKind::StringLit(bytes) = self.peek_kind().clone() {
+            self.advance();
+            return Ok(String::from_utf8_lossy(&bytes).into_owned());
+        }
+        let mut name = String::new();
+        while !self.at_end_of_statement() && !matches!(self.peek_kind(), TokenKind::Comma) {
+            match self.advance().kind.clone() {
+                TokenKind::Ident(s) => name.push_str(&s),
+                TokenKind::Number(n) => name.push_str(&n.to_string()),
+                TokenKind::Minus => name.push('-'),
+                other => {
+                    return Err(AsmError::new(
+                        self.line(),
+                        format!("unexpected {other:?} in section name"),
+                    ));
                 }
-                Ok(Directive::SyntaxUnified) // no-op placeholder
+            }
+        }
+        if name.is_empty() {
+            return Err(AsmError::new(self.line(), "expected section name"));
+        }
+        Ok(name)
+    }
+
+    /// A constant that must fit in a byte (signed or unsigned).
+    fn parse_byte_value(&mut self, what: &str) -> Result<u8, AsmError> {
+        let line = self.line();
+        let value = self.parse_number()?;
+        if !(-128..=255).contains(&value) {
+            return Err(AsmError::new(
+                line,
+                format!("{what} value {value} does not fit in a byte"),
+            ));
+        }
+        Ok(value as u8)
+    }
+
+    /// Record a symbol assignment.  A constant value can be substituted into
+    /// later expressions; a non-constant one hides any earlier constant.
+    fn define_symbol(&mut self, name: &str, value: &Expr) {
+        match value {
+            Expr::Num(n) => {
+                self.consts.insert(name.to_string(), *n);
             }
             _ => {
-                // Skip unknown directives
-                while !self.at_end_of_statement() {
-                    self.advance();
-                }
-                Ok(Directive::SyntaxUnified) // no-op placeholder
+                self.consts.remove(name);
             }
         }
     }
@@ -763,7 +959,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_string(&mut self) -> Result<String, AsmError> {
+    fn parse_string(&mut self) -> Result<Vec<u8>, AsmError> {
         match self.advance().kind.clone() {
             TokenKind::StringLit(s) => Ok(s),
             _ => Err(AsmError::new(self.line(), "expected string literal")),
@@ -778,53 +974,73 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Parse a full expression that may contain symbols, arithmetic, and parens.
-    /// Grammar: expr = term (('+' | '-') term)*
+    /// Parse an expression with LLVM's GNU-style precedence, lowest first:
+    /// `||`; `&&`; comparisons; `+ -`; `& | ^`; `* / % << >>`; unary
+    /// `- + ~ !`.  Constant subexpressions are folded, and symbols defined
+    /// earlier as constants are substituted.
     fn parse_full_expr(&mut self) -> Result<Expr, AsmError> {
-        let mut left = self.parse_term()?;
+        self.parse_binary_level(0)
+    }
+
+    fn parse_binary_level(&mut self, level: usize) -> Result<Expr, AsmError> {
+        const LEVELS: usize = 6;
+        if level == LEVELS {
+            return self.parse_unary();
+        }
+        let mut left = self.parse_binary_level(level + 1)?;
         loop {
-            if self.eat(&TokenKind::Plus) {
-                let right = self.parse_term()?;
-                left = Expr::Add(Box::new(left), Box::new(right));
-            } else if self.eat(&TokenKind::Minus) {
-                let right = self.parse_term()?;
-                left = Expr::Sub(Box::new(left), Box::new(right));
-            } else {
-                break;
-            }
+            let op = match (level, self.peek_kind()) {
+                (0, TokenKind::OrOr) => BinaryOp::LogicalOr,
+                (1, TokenKind::AndAnd) => BinaryOp::LogicalAnd,
+                (2, TokenKind::EqEq) => BinaryOp::Eq,
+                (2, TokenKind::NotEq) => BinaryOp::Ne,
+                (2, TokenKind::Lt) => BinaryOp::Lt,
+                (2, TokenKind::Gt) => BinaryOp::Gt,
+                (2, TokenKind::Le) => BinaryOp::Le,
+                (2, TokenKind::Ge) => BinaryOp::Ge,
+                (3, TokenKind::Plus) => BinaryOp::Add,
+                (3, TokenKind::Minus) => BinaryOp::Sub,
+                (4, TokenKind::Amp) => BinaryOp::And,
+                (4, TokenKind::Pipe) => BinaryOp::Or,
+                (4, TokenKind::Caret) => BinaryOp::Xor,
+                (5, TokenKind::Star) => BinaryOp::Mul,
+                (5, TokenKind::Slash) => BinaryOp::Div,
+                (5, TokenKind::Percent) => BinaryOp::Mod,
+                (5, TokenKind::ShiftLeft) => BinaryOp::Shl,
+                (5, TokenKind::ShiftRight) => BinaryOp::Shr,
+                _ => break,
+            };
+            let line = self.line();
+            self.advance();
+            let right = self.parse_binary_level(level + 1)?;
+            left = match (&left, &right) {
+                (Expr::Num(a), Expr::Num(b)) => Expr::Num(
+                    op.apply(*a, *b)
+                        .map_err(|message| AsmError::new(line, message))?,
+                ),
+                _ => Expr::Binary(op, Box::new(left), Box::new(right)),
+            };
         }
         Ok(left)
     }
 
-    /// term = unary (('*' | '/') unary)*
-    fn parse_term(&mut self) -> Result<Expr, AsmError> {
-        let mut left = self.parse_unary()?;
-        loop {
-            if self.eat(&TokenKind::Star) {
-                let right = self.parse_unary()?;
-                left = Expr::Mul(Box::new(left), Box::new(right));
-            } else if self.eat(&TokenKind::Slash) {
-                let right = self.parse_unary()?;
-                left = Expr::Div(Box::new(left), Box::new(right));
-            } else {
-                break;
-            }
-        }
-        Ok(left)
-    }
-
-    /// unary = '-' unary | '+' unary | atom
     fn parse_unary(&mut self) -> Result<Expr, AsmError> {
-        if self.eat(&TokenKind::Minus) {
-            let inner = self.parse_unary()?;
-            match inner {
-                Expr::Num(n) => Ok(Expr::Num(-n)),
-                _ => Ok(Expr::Sub(Box::new(Expr::Num(0)), Box::new(inner))),
+        let op = match self.peek_kind() {
+            TokenKind::Minus => UnaryOp::Neg,
+            TokenKind::Tilde => UnaryOp::Not,
+            TokenKind::Bang => UnaryOp::LogicalNot,
+            TokenKind::Plus => {
+                self.advance();
+                return self.parse_unary();
             }
-        } else {
-            self.eat(&TokenKind::Plus);
-            self.parse_atom()
-        }
+            _ => return self.parse_atom(),
+        };
+        self.advance();
+        let inner = self.parse_unary()?;
+        Ok(match inner {
+            Expr::Num(n) => Expr::Num(op.apply(n)),
+            _ => Expr::Unary(op, Box::new(inner)),
+        })
     }
 
     /// atom = Number | Ident | '(' expr ')'
@@ -844,12 +1060,12 @@ impl<'a> Parser<'a> {
                     ..
                 }) = self.tokens.get(self.pos + 1)
                     && (dir == "f" || dir == "b")
-                    && n >= 0
+                    && let Ok(number) = u32::try_from(n)
                 {
                     let is_forward = dir == "f";
                     self.advance(); // number
                     self.advance(); // f/b
-                    return Ok(Expr::LocalLabel(n as u32, is_forward));
+                    return Ok(Expr::LocalLabel(number, is_forward));
                 }
                 self.advance();
                 Ok(Expr::Num(n))
@@ -857,7 +1073,10 @@ impl<'a> Parser<'a> {
             TokenKind::Ident(ref s) => {
                 let s = s.clone();
                 self.advance();
-                Ok(Expr::Symbol(s))
+                Ok(match self.consts.get(&s) {
+                    Some(value) => Expr::Num(*value),
+                    None => Expr::Symbol(s),
+                })
             }
             other => Err(AsmError::new(
                 self.line(),

@@ -1,12 +1,10 @@
 //! Differential tests for the RISC-V backend against LLVM's integrated
-//! assembler.  The reference bytes are produced with `rustc`/`rust-lld`/
-//! `rust-objcopy`; no GNU binutils are required.  Missing targets or tools
-//! fail the suite with installation instructions rather than skipping it.
+//! assembler; see `common` for how the reference bytes are produced.
+
+mod common;
 
 use any_assembler::{AsmConfig, RiscVTarget, Xlen, assemble};
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::OnceLock;
+use common::{LlvmTarget, llvm_bytes, remap_text_section};
 
 fn target(march: &str) -> RiscVTarget {
     RiscVTarget::from_march(march).unwrap_or_else(|e| panic!("bad march {march}: {e}"))
@@ -16,145 +14,18 @@ fn config(march: &str, base: u64) -> AsmConfig {
     AsmConfig::riscv(target(march)).with_base_address(base)
 }
 
-fn run(cmd: &mut Command) -> Vec<u8> {
-    let output = cmd.output().expect("failed to spawn tool");
-    if !output.status.success() {
-        panic!(
-            "tool failed: {cmd:?}\nstdout:\n{}\nstderr:\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
+fn llvm_target(march: &str) -> LlvmTarget {
+    let rv64 = march.starts_with("rv64");
+    LlvmTarget {
+        rust_target: if rv64 {
+            "riscv64imac-unknown-none-elf"
+        } else {
+            "riscv32imac-unknown-none-elf"
+        },
+        target_cpu: None,
+        emulation: if rv64 { "elf64lriscv" } else { "elf32lriscv" },
+        rustc_text_base: 0x10_0000,
     }
-    output.stdout
-}
-
-#[derive(Debug)]
-struct LlvmEnv {
-    rustc: String,
-    toolchain_sysroot: PathBuf,
-    requested_sysroot: Option<PathBuf>,
-    local_sysroot: PathBuf,
-    lld: PathBuf,
-    objcopy: PathBuf,
-}
-
-fn llvm_env() -> &'static LlvmEnv {
-    static ENV: OnceLock<LlvmEnv> = OnceLock::new();
-    ENV.get_or_init(|| {
-        let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
-        let manifest = std::env::var("CARGO_MANIFEST_DIR").ok();
-        let local_sysroot = manifest
-            .as_deref()
-            .map(|manifest| Path::new(manifest).join(".tmp/rust-target/sysroot"))
-            .unwrap_or_default();
-        let requested_sysroot = std::env::var("RUST_SYSROOT").ok().map(PathBuf::from);
-
-        let toolchain_sysroot = Command::new(&rustc)
-            .arg("--print")
-            .arg("sysroot")
-            .output()
-            .ok()
-            .filter(|output| output.status.success())
-            .map(|output| PathBuf::from(String::from_utf8_lossy(&output.stdout).trim()));
-        let Some(toolchain_sysroot) = toolchain_sysroot else {
-            panic!(
-                "RISC-V LLVM reference tests require a working `{rustc}`. \
-                 Install a Rust toolchain or set RUSTC."
-            );
-        };
-        let host = Command::new(&rustc)
-            .arg("-vV")
-            .output()
-            .ok()
-            .filter(|output| output.status.success())
-            .and_then(|output| {
-                String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .find_map(|line| line.strip_prefix("host: ").map(str::to_string))
-            });
-        let Some(host) = host else {
-            panic!("could not determine the host triple from `{rustc} -vV`");
-        };
-        let bin = toolchain_sysroot
-            .join("lib")
-            .join("rustlib")
-            .join(host)
-            .join("bin");
-        let lld = bin.join("rust-lld");
-        let objcopy = bin.join("rust-objcopy");
-        if !lld.is_file() || !objcopy.is_file() {
-            panic!(
-                "RISC-V LLVM reference tests require rust-lld and rust-objcopy under {}. \
-                 Install them with `rustup component add llvm-tools-preview`.",
-                bin.display(),
-            );
-        }
-        LlvmEnv {
-            rustc,
-            toolchain_sysroot,
-            requested_sysroot,
-            local_sysroot,
-            lld,
-            objcopy,
-        }
-    })
-}
-
-fn llvm_target(march: &str) -> &'static str {
-    if march.starts_with("rv64") {
-        "riscv64imac-unknown-none-elf"
-    } else {
-        "riscv32imac-unknown-none-elf"
-    }
-}
-
-fn target_available(sysroot: &Path, march: &str) -> bool {
-    let target = llvm_target(march);
-    let lib = sysroot.join("lib").join("rustlib").join(target).join("lib");
-    lib.read_dir().is_ok_and(|entries| {
-        entries
-            .filter_map(Result::ok)
-            .any(|entry| entry.file_name().to_string_lossy().starts_with("libcore"))
-    })
-}
-
-fn target_sysroot<'a>(env: &'a LlvmEnv, march: &str) -> Option<&'a Path> {
-    if let Some(requested) = &env.requested_sysroot
-        && target_available(requested, march)
-    {
-        return Some(requested);
-    }
-    if target_available(&env.local_sysroot, march) {
-        return Some(&env.local_sysroot);
-    }
-    if target_available(&env.toolchain_sysroot, march) {
-        return Some(&env.toolchain_sysroot);
-    }
-    None
-}
-
-/// Verify the requested target is installed.  Reference tests must not pass
-/// silently when their oracle is unavailable, so this fails with an actionable
-/// message instead of skipping.
-fn require_llvm(march: &str) {
-    let env = llvm_env();
-    if target_sysroot(env, march).is_some() {
-        return;
-    }
-    let target = llvm_target(march);
-    let searched = env
-        .requested_sysroot
-        .iter()
-        .chain(std::iter::once(&env.local_sysroot))
-        .chain(std::iter::once(&env.toolchain_sysroot))
-        .map(|path| path.display().to_string())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let message = format!(
-        "RISC-V LLVM differential test for {target}: target libcore not found in {searched} \
-         (set RUST_SYSROOT or run `rustup target add {target}`)"
-    );
-    panic!("{message}");
 }
 
 fn is_instruction_line(line: &str) -> bool {
@@ -174,133 +45,40 @@ fn is_instruction_line(line: &str) -> bool {
 }
 
 fn llvm_asm_source(source: &str, c_enabled: bool) -> String {
-    let remapped: Vec<String> = source
-        .lines()
-        .map(|line| {
-            if line.trim() == ".text" {
-                ".section .rvtest,\"ax\"".to_string()
-            } else {
-                line.to_string()
-            }
-        })
-        .collect();
+    let remapped = remap_text_section(source);
     if !c_enabled {
-        let mut result = String::from(".option norvc\n");
-        result.push_str(&remapped.join("\n"));
-        return result;
+        return format!(".option norvc\n{remapped}");
     }
 
     // `rv32imac`/`rv64imac` make LLVM compress ordinary instructions.  Disable
     // compression around every explicit non-`c.*` instruction so only the
     // mnemonics under test determine the width.
     let mut result = String::from(".option rvc\n");
-    for line in remapped {
-        if is_instruction_line(&line) && !line.trim().starts_with("c.") {
+    for line in remapped.lines() {
+        if is_instruction_line(line) && !line.trim().starts_with("c.") {
             result.push_str(".option norvc\n");
-            result.push_str(&line);
+            result.push_str(line);
             result.push('\n');
             result.push_str(".option rvc\n");
         } else {
-            result.push_str(&line);
+            result.push_str(line);
             result.push('\n');
         }
     }
     result
 }
 
-/// Assemble with rustc's LLVM integrated assembler, optionally link, and return
-/// raw `.rvtest` bytes.
-fn llvm_bytes(
-    source: &str,
-    march: &str,
-    link_base: Option<u64>,
-    section_bases: &[(&str, u64)],
-) -> Vec<u8> {
-    let env = llvm_env();
-    let sysroot = target_sysroot(env, march).expect("target sysroot checked before comparison");
-    let dir = tempfile::tempdir().expect("tempdir");
-    let obj = dir.path().join("input.o");
-    let elf = dir.path().join("input.elf");
-    let bin = dir.path().join("input.bin");
-    let rs = dir.path().join("input.rs");
+/// LLVM's bytes for `source`, with `.text` linked at `base`.
+fn reference_bytes(source: &str, march: &str, base: u64, section_bases: &[(&str, u64)]) -> Vec<u8> {
     let c_enabled = target(march)
         .extensions
         .contains(any_assembler::Extensions::C);
-    let asm_source = llvm_asm_source(source, c_enabled);
-    let rust_source = format!(
-        r##"#![no_std]
-#![no_main]
-use core::arch::global_asm;
-global_asm!(r#".section .rvtest,"ax"
-{asm_source}
-"#);
-#[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
-"##
-    );
-    std::fs::write(&rs, rust_source).unwrap();
-
-    let mut rustc = Command::new(&env.rustc);
-    rustc.args([
-        "--target",
-        llvm_target(march),
-        "--sysroot",
-        sysroot.to_str().unwrap(),
-        "--emit=obj",
-        "-C",
-        "panic=abort",
-        "-o",
-        obj.to_str().unwrap(),
-        rs.to_str().unwrap(),
-    ]);
-    run(&mut rustc);
-
-    let input = if let Some(base) = link_base {
-        let emulation = if llvm_target(march).starts_with("riscv64") {
-            "elf64lriscv"
-        } else {
-            "elf32lriscv"
-        };
-        let mut ld_cmd = Command::new(&env.lld);
-        ld_cmd.args([
-            "-flavor",
-            "gnu",
-            "-m",
-            emulation,
-            "-e",
-            "0",
-            "--no-relax",
-            "--image-base=0",
-            "--section-start=.text=0x100000",
-            &format!("--section-start=.rvtest=0x{base:x}"),
-            "-o",
-            elf.to_str().unwrap(),
-            obj.to_str().unwrap(),
-        ]);
-        for (name, address) in section_bases {
-            ld_cmd.arg(format!("--section-start={name}=0x{address:x}"));
-        }
-        run(&mut ld_cmd);
-        elf
-    } else {
-        obj
-    };
-
-    let mut objcopy = Command::new(&env.objcopy);
-    objcopy.args([
-        "-O",
-        "binary",
-        "-j",
-        ".rvtest",
-        input.to_str().unwrap(),
-        bin.to_str().unwrap(),
-    ]);
-    objcopy.env(
-        "LD_LIBRARY_PATH",
-        env.toolchain_sysroot.join("lib").to_str().unwrap(),
-    );
-    run(&mut objcopy);
-    std::fs::read(&bin).unwrap_or_default()
+    llvm_bytes(
+        &llvm_asm_source(source, c_enabled),
+        &llvm_target(march),
+        base,
+        section_bases,
+    )
 }
 
 /// Compare against LLVM with `.text` at address 0.
@@ -313,8 +91,7 @@ fn check_raw(source: &str, march: &str) {
 }
 
 fn check_linked(source: &str, march: &str, base: u64, section_bases: &[(&str, u64)]) {
-    require_llvm(march);
-    let expected = llvm_bytes(source, march, Some(base), section_bases);
+    let expected = reference_bytes(source, march, base, section_bases);
     let mut cfg = config(march, base);
     for (name, address) in section_bases {
         cfg = cfg.with_section_base(*name, *address);
@@ -1119,10 +896,9 @@ fn cj_offset_sweep(mnemonic: &str) -> (String, Vec<(i32, usize)>) {
 }
 
 fn check_cj_offset_sweep(mnemonic: &str, march: &str) {
-    require_llvm(march);
     let (source, starts) = cj_offset_sweep(mnemonic);
     let base = 0x8000_0000;
-    let expected = llvm_bytes(&source, march, Some(base), &[]);
+    let expected = reference_bytes(&source, march, base, &[]);
     let output = assemble(&source, &config(march, base)).unwrap();
     assert_eq!(
         output.text_bytes().len(),

@@ -31,10 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install ARM cross-assembler
-        run: sudo apt-get update && sudo apt-get install -y binutils-arm-none-eabi
-      - name: Install RISC-V Rust targets
+      # The reference tests assemble with rustc's LLVM and link with rust-lld.
+      - name: Install reference Rust targets
         run: |
-          rustup target add riscv32imac-unknown-none-elf riscv64imac-unknown-none-elf
+          rustup target add \
+            thumbv7em-none-eabi armv7a-none-eabi armv7r-none-eabi \
+            riscv32imac-unknown-none-elf riscv64imac-unknown-none-elf
           rustup component add llvm-tools-preview
       - run: cargo test
