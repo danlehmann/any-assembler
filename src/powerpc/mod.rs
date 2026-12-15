@@ -29,7 +29,8 @@
 //!   `@plt`, `@tls*` modifiers are errors where LLVM would emit a relocation.
 //! - Embedded cores (`440`, `450`, `a2`, `e500*`, `e5500`) and their
 //!   instructions (SPE, BookE `tlbsx`...) are not supported, nor are the
-//!   dense-math (`dmxx*`, `dmxv*`) and `xxaes*` instructions and `pmdmxv*`.
+//!   `xxaes*` instructions and the prefixed dense-math `pmdmxv*` and
+//!   `xxssumudmcext` forms (the 32-bit `dmxx*`/`dmxv*` ones are supported).
 //! - A few odd operand ranges of `dquai`/`dquaiq` differ.
 //! - LLVM's assembler does not gate instructions by CPU, so neither does this
 //!   one: the CPU is accepted and validated but does not change the output.

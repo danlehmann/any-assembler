@@ -53,19 +53,15 @@ def spec_fields(op):
     return segs, int(lo), int(hi), int(step), kind.rstrip("c"), bias, default
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("tables", nargs="+")
-    ap.add_argument("--corpus", required=True)
-    args = ap.parse_args()
-
+def annotate(table_paths, corpus_path):
+    """Rewrite the table files in place with `c` flags and defaults."""
     samples = {}
-    for line in open(args.corpus):
+    for line in open(corpus_path):
         line = line.strip()
         if line:
             samples.setdefault(split_operands(line)[0], line)
 
-    tables = {p: parse_table(p) for p in args.tables}
+    tables = {p: parse_table(p) for p in table_paths}
     queries = []  # (table path, row, operand index, kind, line)
 
     def syntactic(row):
@@ -145,6 +141,14 @@ def main():
                 new.append(text)
             row["ops"] = new
         write_table(path, rows)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("tables", nargs="+")
+    ap.add_argument("--corpus", required=True)
+    args = ap.parse_args()
+    annotate(args.tables, args.corpus)
 
 
 if __name__ == "__main__":

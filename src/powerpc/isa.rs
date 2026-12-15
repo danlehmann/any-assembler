@@ -3,11 +3,13 @@
 //! `table.txt` lists the instructions that have a plain field layout: the
 //! mnemonic, the opcode word with all operand bits clear, the number of
 //! required operands and, per operand, the bit segments it occupies, its
-//! accepted range and its step.  It was derived from LLVM's own
-//! disassembler and assembler: the disassembler was swept over the opcode
-//! space to find the mnemonics, flipping instruction bits showed which bits
-//! each operand occupies, and the assembler was probed for the accepted range
-//! and step of every operand.  `table_prefixed.txt` has the 8-byte Power10
+//! accepted range and its step, a flag for condition register names and the
+//! value of an operand left out.  It was derived from LLVM's own
+//! disassembler and assembler (see `tools/ppc_table/README.md`, which also
+//! explains every column): the disassembler was swept over the opcode space
+//! to find the mnemonics, flipping instruction bits showed which bits each
+//! operand occupies, and the assembler was probed for the accepted range and
+//! step of every operand.  `table_prefixed.txt` has the 8-byte Power10
 //! prefixed instructions (64-bit opcodes) and `table_extra.txt` hand-written
 //! entries in the same format; later files override earlier ones.
 

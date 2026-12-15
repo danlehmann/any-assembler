@@ -113,15 +113,16 @@ def disassemble(words, triple="powerpc64le-unknown-linux-gnu", cpu="future"):
         shutil.rmtree(d, ignore_errors=True)
 
 
-def disassemble_prefixed(pairs, triple="powerpc64le-unknown-linux-gnu", cpu="future"):
-    """Disassemble (prefix, suffix) word pairs as 8-byte instructions."""
+def disassemble_prefixed(pairs, triple="powerpc64le-unknown-linux-gnu", cpu="pwr10"):
+    """Disassemble (prefix, suffix) word pairs.  Returns, per pair, the text
+    of the 8-byte instruction they form, or None when they do not form one
+    (llvm-objdump then shows two 4-byte instructions or `<unknown>`)."""
     d = tempfile.mkdtemp()
     try:
+        flat = [w for pair in pairs for w in pair]
         mod = 'target triple = "%s"\n' % triple
-        for i in range(0, len(pairs), 8):
-            mod += 'module asm ".long %s"\n' % ",".join(
-                "0x%08x,0x%08x" % p for p in pairs[i:i + 8]
-            )
+        for i in range(0, len(flat), 16):
+            mod += 'module asm ".long %s"\n' % ",".join("0x%08x" % w for w in flat[i:i + 16])
         open(d + "/t.ll", "w").write(mod)
         r = _run(["llc", "-filetype=obj", "-mtriple=" + triple, "-mcpu=" + cpu, "-o", d + "/t.o", d + "/t.ll"])
         if r.returncode:
@@ -129,10 +130,9 @@ def disassemble_prefixed(pairs, triple="powerpc64le-unknown-linux-gnu", cpu="fut
         out = _run(["llvm-objdump", "-d", "--mcpu=" + cpu, d + "/t.o"]).stdout
         result = [None] * len(pairs)
         for line in out.split("\n"):
-            m = re.match(r"\s*([0-9a-f]+):\s+(?:[0-9a-f]{2} ){8}\s*(.*)$", line)
-            if m:
-                text = m.group(2).strip()
-                result[int(m.group(1), 16) // 8] = None if text.startswith("<unknown>") else text
+            m = re.match(r"\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$", line)
+            if m and len(m.group(2).split()) == 8:
+                result[int(m.group(1), 16) // 8] = m.group(3).strip()
         return result
     finally:
         shutil.rmtree(d, ignore_errors=True)
