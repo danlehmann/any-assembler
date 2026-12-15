@@ -257,7 +257,31 @@ pub fn assemble(
     target: RiscVTarget,
     config: &AsmConfig,
 ) -> Result<AsmOutput, AsmError> {
+    // Like LLVM, branches whose target is out of range are relaxed to longer
+    // sequences; each relaxation redoes the layout until it is stable.
+    let mut relax = HashMap::new();
+    loop {
+        match assemble_with_relaxation(statements, target, config, &relax)? {
+            Emitted::Done(output) => return Ok(output),
+            Emitted::Relax(index) => *relax.entry(index).or_insert(0) += 1,
+        }
+    }
+}
+
+enum Emitted<T> {
+    Done(T),
+    /// The branch at this statement index must be relaxed one more level.
+    Relax(usize),
+}
+
+fn assemble_with_relaxation(
+    statements: &[Statement],
+    target: RiscVTarget,
+    config: &AsmConfig,
+    relax: &HashMap<usize, u8>,
+) -> Result<Emitted<AsmOutput>, AsmError> {
     let mut layout = Layout::new(target, config)?;
+    layout.relax = relax.clone();
 
     // `.equ`/`.set` names form one assembler-wide constant namespace.  Keep
     // every definition with its statement order so a use sees the definition
@@ -307,7 +331,11 @@ pub fn assemble(
     let labels = layout.labels.clone();
     let globals = layout.globals.clone();
 
-    let output_sections = emit_pass(statements, &layout, target, &instruction_sizes, sections)?;
+    let output_sections =
+        match emit_pass(statements, &layout, target, &instruction_sizes, sections)? {
+            Emitted::Done(sections) => sections,
+            Emitted::Relax(index) => return Ok(Emitted::Relax(index)),
+        };
 
     let symbols = symbol_order
         .into_iter()
@@ -322,10 +350,10 @@ pub fn assemble(
         })
         .collect();
 
-    Ok(AsmOutput {
+    Ok(Emitted::Done(AsmOutput {
         sections: output_sections,
         symbols,
-    })
+    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -376,6 +404,10 @@ struct Layout {
     /// only need 2-byte alignment.
     c_available: bool,
     options: OptionState,
+    /// Branches (by statement index) that LLVM-style relaxation expanded:
+    /// level 1 is the 32-bit form (or an inverted branch over a `jal` for a
+    /// 32-bit branch), level 2 an inverted compressed branch over a `jal`.
+    relax: HashMap<usize, u8>,
 }
 
 /// Extension state controlled by `.option`, tracked identically by the
@@ -494,6 +526,7 @@ impl Layout {
             symbol_order: Vec::new(),
             c_available: target.extensions.has_compressed(),
             options: OptionState::new(target),
+            relax: HashMap::new(),
         })
     }
 
@@ -968,6 +1001,7 @@ fn eval_expr(
                 }
                 BinaryOp::And => Ok(((lhs as u64) & (rhs as u64)) as i64 as i128),
                 BinaryOp::Or => Ok(((lhs as u64) | (rhs as u64)) as i64 as i128),
+                BinaryOp::OrNot => Ok(((lhs as u64) | !(rhs as u64)) as i64 as i128),
                 BinaryOp::Xor => Ok(((lhs as u64) ^ (rhs as u64)) as i64 as i128),
                 BinaryOp::Eq => Ok(if (lhs as i64) == (rhs as i64) { -1 } else { 0 }),
                 BinaryOp::Ne => Ok(if (lhs as i64) != (rhs as i64) { -1 } else { 0 }),
@@ -1172,7 +1206,7 @@ fn eval_pcrel_lo(
         return Ok(low_part(record.target - record.pc as i128));
     }
 
-    // GNU `as` requires `%pcrel_lo` to name the label attached to the matching
+    // LLVM requires `%pcrel_lo` to name the label attached to the matching
     // AUIPC.  Be slightly more forgiving and also accept the target symbol
     // itself, which is a common hand-written idiom.
     if let Some(last) = ctx.last_pcrel.and_then(|map| map.get(&ctx.section))
@@ -1215,6 +1249,15 @@ fn instruction_size(
     line: usize,
     column: usize,
 ) -> Result<u64, AsmError> {
+    if let Some(level) = layout.relax.get(&order) {
+        match instruction.mnemonic.as_str() {
+            "beq" | "bne" | "blt" | "bge" | "bltu" | "bgeu" | "beqz" | "bnez" | "blez" | "bgez"
+            | "bltz" | "bgtz" | "bgt" | "ble" | "bgtu" | "bleu" => return Ok(2 * INSN_SIZE),
+            "c.beqz" | "c.bnez" if *level >= 2 => return Ok(C_INSN_SIZE + INSN_SIZE),
+            "c.beqz" | "c.bnez" | "c.j" | "c.jal" => return Ok(INSN_SIZE),
+            _ => {}
+        }
+    }
     if is_compressed_mnemonic(&instruction.mnemonic) {
         if !layout.options.c_enabled() {
             return Err(AsmError::at(
@@ -1369,8 +1412,8 @@ fn check_li_range(value: i128, xlen: Xlen, line: usize, column: usize) -> Result
 fn normalize_constant(value: i128, xlen: Xlen) -> i64 {
     match xlen {
         Xlen::X32 => {
-            // GNU `as` treats a literal that fits in 32 bits as a signed
-            // RV32 value, but leaves wider literals as 64-bit constants.
+            // As in LLVM, a literal that fits in 32 bits is a signed RV32
+            // value; wider literals are rejected before this point.
             if (-(1i128 << 31)..=(u32::MAX as i128)).contains(&value) {
                 (value as u32) as i32 as i64
             } else {
@@ -1381,57 +1424,165 @@ fn normalize_constant(value: i128, xlen: Xlen) -> i64 {
     }
 }
 
-fn is_sext_32(value: i64) -> bool {
-    (-0x8000_0000i64..=0x7fff_ffff).contains(&value)
-}
-
 fn sign_extend_12(value: i64) -> i64 {
     ((value & 0xfff) ^ 0x800) - 0x800
 }
 
-/// Expand a constant exactly like GNU `as`'s `load_const`.
-///
-/// `top_level` enables the `addi` shortcut for constants in the signed 12-bit
-/// range.  Both `li` and `la`/`lla` use it for constant operands.
-fn load_const_ops(reg: u8, value: i64, xlen: Xlen, top_level: bool) -> Vec<u32> {
-    if top_level && (-2048..=2047).contains(&value) {
-        return vec![enc_i(0x13, 0, reg, 0, value as i32)];
-    }
-    let mut ops = Vec::new();
-    load_const_inner(reg, value, xlen, &mut ops);
-    ops
+/// One step of a constant-materialization sequence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MatOp {
+    Lui(i64),
+    Addi(i64),
+    Addiw(i64),
+    Slli(u32),
+    Srli(u32),
+    Xori(i64),
 }
 
-fn load_const_inner(reg: u8, value: i64, xlen: Xlen, ops: &mut Vec<u32>) {
-    let lower = sign_extend_12(value);
-    let upper = value.wrapping_sub(lower);
+/// Expand a constant exactly like LLVM's `RISCVMatInt::generateInstSeq`
+/// (without the Zba/Zbb/Zbs forms, which this backend does not support).
+/// Both `li` and `la`/`lla` of a constant use it.
+fn load_const_ops(reg: u8, value: i64, xlen: Xlen, _top_level: bool) -> Vec<u32> {
+    let value = match xlen {
+        Xlen::X32 => value as i32 as i64,
+        Xlen::X64 => value,
+    };
+    let rv64 = xlen == Xlen::X64;
+    let mut source = 0u8;
+    mat_sequence(value, rv64)
+        .into_iter()
+        .map(|op| {
+            let word = match op {
+                MatOp::Lui(imm) => (((imm as u32) & 0xfffff) << 12) | ((reg as u32) << 7) | 0x37,
+                MatOp::Addi(imm) => enc_i(0x13, 0, reg, source, imm as i32),
+                MatOp::Addiw(imm) => enc_i(0x1b, 0, reg, source, imm as i32),
+                MatOp::Slli(shift) => enc_i(0x13, 1, reg, source, shift as i32),
+                MatOp::Srli(shift) => enc_i(0x13, 5, reg, source, shift as i32),
+                MatOp::Xori(imm) => enc_i(0x13, 4, reg, source, imm as i32),
+            };
+            source = reg;
+            word
+        })
+        .collect()
+}
 
-    if xlen == Xlen::X64 && !is_sext_32(value) {
-        let mut shift = 12u32;
-        while shift < 63 && ((upper >> shift) & 1) == 0 {
-            shift += 1;
+fn is_int_bits(value: i64, bits: u32) -> bool {
+    let min = -(1i64 << (bits - 1));
+    let max = (1i64 << (bits - 1)) - 1;
+    (min..=max).contains(&value)
+}
+
+fn mat_impl(value: i64, rv64: bool, seq: &mut Vec<MatOp>) {
+    if is_int_bits(value, 32) {
+        let hi20 = ((value + 0x800) >> 12) & 0xfffff;
+        let lo12 = sign_extend_12(value);
+        if hi20 != 0 {
+            seq.push(MatOp::Lui(hi20));
         }
-        let shifted = upper >> shift;
-        load_const_inner(reg, shifted, xlen, ops);
-        ops.push(enc_i(0x13, 1, reg, reg, shift as i32));
-        if lower != 0 {
-            ops.push(enc_i(0x13, 0, reg, reg, lower as i32));
+        if lo12 != 0 || hi20 == 0 {
+            // ADDIW only where ADDI would not give the sign-extended
+            // 32-bit result.
+            let lui_result = (((hi20 << 12) as u32) as i32) as i64;
+            let needs_w = rv64 && hi20 != 0 && !is_int_bits(lui_result + lo12, 32);
+            seq.push(if needs_w {
+                MatOp::Addiw(lo12)
+            } else {
+                MatOp::Addi(lo12)
+            });
         }
         return;
     }
 
-    let hi_reg = if upper != 0 {
-        let upper_imm = ((upper as u32) >> 12) & 0xfffff;
-        ops.push(((upper_imm & 0xfffff) << 12) | ((reg as u32) << 7) | 0x37);
-        reg
-    } else {
-        0
-    };
-
-    if lower != 0 || hi_reg == 0 {
-        let opcode = if xlen == Xlen::X64 { 0x1b } else { 0x13 };
-        ops.push(enc_i(opcode, 0, reg, hi_reg, lower as i32));
+    // Process the constant from the least significant bits, emitting from
+    // the most significant: remove the low 12 bits, shift out trailing
+    // zeros, materialize the rest, then shift back and add.
+    let lo12 = sign_extend_12(value);
+    let mut rest = (value as u64).wrapping_sub(lo12 as u64) as i64;
+    let mut shift = 0u32;
+    if !is_int_bits(rest, 32) {
+        shift = (rest as u64).trailing_zeros();
+        rest >>= shift;
+        // Reduce the shift so the remainder can use LUI's zero low bits.
+        if shift > 12 && !is_int_bits(rest, 12) && is_int_bits(((rest as u64) << 12) as i64, 32) {
+            shift -= 12;
+            rest = ((rest as u64) << 12) as i64;
+        }
     }
+    mat_impl(rest, rv64, seq);
+    if shift != 0 {
+        seq.push(MatOp::Slli(shift));
+    }
+    if lo12 != 0 {
+        seq.push(MatOp::Addi(lo12));
+    }
+}
+
+fn mat_leading_zeros(value: i64, rv64: bool, best: &mut Vec<MatOp>) {
+    let leading = (value as u64).leading_zeros();
+    let fill = if leading == 0 {
+        0
+    } else {
+        u64::MAX >> (64 - leading)
+    };
+    // Shift the constant up and fill the vacated bits with ones, then with
+    // zeros; a final SRLI restores it.
+    let shifted = ((value as u64) << leading) | fill;
+    for candidate in [shifted, shifted & !fill] {
+        let mut seq = Vec::new();
+        mat_impl(candidate as i64, rv64, &mut seq);
+        if seq.len() + 1 < best.len() || best.is_empty() {
+            seq.push(MatOp::Srli(leading));
+            *best = seq;
+        }
+    }
+}
+
+fn mat_sequence(value: i64, rv64: bool) -> Vec<MatOp> {
+    let mut seq = Vec::new();
+    mat_impl(value, rv64, &mut seq);
+
+    // With non-zero low bits and trailing zeros, try materializing the
+    // shifted-down constant and restoring the zeros with a final SLLI.
+    if (value & 0xfff) != 0 && (value & 1) == 0 && seq.len() >= 2 {
+        let zeros = (value as u64).trailing_zeros();
+        let shifted = value >> zeros;
+        let compressible = is_int_bits(shifted, 6);
+        let mut candidate = Vec::new();
+        mat_impl(shifted, rv64, &mut candidate);
+        if candidate.len() + 1 < seq.len() || (compressible && candidate.len() + 1 == seq.len()) {
+            candidate.push(MatOp::Slli(zeros));
+            seq = candidate;
+        }
+    }
+    if seq.len() <= 2 {
+        return seq;
+    }
+
+    // Low 13 bits like 0x17ff: add 1 to reach 0x1800, subtract it at the end.
+    if (value & 0xfff) != 0 && (value & 0x1800) == 0x1000 {
+        let imm12 = -(0x800 - (value & 0xfff));
+        let adjusted = value.wrapping_sub(imm12);
+        let mut candidate = Vec::new();
+        mat_impl(adjusted, rv64, &mut candidate);
+        if candidate.len() + 1 < seq.len() {
+            candidate.push(MatOp::Addi(imm12));
+            seq = candidate;
+        }
+    }
+
+    if value > 0 && seq.len() > 2 {
+        mat_leading_zeros(value, rv64, &mut seq);
+    }
+
+    if value < 0 && seq.len() > 3 {
+        let mut candidate = Vec::new();
+        mat_leading_zeros(!value, rv64, &mut candidate);
+        if !candidate.is_empty() && candidate.len() + 1 < seq.len() {
+            candidate.push(MatOp::Xori(-1));
+            seq = candidate;
+        }
+    }
+    seq
 }
 
 // ---------------------------------------------------------------------------
@@ -1444,7 +1595,7 @@ fn emit_pass(
     target: RiscVTarget,
     instruction_sizes: &[u64],
     section_layouts: Vec<SectionLayout>,
-) -> Result<Vec<Section>, AsmError> {
+) -> Result<Emitted<Vec<Section>>, AsmError> {
     let mut sections: Vec<Section> = section_layouts
         .into_iter()
         .map(|section| Section {
@@ -1504,8 +1655,14 @@ fn emit_pass(
                     column: statement.column,
                     records: &mut records,
                     last_pcrel: &mut last_pcrel,
+                    relax_level: layout.relax.get(&index).copied().unwrap_or(0),
+                    relax_request: false,
                 };
-                let bytes = encoder.encode_bytes(instruction, address)?;
+                let bytes = match encoder.encode_bytes(instruction, address) {
+                    Ok(bytes) => bytes,
+                    Err(_) if encoder.relax_request => return Ok(Emitted::Relax(index)),
+                    Err(error) => return Err(error),
+                };
                 let actual_size = bytes.len() as u64;
                 if actual_size != instruction_sizes[index] {
                     return Err(AsmError::at(
@@ -1538,7 +1695,7 @@ fn emit_pass(
         }
     }
 
-    Ok(sections)
+    Ok(Emitted::Done(sections))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1780,6 +1937,10 @@ struct Encoder<'a> {
     column: usize,
     records: &'a mut HashMap<(usize, u64), PcrelRecord>,
     last_pcrel: &'a mut HashMap<usize, PcrelRecord>,
+    /// Relaxation level of this instruction (see `Layout::relax`).
+    relax_level: u8,
+    /// Set when a branch target is out of range and relaxation can help.
+    relax_request: bool,
 }
 
 impl Encoder<'_> {
@@ -1833,7 +1994,7 @@ impl Encoder<'_> {
     }
 
     fn require_extension(&self, extension: Extensions, name: &str) -> Result<(), AsmError> {
-        // Modern GNU/LLVM RISC-V targets imply Zicsr and Zifencei; keep the
+        // Modern RISC-V toolchains imply Zicsr and Zifencei; keep the
         // flags in `Extensions` for callers but do not require explicit
         // spelling in an ISA string.
         if extension == Extensions::ZICSR || extension == Extensions::ZIFENCEI {
@@ -1861,6 +2022,11 @@ impl Encoder<'_> {
     }
 
     fn encode_bytes(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u8>, AsmError> {
+        if self.relax_level > 0
+            && let Some(bytes) = self.encode_relaxed(instruction, pc)?
+        {
+            return Ok(bytes);
+        }
         if is_compressed_mnemonic(&instruction.mnemonic) {
             if !self.extensions.has_compressed() {
                 return Err(self.err(format!(
@@ -2992,6 +3158,7 @@ impl Encoder<'_> {
             return Err(self.err(format!("`{mnemonic}` target is not 2-byte aligned")));
         }
         if !(min..=max).contains(&delta) {
+            self.relax_request = expr_is_address(expr, self.layout, self.order, &mut Vec::new());
             return Err(self.err(format!(
                 "`{mnemonic}` target out of range (offset {delta}, range {min}..={max})"
             )));
@@ -3223,6 +3390,88 @@ impl Encoder<'_> {
         Ok(enc_j(0x6f, rd, delta as i32))
     }
 
+    /// The relaxed form of a branch, as LLVM emits it: an inverted branch
+    /// over a `jal` for a conditional branch, the 32-bit instruction for a
+    /// compressed one.
+    fn encode_relaxed(
+        &mut self,
+        instruction: &Instruction,
+        pc: u64,
+    ) -> Result<Option<Vec<u8>>, AsmError> {
+        let mnemonic = instruction.mnemonic.as_str();
+        let words = |words: Vec<u32>| words.into_iter().flat_map(u32::to_le_bytes).collect();
+        let (funct3, rs1, rs2, target) = match mnemonic {
+            "beq" | "bne" | "blt" | "bge" | "bltu" | "bgeu" => {
+                self.expect_operands(instruction, 3)?;
+                let funct3 = match mnemonic {
+                    "beq" => 0,
+                    "bne" => 1,
+                    "blt" => 4,
+                    "bge" => 5,
+                    "bltu" => 6,
+                    _ => 7,
+                };
+                (
+                    funct3,
+                    self.reg_operand(instruction, 0)?,
+                    self.reg_operand(instruction, 1)?,
+                    self.expr_operand(instruction, 2)?,
+                )
+            }
+            "beqz" | "bnez" | "blez" | "bgez" | "bltz" | "bgtz" => {
+                self.expect_operands(instruction, 2)?;
+                let rs = self.reg_operand(instruction, 0)?;
+                let (funct3, rs1, rs2) = match mnemonic {
+                    "beqz" => (0, rs, 0),
+                    "bnez" => (1, rs, 0),
+                    "blez" => (5, 0, rs),
+                    "bgez" => (5, rs, 0),
+                    "bltz" => (4, rs, 0),
+                    _ => (4, 0, rs),
+                };
+                (funct3, rs1, rs2, self.expr_operand(instruction, 1)?)
+            }
+            "bgt" | "ble" | "bgtu" | "bleu" => {
+                self.expect_operands(instruction, 3)?;
+                let funct3 = match mnemonic {
+                    "bgt" => 4,
+                    "ble" => 5,
+                    "bgtu" => 6,
+                    _ => 7,
+                };
+                let left = self.reg_operand(instruction, 0)?;
+                let right = self.reg_operand(instruction, 1)?;
+                (funct3, right, left, self.expr_operand(instruction, 2)?)
+            }
+            "c.j" | "c.jal" => {
+                self.expect_operands(instruction, 1)?;
+                let target = self.expr_operand(instruction, 0)?;
+                let rd = if mnemonic == "c.jal" { 1 } else { 0 };
+                return Ok(Some(words(vec![self.encode_jal(rd, target, pc)?])));
+            }
+            "c.beqz" | "c.bnez" => {
+                self.expect_operands(instruction, 2)?;
+                let rs1 = self.compressed_reg_operand(instruction, 0)?;
+                let target = self.expr_operand(instruction, 1)?;
+                let equal = mnemonic == "c.beqz";
+                if self.relax_level >= 2 {
+                    // Inverted compressed branch over a `jal`.
+                    let skip = enc_cb(if equal { 7 } else { 6 }, rs1, 6);
+                    let jal = self.encode_jal(0, target, pc + C_INSN_SIZE)?;
+                    let mut bytes = skip.to_le_bytes().to_vec();
+                    bytes.extend_from_slice(&jal.to_le_bytes());
+                    return Ok(Some(bytes));
+                }
+                let word = self.encode_branch(u32::from(!equal), rs1 + 8, 0, target, pc)?;
+                return Ok(Some(words(vec![word])));
+            }
+            _ => return Ok(None),
+        };
+        let skip = enc_b(0x63, funct3 ^ 1, rs1, rs2, 8);
+        let jal = self.encode_jal(0, target, pc + INSN_SIZE)?;
+        Ok(Some(words(vec![skip, jal])))
+    }
+
     fn encode_branch(
         &mut self,
         funct3: u32,
@@ -3249,6 +3498,7 @@ impl Encoder<'_> {
             )));
         }
         if !(B_IMM_MIN..=B_IMM_MAX).contains(&delta) {
+            self.relax_request = target_is_address;
             return Err(self.err(format!(
                 "branch target out of range (offset {delta}, range {B_IMM_MIN}..={B_IMM_MAX})"
             )));

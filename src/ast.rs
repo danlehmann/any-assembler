@@ -30,8 +30,8 @@ pub enum Cpu {
 }
 
 impl Cpu {
-    /// Name as expected by GNU as `-mcpu=`.
-    pub fn gnu_name(self) -> &'static str {
+    /// The CPU name, as used by LLVM's `-mcpu`/`target-cpu`.
+    pub fn name(self) -> &'static str {
         match self {
             Self::Arm7Tdmi => "arm7tdmi",
             Self::CortexM4 => "cortex-m4",
@@ -48,8 +48,8 @@ impl Cpu {
         }
     }
 
-    /// Parse a CPU name string (as used by GNU as).
-    pub fn from_gnu_name(s: &str) -> Option<Self> {
+    /// Parse a CPU name as used by LLVM's `-mcpu`/`target-cpu`.
+    pub fn from_name(s: &str) -> Option<Self> {
         match s {
             "arm7tdmi" => Some(Self::Arm7Tdmi),
             "cortex-m4" => Some(Self::CortexM4),

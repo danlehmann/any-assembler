@@ -475,7 +475,7 @@ fn check_isa(cpu: Cpu, isa: Isa, line: usize) -> Result<(), AsmError> {
     if isa == Isa::A32 && cpu == Cpu::CortexM4 {
         return Err(AsmError::new(
             line,
-            format!("{} does not support ARM mode", cpu.gnu_name()),
+            format!("{} does not support ARM mode", cpu.name()),
         ));
     }
     Ok(())

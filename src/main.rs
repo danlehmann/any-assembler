@@ -187,7 +187,7 @@ fn select_target(
     };
     let cpu = match cpu {
         Some(name) => {
-            Cpu::from_gnu_name(name).unwrap_or_else(|| fail(format!("Unknown ARM CPU `{name}`")))
+            Cpu::from_name(name).unwrap_or_else(|| fail(format!("Unknown ARM CPU `{name}`")))
         }
         None => match isa {
             Isa::Thumb => Cpu::CortexM4,

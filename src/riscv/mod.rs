@@ -3,20 +3,19 @@
 //! The backend covers the base integer ISA (RV32I/RV64I), the M
 //! (multiply/divide, or its Zmmul subset), A (atomics), Zicsr and Zifencei
 //! extensions, explicit `c.*` compressed instructions (C/Zca), and the common
-//! GNU `as` pseudo-instructions.  Ordinary instructions are never compressed
+//! standard pseudo-instructions.  Ordinary instructions are never compressed
 //! automatically.  Floating-point (F/D) and vector instructions are out of
 //! scope, and ISA strings naming other extensions are rejected.
 //!
-//! The reference for encodings is LLVM's integrated assembler.  Known
-//! differences, none of which change what the assembled code computes:
+//! The reference for encodings is LLVM's integrated assembler: `li` and
+//! `la`/`lla` of constants use LLVM's constant-materialization sequences,
+//! out-of-range branches are relaxed the way LLVM relaxes them, and literals
+//! and expressions follow LLVM's syntax.  Known differences:
 //!
-//! * `li`, and `la`/`lla` of a constant, use GNU `as`'s expansion, which
-//!   can pick different instructions than LLVM for the same value.
-//! * Conditional branches are never relaxed: a target outside the B-type
-//!   range is an error where LLVM emits an inverted branch over a `j`.  A
-//!   branch to a constant label difference is likewise a single branch.
-//! * Octal and hex escapes in character literals (`'\0'`, `'\x41'`) have
-//!   their numeric value; LLVM does not interpret them.
+//! * Ordinary instructions are never compressed automatically, even with the
+//!   C extension; only explicit `c.*` mnemonics produce 16-bit encodings.
+//! * Some forms LLVM rejects are accepted, such as `.` in `li` and `call`
+//!   of symbol arithmetic.
 //! * `%hi` of a value that RV64 `lui`/`auipc` cannot materialise is an
 //!   error even for constants, as it is for a linker.
 //!

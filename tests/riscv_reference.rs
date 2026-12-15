@@ -542,6 +542,11 @@ fn emulate_li(value: &str, march: &str) -> u64 {
                 let shift = (word >> 20) & 0x3f;
                 reg = reg.wrapping_shl(shift);
             }
+            0x13 if funct3 == 5 && word >> 26 == 0 => {
+                let shift = (word >> 20) & 0x3f;
+                reg = (reg & mask).wrapping_shr(shift);
+            }
+            0x13 if funct3 == 4 => reg ^= imm12 as i64 as u64,
             _ => panic!("unexpected instruction in li sequence: {word:#010x}"),
         }
         reg &= mask;
@@ -604,35 +609,67 @@ fn li_loads_correct_values() {
 }
 
 #[test]
-fn li_sequences_are_gnu_style() {
-    let output = assemble(
-        ".text\nli a0, 2048\nli a0, -1\nli a0, 0x12345\n",
-        &config("rv32i", 0),
-    )
-    .unwrap();
-    assert_eq!(
-        output.text_bytes(),
-        [
-            0x37, 0x15, 0x00, 0x00, 0x13, 0x05, 0x05, 0x80, // lui + addi
-            0x13, 0x05, 0xf0, 0xff, // addi
-            0x37, 0x25, 0x01, 0x00, 0x13, 0x05, 0x55, 0x34, // lui + addi
-        ]
-    );
+fn li_sequences_match_llvm() {
+    // LLVM's RISCVMatInt sequences, including the shifted, SRLI and XORI
+    // forms it picks for RV64 constants.
+    let values = [
+        "0",
+        "1",
+        "-1",
+        "2047",
+        "2048",
+        "-2048",
+        "-2049",
+        "4095",
+        "4096",
+        "0x12345",
+        "0x7ff",
+        "0x800",
+        "0x17ff",
+        "0xfff",
+        "0x7ffff800",
+        "0x7fffffff",
+        "0x80000000",
+        "0xffffffff",
+        "-0x80000000",
+        "0xdeadbeef",
+    ];
+    let wide = [
+        "0x100000000",
+        "0xfffffffff",
+        "0x7fffffffffffffff",
+        "0x8000000000000000",
+        "0xffffffffffffffff",
+        "0x00ff00ff00ff00ff",
+        "0x123456789abcdef0",
+        "0x1000000000000800",
+        "0xa7004b001f000000",
+        "0xffffffff80000000",
+        "0x00000000ffffffff",
+        "0x0000ffffffffffff",
+        "0xfffffffffffff800",
+        "0x8000000000000001",
+        "0x000000ff00000000",
+        "0x0123000000000456",
+    ];
+    let mut rv32 = String::from(".text\n");
+    let mut rv64 = String::from(".text\n");
+    for value in values {
+        rv32.push_str(&format!("li a0, {value}\nla a1, {value}\n"));
+        rv64.push_str(&format!("li a0, {value}\nlla a1, {value}\n"));
+    }
+    for value in wide {
+        rv64.push_str(&format!("li a0, {value}\nla t3, {value}\n"));
+    }
+    check_raw(&rv32, "rv32i");
+    check_raw(&rv64, "rv64i");
 }
 
 #[test]
 fn la_with_constant_expression() {
-    let output = assemble(
+    check_raw(
         ".text\nla a0, 1\nla a0, 2048\nla a0, 0x12345678\nla a0, 0x80000000\n",
-        &config("rv32i", 0),
-    )
-    .unwrap();
-    assert_eq!(
-        output.text_bytes(),
-        [
-            0x13, 0x05, 0x10, 0x00, 0x37, 0x15, 0x00, 0x00, 0x13, 0x05, 0x05, 0x80, 0x37, 0x55,
-            0x34, 0x12, 0x13, 0x05, 0x85, 0x67, 0x37, 0x05, 0x00, 0x80,
-        ]
+        "rv32i",
     );
 }
 
@@ -949,16 +986,6 @@ fn compressed_instruction_errors() {
     assert_eq!(output.text_bytes(), [0x01, 0x00]);
     assemble(".text\n.option rvc\nc.nop\n", &config("rv32ic", 0)).unwrap();
     assemble(".text\n.option arch, +c\nc.nop\n", &config("rv32ic", 0)).unwrap();
-    check_error(
-        ".text\nstart:\n  c.j end\n  .space 3000\nend:\n  c.nop\n",
-        "rv32ic",
-        "out of range",
-    );
-    check_error(
-        ".text\nstart:\n  c.beqz a0, end\n  .space 300\nend:\n  c.nop\n",
-        "rv32ic",
-        "out of range",
-    );
 }
 
 #[test]
@@ -1027,7 +1054,7 @@ fn current_location_in_immediates_and_relocations() {
     assert_eq!(
         output.text_bytes(),
         [
-            0x1b, 0x05, 0x10, 0x00, 0x13, 0x15, 0xf5, 0x01, 0x97, 0x05, 0x00, 0x00, 0x93, 0x85,
+            0x13, 0x05, 0x10, 0x00, 0x13, 0x15, 0xf5, 0x01, 0x97, 0x05, 0x00, 0x00, 0x93, 0x85,
             0x05, 0x00, 0x17, 0x06, 0x00, 0x00, 0x13, 0x06, 0x46, 0x00,
         ]
     );
@@ -1468,10 +1495,12 @@ fn immediate_range_and_alignment_errors() {
 
 #[test]
 fn branch_and_jump_range_errors() {
+    // Out-of-range conditional branches are relaxed (see
+    // `branches_relax_like_llvm`); `jal` has no longer form.
     check_error(
-        ".text\nstart:\n  beq a0, a1, end\n  .space 5000\nend:\n  nop\n",
+        ".text\nstart:\n  beq a0, a1, end\n  .space 1100000\nend:\n  nop\n",
         "rv32i",
-        "branch target out of range",
+        "jal` target out of range",
     );
     check_error(
         ".text\nstart:\n  jal ra, end\n  .space 1100000\nend:\n  nop\n",
@@ -2205,4 +2234,49 @@ csrr a2, vstimecmp
     for name in ["mseccfgh", "stimecmph", "pmpcfg1", "pmpcfg15"] {
         check_error(&format!(".text\ncsrr a0, {name}\n"), "rv64i", "unknown CSR");
     }
+}
+
+#[test]
+fn branches_relax_like_llvm() {
+    for source in [
+        ".text\nbeq a0, a1, 1f\n.space 4088\n1: nop\n",
+        ".text\nbeq a0, a1, 1f\n.space 4092\n1: nop\n",
+        ".text\nbne a0, a1, 1f\n.space 0x10000\n1: nop\n",
+        ".text\n1: nop\n.space 4092\nbne a0, a1, 1b\n",
+        ".text\n1: nop\n.space 4096\nbeq a0, a1, 1b\n",
+        ".text\nblt a0, a1, 1f\nbge a0, a1, 1f\nbltu a0, a1, 1f\nbgeu a0, a1, 1f\n.space 0x1000\n1: nop\n",
+        ".text\nbeqz a0, 1f\nbnez a0, 1f\nblez a0, 1f\nbgez a0, 1f\nbltz a0, 1f\nbgtz a0, 1f\n.space 0x1000\n1: nop\n",
+        ".text\nbgt a0, a1, 1f\nble a0, a1, 1f\nbgtu a0, a1, 1f\nbleu a0, a1, 1f\n.space 0x1000\n1: nop\n",
+        // Relaxing one branch can push another out of range.
+        ".text\nbeq a0, a1, 1f\nbeq a0, a1, 1f\n.space 4084\n1: nop\n",
+    ] {
+        check_raw(source, "rv32i");
+        check_linked(source, "rv64i", 0x8000_0000, &[]);
+    }
+    for source in [
+        ".text\nc.beqz a0, 1f\n.space 252\n1: c.nop\n",
+        ".text\nc.beqz a0, 1f\n.space 254\n1: c.nop\n",
+        ".text\nc.bnez a0, 1f\n.space 0x1000\n1: c.nop\n",
+        ".text\nc.j 1f\n.space 2046\n1: c.nop\n",
+        ".text\nc.j 1f\n.space 2048\n1: c.nop\n",
+        ".text\nc.jal 1f\n.space 2048\n1: c.nop\n",
+        ".text\n1: c.nop\n.space 2048\nc.j 1b\nc.beqz a0, 1b\n",
+    ] {
+        check_raw(source, "rv32ic");
+    }
+}
+
+#[test]
+fn llvm_lexical_conventions() {
+    check_raw(
+        ".text\nli a0, 010\nli a1, 0777\nli a2, '\\n'\nli a3, '\\0'\nli a4, '\\e'\nli a5, '\\''\n\
+         li a6, 1 ! 2\nli a7, (1 ! 0) & 0xff\n",
+        "rv64i",
+    );
+    check_error(".text\nli a0, 08\n", "rv32i", "invalid numeric literal");
+    check_error(".text\nli a0, '\\x41'\n", "rv32i", "exactly one character");
+    check_raw(
+        ".text\n.option arch, rv32i2p1_m2p0\nmul a0, a0, a1\n",
+        "rv32i",
+    );
 }
