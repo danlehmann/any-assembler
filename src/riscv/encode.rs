@@ -2193,7 +2193,7 @@ impl Encoder<'_> {
             Operand::RegList { items, .. } => items
                 .iter()
                 .any(|(first, last)| high(first) || last.as_ref().is_some_and(high)),
-            Operand::Expr(_) => false,
+            Operand::Expr(_) | Operand::FpReg(_) | Operand::Real(_) => false,
         });
         if bad {
             return Err(self.err("register x16-x31 does not exist on RV32E/RV64E"));

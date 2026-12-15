@@ -2126,13 +2126,11 @@ fn option_arch_tracks_the_enabled_extensions() {
 fn unimplemented_extensions_are_rejected() {
     // Accepting these would silently assemble the instructions they add
     // differently from an assembler that implements them.
-    for extension in ["v"] {
-        check_error(
-            &format!(".text\n.option arch, +{extension}\nnop\n"),
-            "rv32i",
-            "not supported by this assembler",
-        );
-    }
+    check_error(
+        ".text\n.option arch, +v\nnop\n",
+        "rv32i",
+        "not supported by this assembler",
+    );
 }
 
 #[test]
