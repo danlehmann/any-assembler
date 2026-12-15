@@ -1,0 +1,467 @@
+add $4, $6, $8
+add $7, $9, $11
+addi $6, $6, 0x8000
+addi $9, $9, 0x7fff
+addiu $6, $6, -1
+addiu $9, $9, 0x7fff
+addu $4, $6, $8
+addu $7, $9, $11
+and $4, $6, $8
+and $7, $9, $11
+andi $6, $6, 255
+andi $9, $9, 0x8000
+bc1f foo
+bc1t foo
+beq $5, $7, foo
+beq $8, $10, foo
+bgez $5, foo
+bgez $8, foo
+bgezal $5, foo
+bgezal $8, foo
+bgtz $5, foo
+bgtz $8, foo
+blez $5, foo
+blez $8, foo
+bltz $5, foo
+bltz $8, foo
+bltzal $5, foo
+bltzal $8, foo
+bne $5, $7, foo
+bne $8, $10, foo
+break
+break 0
+break 0, 77
+break 0x3ff
+break 1, 0
+cfc1 $6, $31
+cfc1 $9, $31
+ctc1 $6, $31
+ctc1 $9, $31
+div $4, $6, $8
+div $7, $9, $11
+div $zero, $6, $8
+div $zero, $9, $11
+divu $4, $6, $8
+divu $7, $9, $11
+divu $zero, $6, $8
+divu $zero, $9, $11
+ehb
+j foo
+jal foo
+jalr $4, $6
+jalr $5
+jalr $7, $9
+jalr $8
+jr $5
+jr $8
+lb $6, -0x8000($7)
+lb $9, 8
+lbu $6, 4($29)
+lbu $9, 4($29)
+ld $6, -0x8000($7)
+ld $9, 8
+lh $6, 0($5)
+lh $9, 8
+lhu $6, 0($5)
+lhu $9, 8
+lui $6, 0x8000
+lui $9, 0x8000
+lw $6, 4($29)
+lw $9, 8
+lwc1 $f12, 8
+lwc1 $f18, 4($29)
+lwc2 $6, 0x7ffc($6)
+lwc2 $9, 8
+lwl $6, 0x7ffc($6)
+lwl $9, 8
+lwr $6, 8
+lwr $9, 0x7ffc($6)
+mfc0 $6, $5
+mfc0 $6, $5, 0
+mfc0 $9, $8
+mfc1 $6, $f12
+mfc1 $9, $f18
+mfc2 $6, $5
+mfc2 $9, $8
+mfhi $4
+mfhi $7
+mflo $4
+mflo $7
+mtc0 $6, $5
+mtc0 $9, $8
+mtc0 $9, $8, 0
+mtc1 $6, $f12
+mtc1 $9, $f18
+mtc2 $6, $5
+mtc2 $9, $8
+mthi $5
+mthi $8
+mtlo $5
+mtlo $8
+mult $5, $7
+mult $8, $10
+multu $5, $7
+multu $8, $10
+nor $4, $6, $8
+nor $7, $9, $11
+or $4, $6, $8
+or $7, $9, $11
+ori $6, $6, 0
+ori $9, $9, 1
+rdhwr $6, $29
+rdhwr $9, $29
+sb $6, -8($4)
+sb $9, 0($5)
+sd $9, -8($4)
+sh $6, 0($5)
+sh $9, -8($4)
+sll $4, $7, 1
+sll $7, $10, 0
+sllv $4, $7, $7
+sllv $7, $10, $10
+slt $4, $6, $8
+slt $7, $9, $11
+slti $6, $6, 1
+slti $9, $9, 0x7fff
+sltiu $6, $6, 0
+sltiu $9, $9, -1
+sltu $4, $6, $8
+sltu $7, $9, $11
+sra $4, $7, 1
+sra $7, $10, 7
+srav $4, $7, $7
+srav $7, $10, $10
+srl $4, $7, 1
+srl $7, $10, 7
+srlv $4, $7, $7
+srlv $7, $10, $10
+ssnop
+sub $4, $6, $8
+sub $7, $9, $11
+subu $4, $6, $8
+subu $7, $9, $11
+sw $6, 0x7ffc($6)
+sw $9, -0x8000($7)
+swc1 $f12, 4($29)
+swc1 $f18, 0x7ffc($6)
+swc2 $6, -8($4)
+swc2 $9, 0x7ffc($6)
+swl $6, 0($5)
+swl $9, -8($4)
+swr $6, 4($29)
+swr $9, -0x8000($7)
+syscall
+syscall 0xfffff
+syscall 1
+tlbp
+tlbr
+tlbwi
+tlbwr
+xor $4, $6, $8
+xor $7, $9, $11
+xori $6, $6, 0xffff
+xori $9, $9, 1
+addiu $4, $5, 0x7fff
+addiu $4, $5, 0x8000
+addiu $4, $5, 0xffff
+addiu $4, $5, -32768
+addi $4, $5, 0x8000
+addu $4, $5, 7
+add $4, $5, 7
+add $4, $5, 0x10000
+subu $4, $5, 7
+sub $4, $5, 7
+sub $4, $5, 32768
+andi $4, $5, 0xffff
+and $4, $5, 0x10000
+and $4, $5, 5
+or $4, $5, 5
+xor $4, $5, 0xffff
+and $4, 5
+slti $4, $5, -3
+slt $4, $5, 7
+sltu $4, $5, 7
+sltu $4, $5, -1
+lui $4, 0xffff
+lui $4, -1
+lui $4, -32768
+sll $4, $5, 31
+sll $4, $5, $6
+sll $4, 3
+srl $4, 4
+sllv $4, $5, $6
+move $4, $5
+nop
+li $4, 0
+li $4, 1
+li $4, -1
+li $4, 0xffff
+li $4, 0x10000
+li $4, 0x12340000
+li $4, 0xffffffff
+li $4, -32768
+li $4, -32769
+li $4, 32768
+li $4, 65536
+neg $4, $5
+negu $4, $5
+not $4, $5
+abs $4, $5
+mul $4, $5, 7
+div $4, $5, $6
+div $zero, $5, $6
+div $4, $5, 7
+divu $4, $5, $6
+rem $4, $5, $6
+remu $4, $5, $6
+rem $4, $5, 7
+mulo $4,$5,$6
+mulou $4,$5,$6
+ulw $4, 0($5)
+ulw $4, 3($5)
+usw $4, 0($5)
+ulh $4, 0($5)
+ulhu $4, 0($5)
+lw $4, 0x8000($5)
+lw $4, 0xffff($5)
+lw $4, 0x10000($5)
+lw $4, 0x12345678($5)
+lw $4, -32769($5)
+lw $4, 0x12348000($5)
+lw $4, 0x12345678
+lw $4, 0x8000
+lw $4, foo
+lw $4, foo+8
+lw $4, foo($5)
+lw $4, foo+0x9000($5)
+lw $4, %lo(foo)($5)
+lw $4, %hi(foo)($5)
+sw $4, foo
+sw $4, foo($5)
+sw $4, 0x12345678($5)
+lb $4, foo
+lwc1 $f2, foo
+swc1 $f2, foo($5)
+sw $4, 0x8000($4)
+lw $0, foo
+lw $4, 0($0)
+lw $4, 4
+sw $4, 4
+lw $4, ($5)
+sw $zero, foo
+lw $4, foo-4($5)
+addiu $4, $5, %lo(foo)
+addiu $4, $5, %lo(foo+4)
+ori $4, $5, %lo(foo)
+lui $4, %hi(foo)
+lui $4, %hi(foo+0x8000)
+lui $4, %hi(0x12348000)
+lui $4, %higher(0x123456789abc)
+la $4, foo
+la $4, foo+4
+la $4, 0x1234
+la $4, 0x12345678
+la $4, ($5)
+la $4, 8($5)
+la $4, foo($5)
+la $4, 0x12345678($5)
+addu $4, $5
+and $4, $5
+sub $4, $5
+sll $4, $5
+div $4, $5
+b foo
+b 8
+beq $4, $5, foo
+beq $4, $5, 8
+beq $4, 5, foo
+beq $4, 0, foo
+bne $4, 5, foo
+bgt $4, $5, foo
+bge $4, 5, foo
+blt $4, 5, foo
+beqz $4, foo
+jal $4
+jal $4, $5
+jalr $4
+jalr $4, $5
+jr $4
+j $4
+bal foo
+bgezal $4, foo
+bltzal $4, foo
+syscall 5
+break 5
+break 5, 6
+add $4, $5
+add $4, 3
+addu $4, 3
+sub $4, 3
+subu $4, $5
+subu $4, 3
+and $4, 3
+or $4, $5
+or $4, 3
+xor $4, $5
+xor $4, 3
+nor $4, 3
+srl $4, $5
+srl $4, 3
+sra $4, $5
+sra $4, 3
+mulo $4, $5
+mulou $4, $5
+rem $4, $5
+rem $4, 3
+remu $4, $5
+remu $4, 3
+div $4, 3
+divu $4, $5
+divu $4, 3
+slt $4, 3
+sltu $4, 3
+seq $4, $5
+seq $4, 3
+sne $4, $5
+sne $4, 3
+sge $4, $5
+sge $4, 3
+sgt $4, $5
+sgt $4, 3
+sle $4, $5
+sle $4, 3
+sgeu $4, $5
+sgeu $4, 3
+sgtu $4, $5
+sgtu $4, 3
+sleu $4, $5
+sleu $4, 3
+addi $4, 3
+addiu $4, 3
+andi $4, 3
+ori $4, 3
+xori $4, 3
+bgt $4,$5,foo
+bge $4,$5,foo
+blt $4,$5,foo
+ble $4,$5,foo
+bgt $4,5,foo
+ble $4,5,foo
+bgtu $4,$5,foo
+bgt $4,$0,foo
+bgt $0,$4,foo
+bge $4,$0,foo
+blt $4,$0,foo
+ble $4,$0,foo
+bgt $4,0,foo
+bge $4,0,foo
+blt $4,0,foo
+ble $4,0,foo
+bgtu $4,$0,foo
+bgeu $4,$0,foo
+bltu $4,$0,foo
+bleu $4,$0,foo
+bgeu $0,$4,foo
+bleu $0,$4,foo
+bgtu $0,$4,foo
+bltu $0,$4,foo
+bge $0,$4,foo
+ble $0,$4,foo
+blt $0,$4,foo
+bge $4,1,foo
+bgt $4,-1,foo
+bltu $4,5,foo
+bgeu $4,5,foo
+abs $4,$4
+ulw $4, 0($4)
+ulw $4, 4
+ulw $4, 0x7ffe($5)
+ulw $4, 0x7ffd($5)
+ulh $4, 0($4)
+ulh $4, 0x7fff($5)
+ulhu $4, 0($4)
+ush $4, 0($5)
+ush $4, 0($4)
+ush $4, 0x7fff($5)
+usw $4,0($4)
+usw $4,1($5)
+ulw $4,0x12345($4)
+ush $4, 0x12345($5)
+ulh $4,0x12345($5)
+rdhwr $6,$29
+mfc0 $6,$5,0
+mul $4,$6,3
+lui $4,1
+li.s $f0, 1.5
+li.s $f1, 0.0
+li.s $f2, 2
+add.d $f1, $f2, $f4
+add.d $f0, $f1, $f4
+add.s $f1, $f3, $f5
+mtc1 $4, $f1
+mtc1 $4, $f0
+mov.d $f0, $f2
+cvt.d.w $f2, $f4
+cvt.s.d $f0, $f2
+c.eq.s $f2, $f4
+c.lt.d $f2, $f4
+mfc1 $4, $f31
+cfc1 $4, $31
+ctc1 $4, $31
+abs.s $f0, $f2
+neg.d $f0, $f2
+cfc1 $4, $0
+mfc1 $4, $31
+mtc2 $4, $5
+cvt.d.s $f1, $f3
+cvt.s.d $f1, $f3
+c.eq.d $f1, $f3
+mov.d $f1,$f3
+cvt.d.s $f1,$f1
+cvt.d.w $f1,$f2
+cvt.s.d $f1,$f3
+c.eq.d $f1,$f2
+mov.d $f1,$f2
+lwc2 $4, 8($5)
+swc2 $4, 8($5)
+jalr $5, $4
+nal
+lwl $4, 0($5)
+bltz $4, foo
+blez $4, foo
+bgtz $4, foo
+bgez $4, foo
+bne $4, $5, foo
+beq $4, $0, foo
+jr $ra
+li $4, 5
+bnez $4, foo
+mfc0 $4, $12
+rdhwr $4, $29
+syscall 4
+break 4
+mul $4, $5, 5
+mult $4, $5
+li $4,-0x80000000
+li $4, 0x80000000
+la $4,5
+la $4,0x8000
+la $4, 0x80000000
+la $4,-1
+la $4,0x12345678
+bgt $0,$0,foo
+bgt $4,$4,foo
+bge $0,$0,foo
+bge $4,$4,foo
+blt $0,$0,foo
+blt $4,$4,foo
+ble $0,$0,foo
+ble $4,$4,foo
+bgtu $0,$0,foo
+bgtu $4,$4,foo
+bgeu $0,$0,foo
+bgeu $4,$4,foo
+bltu $0,$0,foo
+bltu $4,$4,foo
+bleu $0,$0,foo
+bleu $4,$4,foo
