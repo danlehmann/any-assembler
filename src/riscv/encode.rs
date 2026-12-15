@@ -18,8 +18,10 @@ use super::ast::{
 /// Width of an uncompressed RISC-V instruction.
 #[path = "fp_encode.rs"]
 mod fp_encode;
+#[path = "vector_encode.rs"]
+mod vector_encode;
 
-use super::fp;
+use super::{fp, vector};
 
 const INSN_SIZE: u64 = 4;
 /// Width of a compressed (C extension) instruction.
@@ -1456,6 +1458,7 @@ fn compressible_operands(instruction: &Instruction, layout: &Layout, order: usiz
     }
     instruction.operands.iter().all(|operand| match operand {
         Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) => true,
+        Operand::VReg(_) | Operand::VMask => false,
         Operand::Expr(expr) | Operand::Mem { offset: expr, .. } => constant(expr, layout, order),
     })
 }
@@ -1605,6 +1608,9 @@ fn raw_instruction_size(
             Ok(2 * INSN_SIZE)
         }
         _ if fp_encode::is_symbolic_fp_memory(instruction) => Ok(2 * INSN_SIZE),
+        _ if vector::is_vmsge_vx(&instruction.mnemonic) => {
+            Ok(vector_encode::vmsge_vx_words(instruction) * INSN_SIZE)
+        }
         "unimp" => Ok(if layout.options.c_enabled() {
             C_INSN_SIZE
         } else {
@@ -2797,6 +2803,7 @@ impl Encoder<'_> {
         let mnemonic = instruction.mnemonic.as_str();
         match mnemonic {
             _ if fp::is_fp_mnemonic(mnemonic) => self.encode_fp(instruction),
+            _ if vector::is_vector_mnemonic(mnemonic) => self.encode_vector(instruction),
             "nop" => {
                 self.expect_operands(instruction, 0)?;
                 Ok(vec![enc_i(0x13, 0, 0, 0, 0)])
@@ -3155,9 +3162,9 @@ impl Encoder<'_> {
                         };
                         enc_i(0x73, funct3, 0, zimm, csr)
                     }
-                    other => {
+                    _ => {
                         return Err(self.err(format!(
-                            "operand 2 of `{}` must be a register or immediate, got {other:?}",
+                            "operand 2 of `{}` must be a register or immediate",
                             instruction.mnemonic
                         )));
                     }
@@ -3920,7 +3927,7 @@ impl Encoder<'_> {
                     Ok(enc_i(0x67, 0, 1, base.0, immediate))
                 }
                 other => Err(self.err(format!(
-                    "operand 1 of `jalr` must be a register or `(base)`, got {other:?}"
+                    "operand 1 of `jalr` must be a register or `(base)`, got {other}"
                 ))),
             },
             2 => {
@@ -3937,7 +3944,7 @@ impl Encoder<'_> {
                         Ok(enc_i(0x67, 0, 1, rd, immediate))
                     }
                     other => Err(self.err(format!(
-                        "operand 2 of `jalr` must be a register or memory operand, got {other:?}"
+                        "operand 2 of `jalr` must be a register or memory operand, got {other}"
                     ))),
                 }
             }
@@ -4006,9 +4013,12 @@ impl Encoder<'_> {
                     .filter(|value| *value <= 15)
                     .ok_or_else(|| self.err("fence mask must be in 0..=15"))
             }
-            Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) | Operand::Mem { .. } => {
-                Err(self.err("fence operands must be masks such as `rw`"))
-            }
+            Operand::Reg(_)
+            | Operand::FpReg(_)
+            | Operand::VReg(_)
+            | Operand::VMask
+            | Operand::Real(_)
+            | Operand::Mem { .. } => Err(self.err("fence operands must be masks such as `rw`")),
         }
     }
 
@@ -4112,7 +4122,7 @@ impl Encoder<'_> {
         match instruction.operands.get(index) {
             Some(Operand::Reg(reg)) => Ok(reg.0),
             Some(other) => Err(self.err(format!(
-                "operand {} of `{}` must be a register, got {other:?}",
+                "operand {} of `{}` must be a register, got {other}",
                 index + 1,
                 instruction.mnemonic
             ))),
@@ -4132,7 +4142,7 @@ impl Encoder<'_> {
         match instruction.operands.get(index) {
             Some(Operand::Expr(expr)) => Ok(expr),
             Some(other) => Err(self.err(format!(
-                "operand {} of `{}` must be an expression, got {other:?}",
+                "operand {} of `{}` must be an expression, got {other}",
                 index + 1,
                 instruction.mnemonic
             ))),
@@ -4152,7 +4162,7 @@ impl Encoder<'_> {
         match instruction.operands.get(index) {
             Some(Operand::Mem { base, offset }) => Ok((offset, base.0)),
             Some(other) => Err(self.err(format!(
-                "operand {} of `{}` must be a memory operand, got {other:?}",
+                "operand {} of `{}` must be a memory operand, got {other}",
                 index + 1,
                 instruction.mnemonic
             ))),
@@ -4186,7 +4196,7 @@ impl Encoder<'_> {
             Some(Operand::Expr(expr)) => expr,
             Some(other) => {
                 return Err(self.err(format!(
-                    "operand {} of `{}` must be a CSR name or number, got {other:?}",
+                    "operand {} of `{}` must be a CSR name or number, got {other}",
                     index + 1,
                     instruction.mnemonic
                 )));
@@ -4225,7 +4235,7 @@ impl Encoder<'_> {
             Some(Operand::Reg(reg)) => reg.0 as i128,
             Some(other) => {
                 return Err(self.err(format!(
-                    "operand {} of `{}` must be a 5-bit immediate, got {other:?}",
+                    "operand {} of `{}` must be a 5-bit immediate, got {other}",
                     index + 1,
                     instruction.mnemonic
                 )));
@@ -4283,7 +4293,7 @@ fn reg_from_operand(operand: &Operand, line: usize, column: usize) -> Result<u8,
         other => Err(AsmError::at(
             line,
             column,
-            format!("expected a register operand, got {other:?}"),
+            format!("expected a register operand, got {other}"),
         )),
     }
 }
@@ -4294,7 +4304,7 @@ fn expect_expr(operand: &Operand, line: usize, column: usize) -> Result<&Expr, A
         other => Err(AsmError::at(
             line,
             column,
-            format!("expected an expression operand, got {other:?}"),
+            format!("expected an expression operand, got {other}"),
         )),
     }
 }
@@ -4482,6 +4492,13 @@ fn csr_number(name: &str) -> Option<u16> {
         "fflags" => 0x001,
         "frm" => 0x002,
         "fcsr" => 0x003,
+        "vstart" => 0x008,
+        "vxsat" => 0x009,
+        "vxrm" => 0x00a,
+        "vcsr" => 0x00f,
+        "vl" => 0xc20,
+        "vtype" => 0xc21,
+        "vlenb" => 0xc22,
         "uie" => 0x004,
         "utvec" => 0x005,
         "uscratch" => 0x040,

@@ -66,6 +66,74 @@ impl Extensions {
     /// Load-reserved/store-conditional subset of `A` (`lr.*`, `sc.*`).
     pub const ZALRSC: Self = Self(1 << 11);
 
+    // Vector.
+    //
+    // Allocated upward from the first bit above the base extensions.
+    /// The vector extension; implies `Zve64d` and `Zvl128b`.
+    pub const V: Self = Self(1 << 12);
+    /// Embedded vector, 32-bit integer elements; implies `Zvl32b`.
+    pub const ZVE32X: Self = Self(1 << 13);
+    /// Embedded vector with single-precision floats; implies `Zve32x` and `F`.
+    pub const ZVE32F: Self = Self(1 << 14);
+    /// Embedded vector, 64-bit integer elements; implies `Zve32x` and `Zvl64b`.
+    pub const ZVE64X: Self = Self(1 << 15);
+    /// Embedded vector with 64-bit integers and single-precision floats; implies `Zve64x` and `Zve32f`.
+    pub const ZVE64F: Self = Self(1 << 16);
+    /// Embedded vector with double-precision floats; implies `Zve64f` and `D`.
+    pub const ZVE64D: Self = Self(1 << 17);
+    /// Minimum vector register length of 32 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL32B: Self = Self(1 << 18);
+    /// Minimum vector register length of 64 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL64B: Self = Self(1 << 19);
+    /// Minimum vector register length of 128 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL128B: Self = Self(1 << 20);
+    /// Minimum vector register length of 256 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL256B: Self = Self(1 << 21);
+    /// Minimum vector register length of 512 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL512B: Self = Self(1 << 22);
+    /// Minimum vector register length of 1024 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL1024B: Self = Self(1 << 23);
+    /// Minimum vector register length of 2048 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL2048B: Self = Self(1 << 24);
+    /// Minimum vector register length of 4096 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL4096B: Self = Self(1 << 25);
+    /// Minimum vector register length of 8192 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL8192B: Self = Self(1 << 26);
+    /// Minimum vector register length of 16384 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL16384B: Self = Self(1 << 27);
+    /// Minimum vector register length of 32768 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL32768B: Self = Self(1 << 28);
+    /// Minimum vector register length of 65536 bits; implies the next smaller `Zvl*b`.
+    pub const ZVL65536B: Self = Self(1 << 29);
+    /// Half-precision vector floats; implies `Zvfhmin` and `Zfhmin`.
+    pub const ZVFH: Self = Self(1 << 30);
+    /// Half-precision vector conversions; implies `Zve32f`.
+    pub const ZVFHMIN: Self = Self(1 << 31);
+    /// BF16 vector conversions; implies `Zve32f`.
+    pub const ZVFBFMIN: Self = Self(1 << 32);
+    /// BF16 widening multiply-accumulate; implies `Zvfbfmin` and `Zfbfmin`.
+    pub const ZVFBFWMA: Self = Self(1 << 33);
+    /// Vector basic bit-manipulation; implies `Zvkb`.
+    pub const ZVBB: Self = Self(1 << 34);
+    /// Vector carryless multiply; implies `Zve64x`.
+    pub const ZVBC: Self = Self(1 << 35);
+    /// Vector cryptography bit-manipulation; implies `Zve32x`.
+    pub const ZVKB: Self = Self(1 << 36);
+    /// Vector GCM/GMAC; implies `Zve32x`.
+    pub const ZVKG: Self = Self(1 << 37);
+    /// Vector AES block cipher; implies `Zve32x`.
+    pub const ZVKNED: Self = Self(1 << 38);
+    /// Vector SHA-2 (32-bit); implies `Zve32x`.
+    pub const ZVKNHA: Self = Self(1 << 39);
+    /// Vector SHA-2 (32 and 64-bit); implies `Zve64x`.
+    pub const ZVKNHB: Self = Self(1 << 40);
+    /// Vector SM4 block cipher; implies `Zve32x`.
+    pub const ZVKSED: Self = Self(1 << 41);
+    /// Vector SM3 hash; implies `Zve32x`.
+    pub const ZVKSH: Self = Self(1 << 42);
+    /// Vector data-independent execution latency.
+    pub const ZVKT: Self = Self(1 << 43);
+
     // Floating point.
     //
     // These use the high bits so that they cannot collide with the
@@ -92,6 +160,9 @@ impl Extensions {
     pub const ZCF: Self = Self(1 << 57);
     /// Compressed double-precision loads/stores; implies `Zca` and `D`.
     pub const ZCD: Self = Self(1 << 58);
+
+    /// Every `Zvl*b` extension.
+    const ZVL_ALL: Self = Self(0xfff << 18);
 
     /// The `G` shorthand: `IMAFD_Zicsr_Zifencei`.
     pub const G: Self = Self(
@@ -130,10 +201,93 @@ impl Extensions {
     /// and, for floating point, `D` implies `F`, `Q` implies `D`, `Zfh`
     /// implies `Zfhmin`, which (like `Zfa` and `Zfbfmin`) implies `F`, `Zdinx`
     /// and `Zhinxmin` imply `Zfinx`, `Zhinx` implies `Zhinxmin`, `F` and
-    /// `Zfinx` imply `Zicsr`, and `Zcf`/`Zcd` imply `Zca` and `F`/`D`.
+    /// `Zfinx` imply `Zicsr`, and `Zcf`/`Zcd` imply `Zca` and `F`/`D`.  For
+    /// vectors, `V` implies `Zve64d` and `Zvl128b`, `Zve64d` implies `Zve64f`
+    /// and `D`, `Zve64f` implies `Zve64x` and `Zve32f`, `Zve32f` implies
+    /// `Zve32x` and `F`, `Zvfh`/`Zvfhmin`/`Zvfbfmin` imply `Zve32f`, and the
+    /// cryptography extensions imply `Zve32x` (`Zve64x` for `Zvbc` and
+    /// `Zvknhb`), each `Zve*` its `Zvl*b`, and each `Zvl*b` the smaller ones.
     #[must_use]
     pub const fn with_implied(self) -> Self {
         let mut bits = self.0;
+        // Vector.  Ordered from the most to the least dependent extension.
+        if bits & Self::V.0 != 0 {
+            bits |= Self::ZVE64D.0 | Self::ZVL128B.0;
+        }
+        if bits & Self::ZVFBFWMA.0 != 0 {
+            bits |= Self::ZVFBFMIN.0 | Self::ZFBFMIN.0;
+        }
+        if bits & Self::ZVFH.0 != 0 {
+            bits |= Self::ZVFHMIN.0 | Self::ZFHMIN.0;
+        }
+        if bits & (Self::ZVFHMIN.0 | Self::ZVFBFMIN.0) != 0 {
+            bits |= Self::ZVE32F.0;
+        }
+        if bits & Self::ZVE64D.0 != 0 {
+            bits |= Self::ZVE64F.0 | Self::D.0;
+        }
+        if bits & Self::ZVE64F.0 != 0 {
+            bits |= Self::ZVE64X.0 | Self::ZVE32F.0;
+        }
+        if bits & Self::ZVE32F.0 != 0 {
+            bits |= Self::ZVE32X.0 | Self::F.0;
+        }
+        if bits & (Self::ZVBC.0 | Self::ZVKNHB.0) != 0 {
+            bits |= Self::ZVE64X.0;
+        }
+        if bits & Self::ZVE64X.0 != 0 {
+            bits |= Self::ZVE32X.0 | Self::ZVL64B.0;
+        }
+        if bits & Self::ZVBB.0 != 0 {
+            bits |= Self::ZVKB.0;
+        }
+        if bits
+            & (Self::ZVKB.0
+                | Self::ZVKG.0
+                | Self::ZVKNED.0
+                | Self::ZVKNHA.0
+                | Self::ZVKSED.0
+                | Self::ZVKSH.0)
+            != 0
+        {
+            bits |= Self::ZVE32X.0;
+        }
+        if bits & Self::ZVE32X.0 != 0 {
+            bits |= Self::ZVL32B.0;
+        }
+        if bits & Self::ZVL65536B.0 != 0 {
+            bits |= Self::ZVL32768B.0;
+        }
+        if bits & Self::ZVL32768B.0 != 0 {
+            bits |= Self::ZVL16384B.0;
+        }
+        if bits & Self::ZVL16384B.0 != 0 {
+            bits |= Self::ZVL8192B.0;
+        }
+        if bits & Self::ZVL8192B.0 != 0 {
+            bits |= Self::ZVL4096B.0;
+        }
+        if bits & Self::ZVL4096B.0 != 0 {
+            bits |= Self::ZVL2048B.0;
+        }
+        if bits & Self::ZVL2048B.0 != 0 {
+            bits |= Self::ZVL1024B.0;
+        }
+        if bits & Self::ZVL1024B.0 != 0 {
+            bits |= Self::ZVL512B.0;
+        }
+        if bits & Self::ZVL512B.0 != 0 {
+            bits |= Self::ZVL256B.0;
+        }
+        if bits & Self::ZVL256B.0 != 0 {
+            bits |= Self::ZVL128B.0;
+        }
+        if bits & Self::ZVL128B.0 != 0 {
+            bits |= Self::ZVL64B.0;
+        }
+        if bits & Self::ZVL64B.0 != 0 {
+            bits |= Self::ZVL32B.0;
+        }
         // Floating point.  Ordered from the most to the least dependent
         // extension, so a single pass reaches every implied one.
         if self.contains(Self::ZCD) {
@@ -212,8 +366,11 @@ impl Extensions {
     /// be combined with `Zfinx` (and everything that implies it).
     pub fn conflict(self) -> Option<&'static str> {
         let with = self.with_implied();
-        (with.contains(Self::F) && with.contains(Self::ZFINX))
-            .then_some("'f' and 'zfinx' extensions are incompatible")
+        if with.contains(Self::F) && with.contains(Self::ZFINX) {
+            return Some("'f' and 'zfinx' extensions are incompatible");
+        }
+        (with.intersects(Self::ZVL_ALL) && !with.contains(Self::ZVE32X))
+            .then_some("'zvl*b' requires 'v' or 'zve*' extension to also be specified")
     }
 
     /// The first enabled floating-point extension whose requirement is not
@@ -235,6 +392,114 @@ impl Extensions {
             (Extensions::ZCF, Extensions::ZCA, "zcf", "zca"),
             (Extensions::F, Extensions::ZICSR, "f", "zicsr"),
         ];
+        // Vector extensions, with LLVM's wording.
+        const VECTOR: &[(Extensions, Extensions, &str, &str)] = &[
+            (Extensions::V, Extensions::ZVE64D, "v", "zve64d"),
+            (Extensions::V, Extensions::ZVL128B, "v", "zvl128b"),
+            (Extensions::ZVE64D, Extensions::ZVE64F, "zve64d", "zve64f"),
+            (Extensions::ZVE64D, Extensions::D, "zve64d", "d"),
+            (Extensions::ZVE64F, Extensions::ZVE64X, "zve64f", "zve64x"),
+            (Extensions::ZVE64F, Extensions::ZVE32F, "zve64f", "zve32f"),
+            (Extensions::ZVE32F, Extensions::ZVE32X, "zve32f", "zve32x"),
+            (Extensions::ZVE32F, Extensions::F, "zve32f", "f"),
+            (Extensions::ZVE64X, Extensions::ZVE32X, "zve64x", "zve32x"),
+            (Extensions::ZVE64X, Extensions::ZVL64B, "zve64x", "zvl64b"),
+            (Extensions::ZVE32X, Extensions::ZVL32B, "zve32x", "zvl32b"),
+            (Extensions::ZVFH, Extensions::ZVFHMIN, "zvfh", "zvfhmin"),
+            (Extensions::ZVFH, Extensions::ZFHMIN, "zvfh", "zfhmin"),
+            (Extensions::ZVFHMIN, Extensions::ZVE32F, "zvfhmin", "zve32f"),
+            (
+                Extensions::ZVFBFMIN,
+                Extensions::ZVE32F,
+                "zvfbfmin",
+                "zve32f",
+            ),
+            (
+                Extensions::ZVFBFWMA,
+                Extensions::ZVFBFMIN,
+                "zvfbfwma",
+                "zvfbfmin",
+            ),
+            (
+                Extensions::ZVFBFWMA,
+                Extensions::ZFBFMIN,
+                "zvfbfwma",
+                "zfbfmin",
+            ),
+            (Extensions::ZVBB, Extensions::ZVKB, "zvbb", "zvkb"),
+            (Extensions::ZVBC, Extensions::ZVE64X, "zvbc", "zve64x"),
+            (Extensions::ZVKNHB, Extensions::ZVE64X, "zvknhb", "zve64x"),
+            (Extensions::ZVKB, Extensions::ZVE32X, "zvkb", "zve32x"),
+            (Extensions::ZVKG, Extensions::ZVE32X, "zvkg", "zve32x"),
+            (Extensions::ZVKNED, Extensions::ZVE32X, "zvkned", "zve32x"),
+            (Extensions::ZVKNHA, Extensions::ZVE32X, "zvknha", "zve32x"),
+            (Extensions::ZVKSED, Extensions::ZVE32X, "zvksed", "zve32x"),
+            (Extensions::ZVKSH, Extensions::ZVE32X, "zvksh", "zve32x"),
+            (Extensions::ZVL64B, Extensions::ZVL32B, "zvl64b", "zvl32b"),
+            (Extensions::ZVL128B, Extensions::ZVL64B, "zvl128b", "zvl64b"),
+            (
+                Extensions::ZVL256B,
+                Extensions::ZVL128B,
+                "zvl256b",
+                "zvl128b",
+            ),
+            (
+                Extensions::ZVL512B,
+                Extensions::ZVL256B,
+                "zvl512b",
+                "zvl256b",
+            ),
+            (
+                Extensions::ZVL1024B,
+                Extensions::ZVL512B,
+                "zvl1024b",
+                "zvl512b",
+            ),
+            (
+                Extensions::ZVL2048B,
+                Extensions::ZVL1024B,
+                "zvl2048b",
+                "zvl1024b",
+            ),
+            (
+                Extensions::ZVL4096B,
+                Extensions::ZVL2048B,
+                "zvl4096b",
+                "zvl2048b",
+            ),
+            (
+                Extensions::ZVL8192B,
+                Extensions::ZVL4096B,
+                "zvl8192b",
+                "zvl4096b",
+            ),
+            (
+                Extensions::ZVL16384B,
+                Extensions::ZVL8192B,
+                "zvl16384b",
+                "zvl8192b",
+            ),
+            (
+                Extensions::ZVL32768B,
+                Extensions::ZVL16384B,
+                "zvl32768b",
+                "zvl16384b",
+            ),
+            (
+                Extensions::ZVL65536B,
+                Extensions::ZVL32768B,
+                "zvl65536b",
+                "zvl32768b",
+            ),
+        ];
+        for &(extension, required, name, required_name) in VECTOR {
+            if self.contains(extension) && !self.contains(required) {
+                return Some(format!(
+                    "can't disable {required_name} extension; {name} extension requires \
+                     {required_name} extension"
+                ));
+            }
+        }
         for (extension, required, name, required_name) in REQUIRES {
             if self.contains(extension) && !self.contains(required) {
                 return Some(format!("'{name}' requires '{required_name}'"));
@@ -253,10 +518,30 @@ impl Extensions {
             'f' => Some(Self::F),
             'd' => Some(Self::D),
             'q' => Some(Self::Q),
+            'v' => Some(Self::V),
             'c' => Some(Self::C),
             'g' => Some(Self::G),
             _ => None,
         }
+    }
+
+    /// `Zvkn`: `Zvkned`, `Zvknhb`, `Zvkb` and `Zvkt`.
+    const fn zvkn() -> Self {
+        Self(Self::ZVKNED.0 | Self::ZVKNHB.0 | Self::ZVKB.0 | Self::ZVKT.0)
+    }
+
+    /// `Zvks`: `Zvksed`, `Zvksh`, `Zvkb` and `Zvkt`.
+    const fn zvks() -> Self {
+        Self(Self::ZVKSED.0 | Self::ZVKSH.0 | Self::ZVKB.0 | Self::ZVKT.0)
+    }
+
+    /// `Zvl<N>b` for a power-of-two `N` from 32 to 65536.
+    fn zvl_name(name: &str) -> Option<Self> {
+        let bits: u32 = name.strip_prefix("zvl")?.strip_suffix('b')?.parse().ok()?;
+        if !(32..=65536).contains(&bits) || !bits.is_power_of_two() {
+            return None;
+        }
+        Some(Self(Self::ZVL32B.0 << (bits.trailing_zeros() - 5)))
     }
 
     /// Parse a named extension such as `zicsr` or `zifencei`.
@@ -278,6 +563,32 @@ impl Extensions {
             "zhinxmin" => Some(Self::ZHINXMIN),
             "zcf" => Some(Self::ZCF),
             "zcd" => Some(Self::ZCD),
+            "zve32x" => Some(Self::ZVE32X),
+            "zve32f" => Some(Self::ZVE32F),
+            "zve64x" => Some(Self::ZVE64X),
+            "zve64f" => Some(Self::ZVE64F),
+            "zve64d" => Some(Self::ZVE64D),
+            "zvfh" => Some(Self::ZVFH),
+            "zvfhmin" => Some(Self::ZVFHMIN),
+            "zvfbfmin" => Some(Self::ZVFBFMIN),
+            "zvfbfwma" => Some(Self::ZVFBFWMA),
+            "zvbb" => Some(Self::ZVBB),
+            "zvbc" => Some(Self::ZVBC),
+            "zvkb" => Some(Self::ZVKB),
+            "zvkg" => Some(Self::ZVKG),
+            "zvkned" => Some(Self::ZVKNED),
+            "zvknha" => Some(Self::ZVKNHA),
+            "zvknhb" => Some(Self::ZVKNHB),
+            "zvksed" => Some(Self::ZVKSED),
+            "zvksh" => Some(Self::ZVKSH),
+            "zvkt" => Some(Self::ZVKT),
+            "zvkn" => Some(Self::zvkn()),
+            "zvknc" => Some(Self::zvkn() | Self::ZVBC),
+            "zvkng" => Some(Self::zvkn() | Self::ZVKG),
+            "zvks" => Some(Self::zvks()),
+            "zvksc" => Some(Self::zvks() | Self::ZVBC),
+            "zvksg" => Some(Self::zvks() | Self::ZVKG),
+            _ if Self::zvl_name(name).is_some() => Self::zvl_name(name),
             _ => None,
         }
     }
@@ -308,8 +619,7 @@ impl Extensions {
     fn is_unsupported_name(lower: &str) -> bool {
         matches!(
             lower,
-            "e" | "v"
-                | "h"
+            "e" | "h"
                 | "b"
                 | "zba"
                 | "zbb"
