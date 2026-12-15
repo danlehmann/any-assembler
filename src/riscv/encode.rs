@@ -16,6 +16,11 @@ use super::ast::{
 };
 
 /// Width of an uncompressed RISC-V instruction.
+#[path = "fp_encode.rs"]
+mod fp_encode;
+
+use super::fp;
+
 const INSN_SIZE: u64 = 4;
 /// Width of a compressed (C extension) instruction.
 const C_INSN_SIZE: u64 = 2;
@@ -426,7 +431,7 @@ struct OptionState {
 impl OptionState {
     fn new(target: RiscVTarget) -> Self {
         Self {
-            extensions: target.extensions.with_implied(),
+            extensions: target.extensions.with_implied_for(target.xlen),
             stack: Vec::new(),
         }
     }
@@ -444,12 +449,27 @@ impl OptionState {
         column: usize,
     ) -> Result<bool, AsmError> {
         match directive {
-            Directive::OptionRvc(true) => self.extensions.insert(Extensions::C | Extensions::ZCA),
+            Directive::OptionRvc(true) => {
+                self.extensions.insert(Extensions::C | Extensions::ZCA);
+                self.extensions = self.extensions.with_implied_for(target_xlen);
+            }
             Directive::OptionRvc(false) => self.extensions.remove(Extensions::C | Extensions::ZCA),
             Directive::OptionArchModify(changes) => {
                 for (enable, extension) in changes {
                     if *enable {
-                        self.extensions.insert(extension.with_implied());
+                        if extension.contains(Extensions::ZCF) && target_xlen == Xlen::X64 {
+                            return Err(AsmError::at(
+                                line,
+                                column,
+                                "`.option arch` is invalid: 'zcf' is only supported for 'rv32'",
+                            ));
+                        }
+                        // Enabling what is already on changes nothing, in
+                        // particular it does not re-derive `Zcd`/`Zcf`.
+                        if !self.extensions.contains(*extension) {
+                            self.extensions.insert(extension.with_implied());
+                            self.extensions = self.extensions.with_implied_for(target_xlen);
+                        }
                         continue;
                     }
                     // As in LLVM, removing an extension keeps the subsets it
@@ -477,6 +497,20 @@ impl OptionState {
                     self.extensions.remove(*extension);
                 }
                 self.extensions.insert(Extensions::I);
+                if let Some(message) = self.extensions.conflict() {
+                    return Err(AsmError::at(
+                        line,
+                        column,
+                        format!("`.option arch` is invalid: {message}"),
+                    ));
+                }
+                if let Some(message) = self.extensions.missing_dependency() {
+                    return Err(AsmError::at(
+                        line,
+                        column,
+                        format!("`.option arch` is invalid: {message}"),
+                    ));
+                }
             }
             Directive::OptionArchSet { xlen, extensions } => {
                 if *xlen != target_xlen {
@@ -1421,7 +1455,7 @@ fn compressible_operands(instruction: &Instruction, layout: &Layout, order: usiz
         }
     }
     instruction.operands.iter().all(|operand| match operand {
-        Operand::Reg(_) => true,
+        Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) => true,
         Operand::Expr(expr) | Operand::Mem { offset: expr, .. } => constant(expr, layout, order),
     })
 }
@@ -1570,6 +1604,7 @@ fn raw_instruction_size(
         {
             Ok(2 * INSN_SIZE)
         }
+        _ if fp_encode::is_symbolic_fp_memory(instruction) => Ok(2 * INSN_SIZE),
         "unimp" => Ok(if layout.options.c_enabled() {
             C_INSN_SIZE
         } else {
@@ -2279,6 +2314,9 @@ impl Encoder<'_> {
     /// instruction word, if any.
     fn compress_word(&mut self, word: u32) -> Option<u16> {
         let opcode = word & 0x7f;
+        if matches!(opcode, 0x07 | 0x27) {
+            return self.compress_fp_word(word);
+        }
         let rd = ((word >> 7) & 31) as u8;
         let funct3 = (word >> 12) & 7;
         let rs1 = ((word >> 15) & 31) as u8;
@@ -2428,6 +2466,8 @@ impl Encoder<'_> {
                 self.expect_operands(instruction, 0)?;
                 Ok(0x9002)
             }
+            "c.fld" | "c.fsd" | "c.fldsp" | "c.fsdsp" | "c.flw" | "c.fsw" | "c.flwsp"
+            | "c.fswsp" => self.encode_compressed_fp(instruction),
             "c.addi4spn" => {
                 self.expect_operands(instruction, 3)?;
                 let rd = self.compressed_reg_operand(instruction, 0)?;
@@ -2756,6 +2796,7 @@ impl Encoder<'_> {
     ) -> Result<Vec<u32>, AsmError> {
         let mnemonic = instruction.mnemonic.as_str();
         match mnemonic {
+            _ if fp::is_fp_mnemonic(mnemonic) => self.encode_fp(instruction),
             "nop" => {
                 self.expect_operands(instruction, 0)?;
                 Ok(vec![enc_i(0x13, 0, 0, 0, 0)])
@@ -3895,6 +3936,9 @@ impl Encoder<'_> {
                         let immediate = self.i12_value(expr)?;
                         Ok(enc_i(0x67, 0, 1, rd, immediate))
                     }
+                    other => Err(self.err(format!(
+                        "operand 2 of `jalr` must be a register or memory operand, got {other:?}"
+                    ))),
                 }
             }
             3 => {
@@ -3962,7 +4006,7 @@ impl Encoder<'_> {
                     .filter(|value| *value <= 15)
                     .ok_or_else(|| self.err("fence mask must be in 0..=15"))
             }
-            Operand::Reg(_) | Operand::Mem { .. } => {
+            Operand::Reg(_) | Operand::FpReg(_) | Operand::Real(_) | Operand::Mem { .. } => {
                 Err(self.err("fence operands must be masks such as `rw`"))
             }
         }
