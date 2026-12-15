@@ -153,14 +153,6 @@ impl Encoder<'_> {
         }
     }
 
-    /// Require both extensions of a pair, naming the missing one.
-    pub(super) fn require_all(&self, exts: &[Extensions]) -> Result<(), AsmError> {
-        for ext in exts {
-            self.require_any(*ext)?;
-        }
-        Ok(())
-    }
-
     /// Encode a 32-bit scalar-extension instruction, or `None` if the
     /// mnemonic is not one of them (or is a base-ISA fallback whose extension
     /// is off).
@@ -199,7 +191,7 @@ impl Encoder<'_> {
     }
 
     fn encode_shape(&mut self, entry: &Insn, instruction: &Instruction) -> Result<u32, AsmError> {
-        let rd = |this: &Self, index| this.reg_operand(instruction, index).map(|r| u32::from(r));
+        let rd = |this: &Self, index| this.reg_operand(instruction, index).map(u32::from);
         match entry.shape {
             Shape::Rrr => {
                 self.expect_operands(instruction, 3)?;
