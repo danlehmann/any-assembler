@@ -74,5 +74,7 @@ fn llc_assembles_data_for_every_target() {
     for target in TARGETS {
         let bytes = llc_bytes(".byte 1, 2, 3, 0x22\n.ascii \"\\\"\"", target, 0x1000, &[]);
         assert_eq!(bytes, [1, 2, 3, 0x22, b'"'], "{}", target.triple);
+        let bytes = llc_bytes(".ascii \"\\\\\"", target, 0, &[]);
+        assert_eq!(bytes, [b'\\'], "{}", target.triple);
     }
 }

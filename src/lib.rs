@@ -150,9 +150,12 @@ impl AsmOutput {
 
 /// Assemble source code for the target selected in `config`.
 pub fn assemble(code: &str, config: &AsmConfig) -> Result<AsmOutput, AsmError> {
+    // RISC-V checks its base addresses itself, with its own messages.
+    if !matches!(config.target, Target::RiscV(_)) {
+        validate_addresses(config)?;
+    }
     match config.target {
         Target::Arm(arm) => {
-            validate_arm_addresses(config)?;
             let tokens = lexer::tokenize(code)?;
             let statements = parser::parse(&tokens)?;
             encode::assemble(&statements, arm, config)
@@ -165,12 +168,25 @@ pub fn assemble(code: &str, config: &AsmConfig) -> Result<AsmOutput, AsmError> {
     }
 }
 
-fn validate_arm_addresses(config: &AsmConfig) -> Result<(), AsmError> {
+/// Reject base addresses outside the target's address space.
+fn validate_addresses(config: &AsmConfig) -> Result<(), AsmError> {
+    let max = config.target.max_address();
+    let arch = match config.target {
+        Target::Arm(_) => "ARM",
+        Target::RiscV(_) => "RISC-V",
+        Target::AArch64(_) => "AArch64",
+        Target::X86_64(_) => "x86-64",
+        Target::Mips(_) => "MIPS",
+        Target::PowerPc(_) => "PowerPC",
+    };
+    let bits = config.target.address_width().bits();
     let check = |name: &str, address: u64| {
-        if address > u32::MAX as u64 {
+        if address > max {
             return Err(AsmError::new(
                 0,
-                format!("{name} base address {address:#x} exceeds the ARM 32-bit address space"),
+                format!(
+                    "{name} base address {address:#x} exceeds the {arch} {bits}-bit address space"
+                ),
             ));
         }
         Ok(())

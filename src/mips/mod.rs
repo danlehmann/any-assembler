@@ -14,8 +14,8 @@ pub struct MipsTarget {
 
 impl MipsTarget {
     /// Build a target from the command-line options: `target` is the
-    /// `--target` name (`mips`, `mipsel`, `mips64` or `mips64el`), the others are `--march`, `--cpu`
-    /// and `--extensions` when given.
+    /// `--target` name (`mips`, `mipsel`, `mips64` or `mips64el`), the
+    /// others are `--march`, `--cpu` and `--extensions` when given.
     pub fn from_cli(
         target: &str,
         march: Option<&str>,

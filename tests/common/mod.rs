@@ -24,7 +24,10 @@ pub const TEST_SECTION: &str = ".asmtest";
 pub struct LlcTarget {
     /// LLVM target triple, e.g. `mips64el-unknown-linux-gnuabi64`.
     pub triple: &'static str,
-    /// Optional `-mcpu`.
+    /// Optional `-mcpu`.  `None` means LLVM's default for the triple, which
+    /// can be older than expected (MIPS32r1 for `mips-*`, ELFv1 for
+    /// big-endian `powerpc64-*`) and may change between LLVM releases, so
+    /// backend tests should pin it.
     pub cpu: Option<&'static str>,
     /// Optional `-mattr`, e.g. `+zbb,+zba`.
     pub mattr: Option<&'static str>,

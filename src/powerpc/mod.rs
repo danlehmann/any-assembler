@@ -14,8 +14,8 @@ pub struct PowerPcTarget {
 
 impl PowerPcTarget {
     /// Build a target from the command-line options: `target` is the
-    /// `--target` name (`powerpc`, `powerpc64` or `powerpc64le`), the others are `--march`, `--cpu`
-    /// and `--extensions` when given.
+    /// `--target` name (`powerpc`, `powerpc64` or `powerpc64le`), the
+    /// others are `--march`, `--cpu` and `--extensions` when given.
     pub fn from_cli(
         target: &str,
         march: Option<&str>,
