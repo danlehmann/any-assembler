@@ -402,7 +402,10 @@ impl Extensions {
         if this.contains(Self::C) && this.contains(Self::D) {
             bits |= Self::ZCD.0;
         }
-        if this.contains(Self::C) && this.contains(Self::F) && matches!(xlen, Xlen::X32) {
+        if this.contains(Self::F)
+            && (this.contains(Self::C) || this.contains(Self::ZCE))
+            && matches!(xlen, Xlen::X32)
+        {
             bits |= Self::ZCF.0;
         }
         Self(bits)
@@ -953,7 +956,7 @@ mod tests {
 
     #[test]
     fn reject_unimplemented_extensions() {
-        for march in ["rv32iq", "rv64imac_zcd_zcmp", "rv32ie", "rv32ei"] {
+        for march in ["rv32iv", "rv64imac_zcd_zcmp", "rv32ie", "rv32ei"] {
             let error = RiscVTarget::from_march(march).unwrap_err();
             assert!(!error.is_empty(), "{march}");
         }

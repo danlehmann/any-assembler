@@ -982,3 +982,43 @@ fn extension_names_and_implications() {
         "clz a0, a1\nsh1add a0, a1, a2\nbseti a0, a1, 1\n",
     );
 }
+
+#[test]
+fn scalar_extensions_coexist_with_floating_point() {
+    let mixed = "flw fa0, 8(a1)\nfld fa1, 16(a2)\nlbu a0, 1(a1)\nfsw fa0, 4(sp)\nfsd fa2, 24(s0)\n\
+                 not a0, a0\nmul a0, a0, a1\nzext.b a2, a2\nfld fa0, 8(sp)\nlhu a0, 2(a1)\n\
+                 flw fs0, 0(a5)\nfadd.s fa0, fa1, fa2\nsb a0, 3(a1)\n";
+    check(rv32("c,f,d,zcb,m"), mixed);
+    check(rv64("c,f,d,zcb,m"), mixed);
+    check(
+        rv64("c,d,zcb,zba,zbb,zbs,m"),
+        &format!("li a0, 0x123456789abc\nli a1, 0xffffffff0\n{mixed}"),
+    );
+    check(
+        rv32("c,f,zcb,zcf"),
+        "c.flw fa0, 4(a1)\nc.fsw fa1, 8(a2)\nc.flwsp fa0, 4(sp)\nc.lbu a0, 1(a1)\nflw fa5, 0(a4)\n",
+    );
+    check(
+        rv64("c,d,zcb,zcd"),
+        "c.fld fa0, 8(a1)\nc.fsdsp fa1, 8(sp)\nc.zext.b a0\nfld fa0, 0(a5)\n",
+    );
+    // Zcmp and Zcmt can combine with F code and Zcf, but not Zcd.
+    check(
+        rv32("c,f,zcmp,zcmt"),
+        "cm.push {ra, s0-s1}, -32\nflw fa0, 0(a1)\ncm.popret {ra, s0-s1}, 32\ncm.jt 1\n",
+    );
+    check(
+        rv64("zca,f,d,zcmp"),
+        "fld fa0, 0(a1)\ncm.push {ra}, -16\nfadd.d fa0, fa1, fa2\n",
+    );
+    check(
+        rv64("zce,zba"),
+        "cm.push {ra}, -16\nc.not a0\nli a0, 0x123456789abc\n",
+    );
+    assert!(RiscVTarget::from_march("rv32imafdc_zcmp").is_err());
+    assert!(RiscVTarget::from_march("rv32imafc_zcmp_zcmt").is_ok());
+    assert!(RiscVTarget::from_march("rv64i_zca_zcd_zcmt").is_err());
+    assert!(RiscVTarget::from_march("rv32imafd_zca_zcmp").is_ok());
+    // Zce with F on RV32 includes Zcf.
+    check(rv32("zce,f"), "c.flw fa0, 4(a1)\n");
+}
