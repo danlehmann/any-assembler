@@ -9,6 +9,7 @@ mod fp;
 mod int;
 mod ldst;
 mod simd;
+mod simd2;
 mod system;
 
 use super::features::Features;

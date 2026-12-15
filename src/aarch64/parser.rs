@@ -83,6 +83,7 @@ impl Gpr {
 pub enum Arr {
     B8,
     B16,
+    H2,
     H4,
     H8,
     S2,
@@ -102,7 +103,7 @@ impl Arr {
     pub fn esize(self) -> u32 {
         match self {
             Arr::B8 | Arr::B16 | Arr::EB => 0,
-            Arr::H4 | Arr::H8 | Arr::EH => 1,
+            Arr::H2 | Arr::H4 | Arr::H8 | Arr::EH => 1,
             Arr::S2 | Arr::S4 | Arr::ES => 2,
             Arr::D1 | Arr::D2 | Arr::ED => 3,
             Arr::Q1 => 4,
@@ -485,6 +486,7 @@ fn parse_arr(s: &str) -> Option<Arr> {
     Some(match s {
         "8b" => Arr::B8,
         "16b" => Arr::B16,
+        "2h" => Arr::H2,
         "4h" => Arr::H4,
         "8h" => Arr::H8,
         "2s" => Arr::S2,

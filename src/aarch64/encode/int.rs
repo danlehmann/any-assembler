@@ -5,6 +5,13 @@ use crate::aarch64::features::Features;
 use crate::aarch64::parser::{ExtKind, Gpr, Operand};
 
 pub fn encode(m: &str, a: &Args) -> Option<R> {
+    // Vector and scalar FP/SIMD operands belong to the FP and SIMD encoders.
+    if a.ops
+        .iter()
+        .any(|o| matches!(o, Operand::Vec { .. } | Operand::VList { .. } | Operand::Fpr { .. }))
+    {
+        return None;
+    }
     Some(match m {
         "add" => addsub(a, 0, false, false, false),
         "adds" => addsub(a, 0, true, false, false),
