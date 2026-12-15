@@ -85,7 +85,7 @@ fn by_element_inner(m: &str, a: &Args) -> R {
                 _ => Err(ERR_OPS.into()),
             };
         }
-        if !(sd == 1 || sd == 2) {
+        if !(sd == 1 || sd == 2) || !matches!(m, "sqdmulh" | "sqrdmulh" | "sqrdmlah" | "sqrdmlsh") {
             return Err(ERR_OPS.into());
         }
         return Ok(0x5f000000 | (u << 29) | (sd << 22) | ebits | (opc << 12) | rn(n) | rd(d));
@@ -192,7 +192,7 @@ fn shift_inner(a: &Args, t: &(&str, u32, u32, Sk), hi: bool) -> R {
                 let ok = if opc == 0b01110 || opc == 0b01100 { true } else { sd == 3 };
                 (8u32 << sd, ok && sd == sn)
             }
-            Sk::Narrow => (8u32 << sd, sn == sd + 1 && sd < 3),
+            Sk::Narrow => (8u32 << sd, sn == sd + 1 && sd < 3 && !(u == 0 && opc <= 0b10001)),
             Sk::Fixed => (8u32 << sd, sd == sn && (sd == 2 || sd == 3 || sd == 1)),
             Sk::Long => return Err(ERR_OPS.into()),
         };
@@ -202,7 +202,7 @@ fn shift_inner(a: &Args, t: &(&str, u32, u32, Sk), hi: bool) -> R {
         if sd == 1 && kind == Sk::Fixed {
             a.need_feat(Features::FP16)?;
         }
-        let imm = shift_field(kind, esize, shift)?;
+        let imm = shift_field(if kind == Sk::Narrow { Sk::Right } else { kind }, esize, shift)?;
         return Ok(0x5f000400 | (u << 29) | (imm << 16) | (opc << 11) | rn(n) | rd(d));
     }
     let (d, ad) = vv(a, 0)?;
@@ -336,7 +336,6 @@ fn three_diff(a: &Args, t: &(&str, u32, u32, Dk), hi: bool) -> R {
     let (d, ad) = vv(a, 0)?;
     let (n, an) = vv(a, 1)?;
     let (m, am) = vv(a, 2)?;
-    let (_, sd) = q_size(ad)?;
     if name == "pmull" {
         let (size, ok) = match (ad, an, am, hi) {
             (Arr::H8, Arr::B8, Arr::B8, false) | (Arr::H8, Arr::B16, Arr::B16, true) => (0, true),
@@ -351,6 +350,7 @@ fn three_diff(a: &Args, t: &(&str, u32, u32, Dk), hi: bool) -> R {
         }
         return Ok(0x0e200000 | ((hi as u32) << 30) | (u << 29) | (size << 22) | rm(m) | (opc << 12) | rn(n) | rd(d));
     }
+    let (_, sd) = q_size(ad)?;
     let (qn, sn) = q_size(an)?;
     let (_, sm) = q_size(am)?;
     let q = hi as u32;

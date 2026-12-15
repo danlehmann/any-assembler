@@ -238,6 +238,11 @@ fn dispatch(m: &str, a: &Args) -> Option<R> {
             return Some(fp_misc(a, t));
         }
     }
+    if matches!(a.ops.get(2), Some(Operand::Expr(_))) && a.len() == 3 {
+        if let Some(r) = super::simd2::shift_imm(m, a) {
+            return Some(r);
+        }
+    }
     if let Some(t) = THREE_SAME.iter().find(|t| t.0 == m) {
         if m == "addp" && is_fpr(a, 0) {
             return Some(scalar_pairwise(a, m));
