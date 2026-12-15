@@ -1,6 +1,43 @@
 //! A PowerPC (32-bit and 64-bit, big and little endian) assembler backend.
 //!
-//! The reference is LLVM's integrated assembler.
+//! The reference is LLVM's integrated assembler; output is meant to be
+//! byte-identical to it for everything it accepts (32-bit big endian,
+//! 64-bit big endian and 64-bit little endian).
+//!
+//! # Coverage
+//!
+//! - The base Power ISA: fixed point (record and overflow forms), loads and
+//!   stores in D/DS/X forms with update, byte-reversed, multiple and string
+//!   variants, branches and all extended branch mnemonics (BO/BI, CR fields,
+//!   `+`/`-` hints), rotate and shift extended mnemonics, compares, CR logic,
+//!   named SPR moves, trap mnemonics, `li`/`lis`/`la`/`mr`/`not`/`nop`/`sub*`.
+//! - Floating point, atomics, synchronization and system instructions,
+//!   AltiVec, VSX, ISA 3.0 and 3.1 (including decimal floating point, BCD,
+//!   the matrix-multiply accumulators and `hash*`).
+//! - Power10 prefixed instructions (`paddi`, `pla`, `pli`, `pl*`, `pst*`,
+//!   `xxsplti*`, `xxeval`, `xxpermx`, `xxblendv*`, `pmxv*`), with LLVM's
+//!   `nop` padding so one never straddles a 64-byte boundary, and `@pcrel`.
+//! - Register syntax as LLVM accepts it (`%r3`, bare numbers, `cr0`-`cr7`,
+//!   `lt`/`gt`/`eq`/`so`), `@l`/`@h`/`@ha`/`@higher`/`@highera`/`@highest`/
+//!   `@highesta` on absolute values, and LLVM's int64 expression semantics.
+//! - Directives: sections, data, strings, alignment (code is padded with
+//!   `nop`s), `.space`/`.fill`, `.equ`/`.set`, `.global`, `.rept`.
+//!
+//! # Known differences from LLVM
+//!
+//! - There are no relocations: undefined symbols and the `@toc`, `@got`,
+//!   `@plt`, `@tls*` modifiers are errors where LLVM would emit a relocation.
+//! - Embedded cores (`440`, `450`, `a2`, `e500*`, `e5500`) and their
+//!   instructions (SPE, BookE `tlbsx`...) are not supported, nor are the
+//!   dense-math (`dmxx*`, `dmxv*`) and `xxaes*` instructions and `pmdmxv*`.
+//! - A few odd operand ranges of `dquai`/`dquaiq` differ.
+//! - LLVM's assembler does not gate instructions by CPU, so neither does this
+//!   one: the CPU is accepted and validated but does not change the output.
+//! - `.half`/`.hword` are unknown to LLVM and are rejected here too.
+//! - `0xffffffffffffffff` is read as -1, as LLVM does for most operands.
+//!
+//! The tables behind the encoder were generated from LLVM itself, see
+//! [`isa`].
 
 mod ast;
 mod encode;

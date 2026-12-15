@@ -59,6 +59,9 @@ pub struct Assembler<'a> {
     config: &'a AsmConfig,
     statements: &'a [Statement],
     sections: Vec<SectionState>,
+    /// Base address of every section found by the first pass, so labels in
+    /// sections the second pass has not reached yet resolve correctly.
+    bases: Vec<u64>,
     current: usize,
     labels: HashMap<String, LabelInfo>,
     label_order: Vec<String>,
@@ -77,6 +80,7 @@ pub fn assemble(
         config,
         statements,
         sections: Vec::new(),
+        bases: Vec::new(),
         current: 0,
         labels: HashMap::new(),
         label_order: Vec::new(),
@@ -93,6 +97,7 @@ pub fn assemble(
         }
     }
     asm.walk(false)?;
+    asm.bases = asm.sections.iter().map(|s| s.base).collect();
     asm.walk(true)?;
     let sections: Vec<Section> = asm
         .sections
@@ -227,10 +232,22 @@ impl Assembler<'_> {
                     self.directive(statement, directive, pos, emit)?;
                 }
                 StatementKind::Instruction(insn) => {
+                    let size = ext::size_of(insn).map_err(|m| err_at(statement, m))?;
+                    let mut pos = pos;
+                    // A prefixed instruction must not cross a 64-byte
+                    // boundary: LLVM puts a `nop` in front of one that would.
+                    if size == 2 && pos.offset % 64 == 60 {
+                        let nop = self.word_bytes(0x6000_0000, 4);
+                        self.put(statement, &nop)?;
+                        pos.offset += 4;
+                    }
                     let words = if emit {
-                        self.instruction(statement, insn, pos)?
+                        let words = self.instruction(statement, insn, pos)?;
+                        if words.len() != size {
+                            return Err(err_at(statement, "internal error: instruction size"));
+                        }
+                        words
                     } else {
-                        let size = ext::size_of(insn).map_err(|m| err_at(statement, m))?;
                         vec![0; size]
                     };
                     let mut bytes = Vec::with_capacity(words.len() * 4);
@@ -400,7 +417,12 @@ impl Assembler<'_> {
     // -- expressions --------------------------------------------------------
 
     fn section_address(&self, section: usize, offset: u64) -> i128 {
-        i128::from(self.sections.get(section).map_or(0, |s| s.base)) + i128::from(offset)
+        i128::from(
+            self.bases
+                .get(section)
+                .copied()
+                .unwrap_or_else(|| self.sections.get(section).map_or(0, |s| s.base)),
+        ) + i128::from(offset)
     }
 
     /// Evaluate `expr` as seen from `pos`.
@@ -464,6 +486,24 @@ impl Assembler<'_> {
                 let b = ev(rhs)?;
                 self.binary(*op, a, b)
             }
+            Expr::Modifier {
+                kind: Modifier::PcRel,
+                value,
+            } => {
+                let a = ev(value)?;
+                if a.section.is_none() {
+                    return Err("`@pcrel` needs a label".into());
+                }
+                let distance = a.v - self.section_address(pos.section, pos.offset);
+                if !(-(1i128 << 33)..(1i128 << 33)).contains(&distance) {
+                    return Err("`@pcrel` distance out of range".into());
+                }
+                Ok(Val {
+                    v: distance,
+                    section: None,
+                    sliced: true,
+                })
+            }
             Expr::Modifier { kind, value } => {
                 let a = ev(value)?;
                 if a.section.is_some() && a.v < 0 {
@@ -478,6 +518,7 @@ impl Assembler<'_> {
                     Modifier::HigherA => (v.wrapping_add(0x8000) >> 32) & 0xffff,
                     Modifier::Highest => (v >> 48) & 0xffff,
                     Modifier::HighestA => (v.wrapping_add(0x8000) >> 48) & 0xffff,
+                    Modifier::PcRel => unreachable!("handled above"),
                 };
                 Ok(Val {
                     v: i128::from(sliced),
@@ -622,7 +663,7 @@ impl InsnCtx<'_> {
 }
 
 /// Encode one table instruction from evaluated operands.
-pub fn encode_table(name: &str, entry: &isa::Entry, ops: &[Opd]) -> Result<u32, String> {
+pub fn encode_table(name: &str, entry: &isa::Entry, ops: &[Opd]) -> Result<u64, String> {
     let mut word = entry.opcode;
     let mut spec_index = 0;
     let mut given = 0;
@@ -630,7 +671,7 @@ pub fn encode_table(name: &str, entry: &isa::Entry, ops: &[Opd]) -> Result<u32, 
         let Some(spec) = entry.operands.get(spec_index) else {
             return Err(format!("too many operands for `{name}`"));
         };
-        let place = |spec: &isa::OperandSpec, val: &Val, n: usize| -> Result<u32, String> {
+        let place = |spec: &isa::OperandSpec, val: &Val, n: usize| -> Result<u64, String> {
             let Ok(v) = i64::try_from(val.v) else {
                 return Err(format!("operand {n} of `{name}` is out of range"));
             };
@@ -667,6 +708,14 @@ pub fn encode_table(name: &str, entry: &isa::Entry, ops: &[Opd]) -> Result<u32, 
     }
     if given < entry.required {
         return Err(format!("too few operands for `{name}`"));
+    }
+    // PC-relative forms have no base register.
+    if isa::is_prefixed(entry)
+        && entry.operands.iter().any(isa::OperandSpec::is_r_bit)
+        && word & (1 << 52) != 0
+        && word & (0x1f << 16) != 0
+    {
+        return Err(format!("`{name}` with R=1 requires a zero base register"));
     }
     Ok(word)
 }

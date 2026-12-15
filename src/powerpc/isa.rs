@@ -4,8 +4,12 @@
 //! mnemonic, the opcode word with all operand bits clear, the number of
 //! required operands and, per operand, the bit segments it occupies, its
 //! accepted range and its step.  It was derived from LLVM's own
-//! disassembler and assembler (see `tools/gen_powerpc_table.md`).
-//! `table_extra.txt` has hand-written entries in the same format.
+//! disassembler and assembler: the disassembler was swept over the opcode
+//! space to find the mnemonics, flipping instruction bits showed which bits
+//! each operand occupies, and the assembler was probed for the accepted range
+//! and step of every operand.  `table_prefixed.txt` has the 8-byte Power10
+//! prefixed instructions (64-bit opcodes) and `table_extra.txt` hand-written
+//! entries in the same format; later files override earlier ones.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -42,21 +46,26 @@ pub struct OperandSpec {
 
 #[derive(Debug, Clone)]
 pub struct Entry {
-    pub opcode: u32,
+    pub opcode: u64,
     /// Number of leading syntactic operands that are mandatory.
     pub required: usize,
     pub operands: Vec<OperandSpec>,
 }
 
 impl OperandSpec {
+    /// Whether this is the `R` (PC-relative) bit of a prefixed instruction.
+    pub fn is_r_bit(&self) -> bool {
+        matches!(self.segments.as_slice(), [seg] if seg.shift == 52 && seg.width == 1)
+    }
+
     /// Scatter `value` into the instruction word.
-    pub fn place(&self, value: i64) -> u32 {
+    pub fn place(&self, value: i64) -> u64 {
         let value = value - self.bias;
-        let mut word = 0u32;
+        let mut word = 0u64;
         for seg in &self.segments {
             let mask = (1u64 << seg.width) - 1;
             let bits = ((value >> seg.out) as u64) & mask;
-            word |= (bits as u32) << seg.shift;
+            word |= bits << seg.shift;
         }
         word
     }
@@ -66,7 +75,11 @@ fn table() -> &'static HashMap<&'static str, Entry> {
     static TABLE: OnceLock<HashMap<&'static str, Entry>> = OnceLock::new();
     TABLE.get_or_init(|| {
         let mut map = HashMap::new();
-        for text in [include_str!("table.txt"), include_str!("table_extra.txt")] {
+        for text in [
+            include_str!("table.txt"),
+            include_str!("table_prefixed.txt"),
+            include_str!("table_extra.txt"),
+        ] {
             for line in text.lines().filter(|l| !l.trim().is_empty()) {
                 if let Some((name, entry)) = parse_line(line) {
                     map.insert(name, entry);
@@ -80,7 +93,7 @@ fn table() -> &'static HashMap<&'static str, Entry> {
 fn parse_line(line: &'static str) -> Option<(&'static str, Entry)> {
     let mut parts = line.split_whitespace();
     let name = parts.next()?;
-    let opcode = u32::from_str_radix(parts.next()?, 16).ok()?;
+    let opcode = u64::from_str_radix(parts.next()?, 16).ok()?;
     let required = parts.next()?.parse().ok()?;
     let mut operands = Vec::new();
     for part in parts {
@@ -118,14 +131,22 @@ fn parse_line(line: &'static str) -> Option<(&'static str, Entry)> {
             bias,
         });
     }
-    Some((
-        name,
-        Entry {
-            opcode,
-            required,
-            operands,
-        },
-    ))
+    let mut entry = Entry {
+        opcode,
+        required,
+        operands,
+    };
+    // The trailing `R` operand of prefixed loads, stores and `paddi` is
+    // optional.
+    if is_prefixed(&entry) && entry.operands.last().is_some_and(OperandSpec::is_r_bit) {
+        entry.required -= 1;
+    }
+    Some((name, entry))
+}
+
+/// Whether the entry is a Power10 prefixed (8-byte) instruction.
+pub fn is_prefixed(entry: &Entry) -> bool {
+    entry.opcode >> 58 == 1
 }
 
 /// Look up a mnemonic in the table.

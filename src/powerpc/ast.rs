@@ -78,6 +78,9 @@ pub enum Modifier {
     Highest,
     /// `@highesta`: bits 48..64 of the value plus 0x8000.
     HighestA,
+    /// `@pcrel`: the distance from the instruction to the target, for the
+    /// 34-bit displacements of prefixed instructions.
+    PcRel,
 }
 
 /// One instruction operand.

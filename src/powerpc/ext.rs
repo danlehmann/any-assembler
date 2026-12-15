@@ -6,8 +6,13 @@ use super::encode::{InsnCtx, Opd, Val, encode_table};
 use super::isa;
 
 /// Size in bytes of the code `insn` assembles to.
-pub fn size_of(_insn: &Instruction) -> Result<usize, String> {
-    Ok(1)
+pub fn size_of(insn: &Instruction) -> Result<usize, String> {
+    Ok(match isa::lookup(&insn.mnemonic) {
+        Some(entry) if isa::is_prefixed(entry) => 2,
+        // The aliases that expand to a prefixed instruction.
+        None if insn.mnemonic == "pla" => 2,
+        _ => 1,
+    })
 }
 
 fn num(v: i128) -> Opd {
@@ -18,7 +23,7 @@ fn num(v: i128) -> Opd {
     })
 }
 
-fn table(name: &str, ops: &[Opd]) -> Result<u32, String> {
+fn table(name: &str, ops: &[Opd]) -> Result<u64, String> {
     let entry = isa::lookup(name).ok_or_else(|| format!("unknown instruction `{name}`"))?;
     encode_table(name, entry, ops)
 }
@@ -33,6 +38,16 @@ fn constant(op: &Opd, what: &str) -> Result<i128, String> {
 
 /// Encode one instruction to its words.
 pub fn encode(ctx: &InsnCtx<'_>, insn: &Instruction) -> Result<Vec<u32>, String> {
+    let word = encode_word(ctx, insn)?;
+    // Prefixed instructions are two words, the prefix first.
+    Ok(if word >> 32 != 0 {
+        vec![(word >> 32) as u32, word as u32]
+    } else {
+        vec![word as u32]
+    })
+}
+
+fn encode_word(ctx: &InsnCtx<'_>, insn: &Instruction) -> Result<u64, String> {
     let name = insn.mnemonic.as_str();
     let ops = insn
         .operands
@@ -40,17 +55,17 @@ pub fn encode(ctx: &InsnCtx<'_>, insn: &Instruction) -> Result<Vec<u32>, String>
         .map(|o: &Operand| ctx.eval_operand(o))
         .collect::<Result<Vec<_>, _>>()?;
     if let Some(result) = alias(ctx, name, &ops) {
-        return result.map(|w| vec![w]);
+        return result;
     }
     let entry = isa::lookup(name).ok_or_else(|| format!("unknown instruction `{name}`"))?;
-    encode_table(name, entry, &ops).map(|w| vec![w])
+    encode_table(name, entry, &ops)
 }
 
 // ---------------------------------------------------------------------------
 // Extended mnemonics
 // ---------------------------------------------------------------------------
 
-fn alias(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
+fn alias(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Option<Result<u64, String>> {
     if let Some(r) = branch(ctx, name, ops) {
         return Some(r);
     }
@@ -133,7 +148,7 @@ const TRAP_CONDS: &[(&str, i128)] = &[
 ];
 
 /// Aliases that rewrite to a table instruction by transforming operands.
-fn simple_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
+fn simple_alias(name: &str, ops: &[Opd]) -> Option<Result<u64, String>> {
     let (base, dot) = match name.strip_suffix('.') {
         Some(base) => (base, "."),
         None => (name, ""),
@@ -256,6 +271,23 @@ fn simple_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
                 }
             }
         }
+        "pla" if dot.is_empty() => {
+            let (rt, disp, base, r) = match ops {
+                [rt, Opd::Mem { disp, base }] => (*rt, *disp, *base, num(0)),
+                [rt, Opd::Val(target)] => (
+                    *rt,
+                    *target,
+                    Val {
+                        v: 0,
+                        section: None,
+                        sliced: false,
+                    },
+                    num(1),
+                ),
+                _ => return Some(Err("invalid operands for `pla`".into())),
+            };
+            table("paddi", &[rt, Opd::Val(base), Opd::Val(disp), r])
+        }
         "crset" | "crclr" => {
             tryit!(arity(1));
             to(
@@ -319,7 +351,7 @@ fn simple_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
 }
 
 /// `tweq`, `tdlti`, `twui` ...: trap instructions with a mnemonic condition.
-fn trap_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
+fn trap_alias(name: &str, ops: &[Opd]) -> Option<Result<u64, String>> {
     let rest = name
         .strip_prefix("tw")
         .map(|r| (r, "tw"))
@@ -337,7 +369,7 @@ fn trap_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
 }
 
 /// `cmpwi`, `cmpd` and friends: an optional CR field, then the operands.
-fn compare_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
+fn compare_alias(name: &str, ops: &[Opd]) -> Option<Result<u64, String>> {
     let (real, l) = match name {
         "cmpwi" => ("cmpi", 0),
         "cmpdi" => ("cmpi", 1),
@@ -359,12 +391,10 @@ fn compare_alias(name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
 
 /// Rotate and shift mnemonics whose operands are derived from the rotate
 /// instructions' fields.
-fn rotate_alias(name: &str, base: &str, dot: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
+fn rotate_alias(name: &str, base: &str, dot: &str, ops: &[Opd]) -> Option<Result<u64, String>> {
     // (real mnemonic, operand count, 32-bit or 64-bit field limit)
     let (real, count, limit): (&str, usize, i128) = match base {
-        "slwi" | "srwi" | "clrrwi" | "rotrwi" => {
-            (if base == "clrrwi" { "rlwinm" } else { "rlwinm" }, 3, 31)
-        }
+        "slwi" | "srwi" | "clrrwi" | "rotrwi" => ("rlwinm", 3, 31),
         "clrlslwi" | "extlwi" | "extrwi" => ("rlwinm", 4, 31),
         "inslwi" | "insrwi" => ("rlwimi", 4, 31),
         "sldi" | "clrrdi" => ("rldicr", 3, 63),
@@ -378,7 +408,7 @@ fn rotate_alias(name: &str, base: &str, dot: &str, ops: &[Opd]) -> Option<Result
     if ops.len() != count {
         return Some(Err(format!("invalid number of operands for `{name}`")));
     }
-    let run = || -> Result<u32, String> {
+    let run = || -> Result<u64, String> {
         let (mut n, mut b) = (uimm(&ops[2], "operand 3", limit)?, 0);
         if count == 4 {
             b = uimm(&ops[3], "operand 4", limit)?;
@@ -416,19 +446,10 @@ fn rotate_alias(name: &str, base: &str, dot: &str, ops: &[Opd]) -> Option<Result
             )
         } else {
             // The 64-bit forms take one mask operand.
-            let mask = if real == "rldicr" {
-                me_or(real, mb)
-            } else {
-                mb
-            };
-            table(&name, &[ops[0], ops[1], derived(sh), derived(mask)])
+            table(&name, &[ops[0], ops[1], derived(sh), derived(mb)])
         }
     };
     Some(run())
-}
-
-fn me_or(_real: &str, mb: i128) -> i128 {
-    mb
 }
 
 // ---------------------------------------------------------------------------
@@ -589,25 +610,29 @@ fn parse_branch(name: &str) -> Option<Branch> {
     None
 }
 
-fn branch(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Option<Result<u32, String>> {
+fn branch(ctx: &InsnCtx<'_>, name: &str, ops: &[Opd]) -> Option<Result<u64, String>> {
     match name {
         "b" | "ba" | "bl" | "bla" => {
-            return Some(direct_branch(ctx, name, ops));
+            return Some(direct_branch(ctx, name, ops).map(u64::from));
         }
-        "bc" | "bca" | "bcl" | "bcla" => return Some(conditional_branch(ctx, name, ops)),
-        "bclr" | "bclrl" | "bcctr" | "bcctrl" => return Some(register_branch(name, ops)),
+        "bc" | "bca" | "bcl" | "bcla" => {
+            return Some(conditional_branch(ctx, name, ops).map(u64::from));
+        }
+        "bclr" | "bclrl" | "bcctr" | "bcctrl" => {
+            return Some(register_branch(name, ops).map(u64::from));
+        }
         "blr" | "blrl" | "bctr" | "bctrl" => {
             if !ops.is_empty() {
                 return Some(Err(format!("too many operands for `{name}`")));
             }
             let xo = if name.starts_with("blr") { 16 } else { 528 };
             let lk = u32::from(name.ends_with('l'));
-            return Some(Ok((19 << 26) | (20 << 21) | (xo << 1) | lk));
+            return Some(Ok(u64::from((19u32 << 26) | (20 << 21) | (xo << 1) | lk)));
         }
         _ => {}
     }
     let b = parse_branch(name)?;
-    Some(extended_branch(ctx, name, &b, ops))
+    Some(extended_branch(ctx, name, &b, ops).map(u64::from))
 }
 
 fn field(op: &Opd, what: &str, max: i128) -> Result<u32, String> {

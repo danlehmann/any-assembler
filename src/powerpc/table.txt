@@ -1575,3 +1575,17 @@ mtspefscr 7c0083a6 1 21.5.0/0/31/1/n
 dmsha3hash 7c0f0162 2 24.2.0/0/3/1/n 11.5.0/0/31/1/n
 mfctr 7c0902a6 1 21.5.0/0/31/1/n
 mffsce fc01048e 1 21.5.0/0/31/1/n
+bdnzlr 4e000020 0 
+waitimpl 7c40003c 0 
+xxmtacc 7c010162 1 23.3.0/0/7/1/n
+xxsetaccz 7c030162 1 23.3.0/0/7/1/n
+mfudscr 7c0302a6 1 21.5.0/0/31/1/n
+mfibatu 7c1082a6 2 21.5.0/0/31/1/n 17.2.0/0/3/1/n
+mfpvr 7c1f42a6 1 21.5.0/0/31/1/n
+mfdbatl 7c1982a6 2 21.5.0/0/31/1/n 17.2.0/0/3/1/n
+mtudscr 7c0303a6 1 21.5.0/0/31/1/n
+mtibatu 7c1083a6 2 17.2.0/0/3/1/n 21.5.0/0/31/1/n
+lwsync 7c2004ac 0 
+stncisync 7c2104ac 0 
+ptesync 7c4004ac 0 
+tresume. 7c2005dd 0 

@@ -1,0 +1,357 @@
+paddi 4, 16, 7583306842, 0
+paddi 16, 3, 92282609, 0
+paddi 19, 2, 2151747712, 0
+paddi 0, 20, 20267024, 0
+paddi 8, 2, 2112, 0
+paddi 16, 2, 5918165380, 0
+plbz 4, 62903(6), 0
+plbz 0, 8772(6), 0
+plbz 2, 2117016(26), 0
+plbz 10, 8437776(0), 0
+plbz 0, 270532637(0), 0
+plbz 2, 16777888(3), 0
+pld 0, 2147582082(2), 0
+pld 22, 274866240(16), 0
+pld 2, 7232(2), 0
+pld 1, 3357058313(0), 0
+pld 29, -2952462699(11), 0
+pld 8, 1115717828(2), 0
+plfd 11, 103537(22), 0
+plfd 13, -8315972476(14), 0
+plfd 4, 536911873(2), 0
+plfd 9, 33057(8), 0
+plfd 6, 2760149002(0), 1
+plfd 2, 34882043(23), 0
+plfs 1, 536878088(16), 0
+plfs 16, 51704(12), 0
+plfs 0, 126083(0), 0
+plfs 10, 33571074(9), 0
+plfs 4, 270008336(4), 0
+plfs 18, 41521(12), 0
+plha 5, 1200(0), 0
+plha 10, 8389120(2), 0
+plha 8, 67110488(8), 0
+plha 19, 20771(13), 0
+plha 21, 13247(23), 0
+plha 10, 25486406(16), 0
+plhz 20, 288501(31), 0
+plhz 0, 221824(4), 0
+plhz 1, 16814784(1), 0
+plhz 0, 1160(1), 0
+plhz 3, 268476677(10), 0
+plhz 4, 2785309254(29), 0
+pli 8, 524
+pli 6, 98467
+pli 3, -4024342528
+pli 20, 4196963
+pli 0, 2437201922
+pli 0, 34817
+plwa 16, 2149107970(0), 0
+plwa 21, -8521407232(1), 0
+plwa 14, 9993214(27), 0
+plwa 12, 4250956(24), 0
+plwa 5, 23605(17), 0
+plwa 17, 6328532(31), 0
+plwz 21, 35093(2), 0
+plwz 1, 4513435225(18), 0
+plwz 22, 570469527(10), 0
+plwz 0, -6928715776(16), 0
+plwz 29, 1644197432(26), 0
+plwz 26, 1690361330(13), 0
+plxsd 24, 53508(3), 0
+plxsd 1, 2101313(0), 0
+plxsd 21, 566063(24), 0
+plxsd 18, 46706(28), 0
+plxsd 24, 337657996(0), 1
+plxsd 0, 45296(27), 0
+plxssp 2, 29361102(11), 0
+plxssp 9, 123037(11), 0
+plxssp 7, 3230183257(13), 0
+plxssp 4, 604002312(6), 0
+plxssp 0, -8455716862(12), 0
+plxssp 7, 8434548(23), 0
+plxv 40, 4363210788(9), 0
+plxv 16, 1279918633(0), 0
+plxv 16, 166960(2), 0
+plxv 27, 1075953993(22), 0
+plxv 40, 172507205(19), 0
+plxv 23, 16838883(12), 0
+plxvp 0, 3290759439(3), 0
+plxvp 0, 2168226640(6), 0
+plxvp 0, 2097418(7), 0
+plxvp 0, 1107365904(1), 0
+plxvp 42, -8572630396(16), 0
+plxvp 8, 4294973622(0), 0
+pmxvbf16ger2 0, 57, 0, 0, 0, 0
+pmxvbf16ger2 0, 36, 32, 0, 0, 0
+pmxvbf16ger2 0, 21, 32, 0, 0, 0
+pmxvbf16ger2 0, 0, 1, 0, 0, 0
+pmxvbf16ger2 0, 60, 1, 0, 0, 0
+pmxvbf16ger2 0, 46, 33, 0, 0, 0
+pmxvbf16ger2nn 0, 26, 33, 0, 0, 0
+pmxvbf16ger2nn 0, 50, 32, 0, 0, 0
+pmxvbf16ger2nn 0, 46, 1, 0, 0, 0
+pmxvbf16ger2nn 0, 34, 33, 0, 0, 0
+pmxvbf16ger2nn 0, 26, 1, 0, 0, 0
+pmxvbf16ger2nn 0, 23, 0, 0, 0, 0
+pmxvbf16ger2np 0, 53, 0, 0, 0, 0
+pmxvbf16ger2np 0, 11, 0, 0, 0, 0
+pmxvbf16ger2np 0, 12, 32, 0, 0, 0
+pmxvbf16ger2np 0, 22, 1, 0, 0, 0
+pmxvbf16ger2np 0, 61, 33, 0, 0, 0
+pmxvbf16ger2np 0, 47, 1, 0, 0, 0
+pmxvbf16ger2pn 0, 12, 32, 0, 0, 0
+pmxvbf16ger2pn 0, 21, 0, 0, 0, 0
+pmxvbf16ger2pn 0, 50, 32, 0, 0, 0
+pmxvbf16ger2pn 0, 60, 33, 0, 0, 0
+pmxvbf16ger2pn 0, 25, 1, 0, 0, 0
+pmxvbf16ger2pn 0, 46, 0, 0, 0, 0
+pmxvbf16ger2pp 0, 35, 32, 0, 0, 0
+pmxvbf16ger2pp 0, 56, 1, 0, 0, 0
+pmxvbf16ger2pp 0, 15, 1, 0, 0, 0
+pmxvbf16ger2pp 0, 0, 0, 0, 0, 0
+pmxvbf16ger2pp 0, 44, 0, 0, 0, 0
+pmxvbf16ger2pp 0, 27, 32, 0, 0, 0
+pmxvf16ger2 0, 9, 32, 0, 0, 0
+pmxvf16ger2 0, 62, 1, 0, 0, 0
+pmxvf16ger2 0, 7, 0, 0, 0, 0
+pmxvf16ger2 0, 51, 0, 0, 0, 0
+pmxvf16ger2 0, 33, 33, 0, 0, 0
+pmxvf16ger2 0, 0, 33, 0, 0, 0
+pmxvf16ger2nn 0, 9, 33, 0, 0, 0
+pmxvf16ger2nn 0, 19, 0, 0, 0, 0
+pmxvf16ger2nn 0, 55, 32, 0, 0, 0
+pmxvf16ger2nn 0, 43, 33, 0, 0, 0
+pmxvf16ger2nn 0, 42, 1, 0, 0, 0
+pmxvf16ger2nn 0, 10, 1, 0, 0, 0
+pmxvf16ger2np 0, 52, 1, 0, 0, 0
+pmxvf16ger2np 0, 14, 0, 0, 0, 0
+pmxvf16ger2np 0, 14, 1, 0, 0, 0
+pmxvf16ger2np 0, 62, 0, 0, 0, 0
+pmxvf16ger2np 0, 44, 33, 0, 0, 0
+pmxvf16ger2np 0, 11, 32, 0, 0, 0
+pmxvf16ger2pn 0, 40, 32, 0, 0, 0
+pmxvf16ger2pn 0, 45, 0, 0, 0, 0
+pmxvf16ger2pn 0, 7, 0, 0, 0, 0
+pmxvf16ger2pn 0, 62, 1, 0, 0, 0
+pmxvf16ger2pn 0, 12, 32, 0, 0, 0
+pmxvf16ger2pn 0, 47, 33, 0, 0, 0
+pmxvf16ger2pp 0, 16, 32, 0, 0, 0
+pmxvf16ger2pp 0, 40, 33, 0, 0, 0
+pmxvf16ger2pp 0, 50, 0, 0, 0, 0
+pmxvf16ger2pp 0, 31, 1, 0, 0, 0
+pmxvf16ger2pp 0, 54, 1, 0, 0, 0
+pmxvf16ger2pp 0, 25, 0, 0, 0, 0
+pmxvf32ger 0, 1, 33, 0, 0
+pmxvf32ger 0, 9, 32, 0, 0
+pmxvf32ger 0, 40, 1, 0, 0
+pmxvf32ger 0, 31, 0, 0, 0
+pmxvf32ger 0, 29, 1, 0, 0
+pmxvf32ger 0, 40, 0, 0, 0
+pmxvf32gernn 0, 55, 32, 0, 0
+pmxvf32gernn 0, 6, 1, 0, 0
+pmxvf32gernn 0, 31, 33, 0, 0
+pmxvf32gernn 0, 36, 1, 0, 0
+pmxvf32gernn 0, 31, 0, 0, 0
+pmxvf32gernn 0, 61, 0, 0, 0
+pmxvf32gernp 0, 31, 32, 0, 0
+pmxvf32gernp 0, 51, 32, 0, 0
+pmxvf32gernp 0, 14, 33, 0, 0
+pmxvf32gernp 0, 35, 0, 0, 0
+pmxvf32gernp 0, 5, 0, 0, 0
+pmxvf32gernp 0, 59, 33, 0, 0
+pmxvf32gerpn 0, 53, 32, 0, 0
+pmxvf32gerpn 0, 12, 0, 0, 0
+pmxvf32gerpn 0, 26, 33, 0, 0
+pmxvf32gerpn 0, 9, 1, 0, 0
+pmxvf32gerpn 0, 50, 33, 0, 0
+pmxvf32gerpn 0, 48, 1, 0, 0
+pmxvf32gerpp 0, 43, 33, 0, 0
+pmxvf32gerpp 0, 63, 32, 0, 0
+pmxvf32gerpp 0, 2, 0, 0, 0
+pmxvf32gerpp 0, 36, 1, 0, 0
+pmxvf32gerpp 0, 63, 0, 0, 0
+pmxvf32gerpp 0, 29, 1, 0, 0
+pmxvf64ger 0, 36, 0, 0, 0
+pmxvf64ger 0, 28, 1, 0, 0
+pmxvf64gernn 0, 0, 1, 0, 0
+pmxvf64gernn 0, 24, 32, 0, 0
+pmxvf64gernp 0, 4, 0, 0, 0
+pmxvf64gernp 0, 40, 1, 0, 0
+pmxvf64gerpn 0, 46, 1, 0, 0
+pmxvf64gerpn 0, 12, 1, 0, 0
+pmxvf64gerpn 0, 10, 33, 0, 0
+pmxvf64gerpn 0, 18, 0, 0, 0
+pmxvf64gerpn 0, 40, 32, 0, 0
+pmxvf64gerpp 0, 8, 33, 0, 0
+pmxvf64gerpp 0, 60, 33, 0, 0
+pmxvf64gerpp 0, 54, 32, 0, 0
+pmxvf64gerpp 0, 50, 1, 0, 0
+pmxvi16ger2 0, 50, 32, 0, 0, 0
+pmxvi16ger2 0, 39, 0, 0, 0, 0
+pmxvi16ger2 0, 28, 0, 0, 0, 0
+pmxvi16ger2 0, 51, 1, 0, 0, 0
+pmxvi16ger2 0, 12, 32, 0, 0, 0
+pmxvi16ger2 0, 61, 33, 0, 0, 0
+pmxvi16ger2pp 0, 18, 33, 0, 0, 0
+pmxvi16ger2pp 0, 56, 33, 0, 0, 0
+pmxvi16ger2pp 0, 39, 32, 0, 0, 0
+pmxvi16ger2pp 0, 38, 1, 0, 0, 0
+pmxvi16ger2pp 0, 16, 1, 0, 0, 0
+pmxvi16ger2pp 0, 14, 32, 0, 0, 0
+pmxvi16ger2s 0, 49, 0, 0, 0, 0
+pmxvi16ger2s 0, 38, 1, 0, 0, 0
+pmxvi16ger2s 0, 9, 1, 0, 0, 0
+pmxvi16ger2s 0, 13, 32, 0, 0, 0
+pmxvi16ger2s 0, 19, 33, 0, 0, 0
+pmxvi16ger2s 0, 17, 0, 0, 0, 0
+pmxvi16ger2spp 0, 60, 32, 0, 0, 0
+pmxvi16ger2spp 0, 48, 1, 0, 0, 0
+pmxvi16ger2spp 0, 4, 0, 0, 0, 0
+pmxvi16ger2spp 0, 16, 32, 0, 0, 0
+pmxvi16ger2spp 0, 61, 33, 0, 0, 0
+pmxvi16ger2spp 0, 23, 1, 0, 0, 0
+pmxvi4ger8 0, 47, 0, 0, 0, 0
+pmxvi4ger8 0, 25, 0, 0, 0, 0
+pmxvi4ger8 0, 40, 1, 0, 0, 0
+pmxvi4ger8 0, 61, 32, 0, 0, 0
+pmxvi4ger8 0, 9, 1, 0, 0, 0
+pmxvi4ger8 0, 14, 33, 0, 0, 0
+pmxvi4ger8pp 0, 5, 0, 0, 0, 0
+pmxvi4ger8pp 0, 53, 33, 0, 0, 0
+pmxvi4ger8pp 0, 61, 1, 0, 0, 0
+pmxvi4ger8pp 0, 4, 33, 0, 0, 0
+pmxvi4ger8pp 0, 61, 0, 0, 0, 0
+pmxvi4ger8pp 0, 8, 1, 0, 0, 0
+pmxvi8ger4 0, 26, 32, 0, 0, 0
+pmxvi8ger4 0, 58, 32, 0, 0, 0
+pmxvi8ger4 0, 33, 33, 0, 0, 0
+pmxvi8ger4 0, 34, 0, 0, 0, 0
+pmxvi8ger4 0, 19, 1, 0, 0, 0
+pmxvi8ger4 0, 25, 33, 0, 0, 0
+pmxvi8ger4pp 0, 3, 33, 0, 0, 0
+pmxvi8ger4pp 0, 58, 32, 0, 0, 0
+pmxvi8ger4pp 0, 35, 0, 0, 0, 0
+pmxvi8ger4pp 0, 15, 1, 0, 0, 0
+pmxvi8ger4pp 0, 60, 1, 0, 0, 0
+pmxvi8ger4pp 0, 63, 33, 0, 0, 0
+pmxvi8ger4spp 0, 0, 1, 0, 0, 0
+pmxvi8ger4spp 0, 53, 1, 0, 0, 0
+pmxvi8ger4spp 0, 61, 33, 0, 0, 0
+pmxvi8ger4spp 0, 52, 0, 0, 0, 0
+pmxvi8ger4spp 0, 22, 33, 0, 0, 0
+pmxvi8ger4spp 0, 43, 32, 0, 0, 0
+pstb 16, 67633312(4), 0
+pstb 11, 285495313(0), 0
+pstb 1, 67638550(7), 0
+pstb 20, 39846151(10), 0
+pstb 18, 15953(24), 0
+pstb 0, 147447817(12), 0
+pstd 7, 62812(16), 0
+pstd 4, 21763(12), 0
+pstd 27, -3987588662(31), 0
+pstd 20, 265(2), 0
+pstd 3, 276839897(7), 0
+pstd 20, 527678(18), 0
+pstfd 1, 278808(22), 0
+pstfd 21, -7247684234(16), 0
+pstfd 28, -6442419543(26), 0
+pstfd 0, 1073770672(4), 0
+pstfd 3, 419471520(5), 0
+pstfd 0, 6530705408(8), 0
+pstfs 6, -7516142549(2), 0
+pstfs 26, 16974(14), 0
+pstfs 24, 281288720(17), 0
+pstfs 28, 1606532(4), 0
+pstfs 16, 113377320(14), 0
+pstfs 13, 42352(29), 0
+psth 0, 771891492(17), 0
+psth 16, 4329728(1), 0
+psth 6, 4206801(23), 0
+psth 25, 407047086(2), 0
+psth 8, 19456(21), 0
+psth 23, 2161431(31), 0
+pstw 4, 59082147(5), 0
+pstw 21, 4888546483(5), 0
+pstw 1, -6372980956(0), 1
+pstw 20, -4966880694(12), 0
+pstw 1, 2097158(6), 0
+pstw 19, 4303372345(2), 0
+pstxsd 2, 553668432(10), 0
+pstxsd 12, 805307776(25), 0
+pstxsd 30, 1083400(0), 0
+pstxsd 18, 168860728(1), 0
+pstxsd 13, 25191355(31), 0
+pstxsd 0, 26385(0), 0
+pstxssp 8, 268703360(16), 0
+pstxssp 0, -8053040172(28), 0
+pstxssp 24, 1073773059(11), 0
+pstxssp 4, 4294981639(0), 0
+pstxssp 8, 52872(0), 1
+pstxssp 4, 71368738(15), 0
+pstxv 24, 4299440240(2), 0
+pstxv 1, 268443712(4), 0
+pstxv 8, -7499143675(0), 0
+pstxv 38, 4446500297(26), 0
+pstxv 18, 268503168(4), 0
+pstxv 18, 536883457(0), 0
+pstxvp 0, 325(0), 0
+pstxvp 24, 134247810(6), 0
+pstxvp 0, 16804592(0), 0
+pstxvp 2, 530(4), 0
+pstxvp 52, 8423888(12), 0
+pstxvp 20, -6440855552(3), 0
+xxblendvb 24, 2, 27, 40
+xxblendvb 12, 2, 48, 4
+xxblendvb 37, 11, 14, 25
+xxblendvb 33, 4, 0, 12
+xxblendvb 4, 59, 2, 0
+xxblendvb 4, 12, 16, 48
+xxblendvd 2, 16, 32, 4
+xxblendvd 23, 30, 59, 28
+xxblendvd 28, 24, 23, 27
+xxblendvd 20, 0, 50, 3
+xxblendvd 38, 9, 7, 43
+xxblendvd 16, 51, 43, 33
+xxblendvh 36, 5, 26, 34
+xxblendvh 9, 2, 22, 5
+xxblendvh 34, 22, 37, 55
+xxblendvh 44, 50, 16, 4
+xxblendvh 19, 61, 60, 14
+xxblendvh 11, 32, 0, 18
+xxblendvw 5, 18, 16, 48
+xxblendvw 17, 26, 18, 33
+xxblendvw 21, 15, 58, 27
+xxblendvw 20, 21, 45, 61
+xxblendvw 51, 8, 17, 7
+xxblendvw 29, 17, 23, 27
+xxeval 63, 30, 10, 12, 0
+xxeval 32, 0, 0, 5, 8
+xxeval 9, 22, 15, 45, 0
+xxeval 0, 0, 16, 33, 0
+xxeval 29, 48, 32, 46, 0
+xxeval 38, 0, 28, 34, 0
+xxpermx 9, 19, 4, 16, 0
+xxpermx 10, 2, 32, 33, 0
+xxpermx 0, 0, 56, 38, 0
+xxpermx 0, 32, 2, 33, 0
+xxpermx 33, 9, 34, 21, 0
+xxpermx 17, 12, 42, 9, 0
+xxsplti32dx 17, 0, 134234729
+xxsplti32dx 52, 0, 2147499565
+xxsplti32dx 8, 0, 2147558384
+xxsplti32dx 45, 0, 33618907
+xxsplti32dx 40, 0, 32156
+xxsplti32dx 13, 0, 302557584
+xxspltidp 42, 2350972930
+xxspltidp 45, 2181099650
+xxspltidp 4, 34877729
+xxspltidp 38, 20051
+xxspltidp 33, 10369
+xxspltidp 32, 16905453
+xxspltiw 16, 19072
+xxspltiw 36, 1208770496
+xxspltiw 26, 47769
+xxspltiw 15, 2147521747
+xxspltiw 6, 2638
+xxspltiw 0, 262

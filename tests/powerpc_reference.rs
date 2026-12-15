@@ -98,22 +98,28 @@ fn check(source: &str) {
 
 /// One instruction per line, four bytes each: on a mismatch name the line.
 fn check_lines(v: &Variant, lines: &[&str]) {
+    check_lines_sized(v, lines, 4);
+}
+
+/// Like `check_lines` for instructions of `width` bytes.
+fn check_lines_sized(v: &Variant, lines: &[&str], width: usize) {
     let source = lines.join("\n");
     let expected = llc_bytes(&source, &v.llc, 0, &[]);
     let actual = mine(v, &source, 0);
     assert_eq!(
         expected.len(),
-        lines.len() * 4,
+        lines.len() * width,
         "reference size for {}",
         v.name
     );
     let mut failures = Vec::new();
     for (i, line) in lines.iter().enumerate() {
-        if expected[i * 4..i * 4 + 4] != actual[i * 4..i * 4 + 4] {
+        let range = i * width..(i + 1) * width;
+        if expected[range.clone()] != actual[range.clone()] {
             failures.push(format!(
                 "{line}: expected {:02x?} got {:02x?}",
-                &expected[i * 4..i * 4 + 4],
-                &actual[i * 4..i * 4 + 4]
+                &expected[range.clone()],
+                &actual[range]
             ));
         }
     }
@@ -240,7 +246,9 @@ fn branches_at_a_base_address() {
 
 #[test]
 fn absolute_branches() {
-    check("ba 8\nbla 0x1000\nbca 12, 2, 0x100\nbcla 20, 0, 0x2000\nbeqa 0x100\nbnela cr2, 0x40\nbdnza 0x100\nbdnzla 0x80\nbta 4, 0x100\nbfla 5, 0x44");
+    check(
+        "ba 8\nbla 0x1000\nbca 12, 2, 0x100\nbcla 20, 0, 0x2000\nbeqa 0x100\nbnela cr2, 0x40\nbdnza 0x100\nbdnzla 0x80\nbta 4, 0x100\nbfla 5, 0x44",
+    );
     check("ba 0x1fffffc\nbca 12,2,0x7ffc\nba 0\nbca 12, 2, 0");
 }
 
@@ -431,4 +439,126 @@ fn register_syntax() {
         isel 3, 4, 5, 4*cr1+eq
         isel 3, 4, 5, 2",
     );
+}
+
+/// Power10 prefixed instructions (eight bytes each).
+#[test]
+fn prefixed_corpus() {
+    let lines = lines_of(include_str!("powerpc_prefixed.txt"));
+    for v in &VARIANTS {
+        check_lines_sized(v, &lines, 8);
+    }
+}
+
+#[test]
+fn prefixed_forms_and_alignment() {
+    check(
+        "paddi 3, 4, 8
+        paddi 3, 4, 8, 0
+        paddi 3, 0, 8, 1
+        pla 3, 8(4)
+        pli 3, -5
+        plwz 3, 8(4)
+        plwz 3, 8(0), 1
+        pstd 3, -8(4), 0
+        plxvp 4, 8(4), 0
+        .rept 13
+        nop
+        .endr
+        paddi 3, 4, 5
+        paddi 3, 4, 5
+        nop
+        paddi 3, 4, 6
+        .rept 12
+        nop
+        .endr
+        paddi 3, 4, 7
+        xxspltiw 3, 5
+        pmxvf32ger 1, 2, 3, 4, 5",
+    );
+    // A label before an instruction that gets padded names the padding; the
+    // `@pcrel` relocations only work with a Power10 CPU.
+    for v in VARIANTS.iter().filter(|v| v.cpu == PowerPcCpu::Pwr10) {
+        check_at(
+            v,
+            ".rept 15\nnop\n.endr\npaddi 3, 4, 8\npla 3, bar@pcrel\nplwz 3, bar@pcrel(0), 1\nbar: nop\n",
+            0,
+        );
+    }
+}
+
+#[test]
+fn errors_name_the_problem() {
+    check_error("addi 3, 4, 40000", "out of range");
+    check_error("rlwinm 3, 4, 32, 0, 0", "out of range");
+    check_error("foo 1", "unknown instruction");
+    check_error("r3", "unknown instruction");
+    check_error("add 1, 2", "too few operands");
+    check_error("b undefined_sym", "undefined symbol");
+    check_error("lwz 3, sym@toc(4)", "unsupported relocation modifier");
+    check_error(".foo", "unsupported PowerPC directive");
+    check_error("b 2", "multiple of 4");
+    check_error("beq cr1, 0x20000", "out of range");
+    check_error("mtocrf 3, 3", "FXM");
+    check_error("li 3,", "expected expression");
+    check_error("lwz 3, 8(4", "expected");
+    check_error("lis 3, 1@ha@l", "");
+    check_error("paddi 3, 0, 8, 2", "");
+    check_error("plwz 3, 8(4), 1", "zero base register");
+    check_error("paddi 3, 4, 0x200000000, 0", "out of range");
+    check_error("pla 3, nowhere@pcrel", "undefined symbol");
+}
+
+#[test]
+fn errors_carry_a_position() {
+    let v = &VARIANTS[0];
+    let message = error_of(v, "nop\n  bogus 1\n");
+    assert!(message.starts_with("line 2, column 3"), "{message}");
+}
+
+#[test]
+fn huge_sections_are_rejected() {
+    check_error(".space 2000000000", "maximum size");
+    check_error(".fill 0x7fffffff, 8, 1", "maximum size");
+}
+
+#[test]
+fn section_base_addresses() {
+    for v in &VARIANTS {
+        let cfg = config(v, 0x1000).with_section_base(".data", 0x2_0000);
+        let out = assemble(
+            ".text\nlis 3, msg@ha\naddi 3, 3, msg@l\nbl f\nf: blr\n.data\n.long 1\nmsg: .long msg\n",
+            &cfg,
+        )
+        .expect("assembles");
+        let data = out.sections.iter().find(|s| s.name == ".data").unwrap();
+        assert_eq!(data.base_address, 0x2_0000);
+        let word = |bytes: &[u8]| match v.endian {
+            Endian::Big => u32::from_be_bytes(bytes.try_into().unwrap()),
+            Endian::Little => u32::from_le_bytes(bytes.try_into().unwrap()),
+        };
+        assert_eq!(word(&data.data[4..8]), 0x2_0004, "{}", v.name);
+        let text = out.text_bytes();
+        assert_eq!(word(&text[0..4]), 0x3c60_0002, "{}: lis", v.name);
+        assert_eq!(word(&text[4..8]), 0x3863_0004, "{}: addi", v.name);
+    }
+}
+
+#[test]
+fn target_construction_and_cli() {
+    use PowerPcCpu::*;
+    let t = PowerPcTarget::from_cli("powerpc64le", None, Some("pwr9"), None).unwrap();
+    assert_eq!(
+        t,
+        PowerPcTarget::new(Xlen::X64, Endian::Little).with_cpu(Pwr9)
+    );
+    let t = PowerPcTarget::from_cli("powerpc", None, None, None).unwrap();
+    assert_eq!(t, PowerPcTarget::new(Xlen::X32, Endian::Big));
+    assert_eq!(PowerPcTarget::new(Xlen::X64, Endian::Big).cpu, Ppc64);
+    assert!(PowerPcTarget::from_cli("powerpc", Some("rv64"), None, None).is_err());
+    assert!(PowerPcTarget::from_cli("powerpc", None, None, Some("x")).is_err());
+    assert!(PowerPcTarget::from_cli("powerpc64", None, Some("nonsense"), None).is_err());
+    let e = PowerPcTarget::from_cli("powerpc", None, Some("e500"), None).unwrap_err();
+    assert!(e.contains("not supported"), "{e}");
+    assert!(PowerPcTarget::from_cli("ppc", None, None, None).is_err());
 }

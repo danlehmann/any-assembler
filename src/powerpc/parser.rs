@@ -996,14 +996,11 @@ impl Parser {
         ops: &[(TokenKind, BinaryOp)],
     ) -> Result<Expr, AsmError> {
         let mut lhs = next(self)?;
-        loop {
-            let Some(op) = ops
-                .iter()
-                .find(|(kind, _)| *kind == self.cur().kind)
-                .map(|(_, op)| *op)
-            else {
-                break;
-            };
+        while let Some(op) = ops
+            .iter()
+            .find(|(kind, _)| *kind == self.cur().kind)
+            .map(|(_, op)| *op)
+        {
             self.advance();
             let rhs = next(self)?;
             lhs = Expr::Binary {
@@ -1165,6 +1162,7 @@ impl Parser {
                 "highera" => Modifier::HigherA,
                 "highest" => Modifier::Highest,
                 "highesta" => Modifier::HighestA,
+                "pcrel" => Modifier::PcRel,
                 other => {
                     return Err(AsmError::at(
                         line,
