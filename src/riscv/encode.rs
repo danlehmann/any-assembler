@@ -915,6 +915,10 @@ fn low_part(value: i128) -> i128 {
     value - high_part(value)
 }
 
+fn pcrel_delta_fits(delta: i128) -> bool {
+    (i128::from(i32::MIN)..=i128::from(i32::MAX)).contains(&high_part(delta))
+}
+
 // ---------------------------------------------------------------------------
 // Instruction sizing and pseudo-expansion
 // ---------------------------------------------------------------------------
@@ -1001,6 +1005,9 @@ fn instruction_size(
                     last_pcrel: None,
                 };
                 if let Ok(value) = eval_expr(&ctx, expr, &mut Vec::new()) {
+                    if pcrel_delta_fits(value - address as i128) {
+                        return Ok(2 * INSN_SIZE);
+                    }
                     let value = normalize_constant(value, target.xlen);
                     return Ok(load_const_ops(
                         reg_from_operand(&instruction.operands[0], line, column)?,
@@ -1977,6 +1984,17 @@ impl Encoder<'_> {
         let expr = self.expr_operand(instruction, 1)?;
         if is_label_difference(expr) {
             let value = self.eval(expr, self.pc)?;
+            let delta = value - self.pc as i128;
+            if pcrel_delta_fits(delta) {
+                let high = high_part(delta);
+                let low = low_part(delta);
+                self.record_pcrel(self.pc, value);
+                let ops = vec![
+                    enc_u(0x17, rd, ((high >> 12) & 0xfffff) as u32),
+                    enc_i(0x13, 0, rd, rd, low as i32),
+                ];
+                return Ok(ops);
+            }
             let value = normalize_constant(value, self.target.xlen);
             let mut ops = load_const_ops(rd, value, self.target.xlen, false);
             let expected = self.expected_size as usize;
@@ -2018,12 +2036,25 @@ impl Encoder<'_> {
                 instruction.mnemonic
             )));
         }
-        let (target, high, low) = self.pcrel_parts(target_expr, pc)?;
+        // LLVM treats an absolute constant `call` operand as the offset from
+        // the call instruction; labels remain absolute addresses.
+        let value = self.eval(target_expr, pc)?;
+        let delta = if self.eval_constant(target_expr).is_ok() {
+            value
+        } else {
+            value - pc as i128
+        };
+        if !pcrel_delta_fits(delta) {
+            return Err(self.err("PC-relative offset does not fit signed 32 bits"));
+        }
+        let high = high_part(delta);
+        let low = low_part(delta);
+        let target = pc as i128 + delta;
         self.record_pcrel(pc, target);
         let dest = if temp_reg == 1 { 1 } else { 0 };
         Ok(vec![
-            enc_u(0x17, temp_reg, high),
-            enc_i(0x67, 0, dest, temp_reg, low),
+            enc_u(0x17, temp_reg, ((high >> 12) & 0xfffff) as u32),
+            enc_i(0x67, 0, dest, temp_reg, low as i32),
         ])
     }
 
@@ -2499,7 +2530,7 @@ impl Encoder<'_> {
                 value,
             } => {
                 let target = self.eval(value, self.pc)?;
-                self.check_signed_32("%hi", target)?;
+                self.check_hi_rounding("%hi", target)?;
                 ((high_part(target) >> 12) & 0xfffff) as u32
             }
             Expr::Reloc {
@@ -2508,7 +2539,7 @@ impl Encoder<'_> {
             } => {
                 let target = self.eval(value, self.pc)?;
                 let delta = target - self.pc as i128;
-                self.check_signed_32("%pcrel_hi", delta)?;
+                self.check_hi_rounding("%pcrel_hi", delta)?;
                 ((high_part(delta) >> 12) & 0xfffff) as u32
             }
             _ => u32::try_from(self.eval(expr, self.pc)?)
@@ -2530,8 +2561,9 @@ impl Encoder<'_> {
             } => {
                 let target = self.eval(value, pc)?;
                 let delta = target - pc as i128;
-                let _ = i32::try_from(delta)
-                    .map_err(|_| self.err("PC-relative offset does not fit signed 32 bits"))?;
+                if !pcrel_delta_fits(delta) {
+                    return Err(self.err("PC-relative offset does not fit signed 32 bits"));
+                }
                 let high = high_part(delta);
                 self.record_pcrel(pc, target);
                 Ok(enc_u(0x17, rd, ((high >> 12) & 0xfffff) as u32))
@@ -2541,7 +2573,7 @@ impl Encoder<'_> {
                 value,
             } => {
                 let target = self.eval(value, pc)?;
-                self.check_signed_32("%hi", target)?;
+                self.check_hi_rounding("%hi", target)?;
                 Ok(enc_u(
                     0x17,
                     rd,
@@ -2559,13 +2591,18 @@ impl Encoder<'_> {
         }
     }
 
-    fn check_signed_32(&self, name: &str, value: i128) -> Result<(), AsmError> {
-        if self.target.xlen == Xlen::X64
-            && !(i128::from(i32::MIN)..=i128::from(i32::MAX)).contains(&value)
-        {
-            return Err(self.err(format!(
-                "`{name}` target {value:#x} does not fit in a signed 32-bit value on RV64"
-            )));
+    fn check_hi_rounding(&self, name: &str, value: i128) -> Result<(), AsmError> {
+        if self.target.xlen == Xlen::X64 {
+            let rounded = value.checked_add(0x800).ok_or_else(|| {
+                self.err(format!(
+                    "`{name}` target {value:#x} overflows the address space"
+                ))
+            })?;
+            if !(i128::from(i32::MIN)..=i128::from(i32::MAX)).contains(&rounded) {
+                return Err(self.err(format!(
+                    "`{name}` target {value:#x} rounds outside signed 32 bits on RV64"
+                )));
+            }
         }
         Ok(())
     }
@@ -2958,8 +2995,9 @@ impl Encoder<'_> {
     fn pcrel_parts(&mut self, expr: &Expr, pc: u64) -> Result<(i128, u32, i32), AsmError> {
         let target = self.eval(expr, pc)?;
         let delta = target - pc as i128;
-        let _ = i32::try_from(delta)
-            .map_err(|_| self.err("PC-relative offset does not fit signed 32 bits"))?;
+        if !pcrel_delta_fits(delta) {
+            return Err(self.err("PC-relative offset does not fit signed 32 bits"));
+        }
         let high = high_part(delta);
         let low = low_part(delta);
         Ok((target, ((high >> 12) & 0xfffff) as u32, low as i32))

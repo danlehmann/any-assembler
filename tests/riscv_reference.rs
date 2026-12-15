@@ -1352,16 +1352,32 @@ fn current_location_and_options_reject_unsupported_forms() {
 
     assert!(assemble(".text\n.option norvc\nc.nop\n", &config("rv32imac", 0)).is_err());
     assert!(assemble(".text\n.option pop\n", &config("rv32imac", 0)).is_err());
-    assert!(assemble(".text\n.option arch, rv32i\n", &config("rv32imac", 0)).is_err());
+    assert!(assemble(".text\n.option arch, rv32i\n", &config("rv32imac", 0)).is_ok());
+    assert!(
+        assemble(
+            ".text\n.option arch, rv32i\nc.nop\n",
+            &config("rv32imac", 0)
+        )
+        .is_err()
+    );
 
-    let output = assemble(".text\n.option arch, -c\nc.nop\n", &config("rv32imac", 0)).unwrap();
-    assert_eq!(output.text_bytes(), [0x01, 0x00]);
+    assert!(assemble(".text\n.option arch, -c\nc.nop\n", &config("rv32imac", 0)).is_err());
+    assert!(
+        assemble(
+            ".text\n.option arch, +m, -c\nc.nop\n",
+            &config("rv32imac", 0)
+        )
+        .is_err()
+    );
 
     let output = assemble(
-        ".text\n.option arch, +m, -c\nc.nop\n",
+        ".text\n.option arch, rv32imac\nc.nop\n",
         &config("rv32imac", 0),
     )
     .unwrap();
+    assert_eq!(output.text_bytes(), [0x01, 0x00]);
+
+    let output = assemble(".text\n.option arch, +c\nc.nop\n", &config("rv32imac", 0)).unwrap();
     assert_eq!(output.text_bytes(), [0x01, 0x00]);
 
     for option in ["relax", "norelax", "pic", "nopic"] {
@@ -1376,7 +1392,20 @@ fn current_location_and_options_reject_unsupported_forms() {
 }
 
 #[test]
-fn label_difference_la_is_absolute_at_high_base() {
+fn label_difference_la_matches_llvm_at_high_base() {
+    let output = assemble(
+        ".text\ny1:\nnop\ny2:\nnop\nla a0, y2 - y1\n",
+        &config("rv64i", 0),
+    )
+    .unwrap();
+    assert_eq!(
+        output.text_bytes(),
+        [
+            0x13, 0x00, 0x00, 0x00, 0x13, 0x00, 0x00, 0x00, 0x17, 0x05, 0x00, 0x00, 0x13, 0x05,
+            0xc5, 0xff
+        ]
+    );
+
     let output = assemble(
         ".text\ny1:\nnop\ny2:\nnop\nla a0, y2 - y1\n",
         &config("rv64i", 0x8000_0000),
@@ -1385,19 +1414,22 @@ fn label_difference_la_is_absolute_at_high_base() {
     assert_eq!(
         output.text_bytes(),
         [
-            0x13, 0x00, 0x00, 0x00, 0x13, 0x00, 0x00, 0x00, 0x1b, 0x05, 0x40, 0x00
+            0x13, 0x00, 0x00, 0x00, 0x13, 0x00, 0x00, 0x00, 0x17, 0x05, 0x00, 0x80, 0x13, 0x05,
+            0xc5, 0xff
         ]
     );
 }
 
 #[test]
 fn rv64_hi_rejects_values_that_do_not_fit_signed_32_bits() {
-    let error = assemble(
-        ".text\nlabel:\nnop\nlui a0, %hi(label)\n",
-        &config("rv64i", 0x8000_0000),
-    )
-    .unwrap_err();
-    assert!(error.to_string().contains("%hi"), "{error}");
+    for base in [0x7fff_f800, 0x7fff_fffc, 0x8000_0000] {
+        let error = assemble(
+            ".text\nlabel:\nnop\nlui a0, %hi(label)\n",
+            &config("rv64i", base),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("%hi"), "{error}");
+    }
 }
 
 #[test]
@@ -1449,6 +1481,8 @@ target:
         check_linked(source, "rv32i", base, &[]);
     }
     check_linked(source, "rv64i", 0x8000_0000, &[]);
+    check_linked(".text\n.equ f, 4\ncall f\n", "rv64i", 0, &[]);
+    check_linked(".text\n.equ f, 4\ncall f\n", "rv64i", 0x8000_0000, &[]);
 }
 
 // ---------------------------------------------------------------------------

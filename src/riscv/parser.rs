@@ -8,6 +8,7 @@
 //! directive/instruction, and `#`/`//`/`/* ... */` comments.
 
 use crate::AsmError;
+use crate::target::{Extensions, RiscVTarget};
 
 use super::ast::{
     BinaryOp, Directive, Expr, Instruction, Label, Operand, Reg, RelocKind, Statement,
@@ -677,14 +678,26 @@ impl Parser {
                     [(None, arch), (Some('+'), ext)] if arch == "arch" && ext == "c" => {
                         Ok(Directive::OptionC(true))
                     }
-                    // LLVM accepts `arch, -c` even when the target was not
-                    // configured with C, and does not disable compressed
-                    // instructions in the assembler.
+                    // `arch, -c` disables compressed instructions for
+                    // subsequent statements.  LLVM accepts it even when the
+                    // target was not configured with C.
                     [(None, arch), (Some('-'), ext)] if arch == "arch" && ext == "c" => {
-                        Ok(Directive::Ignored)
+                        Ok(Directive::OptionC(false))
                     }
-                    // Lists such as `arch, +m, -c` are accepted; only a
-                    // trailing `+c` changes this backend's compressed state.
+                    [(None, arch), (None, isa)] if arch == "arch" => {
+                        let target = RiscVTarget::from_march(isa).map_err(|message| {
+                            AsmError::at(
+                                directive.line,
+                                directive.column,
+                                format!("invalid `.option arch` value: {message}"),
+                            )
+                        })?;
+                        Ok(Directive::OptionC(
+                            target.extensions.contains(Extensions::C),
+                        ))
+                    }
+                    // Lists such as `arch, +m, -c` are accepted; the last
+                    // `+c`/`-c` changes this backend's compressed state.
                     [(None, arch), rest @ ..]
                         if arch == "arch"
                             && !rest.is_empty()
@@ -697,7 +710,8 @@ impl Parser {
                             .next_back();
                         match c_state {
                             Some(true) => Ok(Directive::OptionC(true)),
-                            Some(false) | None => Ok(Directive::Ignored),
+                            Some(false) => Ok(Directive::OptionC(false)),
+                            None => Ok(Directive::Ignored),
                         }
                     }
                     _ => Err(AsmError::at(
