@@ -2415,7 +2415,10 @@ fn encode_barrier_thumb(inst: &Instruction, barrier_op: u4) -> Result<EncodedIns
                 ));
             }
         },
-        [Operand::Imm(n)] => (*n as u16) & 0xF,
+        [Operand::Imm(n)] if (0..=15).contains(n) => *n as u16,
+        [Operand::Imm(_)] => {
+            return Err(AsmError::new(inst.line, "barrier option must be 0..15"));
+        }
         _ => return Err(AsmError::new(inst.line, "barrier: need option")),
     };
     // base_lo has the barrier type in the high nibble (e.g. 0x50 for DMB)
@@ -2954,7 +2957,7 @@ fn encode_t2_ldr_str(
                 let (add, abs_imm) = if imm_val >= 0 {
                     (true, imm_val as u32)
                 } else {
-                    (false, (-imm_val) as u32)
+                    (false, imm_val.unsigned_abs())
                 };
                 if abs_imm > 255 {
                     return Err(AsmError::new(
@@ -3354,9 +3357,10 @@ fn encode_t2_bfi(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Reg(rn),
             Operand::Imm(lsb),
             Operand::Imm(width),
-        ] => (*rd, *rn, *lsb as u8, *width as u8),
+        ] => (*rd, *rn, *lsb, *width),
         _ => return Err(AsmError::new(line, "BFI: need Rd, Rn, #lsb, #width")),
     };
+    let (lsb, width) = super::bitfield(lsb, width, line)?;
     let msb = lsb + width - 1;
     let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF36)).with_rn(rn);
     let hw2 = T2BitFieldHw2::ZERO
@@ -3371,11 +3375,10 @@ fn encode_t2_bfc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     // BFC Rd, #lsb, #width
     let (rd, lsb, width) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Imm(lsb), Operand::Imm(width)] => {
-            (*rd, *lsb as u8, *width as u8)
-        }
+        [Operand::Reg(rd), Operand::Imm(lsb), Operand::Imm(width)] => (*rd, *lsb, *width),
         _ => return Err(AsmError::new(line, "BFC: need Rd, #lsb, #width")),
     };
+    let (lsb, width) = super::bitfield(lsb, width, line)?;
     let msb = lsb + width - 1;
     // BFC: Rn = 1111
     let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF36)).with_rn(PC);
@@ -3396,9 +3399,10 @@ fn encode_t2_bfx(inst: &Instruction, signed: bool) -> Result<EncodedInst, AsmErr
             Operand::Reg(rn),
             Operand::Imm(lsb),
             Operand::Imm(width),
-        ] => (*rd, *rn, *lsb as u8, *width as u8),
+        ] => (*rd, *rn, *lsb, *width),
         _ => return Err(AsmError::new(line, "UBFX/SBFX: need Rd, Rn, #lsb, #width")),
     };
+    let (lsb, width) = super::bitfield(lsb, width, line)?;
     let prefix: u16 = if signed { 0xF34 } else { 0xF3C };
     let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(prefix)).with_rn(rn);
     let hw2 = T2BitFieldHw2::ZERO
@@ -3574,21 +3578,23 @@ fn encode_t2_msr(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_tb(inst: &Instruction, half: bool) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rn, rm) = match inst.operands.as_slice() {
+        // TBB takes [Rn, Rm]; TBH takes [Rn, Rm, LSL #1].
         [
             Operand::Memory {
                 base,
-                offset: MemOffset::Reg(rm, _),
+                offset: MemOffset::Reg(rm, false),
                 ..
             },
-        ] => (*base, *rm),
+        ] if !half => (*base, *rm),
         [
             Operand::Memory {
                 base,
-                offset: MemOffset::RegShift(rm, _, _, _),
+                offset: MemOffset::RegShift(rm, ShiftType::Lsl, 1, false),
                 ..
             },
-        ] => (*base, *rm),
-        _ => return Err(AsmError::new(line, "TBB/TBH: need [Rn, Rm]")),
+        ] if half => (*base, *rm),
+        _ if half => return Err(AsmError::new(line, "TBH: need [Rn, Rm, LSL #1]")),
+        _ => return Err(AsmError::new(line, "TBB: need [Rn, Rm]")),
     };
     let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xE8D)).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
@@ -3604,6 +3610,7 @@ fn encode_t2_tb(inst: &Instruction, half: bool) -> Result<EncodedInst, AsmError>
 
 fn encode_t2_ssat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (rd, sat, rn, shift_type, shift_amt) = parse_sat_operands(inst)?;
+    let sat = super::saturate_bits(sat, 1, 32, inst.line)?;
     // SSAT: 11110 0 11 00 sh 0 Rn | 0 imm3 Rd imm2 0 sat_imm
     let sh = shift_type == 1; // ASR=1, LSL=0
     let hw1 = T2Hw1Rn::ZERO
@@ -3619,6 +3626,7 @@ fn encode_t2_ssat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_t2_usat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (rd, sat, rn, shift_type, shift_amt) = parse_sat_operands(inst)?;
+    let sat = super::saturate_bits(sat, 0, 31, inst.line)?;
     // USAT: 11110 0 11 10 sh 0 Rn | 0 imm3 Rd imm2 0 sat_imm
     let sh = shift_type == 1;
     let hw1 = T2Hw1Rn::ZERO
@@ -3632,11 +3640,11 @@ fn encode_t2_usat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
-fn parse_sat_operands(inst: &Instruction) -> Result<(u4, u8, u4, u8, u8), AsmError> {
+fn parse_sat_operands(inst: &Instruction) -> Result<(u4, i64, u4, u8, u8), AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         // SSAT/USAT Rd, #sat, Rn
-        [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => Ok((*rd, *sat as u8, *rn, 0, 0)),
+        [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => Ok((*rd, *sat, *rn, 0, 0)),
         // SSAT/USAT Rd, #sat, Rn, LSL/ASR #shift
         [
             Operand::Reg(rd),
@@ -3652,7 +3660,7 @@ fn parse_sat_operands(inst: &Instruction) -> Result<(u4, u8, u4, u8, u8), AsmErr
                 Operand::Imm(n) => *n as u8,
                 _ => return Err(AsmError::new(line, "expected immediate shift")),
             };
-            Ok((*rd, *sat as u8, *rn, shift_type, shift_amt))
+            Ok((*rd, *sat, *rn, shift_type, shift_amt))
         }
         _ => Err(AsmError::new(line, "SSAT/USAT: invalid operands")),
     }

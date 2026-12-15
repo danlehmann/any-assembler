@@ -733,11 +733,12 @@ impl<'a> Parser<'a> {
 
         // Parse shift amount: #imm or register
         if self.eat(&TokenKind::Hash) {
-            let amount = self.parse_number()?;
+            let line = self.line();
+            let (shift_type, amount) = check_shift(shift_type, self.parse_number()?, line)?;
             Ok(Operand::Shifted(
                 reg,
                 shift_type,
-                Box::new(Operand::Imm(amount)),
+                Box::new(Operand::Imm(i64::from(amount))),
             ))
         } else {
             let amount_reg = self.parse_reg()?;
@@ -747,6 +748,14 @@ impl<'a> Parser<'a> {
                 Box::new(Operand::Reg(amount_reg)),
             ))
         }
+    }
+
+    /// A memory offset immediate, which must fit in 32 bits.
+    fn parse_offset(&mut self) -> Result<i32, AsmError> {
+        let line = self.line();
+        let value = self.parse_number()?;
+        i32::try_from(value)
+            .map_err(|_| AsmError::new(line, format!("memory offset {value} is out of range")))
     }
 
     fn parse_operand(&mut self) -> Result<Operand, AsmError> {
@@ -766,7 +775,7 @@ impl<'a> Parser<'a> {
             TokenKind::Minus => {
                 self.advance();
                 let val = self.parse_number()?;
-                Ok(Operand::Imm(-val))
+                Ok(Operand::Imm(val.wrapping_neg()))
             }
             TokenKind::Ident(ref s) => {
                 let s = s.clone();
@@ -827,7 +836,7 @@ impl<'a> Parser<'a> {
             // Check for post-index: [Rn], #imm or [Rn], Rm{, shift #amt}
             if self.eat(&TokenKind::Comma) {
                 let (offset, neg) = if self.eat(&TokenKind::Hash) {
-                    let val = self.parse_number()? as i32;
+                    let val = self.parse_offset()?;
                     (MemOffset::Imm(val), false)
                 } else {
                     let neg = self.eat(&TokenKind::Minus);
@@ -843,7 +852,9 @@ impl<'a> Parser<'a> {
                             _ => return Err(AsmError::new(self.line(), "expected shift type")),
                         };
                         self.eat(&TokenKind::Hash);
-                        let amount = self.parse_number()? as u8;
+                        let line = self.line();
+                        let (shift_type, amount) =
+                            check_shift(shift_type, self.parse_number()?, line)?;
                         (MemOffset::RegShift(rm, shift_type, amount, neg), false)
                     } else {
                         (MemOffset::Reg(rm, neg), false)
@@ -875,7 +886,7 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::Comma)?;
 
         let (offset, neg) = if self.eat(&TokenKind::Hash) {
-            let val = self.parse_number()? as i32;
+            let val = self.parse_offset()?;
             (MemOffset::Imm(val), false)
         } else {
             let neg = self.eat(&TokenKind::Minus);
@@ -891,7 +902,8 @@ impl<'a> Parser<'a> {
                     _ => return Err(AsmError::new(self.line(), "expected shift type")),
                 };
                 self.eat(&TokenKind::Hash);
-                let amount = self.parse_number()? as u8;
+                let line = self.line();
+                let (shift_type, amount) = check_shift(shift_type, self.parse_number()?, line)?;
                 (MemOffset::RegShift(rm, shift_type, amount, neg), false)
             } else {
                 (MemOffset::Reg(rm, neg), false)
@@ -1113,12 +1125,16 @@ impl<'a> Parser<'a> {
                             }
                         }
                         // Plain integer immediate
-                        let val = if neg { -int_part } else { int_part };
+                        let val = if neg {
+                            int_part.wrapping_neg()
+                        } else {
+                            int_part
+                        };
                         Ok(Operand::Imm(val))
                     }
                     _ => {
                         let val = self.parse_number()?;
-                        let val = if neg { -val } else { val };
+                        let val = if neg { val.wrapping_neg() } else { val };
                         Ok(Operand::Imm(val))
                     }
                 }
@@ -1156,7 +1172,7 @@ impl<'a> Parser<'a> {
             TokenKind::Minus => {
                 self.advance();
                 let val = self.parse_number()?;
-                Ok(Operand::Imm(-val))
+                Ok(Operand::Imm(val.wrapping_neg()))
             }
             TokenKind::Number(_) => {
                 let expr = self.parse_full_expr()?;
@@ -1555,6 +1571,27 @@ fn parse_dreg(s: &str) -> Option<u8> {
         }
     }
     None
+}
+
+/// Check an immediate shift amount as LLVM does: LSL takes 0..=31, LSR and
+/// ASR 1..=32, ROR 1..=31.  LSR, ASR or ROR by 0 is no shift (LSL #0).
+fn check_shift(shift: ShiftType, amount: i64, line: usize) -> Result<(ShiftType, u8), AsmError> {
+    let range = match shift {
+        ShiftType::Lsl => 0..=31,
+        ShiftType::Lsr | ShiftType::Asr => 0..=32,
+        ShiftType::Ror => 0..=31,
+        ShiftType::Rrx => 0..=0,
+    };
+    if !range.contains(&amount) {
+        return Err(AsmError::new(
+            line,
+            format!("immediate shift value {amount} is out of range"),
+        ));
+    }
+    if amount == 0 && shift != ShiftType::Rrx {
+        return Ok((ShiftType::Lsl, 0));
+    }
+    Ok((shift, amount as u8))
 }
 
 /// Parse A-profile CPSR/SPSR with optional field mask suffix.

@@ -1759,12 +1759,30 @@ fn emit_pass(
 ) -> Result<Emitted<Vec<Section>>, AsmError> {
     let mut sections: Vec<Section> = section_layouts
         .into_iter()
-        .map(|section| Section {
-            name: section.name,
-            base_address: section.base,
-            data: Vec::new(),
+        .map(|section| {
+            // Reserve the final size so that output too large for memory is
+            // an error rather than an abort.
+            let mut data = Vec::new();
+            usize::try_from(section.size)
+                .ok()
+                .filter(|size| *size as u64 <= crate::MAX_SECTION_SIZE)
+                .and_then(|size| data.try_reserve_exact(size).ok())
+                .ok_or_else(|| {
+                    AsmError::new(
+                        0,
+                        format!(
+                            "section `{}` is too large to assemble ({} bytes)",
+                            section.name, section.size
+                        ),
+                    )
+                })?;
+            Ok(Section {
+                name: section.name,
+                base_address: section.base,
+                data,
+            })
         })
-        .collect();
+        .collect::<Result<_, AsmError>>()?;
     let mut current_section = 0usize;
     let mut records: HashMap<(usize, u64), PcrelRecord> = HashMap::new();
     let mut last_pcrel: HashMap<usize, PcrelRecord> = HashMap::new();
@@ -4203,7 +4221,7 @@ fn expect_expr(operand: &Operand, line: usize, column: usize) -> Result<&Expr, A
 }
 
 fn compressed_reg(reg: u8) -> Option<u8> {
-    (8..=15).contains(&reg).then_some(reg - 8)
+    (8..=15).contains(&reg).then(|| reg - 8)
 }
 
 fn enc_cj(funct3: u16, immediate: i32) -> u16 {

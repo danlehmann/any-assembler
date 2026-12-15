@@ -162,8 +162,30 @@ pub fn assemble(
         // Pass 1: collect labels, compute sizes
         pass1(stmts, &mut state, config, &widened)?;
 
-        // Reset for pass 2
+        // Reset for pass 2, reserving each section's final size.
         for sec in &mut state.sections {
+            if u64::from(sec.offset) > crate::MAX_SECTION_SIZE {
+                return Err(AsmError::new(
+                    0,
+                    format!(
+                        "section `{}` is too large to assemble ({} bytes, limit {})",
+                        sec.name,
+                        sec.offset,
+                        crate::MAX_SECTION_SIZE
+                    ),
+                ));
+            }
+            sec.data
+                .try_reserve_exact(sec.offset as usize)
+                .map_err(|_| {
+                    AsmError::new(
+                        0,
+                        format!(
+                            "section `{}` is too large to assemble ({} bytes)",
+                            sec.name, sec.offset
+                        ),
+                    )
+                })?;
             sec.offset = 0;
         }
         state.current_section = 0;
@@ -247,6 +269,7 @@ fn pass1(
                 }
             }
             Statement::Instruction(inst) => {
+                check_shift_instruction(inst, state.isa)?;
                 let replacement = ldr_constant_replacement(inst, state)
                     .or_else(|| nop_replacement(inst, state.isa, state.cpu))
                     .or_else(|| llvm_alias(inst, state.isa, state.cpu));
@@ -326,8 +349,12 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
 
     // Register forms.
     match (inst.mnemonic, inst.operands.as_slice()) {
-        // ROR #0 is MOV (the encoding of ROR #0 means RRX).
+        // ROR #0 is MOV (the encoding of ROR #0 means RRX), and so in ARM
+        // state are LSR #0 and ASR #0 (whose encodings mean a shift by 32).
         (Ror, [rd, rm, Operand::Imm(0)]) => return replace(Mov, vec![rd.clone(), rm.clone()]),
+        (Lsr | Asr, [rd, rm, Operand::Imm(0)]) if isa == Isa::A32 => {
+            return replace(Mov, vec![rd.clone(), rm.clone()]);
+        }
         // ADD Rdn, Rdn, Rm without flags has a 16-bit form.
         // (ADD is commutative, so Rd may equal either source.)
         (Add, [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)])
@@ -348,9 +375,7 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
     let Some(Operand::Imm(value)) = inst.operands.last() else {
         return None;
     };
-    if !(i64::from(i32::MIN)..=i64::from(u32::MAX)).contains(value) {
-        return None;
-    }
+    // As in LLVM, only the low 32 bits of the immediate count.
     let bits = *value as u32;
     let signed = bits as i32;
     let fits = |v: u32| match isa {
@@ -779,8 +804,7 @@ fn align_padding(offset: u32, alignment: u32, max_skip: Option<u32>) -> u32 {
 
 /// Alignment padding for code, as LLVM emits it: whole NOPs for the current
 /// instruction set, with any remainder that cannot hold a NOP at the end.
-fn code_padding(padding: u32, isa: Isa, cpu: Cpu) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(padding as usize);
+fn code_padding(bytes: &mut Vec<u8>, padding: u32, isa: Isa, cpu: Cpu) {
     match isa {
         Isa::A32 => {
             let nop: u32 = if has_v6t2(cpu) {
@@ -807,7 +831,6 @@ fn code_padding(padding: u32, isa: Isa, cpu: Cpu) -> Vec<u8> {
             }
         }
     }
-    bytes
 }
 
 fn handle_directive_pass1(
@@ -963,12 +986,13 @@ fn handle_directive_pass2(
             let (isa, cpu) = (state.isa, state.cpu);
             let sec = &mut state.sections[state.current_section];
             let padding = align_padding(sec.offset, *alignment, *max_skip);
-            let bytes = match fill {
-                Some(fill) => vec![*fill; padding as usize],
-                None if sec.code => code_padding(padding, isa, cpu),
-                None => vec![0; padding as usize],
-            };
-            sec.data.extend_from_slice(&bytes);
+            match fill {
+                Some(fill) => sec
+                    .data
+                    .extend(std::iter::repeat_n(*fill, padding as usize)),
+                None if sec.code => code_padding(&mut sec.data, padding, isa, cpu),
+                None => sec.data.extend(std::iter::repeat_n(0, padding as usize)),
+            }
             sec.offset += padding;
         }
         Directive::Word(vals) => emit_values(vals, 4, ".word", line, state)?,
@@ -1020,6 +1044,56 @@ fn handle_directive_pass2(
         Directive::Global(_) | Directive::Ignored => {}
     }
     Ok(())
+}
+
+/// Check the immediate of a shift instruction against LLVM's ranges: LSL
+/// shifts by 0..=31, LSR and ASR by 1..=32 (0 too in ARM state, as a MOV),
+/// ROR by 0..=31.
+fn check_shift_instruction(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
+    let amount = match inst.operands.as_slice() {
+        [Operand::Reg(_), Operand::Reg(_), Operand::Imm(n)]
+        | [Operand::Reg(_), Operand::Imm(n)] => *n,
+        _ => return Ok(()),
+    };
+    let min_right = if isa == Isa::A32 { 0 } else { 1 };
+    let range = match inst.mnemonic {
+        Mnemonic::Lsl => 0..=31,
+        Mnemonic::Lsr | Mnemonic::Asr => min_right..=32,
+        Mnemonic::Ror => 0..=31,
+        _ => return Ok(()),
+    };
+    if !range.contains(&amount) {
+        return Err(AsmError::new(
+            inst.line,
+            format!("{:?} shift amount #{amount} is out of range", inst.mnemonic),
+        ));
+    }
+    Ok(())
+}
+
+/// Check a saturation bit position (SSAT/USAT/SSAT16/USAT16).
+fn saturate_bits(value: i64, min: i64, max: i64, line: usize) -> Result<u8, AsmError> {
+    if !(min..=max).contains(&value) {
+        return Err(AsmError::new(
+            line,
+            format!("saturation bit position must be in the range [{min},{max}]"),
+        ));
+    }
+    Ok(value as u8)
+}
+
+/// Check a bit-field operand pair (BFI, BFC, UBFX, SBFX): the field starts
+/// at bit `0..=31` and is `1..=32 - lsb` bits wide.
+fn bitfield(lsb: i64, width: i64, line: usize) -> Result<(u8, u8), AsmError> {
+    if !(0..=31).contains(&lsb) || !(1..=32 - lsb).contains(&width) {
+        return Err(AsmError::new(
+            line,
+            format!(
+                "bit-field lsb #{lsb} and width #{width} must satisfy 0 <= lsb < 32 and 1 <= width <= 32 - lsb"
+            ),
+        ));
+    }
+    Ok((lsb as u8, width as u8))
 }
 
 /// Whether an instruction's encoding can depend on symbol values (and so on

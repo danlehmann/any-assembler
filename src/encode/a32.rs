@@ -1345,7 +1345,10 @@ fn encode_svc_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [Operand::Imm(imm)] => {
             let c = cond_bits(inst);
-            let val = *imm as u32 & 0x00FF_FFFF;
+            let val = u32::try_from(*imm)
+                .ok()
+                .filter(|val| *val <= 0x00FF_FFFF)
+                .ok_or_else(|| AsmError::new(line, "SVC: immediate must be 0..0xffffff"))?;
             let enc: u32 = (c << 28) | 0x0F00_0000 | val;
             Ok(emit32(enc))
         }
@@ -1957,13 +1960,14 @@ fn encode_bfi_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Imm(lsb),
             Operand::Imm(width),
         ] => {
-            let msb = *lsb as u8 + *width as u8 - 1;
+            let (lsb, width) = super::bitfield(*lsb, *width, line)?;
+            let msb = lsb + width - 1;
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
                 .with_op1(u7::new(0b011_1110))
                 .with_msb_or_width(u5::new(msb))
                 .with_rd(*rd)
-                .with_lsb(u5::new(*lsb as u8))
+                .with_lsb(u5::new(lsb))
                 .with_op2(u3::new(0b001))
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
@@ -1976,13 +1980,14 @@ fn encode_bfc_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Imm(lsb), Operand::Imm(width)] => {
-            let msb = *lsb as u8 + *width as u8 - 1;
+            let (lsb, width) = super::bitfield(*lsb, *width, line)?;
+            let msb = lsb + width - 1;
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
                 .with_op1(u7::new(0b011_1110))
                 .with_msb_or_width(u5::new(msb))
                 .with_rd(*rd)
-                .with_lsb(u5::new(*lsb as u8))
+                .with_lsb(u5::new(lsb))
                 .with_op2(u3::new(0b001))
                 .with_rn(u4::new(0xF));
             Ok(emit32(enc.raw_value()))
@@ -2000,7 +2005,8 @@ fn encode_bfx_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Imm(lsb),
             Operand::Imm(width),
         ] => {
-            let widthm1 = *width as u8 - 1;
+            let (lsb, width) = super::bitfield(*lsb, *width, line)?;
+            let widthm1 = width - 1;
             let op1 = if inst.mnemonic == Mnemonic::Sbfx {
                 0b011_1101_u8
             } else {
@@ -2011,7 +2017,7 @@ fn encode_bfx_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_op1(u7::new(op1))
                 .with_msb_or_width(u5::new(widthm1))
                 .with_rd(*rd)
-                .with_lsb(u5::new(*lsb as u8))
+                .with_lsb(u5::new(lsb))
                 .with_op2(u3::new(0b101))
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
@@ -2261,6 +2267,10 @@ fn encode_mrs_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let c = cond_bits(inst);
     // cond 0001 0R00 1111 Rd 0000 0000 0000
     let mut enc: u32 = (c << 28) | 0x010F_0000 | ((rd.value() as u32) << 12);
+    // MRS reads the whole register: no field suffix.
+    if sysm & 0x80 != 0 && sysm & 0x0F != 0x0F {
+        return Err(AsmError::new(line, "MRS: CPSR/SPSR takes no field suffix"));
+    }
     // A-profile CPSR/SPSR: bit 7 set, bit 4 = R (SPSR)
     if sysm & 0x80 != 0 && sysm & 0x10 != 0 {
         enc |= 1 << 22; // R=1 → read SPSR
@@ -2295,6 +2305,7 @@ fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_ssat_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (rd, sat, rn, sh, sh_amt) = parse_sat_ops_a32(inst)?;
+    let sat = super::saturate_bits(sat, 1, 32, inst.line)?;
     let enc = SatShift::ssat()
         .with_cond(inst.condition.unwrap_or(Condition::Al))
         .with_sat_imm(u5::new(sat - 1))
@@ -2307,6 +2318,7 @@ fn encode_ssat_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_usat_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (rd, sat, rn, sh, sh_amt) = parse_sat_ops_a32(inst)?;
+    let sat = super::saturate_bits(sat, 0, 31, inst.line)?;
     let enc = SatShift::usat()
         .with_cond(inst.condition.unwrap_or(Condition::Al))
         .with_sat_imm(u5::new(sat))
@@ -2317,10 +2329,10 @@ fn encode_usat_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     Ok(emit32(enc.raw_value()))
 }
 
-fn parse_sat_ops_a32(inst: &Instruction) -> Result<(u4, u8, u4, u8, u8), AsmError> {
+fn parse_sat_ops_a32(inst: &Instruction) -> Result<(u4, i64, u4, u8, u8), AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => Ok((*rd, *sat as u8, *rn, 0, 0)),
+        [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => Ok((*rd, *sat, *rn, 0, 0)),
         [
             Operand::Reg(rd),
             Operand::Imm(sat),
@@ -2335,7 +2347,7 @@ fn parse_sat_ops_a32(inst: &Instruction) -> Result<(u4, u8, u4, u8, u8), AsmErro
                 Operand::Imm(n) => *n as u8,
                 _ => return Err(AsmError::new(line, "SSAT/USAT: expected imm shift")),
             };
-            Ok((*rd, *sat as u8, *rn, sh, amt))
+            Ok((*rd, *sat, *rn, sh, amt))
         }
         _ => Err(AsmError::new(line, "SSAT/USAT: need Rd, #sat, Rn")),
     }
@@ -2781,7 +2793,10 @@ fn encode_bkpt_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         [Operand::Imm(imm)] => {
-            let val = *imm as u32;
+            let val = u32::try_from(*imm)
+                .ok()
+                .filter(|val| *val <= 0xFFFF)
+                .ok_or_else(|| AsmError::new(line, "BKPT: immediate must be 0..0xffff"))?;
             // 1110 0001 0010 imm12 0111 imm4
             let enc: u32 = 0xE120_0070 | ((val >> 4) << 8) | (val & 0xF);
             Ok(emit32(enc))
@@ -3154,7 +3169,10 @@ fn encode_barrier_a32(inst: &Instruction, base: u32) -> Result<EncodedInst, AsmE
                 ));
             }
         },
-        [Operand::Imm(n)] => (*n as u32) & 0xF,
+        [Operand::Imm(n)] if (0..=15).contains(n) => *n as u32,
+        [Operand::Imm(_)] => {
+            return Err(AsmError::new(inst.line, "barrier option must be 0..15"));
+        }
         _ => return Err(AsmError::new(inst.line, "barrier: need option")),
     };
     Ok(emit32(base | option))
@@ -3261,7 +3279,7 @@ fn encode_ssat16_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => {
             let enc = Sat16::ssat16()
                 .with_cond(cond_val(inst))
-                .with_sat_imm(u4::new((*sat as u8) - 1))
+                .with_sat_imm(u4::new(super::saturate_bits(*sat, 1, 16, line)? - 1))
                 .with_rd(*rd)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
@@ -3276,7 +3294,7 @@ fn encode_usat16_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => {
             let enc = Sat16::usat16()
                 .with_cond(cond_val(inst))
-                .with_sat_imm(u4::new(*sat as u8))
+                .with_sat_imm(u4::new(super::saturate_bits(*sat, 0, 15, line)?))
                 .with_rd(*rd)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))

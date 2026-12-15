@@ -2343,3 +2343,19 @@ fn compression_can_be_turned_off() {
     assert_eq!(output.text_bytes(), [0x13, 0x05, 0x15, 0x00]);
     check_raw(source, "rv32imac");
 }
+
+#[test]
+fn compressed_register_operands_are_checked() {
+    check_error(".text\nc.lw ra, 4(a1)\n", "rv32imac", "x8..x15");
+    check_error(".text\nc.lw a0, 4(ra)\n", "rv32imac", "x8..x15");
+    check_error(".text\nc.sub a0, t6\n", "rv32imac", "x8..x15");
+}
+
+#[test]
+fn oversized_sections_are_errors() {
+    // Rejected before anything is allocated.
+    let error = assemble(".text\n.fill 0xffffffff, 8, 1\n", &config("rv64i", 0)).unwrap_err();
+    assert!(error.message.contains("too large"), "{error}");
+    let error = assemble(".text\n.space 0x40000001\n", &config("rv32i", 0)).unwrap_err();
+    assert!(error.message.contains("too large"), "{error}");
+}

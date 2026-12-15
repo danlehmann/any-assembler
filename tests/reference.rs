@@ -4014,3 +4014,92 @@ fn thumb_branches_and_literals_relax_like_llvm() {
         Cpu::CortexA7,
     );
 }
+
+#[test]
+fn shift_and_immediate_edges_match_llvm() {
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "mov r0, r1, lsr #0",
+        "mov r0, r1, asr #0",
+        "mov r0, r1, ror #0",
+        "mov r0, r1, lsr #32",
+        "mov r0, r1, asr #32",
+        "lsr r0, r1, #0",
+        "asr r0, r1, #0",
+        "lsr r0, r1, #32",
+        "add r0, r1, r2, lsr #32",
+        "add r0, r1, r2, ror #0",
+        "ldr r0, [r1, r2, asr #0]",
+        "ldr r0, [r1, r2, ror #0]",
+        "ldr r0, [r1, r2, lsr #32]",
+        "pkhtb r0, r1, r2, asr #32",
+        "ssat r0, #32, r1",
+        "ssat r0, #8, r1, asr #32",
+        "usat r0, #0, r1",
+        "svc #0xffffff",
+        "bkpt #0xffff",
+        "dmb #15",
+        "mov r0, #0x100000000",
+        "mov r0, #-0x80000001",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "lsrs r0, r1, #32",
+        "asrs r0, r1, #32",
+        "add r0, r1, r2, lsl #0",
+        "adds r0, r1, r2, lsl #0",
+        "tbb [r0, r1]",
+        "tbh [r0, r1, lsl #1]",
+        "dsb #15",
+    ] {
+        batch.add(source, Cpu::CortexM4);
+    }
+    batch.check();
+
+    for (isa, source) in [
+        (Isa::A32, "mov r0, r1, lsl #32"),
+        (Isa::A32, "mov r0, r1, lsr #33"),
+        (Isa::A32, "mov r0, r1, ror #32"),
+        (Isa::A32, "lsl r0, r1, #32"),
+        (Isa::A32, "ror r0, r1, #32"),
+        (Isa::A32, "add r0, r1, r2, lsl #32"),
+        (Isa::A32, "ldr r0, [r1, r2, lsl #32]"),
+        (Isa::A32, "pkhbt r0, r1, r2, lsl #32"),
+        (Isa::A32, "svc #0x1000000"),
+        (Isa::A32, "bkpt #0x10000"),
+        (Isa::A32, "ssat r0, #33, r1"),
+        (Isa::A32, "ssat r0, #0, r1"),
+        (Isa::A32, "usat r0, #32, r1"),
+        (Isa::A32, "ssat16 r0, #17, r1"),
+        (Isa::A32, "usat16 r0, #16, r1"),
+        (Isa::A32, "dmb #16"),
+        (Isa::A32, "mrs r0, cpsr_x"),
+        (Isa::A32, "ldr r0, [r1, #0x100000004]"),
+        (Isa::A32, "bfc r0, #0, #0x7fff"),
+        (Isa::A32, "bfi r0, r1, #4, #29"),
+        (Isa::A32, "ubfx r0, r1, #31, #2"),
+        (Isa::Thumb, "lsls r0, r1, #32"),
+        (Isa::Thumb, "lsrs r0, r1, #0"),
+        (Isa::Thumb, "asrs r0, r1, #33"),
+        (Isa::Thumb, "tbb [r0, r1, lsl #1]"),
+        (Isa::Thumb, "tbh [r0, r1]"),
+        (Isa::Thumb, "ssat r0, #33, r1"),
+        (Isa::Thumb, "usat r0, #32, r1"),
+        (Isa::Thumb, "dmb #16"),
+        (Isa::Thumb, "bfc r0, #0, #0x7fff"),
+        (Isa::Thumb, "sbfx r0, r1, #1, #32"),
+        (Isa::Thumb, "str r8, [r3], #-0x80000000"),
+        (Isa::Thumb, "vmov.f32 s0, #-(1<<63)"),
+        (Isa::Thumb, "asrs -(1<<63), r5, #1"),
+    ] {
+        let cpu = if isa == Isa::Thumb {
+            Cpu::CortexM4
+        } else {
+            Cpu::CortexA7
+        };
+        check_arm_error(source, cpu, isa, "");
+    }
+}
