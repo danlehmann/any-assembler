@@ -968,7 +968,7 @@ mod tests {
 
     #[test]
     fn reject_unimplemented_extensions() {
-        for march in ["rv32iv", "rv64imac_zcd_zcmp", "rv32ie", "rv32ei"] {
+        for march in ["rv32iy", "rv64imac_zcd_zcmp", "rv32ie", "rv32ei"] {
             let error = RiscVTarget::from_march(march).unwrap_err();
             assert!(!error.is_empty(), "{march}");
         }

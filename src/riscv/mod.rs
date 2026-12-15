@@ -89,8 +89,8 @@ mod ast;
 mod encode;
 mod fp;
 mod parser;
-mod vector;
 mod scalar_ext;
+mod vector;
 
 use crate::target::{Extensions, RiscVTarget, Xlen};
 use crate::{AsmConfig, AsmError, AsmOutput};
