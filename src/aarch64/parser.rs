@@ -92,6 +92,8 @@ pub enum Arr {
     D2,
     Q1,
     /// Element specifier without a count: `.b`, `.h`, `.s`, `.d`.
+    /// `.4b` element group of the dot-product by-element forms.
+    E4B,
     EB,
     EH,
     ES,
@@ -104,7 +106,7 @@ impl Arr {
         match self {
             Arr::B8 | Arr::B16 | Arr::EB => 0,
             Arr::H2 | Arr::H4 | Arr::H8 | Arr::EH => 1,
-            Arr::S2 | Arr::S4 | Arr::ES => 2,
+            Arr::S2 | Arr::S4 | Arr::ES | Arr::E4B => 2,
             Arr::D1 | Arr::D2 | Arr::ED => 3,
             Arr::Q1 => 4,
         }
@@ -116,7 +118,7 @@ impl Arr {
     }
 
     pub fn is_element(self) -> bool {
-        matches!(self, Arr::EB | Arr::EH | Arr::ES | Arr::ED)
+        matches!(self, Arr::E4B | Arr::EB | Arr::EH | Arr::ES | Arr::ED)
     }
 }
 
@@ -494,6 +496,7 @@ fn parse_arr(s: &str) -> Option<Arr> {
         "1d" => Arr::D1,
         "2d" => Arr::D2,
         "1q" => Arr::Q1,
+        "4b" => Arr::E4B,
         "b" => Arr::EB,
         "h" => Arr::EH,
         "s" => Arr::ES,

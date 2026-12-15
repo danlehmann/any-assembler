@@ -924,7 +924,7 @@ fn v16b(a: &Args, i: usize) -> Result<u32, String> {
 fn crypto2(a: &Args, f: Features, base: u32) -> R {
     a.need_feat(f)?;
     a.exact(2)?;
-    let (d, n) = if base & 0xff00 == 0x4800 || base & 0xf000 == 0x4000 && base >> 24 == 0x4e {
+    let (d, n) = if f == Features::AES {
         (v16b(a, 0)?, v16b(a, 1)?)
     } else {
         (v4s(a, 0)?, v4s(a, 1)?)
@@ -1048,10 +1048,10 @@ fn dot(a: &Args, u: u32) -> R {
     }
     if is_elem(a, 2) {
         let (m, arr, idx) = ve(a, 2)?;
-        if arr != Arr::ES {
+        if arr != Arr::E4B {
             return bad_arr();
         }
-        let ebits = elem_bits(arr, idx, m)?;
+        let ebits = elem_bits(Arr::ES, idx, m)?;
         return Ok(0x0f00e000 | (q << 30) | (u << 29) | (2 << 22) | ebits | rn(n) | rd(d));
     }
     let (m, am) = vv(a, 2)?;
@@ -1109,25 +1109,21 @@ fn fcmla(a: &Args) -> R {
     let (q, size) = q_size(ad)?;
     if is_elem(a, 2) {
         let (m, arr, idx) = ve(a, 2)?;
-        let (ebits, ok) = match (ad, arr) {
+        let ebits = match (ad, arr) {
             (Arr::H4 | Arr::H8, Arr::EH) => {
                 a.need_feat(Features::FP16)?;
-                (elem_bits(arr, idx, m)?, ad == Arr::H8 || idx < 4)
+                if idx > 3 {
+                    return Err(range_err(0, 3));
+                }
+                ((idx & 1) << 21) | ((idx >> 1) << 11) | (m << 16)
             }
             (Arr::S4, Arr::ES) => {
                 if idx > 1 {
                     return Err(range_err(0, 1));
                 }
-                ((m << 16) | (idx << 11), true)
+                (m << 16) | (idx << 11)
             }
             _ => return bad_arr(),
-        };
-        let _ = ok;
-        // Half-precision uses index H:L (2 bits) with a full Rm; mask M into Rm.
-        let ebits = if arr == Arr::EH {
-            (((idx >> 1) & 1) << 21) | ((idx & 1) << 11) | (m << 16)
-        } else {
-            ebits
         };
         return Ok(0x2f000000 | (q << 30) | (size << 22) | ebits | (rot << 13) | (1 << 12) | rn(n) | rd(d));
     }
@@ -1174,8 +1170,8 @@ fn fhm(a: &Args, u: u32, opc_elem: u32, _opc_vec: u32) -> R {
     let (d, ad) = vv(a, 0)?;
     let (n, an) = vv(a, 1)?;
     let (q, wide) = match (ad, an) {
-        (Arr::S2, Arr::H4) => (0, false),
-        (Arr::S4, Arr::H8) => (1, true),
+        (Arr::S2, Arr::H2) => (0, false),
+        (Arr::S4, Arr::H4) => (1, true),
         _ => return bad_arr(),
     };
     let _ = wide;
@@ -1194,7 +1190,7 @@ fn fhm(a: &Args, u: u32, opc_elem: u32, _opc_vec: u32) -> R {
     // fmlal/fmlsl vector: sz bit 22 = (fmlsl), U for the "2" forms.
     let sub = (opc_elem >> 2) & 1;
     let hi = (opc_elem >> 3) & 1;
-    Ok(0x0e20ec00 | (q << 30) | (hi << 29) | (sub << 23) | rm(m) | rn(n) | rd(d))
+    Ok((0x0e20ec00 - (hi << 13)) | (q << 30) | (hi << 29) | (sub << 23) | rm(m) | rn(n) | rd(d))
 }
 
 fn frecpx(a: &Args) -> R {
@@ -1207,7 +1203,7 @@ fn frecpx(a: &Args) -> R {
     match sd {
         1 => {
             a.need_feat(Features::FP16)?;
-            Ok(0x5ef9b800 | rn(n) | rd(d))
+            Ok(0x5ef9f800 | rn(n) | rd(d))
         }
         2 | 3 => Ok(0x5ea1f800 | ((sd & 1) << 22) | rn(n) | rd(d)),
         _ => Err(ERR_OPS.into()),
