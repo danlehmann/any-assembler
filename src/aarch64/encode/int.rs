@@ -644,7 +644,7 @@ fn adr(a: &Args, page: bool) -> R {
             }
             imm = val.v >> 12;
         } else {
-            imm = (val.v >> 12) - ((a.cx.pc as i128) >> 12);
+            imm = (((val.v as u64) >> 12) as i64 - ((a.cx.pc >> 12) as i64)) as i128;
         }
         if !(-(1 << 20)..(1 << 20)).contains(&imm) {
             return Err("fixup value out of range".into());
@@ -653,7 +653,7 @@ fn adr(a: &Args, page: bool) -> R {
         imm = if e.is_constant() {
             val.v
         } else {
-            val.v - a.cx.pc as i128
+            (val.v - a.cx.pc as i128) as i64 as i128
         };
         if !(-(1 << 20)..(1 << 20)).contains(&imm) {
             return Err("fixup value out of range".into());

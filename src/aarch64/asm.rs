@@ -72,6 +72,9 @@ struct Asm<'a> {
     active: std::cell::RefCell<Vec<usize>>,
     /// While set, labels are invisible (used to find absolute constants).
     hide_labels: std::cell::Cell<bool>,
+    /// Values of resolved definitions (by statement index) and their expressions.
+    memo: std::cell::RefCell<HashMap<usize, i128>>,
+    def_exprs: HashMap<usize, Expr>,
     /// `ldr Rt, =const` statements folded to `movz`: statement index to value.
     folded: HashMap<usize, i128>,
     globals: HashSet<String>,
@@ -105,6 +108,8 @@ pub fn assemble(
         equs: HashMap::new(),
         active: std::cell::RefCell::new(Vec::new()),
         hide_labels: std::cell::Cell::new(false),
+        memo: std::cell::RefCell::new(HashMap::new()),
+        def_exprs: HashMap::new(),
         folded: HashMap::new(),
         globals: HashSet::new(),
         locals: HashMap::new(),
@@ -250,49 +255,47 @@ fn eval_with(
     })
 }
 
+/// Binary operators on wrapping 64-bit integers, as in LLVM's assembler:
+/// signed division and comparisons, logical `>>`.
 fn apply_bin(op: Bin, x: i128, y: i128) -> Result<i128, String> {
-    let ovf = || "expression overflow".to_string();
-    Ok(match op {
-        Bin::Add => x.checked_add(y).ok_or_else(ovf)?,
-        Bin::Sub => x.checked_sub(y).ok_or_else(ovf)?,
-        Bin::Mul => x.checked_mul(y).ok_or_else(ovf)?,
-        Bin::Div => {
+    let (x, y) = (x as i64, y as i64);
+    let r = match op {
+        Bin::Add => x.wrapping_add(y),
+        Bin::Sub => x.wrapping_sub(y),
+        Bin::Mul => x.wrapping_mul(y),
+        Bin::Div | Bin::Mod => {
             if y == 0 {
                 return Err("division by zero".into());
             }
-            x.checked_div(y).ok_or_else(ovf)?
-        }
-        Bin::Mod => {
-            if y == 0 {
-                return Err("division by zero".into());
+            if op == Bin::Div {
+                x.wrapping_div(y)
+            } else {
+                x.wrapping_rem(y)
             }
-            x.checked_rem(y).ok_or_else(ovf)?
         }
-        Bin::Shl => {
-            if !(0..127).contains(&y) {
-                return Err("shift amount out of range".into());
+        Bin::Shl | Bin::Shr => {
+            // Like LLVM on x86 hosts, the count wraps modulo 64.
+            let y = y & 63;
+            if op == Bin::Shl {
+                x << y
+            } else {
+                ((x as u64) >> y) as i64
             }
-            x.checked_shl(y as u32).ok_or_else(ovf)?
-        }
-        Bin::Shr => {
-            if !(0..127).contains(&y) {
-                return Err("shift amount out of range".into());
-            }
-            x >> y
         }
         Bin::And => x & y,
         Bin::Or => x | y,
         Bin::Xor => x ^ y,
         Bin::OrNot => x | !y,
-        Bin::Eq => -((x == y) as i128),
-        Bin::Ne => -((x != y) as i128),
-        Bin::Lt => -((x < y) as i128),
-        Bin::Gt => -((x > y) as i128),
-        Bin::Le => -((x <= y) as i128),
-        Bin::Ge => -((x >= y) as i128),
-        Bin::LAnd => (x != 0 && y != 0) as i128,
-        Bin::LOr => (x != 0 || y != 0) as i128,
-    })
+        Bin::Eq => -((x == y) as i64),
+        Bin::Ne => -((x != y) as i64),
+        Bin::Lt => -((x < y) as i64),
+        Bin::Gt => -((x > y) as i64),
+        Bin::Le => -((x <= y) as i64),
+        Bin::Ge => -((x >= y) as i64),
+        Bin::LAnd => (x != 0 && y != 0) as i64,
+        Bin::LOr => (x != 0 || y != 0) as i64,
+    };
+    Ok(r as i128)
 }
 
 fn mentions(e: &Expr, name: &str) -> bool {
@@ -381,6 +384,62 @@ impl Asm<'_> {
         self.eval_depth(e, idx, dot, 0)
     }
 
+    /// Evaluate definition `start` after all definitions it depends on, using an
+    /// explicit stack so that chains of any length work; cycles are errors.
+    fn resolve_chain(&self, start: usize, name: &str) -> Result<(), String> {
+        let pick = |sym: &str, at: usize| -> Option<usize> {
+            let defs = self.equs.get(sym)?;
+            Some(
+                defs.iter()
+                    .rev()
+                    .find(|(i, _)| *i < at)
+                    .unwrap_or(&defs[0])
+                    .0,
+            )
+        };
+        let mut stack = vec![start];
+        let mut on_stack: HashSet<usize> = HashSet::from([start]);
+        while let Some(&top) = stack.last() {
+            let Some(expr) = self.def_exprs.get(&top) else {
+                return Err(format!("symbol `{name}` has no definition"));
+            };
+            let mut pending = Vec::new();
+            let mut work = vec![expr];
+            while let Some(x) = work.pop() {
+                match x {
+                    Expr::Symbol(s) => {
+                        if let Some(d) = pick(s, top)
+                            && !self.memo.borrow().contains_key(&d)
+                        {
+                            pending.push(d);
+                        }
+                    }
+                    Expr::Unary(_, y) | Expr::Reloc(_, y) => work.push(y),
+                    Expr::Binary(_, l, r) => {
+                        work.push(l);
+                        work.push(r);
+                    }
+                    _ => {}
+                }
+            }
+            if pending.is_empty() {
+                let v = self.eval_depth(expr, top, 0, 0)?;
+                self.memo.borrow_mut().insert(top, v);
+                stack.pop();
+                on_stack.remove(&top);
+            } else {
+                for d in pending {
+                    if on_stack.contains(&d) {
+                        return Err(format!("symbol `{name}` is defined recursively"));
+                    }
+                    on_stack.insert(d);
+                    stack.push(d);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn eval_depth(&self, e: &Expr, idx: usize, dot: u64, depth: u32) -> Result<i128, String> {
         let sym = |name: &str| -> Option<Result<i128, String>> {
             if let Some(defs) = self.equs.get(name) {
@@ -389,7 +448,19 @@ impl Asm<'_> {
                     .rev()
                     .find(|(i, _)| *i < idx)
                     .unwrap_or(&defs[0]);
-                if self.active.borrow().contains(di) || self.active.borrow().len() > 1000 {
+                if !self.hide_labels.get() {
+                    if let Some(v) = self.memo.borrow().get(di) {
+                        return Some(Ok(*v));
+                    }
+                    // Resolve long dependency chains bottom-up without recursion.
+                    if let Err(m) = self.resolve_chain(*di, name) {
+                        return Some(Err(m));
+                    }
+                    if let Some(v) = self.memo.borrow().get(di) {
+                        return Some(Ok(*v));
+                    }
+                }
+                if self.active.borrow().contains(di) || self.active.borrow().len() > 100 {
                     return Some(Err(format!("symbol `{name}` is defined recursively")));
                 }
                 self.active.borrow_mut().push(*di);
@@ -544,7 +615,20 @@ impl Asm<'_> {
         let e = &bind_dot(e, self.dot());
         let key = match (constant, e) {
             (Some(c), _) => Some(format!("c{c}")),
-            (None, Expr::Symbol(n)) => Some(format!("s{n}")),
+            (None, Expr::Symbol(n)) => Some(match self.equs.get(n) {
+                // A reassigned symbol is a different symbol for each definition.
+                Some(defs) => match defs.iter().rev().find(|(i, _)| *i < idx) {
+                    Some((di, _)) => format!("s{n}@{di}"),
+                    None => format!("s{n}@fwd"),
+                },
+                None => format!("s{n}"),
+            }),
+            // `1b`/`1f` naming the same label share an entry: key on the
+            // ordinal of the definition they resolve to.
+            (None, Expr::Local(n, fwd)) => {
+                let seen = self.locals.get(n).map_or(0, Vec::len);
+                Some(format!("l{n}#{}", seen + *fwd as usize))
+            }
             _ => None,
         };
         let cur = self.cur;
@@ -678,6 +762,7 @@ impl Asm<'_> {
                 if let Some(v) = self.abs_value(&e, idx) {
                     bound = Expr::Const(v);
                 }
+                self.def_exprs.insert(idx, bound.clone());
                 self.equs.entry(n).or_default().push((idx, bound));
             }
             ".byte" | ".2byte" | ".hword" | ".short" | ".half" | ".word" | ".4byte" | ".long"
@@ -753,12 +838,21 @@ impl Asm<'_> {
             | ".balignl" => {
                 let v = self.const_arg(&mut cur, s, idx)?;
                 let mut max = None;
+                let mut has_fill = false;
                 if cur.eat(',') {
                     if cur.peek() != Some(&Tok::Punct(',')) {
                         cur.parse_expr()?;
+                        has_fill = true;
                     }
                     if cur.eat(',') {
-                        max = Some(self.const_arg(&mut cur, s, idx)?);
+                        let m = self.const_arg(&mut cur, s, idx)?;
+                        if m < 1 {
+                            return Err(err(
+                                s,
+                                "alignment directive can never be satisfied in this many bytes",
+                            ));
+                        }
+                        max = Some(m);
                     }
                 }
                 cur.expect_end()?;
@@ -769,7 +863,12 @@ impl Asm<'_> {
                     pad = 0;
                 }
                 let unit = align_unit(name);
-                size = pad / unit * unit;
+                // Code padding without a fill value is not rounded to the unit.
+                size = if !has_fill && self.secs[self.cur].exec {
+                    pad
+                } else {
+                    pad / unit * unit
+                };
                 self.grow(size, s)?;
             }
             ".ltorg" | ".pool" => {

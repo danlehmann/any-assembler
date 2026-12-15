@@ -169,7 +169,9 @@ fn lex_number(s: &str) -> Result<(Tok, usize), String> {
         }
         let v = u128::from_str_radix(&s[2..j], 16).map_err(|_| "integer literal too large")?;
         return Ok((
-            Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?),
+            Tok::Int(i128::from(
+                u64::try_from(v).map_err(|_| "literal value out of range")?,
+            )),
             j,
         ));
     }
@@ -180,7 +182,9 @@ fn lex_number(s: &str) -> Result<(Tok, usize), String> {
         }
         let v = u128::from_str_radix(&s[2..j], 2).map_err(|_| "integer literal too large")?;
         return Ok((
-            Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?),
+            Tok::Int(i128::from(
+                u64::try_from(v).map_err(|_| "literal value out of range")?,
+            )),
             j,
         ));
     }
@@ -237,7 +241,9 @@ fn lex_number(s: &str) -> Result<(Tok, usize), String> {
             .map_err(|_| "integer literal too large")?
     };
     Ok((
-        Tok::Int(i128::try_from(v).map_err(|_| "integer literal too large")?),
+        Tok::Int(i128::from(
+            u64::try_from(v).map_err(|_| "literal value out of range")?,
+        )),
         j,
     ))
 }

@@ -131,6 +131,9 @@ fn single_form(
             }
             let v = val.v;
             if addr.pre {
+                if force_unscaled {
+                    return Err(ERR_OPS.into());
+                }
                 if !sext(v, 9) {
                     return Err("index must be an integer in range [-256, 255]".into());
                 }
@@ -459,13 +462,13 @@ fn pair(a: &Args, load: bool, kind: PairKind) -> R {
     if kind != PairKind::NoAlloc
         && t1 == t2
         && load
-        && (v == 1 || kind == PairKind::Sw || mode == 2)
+        && (v == 1 || mode == 2 || (kind == PairKind::Sw && mode != 3))
     {
         return Err("unpredictable LDP instruction, Rt2==Rt".into());
     }
     if mode != 2 && v == 0 && n != 31 {
         let hit = if kind == PairKind::Sw {
-            t1 == n && load && mode == 3
+            (t1 == n || t2 == n) && load && mode == 3
         } else {
             t1 == n || t2 == n
         };

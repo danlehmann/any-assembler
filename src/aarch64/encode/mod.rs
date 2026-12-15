@@ -229,7 +229,8 @@ impl Args<'_> {
         let off = if e.is_constant() {
             v.v
         } else {
-            v.v - self.cx.pc as i128
+            // Addresses wrap at 64 bits.
+            (v.v - self.cx.pc as i128) as i64 as i128
         };
         if off % 4 != 0 {
             return Err("fixup value must be 4-byte aligned".into());

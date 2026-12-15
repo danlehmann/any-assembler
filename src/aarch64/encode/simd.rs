@@ -251,8 +251,13 @@ fn dispatch(m: &str, a: &Args) -> Option<R> {
     };
     if let Some(real) = swapped
         && a.len() == 3
-        && !matches!(a.ops.get(2), Some(Operand::Expr(_) | Operand::Float(_)))
+        && a.ops[1..3]
+            .iter()
+            .all(|o| matches!(o, Operand::Vec { .. } | Operand::Fpr { .. }))
     {
+        if matches!(a.ops[0], Operand::Fpr { size: 1, .. }) {
+            return Some(Err(ERR_OPS.into()));
+        }
         let ops = vec![a.ops[0].clone(), a.ops[2].clone(), a.ops[1].clone()];
         let b = Args {
             m: real,
@@ -831,7 +836,7 @@ fn mov(a: &Args) -> R {
     if is_vec(a, 0) && is_vec(a, 1) {
         let (d, ad) = vv(a, 0)?;
         let (n, an) = vv(a, 1)?;
-        if ad != an || ad.is_element() {
+        if ad != an || ad.is_element() || matches!(ad, Arr::H2 | Arr::Q1) {
             return bad_arr();
         }
         let q = ad.is_q() as u32;

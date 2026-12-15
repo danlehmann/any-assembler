@@ -857,3 +857,147 @@ fn syntax_llvm_accepts() {
         None,
     );
 }
+
+// ---------------------------------------------------------------------------
+// Regression tests for the second review round
+// ---------------------------------------------------------------------------
+
+#[test]
+fn literal_pool_dedup_respects_redefinition_and_local_labels() {
+    check_at(
+        "a: nop\nb: nop\n.set x, a\nldr x0, =x\n.set x, b\nldr x1, =x",
+        None,
+        0x1000,
+        &[],
+    );
+    check_at(
+        "a: nop\nb: nop\n.set x, a\nldr x0, =x\n.ltorg\n.set x, b\nldr x1, =x",
+        None,
+        0x1000,
+        &[],
+    );
+    check_at(
+        "ldr x0, =1f\n1: nop\nldr x1, =1b\n.ltorg\nldr x2, =1b",
+        None,
+        0x1000,
+        &[],
+    );
+    check_at(
+        "1: nop\nldr x0, =1b\n1: nop\nldr x1, =1b\nldr x2, =1b",
+        None,
+        0x1000,
+        &[],
+    );
+}
+
+#[test]
+fn compare_aliases_need_two_register_operands() {
+    for line in [
+        "cmlt v0.4s, #0, v1.4s",
+        "cmle v0.4s, #0, v1.4s",
+        "fcmle v0.4s, #0, v1.4s",
+        "fcmlt v7.4h, #0, v31.4h",
+        "cmlt d0, #0, d1",
+        "fcmlt s0, #0, s1",
+    ] {
+        reject(line, Some("+fullfp16"), "invalid operand");
+    }
+    for line in [
+        "fcmle h0, h1, h2",
+        "fcmlt h0, h1, h2",
+        "faclt h0, h1, h2",
+        "facle h0, h1, h2",
+    ] {
+        reject(line, Some("+fullfp16"), "invalid operand");
+    }
+    check("fcmge h0, h1, h2\ncmlt v0.4s, v1.4s, #0", Some("+fullfp16"));
+}
+
+#[test]
+fn unscaled_loads_have_no_writeback() {
+    for line in [
+        "ldur x0, [x1, #8]!",
+        "stur x0, [x1, #8]!",
+        "ldurb w0, [x1, #8]!",
+        "ldursw x0, [x1, #8]!",
+        "ldur d0, [x1, #8]!",
+        "stur q0, [x1, #8]!",
+        "ldur x0, [x1], #8",
+    ] {
+        reject(line, None, "invalid operand");
+    }
+    check("ldur x0, [x1, #8]\nstur q0, [x1, #-8]", None);
+}
+
+#[test]
+fn unit_aligns_without_fill_pad_code_with_nops() {
+    check(".byte 1\n.balignw 8\nnop", None);
+    check(".byte 1\n.balignl 8\nnop", None);
+    check(".byte 1\n.p2alignw 3\nnop", None);
+    check(".byte 1\n.p2alignl 3\nnop", None);
+    check(".byte 1, 1\n.balignw 8\n.byte 2", None);
+}
+
+#[test]
+fn ldpsw_pre_index_rules() {
+    assert_all_rejected(
+        "ldpsw x1, x0, [x0, #16]!\nldpsw x0, x1, [x1, #-16]!\nldpsw x0, x1, [x0, #16]!\n\
+         ldpsw x0, x0, [x2]\nldpsw x0, x0, [x2], #8",
+        None,
+    );
+    check(
+        "ldpsw x1, x1, [x0, #16]!\nldpsw x0, x0, [sp, #16]!\nldpsw x0, x1, [x0], #8\n\
+         ldpsw x0, x1, [x1], #8",
+        None,
+    );
+}
+
+#[test]
+fn mov_vector_arrangements() {
+    reject("mov v0.2h, v1.2h", None, "arrangement");
+    reject("mov v0.1q, v1.1q", None, "arrangement");
+}
+
+#[test]
+fn align_max_skip_must_be_positive() {
+    reject(".p2align 3,,0", None, "never be satisfied");
+    reject(".p2align 3,,-1", None, "never be satisfied");
+}
+
+#[test]
+fn long_forward_definition_chains() {
+    let mut src = String::from(".word a3000\n");
+    for i in 1..=3000 {
+        src.push_str(&format!("a{i} = a{} + 1\n", i - 1));
+    }
+    src.push_str("a0 = 5\n");
+    check(&src, None);
+    check_error(".word x\nx = y + 1\ny = z\nz = x", None, "recursively");
+}
+
+#[test]
+fn expression_semantics_match_llvm() {
+    check(
+        ".quad 1+2<<1, 1+3&1, 5|3&1, 6^3&5, 8-2|1, -16>>2, 5||0, 1&&2, 3<4, \
+         0xffffffffffffffff+1, 0x8000000000000000/2",
+        None,
+    );
+    check(
+        ".quad 0x7fffffffffffffff+1, 0xffffffffffffffff*2, 1<<63, 3-5>>1, 7!2, \
+         1+2*3-4/2%5, 2*3<<1, 1<<2+1, ~5, !0, 1<<64, 1>>65",
+        None,
+    );
+    check(
+        ".quad -1>>1, 0x8000000000000000>>63, -7/2, -7%3, 5>3>1, 2-3<1, 1==1, 1!=1",
+        None,
+    );
+    check(".quad 0x8000000000000000 < 1, 0xffffffffffffffff > 0", None);
+    reject(".quad 0x10000000000000000", None, "out of range");
+    // Arithmetic on high addresses wraps instead of overflowing.
+    check_at(
+        "b . + 8\nnop\nadr x0, . + 4\nldr x1, =. + 8",
+        None,
+        0xffff_0000_0000_0000,
+        &[],
+    );
+}
