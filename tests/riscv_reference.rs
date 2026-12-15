@@ -2090,3 +2090,52 @@ fn ninth_review_rejects_invalid_forms() {
     let output = assemble(".text\n.option arch, -c\nunimp\n", &config("rv32imac", 0)).unwrap();
     assert_eq!(output.text_bytes(), [0x73, 0x10, 0x00, 0xc0]);
 }
+
+#[test]
+fn ninth_review_followup_classification_regressions() {
+    let dot_difference = r#"
+.text
+.option norvc
+nop
+.equ z, . - .
+call z
+nop
+a: nop
+.equ w, . - a
+call w
+"#;
+    for base in [0, 0x8000_0000] {
+        check_linked(dot_difference, "rv64i", base, &[]);
+    }
+
+    let reverse_dot_chain = r#"
+.text
+.option norvc
+.equ c, b
+.equ b, a
+.equ a, d
+.equ d, .
+nop
+la a0, c
+lla a1, c
+"#;
+    check_raw(reverse_dot_chain, "rv64i");
+    check_raw(reverse_dot_chain, "rv32i");
+
+    let jump_difference = r#"
+.text
+.option norvc
+nop
+a: nop
+b: nop
+.equ z, b - a
+jump z, t0
+"#;
+    check_linked(jump_difference, "rv64i", 0, &[]);
+
+    check_error(
+        ".text\n.equ f, 4\njump f, t0\n",
+        "rv64i",
+        "valid jump target",
+    );
+}

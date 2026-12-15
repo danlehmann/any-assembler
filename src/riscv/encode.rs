@@ -114,48 +114,58 @@ fn is_label_term(expr: &Expr) -> bool {
     matches!(expr, Expr::Symbol(_) | Expr::Local { .. })
 }
 
-/// Whether an expression denotes an address rather than an assembly-time
-/// constant.  Labels and `.`-derived `.equ` values are addresses; a plain
-/// constant or a difference of two addresses is a constant.  LLVM uses this
-/// distinction for `call`/`jump`/branch operands and for `%hi` range checks.
-fn expr_is_address(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExprLocation {
+    Address,
+    /// A difference of two addresses is a constant, but `jump` still accepts
+    /// such symbols as targets (as LLVM does).
+    AddressDifference,
+    Constant,
+}
+
+/// Classify an expression as an address, an address difference, or a plain
+/// constant.  Symbol values are inspected using their original, unbound
+/// expressions so a `.`-containing difference is not mistaken for an address.
+fn expr_location(
     expr: &Expr,
     layout: &Layout,
     order: usize,
     resolving: &mut Vec<(String, usize)>,
-) -> bool {
+) -> ExprLocation {
     match expr {
-        Expr::Const(_) => false,
-        Expr::CurrentLocation | Expr::Local { .. } => true,
+        Expr::Const(_) => ExprLocation::Constant,
+        Expr::CurrentLocation | Expr::Local { .. } => ExprLocation::Address,
         Expr::Symbol(name) => {
             if layout.labels.contains_key(name) {
-                return true;
+                return ExprLocation::Address;
             }
             let def = layout
                 .equs
                 .get(name)
                 .and_then(|defs| select_equ(defs, name, order, resolving));
             let Some(def) = def else {
-                return true;
+                return ExprLocation::Address;
             };
-            if def.current_location {
-                return true;
-            }
             if resolving
                 .iter()
                 .any(|(other, other_order)| other == name && *other_order == def.order)
             {
-                return true;
+                return ExprLocation::Address;
             }
             resolving.push((name.clone(), def.order));
-            let address = expr_is_address(&def.value, layout, def.order, resolving);
+            let location = expr_location(&def.original, layout, def.order, resolving);
             resolving.pop();
-            address
+            location
         }
         Expr::Unary { op, value } => match op {
-            UnaryOp::LogicalNot => false,
-            UnaryOp::Plus | UnaryOp::Neg | UnaryOp::Not => {
-                expr_is_address(value, layout, order, resolving)
+            UnaryOp::LogicalNot => ExprLocation::Constant,
+            UnaryOp::Plus => expr_location(value, layout, order, resolving),
+            UnaryOp::Neg | UnaryOp::Not => {
+                if expr_location(value, layout, order, resolving) == ExprLocation::Address {
+                    ExprLocation::Address
+                } else {
+                    ExprLocation::Constant
+                }
             }
         },
         Expr::Binary { op, lhs, rhs } => match op {
@@ -166,23 +176,50 @@ fn expr_is_address(
             | BinaryOp::Le
             | BinaryOp::Ge
             | BinaryOp::LogicalAnd
-            | BinaryOp::LogicalOr => false,
-            BinaryOp::Sub
-                if expr_is_address(lhs, layout, order, resolving)
-                    && expr_is_address(rhs, layout, order, resolving) =>
-            {
-                false
+            | BinaryOp::LogicalOr => ExprLocation::Constant,
+            BinaryOp::Sub => {
+                let lhs = expr_location(lhs, layout, order, resolving);
+                let rhs = expr_location(rhs, layout, order, resolving);
+                match (lhs, rhs) {
+                    (ExprLocation::Address, ExprLocation::Address) => {
+                        ExprLocation::AddressDifference
+                    }
+                    (ExprLocation::Address, _) | (_, ExprLocation::Address) => {
+                        ExprLocation::Address
+                    }
+                    _ => ExprLocation::Constant,
+                }
             }
             _ => {
-                expr_is_address(lhs, layout, order, resolving)
-                    || expr_is_address(rhs, layout, order, resolving)
+                if expr_location(lhs, layout, order, resolving) == ExprLocation::Address
+                    || expr_location(rhs, layout, order, resolving) == ExprLocation::Address
+                {
+                    ExprLocation::Address
+                } else {
+                    ExprLocation::Constant
+                }
             }
         },
         Expr::Reloc { kind, value } => match kind {
-            RelocKind::Hi | RelocKind::Lo => expr_is_address(value, layout, order, resolving),
-            RelocKind::PcrelHi | RelocKind::PcrelLo => true,
+            RelocKind::Hi | RelocKind::Lo => {
+                if expr_location(value, layout, order, resolving) == ExprLocation::Address {
+                    ExprLocation::Address
+                } else {
+                    ExprLocation::Constant
+                }
+            }
+            RelocKind::PcrelHi | RelocKind::PcrelLo => ExprLocation::Address,
         },
     }
+}
+
+fn expr_is_address(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    resolving: &mut Vec<(String, usize)>,
+) -> bool {
+    expr_location(expr, layout, order, resolving) == ExprLocation::Address
 }
 
 fn reject_current_location(
@@ -215,6 +252,7 @@ pub fn assemble(
         if let StatementKind::Directive(Directive::Equ { name, value }) = &statement.kind {
             layout.equs.entry(name.clone()).or_default().push(EquDef {
                 order,
+                original: value.clone(),
                 value: value.clone(),
                 // A definition containing `.` cannot be evaluated until its
                 // address is known during layout.
@@ -225,17 +263,27 @@ pub fn assemble(
     }
     // Propagate "depends on `.`" through chained definitions.  This is a
     // pre-pass so even a forward `la` can predict the PC-relative form.
-    for (order, statement) in statements.iter().enumerate() {
-        if let StatementKind::Directive(Directive::Equ { name, value }) = &statement.kind {
-            let current_location = contains_current_location(value)
-                || expression_uses_current_location_equ(value, &layout, order);
-            if let Some(def) = layout
-                .equs
-                .get_mut(name)
-                .and_then(|defs| defs.iter_mut().find(|def| def.order == order))
-            {
-                def.current_location = current_location;
+    // Definitions can reference each other in any order, so iterate to a
+    // fixed point rather than making a single forward pass.
+    loop {
+        let mut changed = false;
+        for (order, statement) in statements.iter().enumerate() {
+            if let StatementKind::Directive(Directive::Equ { name, value }) = &statement.kind {
+                let current_location = contains_current_location(value)
+                    || expression_uses_current_location_equ(value, &layout, order);
+                if let Some(def) = layout
+                    .equs
+                    .get_mut(name)
+                    .and_then(|defs| defs.iter_mut().find(|def| def.order == order))
+                    && def.current_location != current_location
+                {
+                    def.current_location = current_location;
+                    changed = true;
+                }
             }
+        }
+        if !changed {
+            break;
         }
     }
 
@@ -283,6 +331,8 @@ struct SectionLayout {
 #[derive(Debug, Clone)]
 struct EquDef {
     order: usize,
+    /// The source expression before `.` was bound to an address.
+    original: Expr,
     value: Expr,
     bound: bool,
     current_location: bool,
@@ -648,6 +698,7 @@ fn apply_layout_directive(
             let address = layout.address(line, column)?;
             let current_location = contains_current_location(value)
                 || expression_uses_current_location_equ(value, layout, order);
+            let original = value.clone();
             let value = bind_current_location(value, address);
             let defs = layout.equs.entry(name.clone()).or_default();
             if let Some(def) = defs.iter_mut().find(|def| def.order == order) {
@@ -657,6 +708,7 @@ fn apply_layout_directive(
             } else {
                 defs.push(EquDef {
                     order,
+                    original,
                     value,
                     bound: true,
                     current_location,
@@ -2295,8 +2347,11 @@ impl Encoder<'_> {
             return Err(self.err("`jump` target must be a symbol"));
         }
         let temp_reg = self.reg_operand(instruction, 1)?;
-        let target_is_address =
-            expr_is_address(target_expr, self.layout, self.order, &mut Vec::new());
+        let location = expr_location(target_expr, self.layout, self.order, &mut Vec::new());
+        if location == ExprLocation::Constant {
+            return Err(self.err("operand must be a valid jump target"));
+        }
+        let target_is_address = location == ExprLocation::Address;
         let (target, high, low) = self.pcrel_parts_with_kind(target_expr, pc, target_is_address)?;
         self.record_pcrel(pc, target);
         Ok(vec![
