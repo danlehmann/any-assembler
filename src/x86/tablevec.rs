@@ -274,12 +274,12 @@ cvtss2sd VX,WX:32 : pf3 0F 5A @sse2
 cvtsd2ss VX,WX:64 : pf2 0F 5A @sse2
 vcvtss2sd VX,HX,WX:32 : v128 pf3 0F 5A @avx
 vcvtsd2ss VX,HX,WX:64 : v128 pf2 0F 5A @avx
-cvtsi2{ss,sd} VX,Ed : {pf3,pf2} 0F 2A @{sse,sse2}
-cvtsi2{ss,sd} VX,Eq : {pf3,pf2} w 0F 2A @{sse,sse2}
+cvtsi2{ss,sd} VX,Ed : dflt32 {pf3,pf2} 0F 2A @{sse,sse2}
+cvtsi2{ss,sd} VX,Eq : dflt32 {pf3,pf2} w 0F 2A @{sse,sse2}
 cvtsi2{ss,sd}l VX,Ed : {pf3,pf2} 0F 2A @{sse,sse2}
 cvtsi2{ss,sd}q VX,Eq : {pf3,pf2} w 0F 2A @{sse,sse2}
-vcvtsi2{ss,sd} VX,HX,Ed : v128 {pf3,pf2} 0F 2A @avx
-vcvtsi2{ss,sd} VX,HX,Eq : v128 {pf3,pf2} vw1 0F 2A @avx
+vcvtsi2{ss,sd} VX,HX,Ed : dflt32 v128 {pf3,pf2} 0F 2A @avx
+vcvtsi2{ss,sd} VX,HX,Eq : dflt32 v128 {pf3,pf2} vw1 0F 2A @avx
 vcvtsi2{ss,sd}l VX,HX,Ed : v128 {pf3,pf2} 0F 2A @avx
 vcvtsi2{ss,sd}q VX,HX,Eq : v128 {pf3,pf2} vw1 0F 2A @avx
 cvt[t,]{ss,sd}2si Gy,WX:{32,64} : {pf3,pf2} 0F [2C,2D] @{sse,sse2}
@@ -363,11 +363,12 @@ pextrw Gq,UX,Ib : p66 0F C5 @sse2
 vpextrw Gd,UX,Ib : v128 p66 0F C5 @avx
 vpextrw Gq,UX,Ib : v128 p66 0F C5 @avx
 pextrw Gd,UQ,Ib : 0F C5 @mmx
-pinsrw VX,Ed,Ib : p66 0F C4 @sse2
+pinsrw VX,Rd,Ib : p66 0F C4 @sse2
 pinsrw VX,M16,Ib : p66 0F C4 @sse2
-vpinsrw VX,HX,Ed,Ib : v128 p66 0F C4 @avx
+vpinsrw VX,HX,Rd,Ib : v128 p66 0F C4 @avx
 vpinsrw VX,HX,M16,Ib : v128 p66 0F C4 @avx
-pinsrw VQ,Ed,Ib : 0F C4 @mmx
+pinsrw VQ,Rd,Ib : 0F C4 @mmx
+pinsrw VQ,M16,Ib : 0F C4 @mmx
 # ---- SSSE3 ----
 p{shufb,haddw,haddd,haddsw,maddubsw,hsubw,hsubd,hsubsw,signb,signw,signd,mulhrsw} VX,WX:128 : p66 0F 38 {00,01,02,03,04,05,06,07,08,09,0A,0B} @ssse3 +q
 vp{shufb,haddw,haddd,haddsw,maddubsw,hsubw,hsubd,hsubsw,signb,signw,signd} VX,HX,WX:128 : v128 p66 0F 38 {00,01,02,03,04,05,06,07,08,09,0A} @avx +y2
@@ -436,11 +437,11 @@ vpextrq Eq,VX,Ib : v128 p66 vw1 0F 3A 16 @avx
 vextractps Rd,VX,Ib : v128 p66 0F 3A 17 @avx
 vextractps Rq,VX,Ib : v128 p66 0F 3A 17 @avx
 vextractps M32,VX,Ib : v128 p66 0F 3A 17 @avx
-pinsrb VX,Ed,Ib : p66 0F 3A 20 @sse4.1
+pinsrb VX,Rd,Ib : p66 0F 3A 20 @sse4.1
 pinsrb VX,M8,Ib : p66 0F 3A 20 @sse4.1
 pinsrd VX,Ed,Ib : p66 0F 3A 22 @sse4.1
 pinsrq VX,Eq,Ib : p66 w 0F 3A 22 @sse4.1
-vpinsrb VX,HX,Ed,Ib : v128 p66 0F 3A 20 @avx
+vpinsrb VX,HX,Rd,Ib : v128 p66 0F 3A 20 @avx
 vpinsrb VX,HX,M8,Ib : v128 p66 0F 3A 20 @avx
 vpinsrd VX,HX,Ed,Ib : v128 p66 0F 3A 22 @avx
 vpinsrq VX,HX,Eq,Ib : v128 p66 vw1 0F 3A 22 @avx
@@ -507,6 +508,10 @@ fbstp M80 : DF /6
 [fadd,fmul,fsub,fsubr,fdiv,fdivr] ST0,STi : D8 [C0,C8,E0,E8,F0,F8] +r
 [fadd,fmul,fsub,fsubr,fdiv,fdivr] STi,ST0 : DC [C0,C8,E8,E0,F8,F0] +r
 [faddp,fmulp,fsubp,fsubrp,fdivp,fdivrp] STi,ST0 : DE [C0,C8,E8,E0,F8,F0] +r
+fucomi - : DB E9
+fucomip - : DF E9
+fcomi - : DB F1
+fcomip - : DF F1
 [faddp,fmulp,fsubp,fsubrp,fdivp,fdivrp] - : DE [C1,C9,E9,E1,F9,F1]
 fcom STi : D8 D0 +r
 fcom - : D8 D1

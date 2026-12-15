@@ -48,14 +48,52 @@ fn check_both(att: &str, intel: &str, features: Option<&'static str>) {
     check_with(&intel_src, features, 0);
 }
 
-fn check_error(source: &str, needle: &str) {
-    match mine(source, None, 0) {
+/// Whether `llc` rejects the source (its tool run fails).
+fn llc_rejects(source: &str, features: Option<&'static str>) -> bool {
+    std::panic::catch_unwind(|| llc_bytes(source, &llc_target(features), 0, &[])).is_err()
+}
+
+/// Our assembler errors with a message containing `needle`; so does LLVM.
+fn check_error_with(source: &str, needle: &str, features: Option<&'static str>) {
+    match mine(source, features, 0) {
         Ok(bytes) => panic!("expected an error containing {needle:?}, got {bytes:02x?}"),
         Err(e) => assert!(
             e.contains(needle),
             "expected {needle:?} in error, got: {e}\nfor: {source}"
         ),
     }
+    assert!(llc_rejects(source, features), "llc accepts: {source}");
+}
+
+fn check_error(source: &str, needle: &str) {
+    check_error_with(source, needle, None);
+}
+
+/// Our assembler errors although LLVM accepts the source (an unsupported
+/// feature, not a mismatch).
+fn check_unsupported(source: &str, needle: &str, features: Option<&'static str>) {
+    match mine(source, features, 0) {
+        Ok(bytes) => panic!("expected an error containing {needle:?}, got {bytes:02x?}"),
+        Err(e) => assert!(
+            e.contains(needle),
+            "expected {needle:?} in error, got: {e}\nfor: {source}"
+        ),
+    }
+}
+
+/// Compare the bytes of `.data` content against LLVM's (assembled into the
+/// reference section, where data directives produce the same bytes).
+fn check_data(data_source: &str) {
+    let expected = llc_bytes(data_source, &llc_target(None), 0, &[]);
+    let config = AsmConfig::new(Target::X86_64(target(None)));
+    let out = assemble(&format!(".data\n{data_source}\n"), &config)
+        .unwrap_or_else(|e| panic!("{e}\n{data_source}"));
+    let data = out
+        .sections
+        .iter()
+        .find(|s| s.name == ".data")
+        .expect(".data section");
+    assert_eq!(data.data, expected, "data mismatch for:\n{data_source}");
 }
 
 #[test]
@@ -200,12 +238,12 @@ fn base_address() {
 
 #[test]
 fn rejects_non_64bit_and_garbage() {
-    check_error(".code32\nnop", "64-bit");
-    check_error(".code16\nnop", "64-bit");
+    check_unsupported(".code32\nnop", "64-bit", None);
+    check_unsupported(".code16\nnop", "64-bit", None);
     check_error("foo %eax", "mnemonic");
     check_error("addl $1", "invalid");
     check_error("movl (%rax), (%rbx)", "invalid");
-    check_error("jmp nowhere", "undefined");
+    check_unsupported("jmp nowhere", "undefined", None);
 }
 
 // ---------------------------------------------------------------------------
@@ -277,11 +315,11 @@ fn mem(i: usize, bits: u32) -> Operand {
     }
 }
 
-const GPR: [[&str; 5]; 4] = [
-    ["al", "cl", "r9b", "sil", "r15b"],
-    ["ax", "cx", "r9w", "si", "r15w"],
-    ["eax", "ecx", "r9d", "esi", "r15d"],
-    ["rax", "rcx", "r9", "rsi", "r15"],
+const GPR: [[&str; 8]; 4] = [
+    ["al", "cl", "r9b", "sil", "r15b", "bl", "r12b", "r13b"],
+    ["ax", "cx", "r9w", "si", "r15w", "bx", "r12w", "r13w"],
+    ["eax", "ecx", "r9d", "esi", "r15d", "ebx", "r12d", "r13d"],
+    ["rax", "rcx", "r9", "rsi", "r15", "rbx", "r12", "r13"],
 ];
 
 fn gpr(bits: u32, i: usize) -> Operand {
@@ -291,7 +329,7 @@ fn gpr(bits: u32, i: usize) -> Operand {
         32 => 2,
         _ => 3,
     }];
-    reg(table[i % 5])
+    reg(table[i % 8])
 }
 
 struct Sweep {
@@ -352,7 +390,7 @@ fn sweep_integer_alu() {
     ] {
         for (k, bits) in BITS.into_iter().enumerate() {
             let at = format!("{mn}{}", SUFFIX[k]);
-            for i in 0..5 {
+            for i in 0..8 {
                 s.add(&at, mn, &[gpr(bits, i), gpr(bits, i + 2)]);
                 s.add(&at, mn, &[mem(i, bits), gpr(bits, i + 1)]);
                 s.add(&at, mn, &[gpr(bits, i + 3), mem(i + 2, bits)]);
@@ -375,7 +413,7 @@ fn sweep_integer_unary_shifts_and_moves() {
     for mn in ["inc", "dec", "not", "neg", "mul", "imul", "div", "idiv"] {
         for (k, bits) in BITS.into_iter().enumerate() {
             let at = format!("{mn}{}", SUFFIX[k]);
-            for i in 0..5 {
+            for i in 0..8 {
                 s.add(&at, mn, &[gpr(bits, i)]);
                 s.add(&at, mn, &[mem(i, bits)]);
             }
@@ -420,13 +458,13 @@ fn sweep_integer_unary_shifts_and_moves() {
             ("movz", _) => "movzx",
             _ => "movsx",
         };
-        for i in 0..5 {
+        for i in 0..8 {
             s.add(name, intel, &[gpr(dst, i), gpr(src, i + 1)]);
             s.add(name, intel, &[gpr(dst, i), mem(i, src)]);
         }
     }
     for bits in [16u32, 32, 64] {
-        for i in 0..5 {
+        for i in 0..8 {
             for mn in ["bsf", "bsr", "imul", "lea", "popcnt", "lzcnt", "tzcnt"] {
                 if mn != "lea" {
                     s.add(mn, mn, &[gpr(bits, i), gpr(bits, i + 2)]);
@@ -483,7 +521,7 @@ fn sweep_integer_unary_shifts_and_moves() {
 #[test]
 fn sweep_stack_and_control_flow() {
     let mut s = Sweep::new();
-    for i in 0..5 {
+    for i in 0..8 {
         s.add("pushq", "push", &[gpr(64, i)]);
         s.add("popq", "pop", &[gpr(64, i)]);
         s.add("pushw", "push", &[gpr(16, i)]);
@@ -495,7 +533,7 @@ fn sweep_stack_and_control_flow() {
         s.add("pushq", "push", &[imm(v)]);
     }
     let mut att_only = String::new();
-    for i in 0..5 {
+    for i in 0..8 {
         att_only.push_str(&format!("call *%{}\njmp *%{}\n", GPR[3][i], GPR[3][i]));
         att_only.push_str(&format!(
             "call *{}\njmp *{}\n",
@@ -503,7 +541,7 @@ fn sweep_stack_and_control_flow() {
         ));
     }
     s.att.push_str(&att_only);
-    for i in 0..5 {
+    for i in 0..8 {
         s.intel
             .push_str(&format!("call {}\njmp {}\n", GPR[3][i], GPR[3][i]));
         s.intel.push_str(&format!(
@@ -931,14 +969,14 @@ fn error_cases() {
     check_error("jmp 1f", "undefined");
     check_error("mov %rax, %eax", "invalid");
     check_error("addq $0x100000000, %rax", "invalid");
-    check_error("movl $1, foo@PLT", "relocation");
+    check_unsupported("movl $1, foo@PLT", "relocation", None);
     check_error(".byte 256", "does not fit");
     check_error(".word 70000", "does not fit");
     check_error("l: nop\nl: nop", "already defined");
     check_error(".align 3", "power of 2");
     check_error("mov $1", "instruction");
-    check_error("vaddps %zmm0, %zmm1, %zmm2", "invalid");
-    check_error("vaddps %xmm16, %xmm1, %xmm2", "feature");
+    check_unsupported("vaddps %zmm0, %zmm1, %zmm2", "invalid", None);
+    check_unsupported("vaddps %xmm16, %xmm1, %xmm2", "feature", None);
 }
 
 #[test]
@@ -990,17 +1028,14 @@ fn dot_in_equ_and_data() {
 
 #[test]
 fn nonzero_base_and_sections() {
-    let src =
-        "lea d(%rip), %rax\njmp t\nt: movl d(%rip), %eax\ncall t\n.data\n.byte 1\nd: .quad d\n";
-    for base in [0u64, 0x1000, 0x40_0000] {
-        let expected = llc_bytes(src, &llc_target(None), base, &[]);
-        let config = AsmConfig::new(Target::X86_64(target(None))).with_base_address(base);
+    let src = "lea d(%rip), %rax\njmp t\nt: movl d(%rip), %eax\ncall t\nmovl $d, %ebx\n.data\n.byte 1\nd: .quad d\n";
+    for (base, data_base) in [(0u64, 0x2000u64), (0x1000, 0x80_0000), (0x40_0000, 0x1000)] {
+        let expected = llc_bytes(src, &llc_target(None), base, &[(".data", data_base)]);
+        let config = AsmConfig::new(Target::X86_64(target(None)))
+            .with_base_address(base)
+            .with_section_base(".data", data_base);
         let out = assemble(src, &config).unwrap();
-        assert_eq!(
-            out.text_bytes().len(),
-            expected.len(),
-            "length at base {base:#x}"
-        );
+        assert_eq!(out.text_bytes(), expected, "bytes at base {base:#x}");
     }
     check_with(
         "jmp t\n.skip 300\nt: ret\nlea t(%rip), %rax\n",
@@ -1030,4 +1065,262 @@ fn deep_expressions_do_not_overflow() {
     }
     let nested = format!(".quad {}1{}\n", "(".repeat(100_000), ")".repeat(100_000));
     let _ = assemble(&nested, &config);
+}
+
+// ---------------------------------------------------------------------------
+// Regressions from review: each test names the behaviour it pins down.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn size_suffix_only_selects_forms_of_that_size() {
+    check_with(
+        "fildq (%rax)\nfildll (%rax)\nfildl (%rax)\nfilds (%rax)\nfistpq (%rax)\nfisttpq (%rax)\nfisttpll (%rax)\nfaddl (%rax)\nfldt (%rax)\nfnstcww (%rax)\nfldcww (%rax)\nfnstsww (%rax)\nfxsaveq (%rax)\nfxrstorq (%rax)\nlgdtq (%rax)\nretq\nretw\nleaveq\nlretq\nlretl\nlretw\nmovw %ds,(%rax)\ncvtsi2sdl %eax,%xmm0\ncvtsi2sdq %rax,%xmm0\nrdrandq %rax\ncallq *%rax\njmpq *(%rax)\n",
+        Some(ALL_FEATURES),
+        0,
+    );
+    for src in [
+        "fildw (%rax)",
+        "fistq (%rax)",
+        "fldq (%rax)",
+        "faddw (%rax)",
+        "fiaddq (%rax)",
+        "addpsq %xmm0,%xmm1",
+        "insq %dx,(%rdi)",
+        "outsq (%rsi),%dx",
+        "nopb",
+        "movq %ds,(%rax)",
+        "movl %ds,(%rax)",
+        "movdl %eax,%xmm0",
+        "pextrdl $1,%xmm0,%eax",
+        "clflushb (%rax)",
+        "lealb (%rax),%eax",
+    ] {
+        check_error_with(src, "", Some(ALL_FEATURES));
+    }
+    check_error("jmpb 1f\n1:", "");
+    check_error("jeq 1f\n1:", "");
+    check_error("callw 1f\n1:", "");
+    check_error_with("vaddpsb %xmm0,%xmm1,%xmm2", "", Some(ALL_FEATURES));
+}
+
+#[test]
+fn evex_and_decorations_are_errors() {
+    let avx512 = Some("+avx512f,+avx512vl");
+    for src in [
+        "vaddps %xmm0,%xmm1,%xmm2{%k1}",
+        "vaddps %xmm0,%xmm1,%xmm2{%k1}{z}",
+        "vaddps %xmm0,%xmm1,%xmm2{%k0}",
+        "vaddps (%rax){1to4},%xmm1,%xmm2",
+        "{evex} vaddps %xmm0,%xmm1,%xmm2",
+    ] {
+        check_unsupported(src, "EVEX", avx512);
+    }
+    check_unsupported(
+        ".intel_syntax noprefix\nvaddps xmm2{k1}, xmm1, xmm0",
+        "EVEX",
+        avx512,
+    );
+    check_error_with("{vex} movl %eax,%ebx", "{vex}", Some(ALL_FEATURES));
+    check_error_with("{vex3} movl %eax,%ebx", "{vex}", Some(ALL_FEATURES));
+    check_with("{vex} vaddps %xmm0,%xmm1,%xmm2", Some(ALL_FEATURES), 0);
+}
+
+#[test]
+fn rip_is_not_an_index_register() {
+    check_error("movl (%rax,%rip), %r9d", "index");
+    check_error("movl 4(,%rip,8), %r9d", "index");
+    check_error(".intel_syntax noprefix\nmov r9d, [rax+rip]", "index");
+    check_error(".intel_syntax noprefix\nmov r9d, [rip*8+4]", "index");
+}
+
+#[test]
+fn displacements_are_range_checked() {
+    for src in [
+        "movl 0x80000000(%rax), %r9d",
+        "movl 0xffffffff(%rax,%rax), %r9d",
+        "movl 0x80000000(,%rax), %r9d",
+        "movl -0x80000001(%rax), %r9d",
+        "leaq 0x80000000(%rip),%rax",
+        ".intel_syntax noprefix\nmov r9d, [rax+0xffffffff]",
+    ] {
+        check_error(src, "displacement");
+    }
+    check(
+        "movl 0x7fffffff(%rax), %r9d\nmovl -0x80000000(%rax), %r9d\nmovl 0x7fffffff(,%rax,2), %eax\nleaq 0x7fffffff(%rip),%rax\nleaq -0x80000000(%rip),%rax\nmovl -0x80000000, %eax\nmovl 0xffffffff80000000, %eax\n",
+    );
+}
+
+#[test]
+fn immediate_ranges() {
+    for src in [
+        "int $256",
+        "int $-129",
+        "shll $256,%eax",
+        "shlb $-129,%al",
+        "pshufd $256,%xmm0,%xmm1",
+        "pshufd $-129,%xmm0,%xmm1",
+        "btl $256,%eax",
+        "inb $256,%al",
+        "pushq $0x100000000",
+        "pushq $0x80000000",
+        "addq $0x80000000,%rax",
+        "movq $0x80000000,(%rax)",
+        "addb $0x10000000000000000,%al",
+    ] {
+        check_error_with(src, "", Some(ALL_FEATURES));
+    }
+    check_error_with("vpermq $0x100,%ymm0,%ymm1", "", Some(ALL_FEATURES));
+    check_error(".intel_syntax noprefix\npush 0x80000000", "");
+    check_with(
+        "int $255\nint $-1\nint $-128\nshll $255,%eax\npshufd $-128,%xmm0,%xmm1\nmovb $256,%al\naddb $256,%al\naddb $-129,(%rax)\nmovw $65536,%ax\naddw $0x123456789,%ax\nmovl $0x100000000,%eax\nretq $65536\nret $-1\nenter $65536,$256\npush $0xffffffff\npushw $0x1ffff\npush $0x80000000\npush $0x100000000\npush $-0x80000001\npushq $-0x80000000\nmovq $0xffffffff,%rbx\nmovq $-0x80000001,%rax\nimull $0x100000000,%eax,%ebx\n",
+        Some(ALL_FEATURES),
+        0,
+    );
+}
+
+#[test]
+fn intel_equated_constants_are_immediates() {
+    check(
+        ".intel_syntax noprefix\ny = 5\n.equ yy, 6\n.set ys, 7\nmov eax, y\nadd eax, yy\npush ys\nmov rax, y\nz = y + 1\nmov eax, z\ncmp byte ptr [rax], y\nmov eax, dword ptr y\nmov eax, [y]\n",
+    );
+    check(
+        ".intel_syntax noprefix\na: nop\ny = a\nmov eax, y\nmov eax, a\nmov eax, offset a\nmov eax, a + 4\nmov eax, [a + 4]\n",
+    );
+    check_error(
+        ".intel_syntax noprefix\na: nop\nb: nop\nmov eax, b - a",
+        "symbol",
+    );
+}
+
+#[test]
+fn att_expression_precedence_and_int64_semantics() {
+    check_data(
+        ".long 1+2<<1\n.long 1+3&1\n.long 5|3&1\n.long 6^3&5\n.long 8-2|1\n.quad -16>>2\n.quad 1&&2\n.quad 0||0\n.quad 3==3\n.quad 3<4\n.quad 3>4\n.quad 5!=5\n.quad 0x8000000000000000/2\n.quad 0xffffffffffffffff+1\n.quad -9/2\n.quad -9%4\n.quad 1<<63\n.quad 1<<64\n.quad 7-2*3\n.quad 2*3+1<<1\n.quad 1||0&&0\n.quad 1<2==1\n.long 0xffffffffffffffff\n.byte 1+2<<1\n",
+    );
+    check(
+        "andq $0xfffffffffffffff0,%rsp\naddq $0xffffffffffffffff,%rax\naddl $0xffffffffffffffff,%ecx\naddw $0xffffffffffffff80,%ax\npushq $0xffffffffffffff80\nmovq $0xffffffff80000000,%rax\nmovl 0xffffffff80000000,%eax\n",
+    );
+    check(
+        ".intel_syntax noprefix\nand rsp, 0xfffffffffffffff0\nmov eax, 1+2 shl 1\nmov eax, 6 xor 3 and 5\nmov eax, 7 - 2 * 3\n",
+    );
+    check_error(".quad 0x10000000000000000", "");
+    check_error("addb $0x10000000000000000,%al", "");
+}
+
+#[test]
+fn ambiguous_operand_sizes_are_errors() {
+    for src in [
+        "fadd (%rax)",
+        "fld (%rax)",
+        "fst (%rax)",
+        "fcom (%rax)",
+        "fild (%rax)",
+        "fist (%rax)",
+        "fistp (%rax)",
+        "ficom (%rax)",
+        "fisttp (%rax)",
+        "movzx (%rax),%eax",
+        "movsx (%rax),%eax",
+        "crc32 (%rax),%eax",
+        "vcvtpd2ps (%rax),%xmm0",
+        "vcvtpd2dq (%rax),%xmm0",
+        "vcvttpd2dq (%rax),%xmm0",
+        "movs (%rsi),(%rdi)",
+        "inc (%rax)",
+    ] {
+        check_error_with(src, "ambiguous", Some(ALL_FEATURES));
+    }
+    for src in [
+        "movzx eax,[rax]",
+        "movsx eax,[rax]",
+        "fld [rax]",
+        "fadd [rax]",
+        "fild [rax]",
+        "fstp [rax]",
+        "fisttp [rax]",
+        "cvtsi2sd xmm0,[rax]",
+        "cvtsi2ss xmm0,[rax]",
+        "vcvtsi2sd xmm0,xmm1,[rax]",
+        "vcvtpd2ps xmm0,[rax]",
+        "vcvtpd2dq xmm0,[rax]",
+        "vcvttpd2dq xmm0,[rax]",
+        "crc32 eax,[rax]",
+        "bt [rax],1",
+    ] {
+        check_error_with(
+            &format!(".intel_syntax noprefix\n{src}"),
+            "ambiguous",
+            Some(ALL_FEATURES),
+        );
+    }
+    // Unambiguous spellings and the AT&T defaults still work.
+    check_with(
+        "cvtsi2sd (%rax),%xmm0\nvcvtsi2sd (%rax),%xmm0,%xmm0\nbt $1,(%rax)\npinsrb $1,(%rax),%xmm0\npinsrw $1,(%rax),%xmm0\nmov (%rsp),%fs\nvcvtpd2psx (%rax),%xmm0\nvcvtpd2psy (%rax),%xmm0\nmovsl\nmovsb %ds:(%rsi),%es:(%rdi)\nfadds (%rax)\nfaddl (%rax)\n",
+        Some(ALL_FEATURES),
+        0,
+    );
+    check_with(
+        ".intel_syntax noprefix\nmovzx eax, byte ptr [rax]\nfld dword ptr [rax]\ncvtsi2sd xmm0, dword ptr [rax]\nvcvtpd2ps xmm0, xmmword ptr [rax]\npinsrb xmm0,[rax],1\npinsrw xmm0,[rax],1\nmov fs,[rsp]\n",
+        Some(ALL_FEATURES),
+        0,
+    );
+}
+
+#[test]
+fn relaxation_follows_llvm_step_by_step() {
+    check(
+        "movq (%rsp),%rax\n.skip 50\njbe L11\nmovq (%rsp),%rax\nmovl $1,%eax\njmp L7\n.skip 300\njmp L5\n.p2align 5\nja 1f\n.p2align 4\n.skip 100\nL5:\nL7:\nL11:\n1:\n",
+    );
+    check(".skip 130\nL0: cmpb $(L1-L0), %al\nL1:\n");
+    check(".skip 130\nL0: addl $(L1-L0), %ecx\nL1:\n");
+    check("{disp32} jmp 1f\n1:\n{disp32} jne 1f\n1:\n");
+    check("jmp 0x1000\njne 0x1005\nje 0x10\n");
+}
+
+#[test]
+fn set_may_refer_to_its_previous_value() {
+    check(".set a,1\n.set a,a+1\n.byte a\n");
+    check("c=0\n.rept 3\nc=c+1\n.byte c\n.endr\n");
+    check("x = 1\nmov $x,%eax\nx = x + 5\nmov $x,%eax\n");
+}
+
+#[test]
+fn prefix_order_and_addressing_details() {
+    check(
+        "rep movsb %fs:(%rsi),%es:(%rdi)\nrep movsb %fs:(%esi),%es:(%edi)\nrepne cmpsb %es:(%rdi),%fs:(%rsi)\nrep lodsb %fs:(%rsi),%al\nrep movsw %fs:(%rsi),%es:(%rdi)\nrep movsq %fs:(%esi),%es:(%edi)\nlock addl $1,%fs:(%eax)\nxacquire lock addl $1,%fs:(%rax)\ndata16 movb %fs:(%rax),%al\nfs rep movsb\nfs lock incl (%rax)\nmovl (%rax,%riz,4), %eax\nmovl (%rax,%riz), %eax\n",
+    );
+    check(".intel_syntax noprefix\nmov eax, [rax+rsp]\nmov eax, [rbp+rsp]\nmov eax, [rsp+rax*2]\n");
+}
+
+#[test]
+fn x87_att_operand_conventions() {
+    check(
+        "fsubp %st(0),%st\nfdivp %st(0),%st\nfsubrp %st(0),%st\nfdivrp %st(0),%st\nfsubp %st,%st(1)\nfsubp %st(1),%st\nfsub %st(0),%st\nfsub %st,%st(2)\nfsubr %st,%st(2)\nfadd %st(1)\nfadd %st(2)\nfsub %st(1)\nfsubr %st(1)\nfdiv %st(1)\nfdivr %st(1)\nfmul %st(1)\nfadd\nfmul\nfsub\nfsubr\nfdiv\nfdivr\nfaddp %st(1)\nfaddp %st(2)\nfsubp %st(2)\nfsubp\nfdivrp\nfucomi\nfucomip\nfcomi\nfcomip\n",
+    );
+}
+
+#[test]
+fn float_literals_comments_and_directives() {
+    check_data(
+        ".float nan\n.float -nan\n.float +nan\n.double nan\n.double -nan\n.float NaN\n.float inf\n.float -inf\n.double inf\n.float 0x1p3\n.double 0x1.8p1\n.float 1.5, 2.5\n.double -0.0\n",
+    );
+    check(
+        "/* c */ nop\nnop /* c */\n/* a\nb */ nop\nnop # /* not a comment start\n.nops 5\n.nops 10, 1\n.nops 3, 2\n.balign 0\n.balign 1\n.p2align 0\nnop\n",
+    );
+    check_error("/* unterminated\nnop", "");
+    check_error(".intel_syntax prefix\nmov %eax, %ebx", "prefix");
+    check_error(".att_syntax noprefix\nmov eax, ebx", "prefix");
+    check(
+        "ljmp *(%rax)\nlcall *(%rax)\nljmpl *(%rax)\nljmpq *(%rax)\nlcallq *(%rax)\nlodsq (%rsi)\nlodsb (%rsi)\nstosq (%rdi)\nscasb (%rdi)\nlodsw (%rsi)\n",
+    );
+    check(
+        ".intel_syntax noprefix\nlods byte ptr [rsi]\nstos dword ptr [rdi]\nscas word ptr [rdi]\n",
+    );
+}
+
+#[test]
+fn data_sections_match_llvm() {
+    check_data(
+        ".byte 1, 2, 0xff\n.word 0x1234\n.long -1\n.quad 0x123456789abcdef0\n.ascii \"ab\"\n.asciz \"c\"\n.string \"de\"\n.fill 3, 2, 0x0102\n.space 4, 9\n.octa 0x0123456789abcdef0123456789abcdef\n.uleb128 300\n.sleb128 -300\n",
+    );
 }

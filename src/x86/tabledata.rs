@@ -118,7 +118,26 @@ pub fn generated(t: &mut String) {
                 .join("/");
             let _ = writeln!(t, "{names} {o} : {osz} {:02X}", op + 1);
             let _ = writeln!(t, "{names} - : {osz} {:02X}", op + 1);
+            if let Some(one) = one_operand(name, v) {
+                let _ = writeln!(t, "{names} {one} : {osz} {:02X}", op + 1);
+            }
         }
+        if let Some(one) = one_operand(name, "v") {
+            let _ = writeln!(t, "{name} {one} : {:02X}", op + 1);
+        }
+        if let Some(one) = one_operand(name, "b") {
+            let _ = writeln!(t, "{name} {one} : {op:02X}");
+            let _ = writeln!(t, "{b} {one} : {op:02X}");
+        }
+    }
+}
+
+/// The single-operand spelling of a string instruction (`lodsq (%rsi)`).
+fn one_operand(name: &str, size: &str) -> Option<String> {
+    match name {
+        "lods" => Some(format!("X{size}")),
+        "stos" | "scas" => Some(format!("Y{size}")),
+        _ => None,
     }
 }
 
@@ -166,10 +185,10 @@ mov M16,Sw : 8C
 mov Rv,Sw : 8C
 mov.intel Ew,Sw : 8C
 mov.intel Sw,Ew : o16 8E
-mov Sw,Ew : 8E
-mov Sw,Ed : 8E
+mov Sw,Rw : 8E
+mov Sw,Rd : 8E
 mov Sw,M16 : 8E
-mov Sw,Eq : w 8E
+mov Sw,Rq : w 8E
 mov Ob,Ibl : B0 +r
 mov Ow,Iw : o16 B8 +r
 mov Od,Id : o32 B8 +r
@@ -219,6 +238,12 @@ jmp Jz : E9
 jmp Eq : o64 FF /4
 ret - : C3
 ret Iw : C2
+ljmp M : FF /5
+ljmpl M : FF /5
+ljmpq M : w FF /5
+lcall M : FF /3
+lcalll M : FF /3
+lcallq M : w FF /3
 retq - : C3
 retq Iw : C2
 retw - : o16 C3

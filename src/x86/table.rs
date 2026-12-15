@@ -162,7 +162,9 @@ pub struct Form {
     /// Size of the instruction's GPR operands, for AT&T suffix matching.
     pub size: Option<u16>,
     /// The size of an unsized memory operand is not determined by the form.
-    pub ambiguous: bool,
+    /// 0: an unsized memory operand may be ambiguous; 1: never (default-64
+    /// stack/branch forms); 2: not in AT&T syntax (default-32 `bt` forms).
+    pub amb_exempt: u8,
 }
 
 fn kind(tok: &str, osz: u16) -> Result<K, String> {
@@ -309,7 +311,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
         rev: None,
         rev_pp: None,
         size: None,
-        ambiguous: false,
+        amb_exempt: 0,
     };
     let mut fixed_osz = 0u16;
     let mut d64 = false;
@@ -415,15 +417,13 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
                 _ => None,
             });
             f.size = if osz != 0 { Some(osz) } else { gpr_size };
-            let determinants = f
-                .ops
-                .iter()
-                .filter(|k| matches!(k, K::G(_) | K::Acc(_) | K::Hg(_)))
-                .count();
-            f.ambiguous = determinants == 0
-                && !d64
-                && !dflt32
-                && ops.iter().any(|t| matches!(*t, "Ev" | "Ey" | "Eb"));
+            f.amb_exempt = if d64 {
+                1
+            } else if dflt32 {
+                2
+            } else {
+                0
+            };
             if let Some(v) = &mut f.vex {
                 v.w = vw || f.w;
             }
@@ -458,21 +458,6 @@ pub fn table() -> &'static Table {
         let mut map: Table = HashMap::new();
         for f in forms {
             map.entry(f.mnem.clone()).or_default().push(f);
-        }
-        // A sized memory operand is only ambiguous when the mnemonic has forms
-        // of other sizes.
-        for group in map.values_mut() {
-            let snapshot: Vec<(usize, Option<u16>, bool)> = group
-                .iter()
-                .map(|f| (f.ops.len(), f.size, f.ambiguous))
-                .collect();
-            for f in group.iter_mut() {
-                if f.ambiguous {
-                    f.ambiguous = snapshot
-                        .iter()
-                        .any(|(n, sz, amb)| *amb && *n == f.ops.len() && *sz != f.size);
-                }
-            }
         }
         map
     })

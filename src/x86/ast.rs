@@ -213,6 +213,11 @@ pub enum Directive {
         size: Expr,
         fill: Option<Expr>,
     },
+    /// `.nops size[, max-nop-length]`.
+    Nops {
+        size: Expr,
+        control: Option<Expr>,
+    },
     Fill {
         count: Expr,
         size: Option<Expr>,

@@ -37,12 +37,17 @@
 //! * Symbols in other sections are resolved to absolute addresses from the
 //!   configured section bases instead of emitting relocations.
 //! * Some forms that LLVM rejects are accepted (an accepted superset; the
-//!   bytes are the natural encoding).  Known classes: AT&T `movsx`, `movzx`
-//!   and `movsxd` without size suffixes; `crc32` with an unsized memory
-//!   source; x87 memory forms without a size suffix (`fadd (%rax)`, `fild`,
-//!   `fst`, ...), which LLVM reports as ambiguous; `ud0` with operands;
-//!   `retf`; AT&T `insd`/`outsd`/`cmpsd` without operands; and in Intel
-//!   syntax `xlat` and `lret`.
+//!   bytes are the natural encoding): `movsxd` and `ud0` with operands, AT&T
+//!   `insd`/`outsd`/`cmpsd` and `retf` spellings, Intel `xlat`/`lret`, Intel
+//!   `jmp near ptr`, AT&T-only spellings such as `movsbl`, `fadds` and
+//!   `cvtsi2sdl` in Intel syntax, `rep` after a segment prefix, `[2*rax*2]` and a numeric
+//!   `jmp 0x1000` in Intel syntax.
+//! * Some Intel operand forms that LLVM accepts are rejected: `fword ptr`
+//!   operands, adjacent brackets (`[rbx][rax*2]`) and bit operators inside
+//!   brackets (`[rax+3&1]`).
+//! * `--cpu` gating makes this assembler stricter than `llc`, which does not
+//!   reject instructions of extensions missing from `-mattr`.
+//! * Duplicate prefixes are collapsed rather than repeated.
 //! * Expressions are limited to 200 nesting levels and 5000 operators.
 
 mod ast;

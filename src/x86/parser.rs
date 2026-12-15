@@ -9,7 +9,83 @@ type Result<T> = std::result::Result<T, AsmError>;
 /// Upper bound on statements produced by `.rept` expansion.
 const MAX_EXPANDED_LINES: usize = 1 << 20;
 
+/// Blank out `/* ... */` comments (keeping line structure and columns).
+fn strip_block_comments(code: &str) -> Result<String> {
+    if !code.contains("/*") {
+        return Ok(code.to_string());
+    }
+    let mut out = String::with_capacity(code.len());
+    let bytes = code.as_bytes();
+    let (mut i, mut line) = (0, 1);
+    let mut in_comment = false;
+    let mut quote: Option<u8> = None;
+    let mut line_comment = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\n' {
+            line += 1;
+            quote = None;
+            line_comment = false;
+            out.push('\n');
+            i += 1;
+            continue;
+        }
+        if in_comment {
+            if b == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                in_comment = false;
+                out.push_str("  ");
+                i += 2;
+            } else {
+                out.push(' ');
+                i += 1;
+            }
+            continue;
+        }
+        if !line_comment {
+            match quote {
+                Some(q) => {
+                    if b == b'\\' {
+                        out.push(b as char);
+                        i += 1;
+                        if let Some(&n) = bytes.get(i)
+                            && n != b'\n'
+                        {
+                            out.push(n as char);
+                            i += 1;
+                        }
+                        continue;
+                    } else if b == q {
+                        quote = None;
+                    }
+                }
+                None => {
+                    if b == b'"' {
+                        quote = Some(b);
+                    } else if b == b'#' || (b == b'/' && bytes.get(i + 1) == Some(&b'/')) {
+                        line_comment = true;
+                    } else if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+                        in_comment = true;
+                        out.push_str("  ");
+                        i += 2;
+                        continue;
+                    }
+                }
+            }
+        }
+        // Copy one (possibly multi-byte) character.
+        let ch = code[i..].chars().next().unwrap_or(' ');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    if in_comment {
+        return Err(AsmError::new(line, "unterminated comment"));
+    }
+    Ok(out)
+}
+
 pub fn parse(code: &str) -> Result<Vec<Stmt>> {
+    let stripped = strip_block_comments(code)?;
+    let code = stripped.as_str();
     let mut lines: Vec<(usize, String)> = Vec::new();
     for (i, l) in code.lines().enumerate() {
         lines.push((i + 1, l.to_string()));
@@ -1210,13 +1286,25 @@ fn parse_directive(
         ".intel_syntax" => {
             state.intel = true;
             cur.intel = true;
-            state.noprefix = cur.ident().is_some_and(|w| w == "noprefix");
+            let word = cur.ident();
+            if word == Some("prefix") {
+                return cur.err(
+                    "'.intel_syntax prefix' is not supported: registers must not have a '%' prefix in .intel_syntax",
+                );
+            }
+            state.noprefix = word == Some("noprefix");
             Directive::Ignored
         }
         ".att_syntax" => {
             state.intel = false;
             cur.intel = false;
-            state.noprefix = cur.ident().is_some_and(|w| w == "noprefix");
+            let word = cur.ident();
+            if word == Some("noprefix") {
+                return cur.err(
+                    "'.att_syntax noprefix' is not supported: registers must have a '%' prefix in .att_syntax",
+                );
+            }
+            state.noprefix = false;
             Directive::Ignored
         }
         ".code64" => Directive::Ignored,
@@ -1265,9 +1353,9 @@ fn parse_directive(
                     cur.pos += 1;
                 }
                 let t = &cur.s[start..cur.pos];
-                match t.parse::<f64>() {
-                    Ok(v) => values.push(v),
-                    Err(_) => return cur.err(format!("invalid floating-point value `{t}`")),
+                match parse_float(t) {
+                    Some(v) => values.push(v),
+                    None => return cur.err(format!("invalid floating-point value `{t}`")),
                 }
                 if !cur.eat(b',') {
                     break;
@@ -1308,6 +1396,15 @@ fn parse_directive(
                 fill_size,
                 pow2,
             }
+        }
+        ".nops" => {
+            let size = cur.expr()?;
+            let control = if cur.eat(b',') {
+                Some(cur.expr()?)
+            } else {
+                None
+            };
+            Directive::Nops { size, control }
         }
         ".space" | ".skip" | ".zero" => {
             let size = cur.expr()?;
@@ -1404,4 +1501,42 @@ fn parse_directive(
         return cur.err("unexpected characters at end of directive");
     }
     Ok(Some(d))
+}
+
+/// Parse a floating-point literal: decimal, `inf`, `nan` (any case, optionally
+/// signed) and hexadecimal (`0x1.8p3`).
+fn parse_float(t: &str) -> Option<f64> {
+    let (neg, body) = match t.as_bytes().first()? {
+        b'-' => (true, &t[1..]),
+        b'+' => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let lower = body.to_ascii_lowercase();
+    let v = if let Some(h) = lower.strip_prefix("0x") {
+        let (mant, exp) = match h.split_once('p') {
+            Some((m, e)) => (m, e.parse::<i32>().ok()?),
+            None => (h, 0),
+        };
+        let (int, frac) = mant.split_once('.').unwrap_or((mant, ""));
+        if int.is_empty() && frac.is_empty() {
+            return None;
+        }
+        let mut v = 0f64;
+        for c in int.chars() {
+            v = v * 16.0 + f64::from(c.to_digit(16)?);
+        }
+        let mut scale = 1.0 / 16.0;
+        for c in frac.chars() {
+            v += f64::from(c.to_digit(16)?) * scale;
+            scale /= 16.0;
+        }
+        v * 2f64.powi(exp)
+    } else if lower == "nan" {
+        f64::NAN
+    } else if lower == "inf" || lower == "infinity" {
+        f64::INFINITY
+    } else {
+        lower.parse::<f64>().ok()?
+    };
+    Some(if neg { -v } else { v })
 }

@@ -14,6 +14,7 @@ enum ItemKind {
     Instr {
         instr: Instr,
         long: bool,
+        wide: bool,
         relaxable: bool,
     },
     Label(usize),
@@ -267,7 +268,8 @@ impl Env for LayoutEnv<'_> {
     }
 
     fn short_branch_ok(&self, e: &Expr) -> bool {
-        self.symbols_in_section(e, 0)
+        // A numeric (or equated-constant) target is always a rel32 branch.
+        e.sym_count() > 0 && self.parse_val(e, 0).is_none() && self.symbols_in_section(e, 0)
     }
 }
 
@@ -390,6 +392,7 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
                     ItemKind::Instr {
                         instr: i.clone(),
                         long: false,
+                        wide: false,
                         relaxable: relax,
                     },
                     st.line,
@@ -458,6 +461,7 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
                         other,
                         Directive::Align { .. }
                             | Directive::Space { .. }
+                            | Directive::Nops { .. }
                             | Directive::Fill { .. }
                             | Directive::Org { .. }
                             | Directive::Uleb(_)
@@ -496,24 +500,38 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
         .map(|s| config.section_base(&s.name))
         .collect();
 
-    // Relaxation.
-    let mut optimistic = true;
+    // Relaxation.  As in LLVM, every step decides a section's relaxations
+    // against the layout at the start of the step, then lays the section out.
+    layout_pass(&mut sections, &syms, &bases, features, true, false, None)?;
     let mut rounds = 0;
     loop {
         rounds += 1;
         if rounds > 1000 {
             return Err(AsmError::new(0, "branch relaxation did not converge"));
         }
-        let changed = layout_pass(&mut sections, &syms, &bases, features, optimistic, false)?;
-        if !changed && !optimistic {
+        let mut changed = false;
+        for si in 0..sections.len() {
+            if decide_section(&mut sections[si], si, &syms, &bases, features)? {
+                changed = true;
+                layout_pass(
+                    &mut sections,
+                    &syms,
+                    &bases,
+                    features,
+                    true,
+                    false,
+                    Some(si),
+                )?;
+            }
+        }
+        if !changed {
             break;
         }
-        optimistic = false;
     }
     // Final pass: strict evaluation and byte generation.
     let mut outputs: Vec<Vec<u8>> = Vec::new();
     loop {
-        let changed = layout_pass(&mut sections, &syms, &bases, features, false, true)?;
+        let changed = layout_pass(&mut sections, &syms, &bases, features, false, true, None)?;
         if !changed {
             break;
         }
@@ -580,10 +598,10 @@ fn align_size(
         }
         1u64 << a
     } else {
-        if a <= 0 || a > (1 << 31) || (a & (a - 1)) != 0 {
+        if !(0..=(1 << 31)).contains(&a) || (a & (a - 1)) != 0 {
             return Err(AsmError::at(line, col, "alignment must be a power of 2"));
         }
-        a as u64
+        (a as u64).max(1)
     };
     let pad = (bytes - offset % bytes) % bytes;
     if let Some(m) = max {
@@ -608,7 +626,7 @@ fn align_size(
 }
 
 /// LLVM's multi-byte NOP sequences for code alignment.
-fn nop_fill(mut count: u64, out: &mut Vec<u8>) {
+fn nop_fill(mut count: u64, max: u64, out: &mut Vec<u8>) {
     const NOPS: [&[u8]; 10] = [
         &[0x90],
         &[0x66, 0x90],
@@ -621,9 +639,8 @@ fn nop_fill(mut count: u64, out: &mut Vec<u8>) {
         &[0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00],
         &[0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00],
     ];
-    const MAX: u64 = 10;
     while count > 0 {
-        let this = count.min(MAX);
+        let this = count.min(max);
         let prefixes = this.saturating_sub(10);
         for _ in 0..prefixes {
             out.push(0x66);
@@ -687,10 +704,29 @@ fn data_bytes(d: &Directive, env: &LayoutEnv, line: usize, col: usize) -> Result
         }
         Directive::Float { double, values } => {
             for v in values {
+                // LLVM's NaN has every payload bit set.
                 if *double {
-                    out.extend_from_slice(&v.to_le_bytes());
+                    let bits = if v.is_nan() {
+                        if v.is_sign_negative() {
+                            u64::MAX
+                        } else {
+                            u64::MAX >> 1
+                        }
+                    } else {
+                        v.to_bits()
+                    };
+                    out.extend_from_slice(&bits.to_le_bytes());
                 } else {
-                    out.extend_from_slice(&(*v as f32).to_le_bytes());
+                    let bits = if v.is_nan() {
+                        if v.is_sign_negative() {
+                            u32::MAX
+                        } else {
+                            u32::MAX >> 1
+                        }
+                    } else {
+                        (*v as f32).to_bits()
+                    };
+                    out.extend_from_slice(&bits.to_le_bytes());
                 }
             }
         }
@@ -738,6 +774,7 @@ fn layout_pass(
     features: X86Features,
     optimistic: bool,
     strict: bool,
+    only: Option<usize>,
 ) -> Result<bool> {
     let env = LayoutEnv {
         syms,
@@ -749,6 +786,9 @@ fn layout_pass(
     };
     let mut changed = false;
     for (si, sec) in sections.iter_mut().enumerate() {
+        if only.is_some_and(|o| o != si) {
+            continue;
+        }
         env.section.set(si);
         let mut off = 0u64;
         let code = sec.code;
@@ -771,6 +811,7 @@ fn layout_pass(
                 ItemKind::Instr {
                     instr,
                     long,
+                    wide,
                     relaxable,
                 } => {
                     let size;
@@ -781,6 +822,8 @@ fn layout_pass(
                             addr: bases[si].wrapping_add(off),
                             long_branch: *long,
                             optimistic,
+                            wide: *wide,
+                            decide: false,
                         };
                         match encode::encode(instr, &ctx) {
                             Ok(e) => {
@@ -805,6 +848,13 @@ fn layout_pass(
                 ItemKind::Dir(d) => match d {
                     Directive::Align { .. } => {
                         align_size(d, off, code, &env, item.line, item.col)?.0
+                    }
+                    Directive::Nops { size, .. } => {
+                        let n = const_u(size, &env, ".nops size", item.line, item.col)?;
+                        if n < 0 || n as u128 > MAX_SECTION_SIZE as u128 {
+                            return Err(AsmError::at(item.line, item.col, "invalid .nops size"));
+                        }
+                        n as u64
                     }
                     Directive::Space { size, .. } => {
                         let n = const_u(size, &env, ".space size", item.line, item.col)?;
@@ -870,6 +920,62 @@ fn layout_pass(
     Ok(changed)
 }
 
+/// Decide which branches and immediates of a section must grow, using the
+/// current (start-of-step) layout.  Returns whether anything changed.
+fn decide_section(
+    sec: &mut SectionData,
+    si: usize,
+    syms: &Symbols,
+    bases: &[u64],
+    features: X86Features,
+) -> Result<bool> {
+    let env = LayoutEnv {
+        syms,
+        bases,
+        strict: false,
+        seq: Cell::new(0),
+        section: Cell::new(si),
+        addr: Cell::new(0),
+    };
+    let mut changed = false;
+    for item in sec.items.iter_mut() {
+        let ItemKind::Instr {
+            instr, long, wide, ..
+        } = &mut item.kind
+        else {
+            continue;
+        };
+        env.seq.set(item.seq);
+        let addr = bases[si].wrapping_add(item.offset);
+        env.addr.set(addr);
+        loop {
+            let ctx = Ctx {
+                env: &env,
+                features,
+                addr,
+                long_branch: *long,
+                optimistic: false,
+                wide: *wide,
+                decide: true,
+            };
+            match encode::encode(instr, &ctx) {
+                Ok(_) => break,
+                Err(EncErr::NeedLong) if !*long => {
+                    *long = true;
+                    changed = true;
+                }
+                Err(EncErr::NeedWide) if !*wide => {
+                    *wide = true;
+                    changed = true;
+                }
+                // Errors are reported by the layout and final passes.
+                Err(_) => break,
+            }
+        }
+    }
+    Ok(changed)
+}
+
 fn emit_section(
     sec: &SectionData,
     si: usize,
@@ -892,13 +998,17 @@ fn emit_section(
         env.addr.set(addr);
         match &item.kind {
             ItemKind::Label(_) => {}
-            ItemKind::Instr { instr, long, .. } => {
+            ItemKind::Instr {
+                instr, long, wide, ..
+            } => {
                 let ctx = Ctx {
                     env: &env,
                     features,
                     addr,
                     long_branch: *long,
                     optimistic: false,
+                    wide: *wide,
+                    decide: false,
                 };
                 match encode::encode(instr, &ctx) {
                     Ok(e) => out.extend_from_slice(&e.bytes),
@@ -920,13 +1030,23 @@ fn emit_section(
                     let (pad, pattern) =
                         align_size(d, item.offset, sec.code, &env, item.line, item.col)?;
                     match pattern {
-                        None => nop_fill(pad, &mut out),
+                        None => nop_fill(pad, 10, &mut out),
                         Some(p) => {
                             for i in 0..pad as usize {
                                 out.push(p[i % p.len()]);
                             }
                         }
                     }
+                }
+                Directive::Nops { control, .. } => {
+                    let max = match control {
+                        Some(c) => const_u(c, &env, ".nops control", item.line, item.col)?,
+                        None => 10,
+                    };
+                    if !(0..=10).contains(&max) {
+                        return Err(AsmError::at(item.line, item.col, "illegal NOP length"));
+                    }
+                    nop_fill(item.size, (max as u64).max(1), &mut out);
                 }
                 Directive::Space { fill, .. } => {
                     let v = match fill {

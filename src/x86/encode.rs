@@ -29,8 +29,12 @@ pub struct Ctx<'a> {
     pub addr: u64,
     /// Use the near form of a relaxable branch.
     pub long_branch: bool,
-    /// First relaxation pass: assume every short branch reaches.
+    /// Make no relaxation decisions: keep short forms (sizing only).
     pub optimistic: bool,
+    /// Use the wide immediate form (decided by an earlier relaxation step).
+    pub wide: bool,
+    /// Report (rather than apply) a needed wide immediate.
+    pub decide: bool,
 }
 
 #[derive(Debug)]
@@ -311,8 +315,11 @@ fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
 }
 
 pub fn encode(instr: &Instr, ctx: &Ctx) -> R<Encoded> {
+    if ctx.wide {
+        return encode_inner(instr, ctx, true);
+    }
     match encode_inner(instr, ctx, false) {
-        Err(EncErr::NeedWide) => encode_inner(instr, ctx, true),
+        Err(EncErr::NeedWide) if !ctx.decide => encode_inner(instr, ctx, true),
         r => r,
     }
 }
@@ -352,35 +359,56 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             }
         }
     }
-    // AT&T `fsub`/`fdiv` with a register destination other than %st are the
-    // reverse operations (a long-standing AT&T assembler convention).
-    if !instr.intel
-        && matches!(
-            mnem,
-            "fsub" | "fsubr" | "fdiv" | "fdivr" | "fsubp" | "fsubrp" | "fdivp" | "fdivrp"
-        )
-    {
-        let dest_is_sti = match ops.as_slice() {
-            [] => mnem.ends_with('p'),
-            [a, b] => matches!(
-                (&a.kind, &b.kind),
-                (OpKind::Reg(x), OpKind::Reg(y))
-                    if x.class == RegClass::St && y.class == RegClass::St && y.num == 0 && x.num != 0
-            ),
-            _ => false,
+    // AT&T x87 arithmetic: one-operand and bare forms, and the long-standing
+    // convention that `fsub`/`fdiv` with a register destination (and always
+    // the popping `p` forms) are the reverse operations.
+    if !instr.intel {
+        let (base, p) = match mnem.strip_suffix('p') {
+            Some(b) if matches!(b, "fadd" | "fmul" | "fsub" | "fsubr" | "fdiv" | "fdivr") => {
+                (b, true)
+            }
+            _ => (mnem, false),
         };
-        if dest_is_sti {
-            let (base, p) = match mnem.strip_suffix('p') {
-                Some(b) => (b, "p"),
-                None => (mnem, ""),
+        let arith = matches!(base, "fadd" | "fmul" | "fsub" | "fsubr" | "fdiv" | "fdivr");
+        let st = |o: &Operand| match &o.kind {
+            OpKind::Reg(r) if r.class == RegClass::St => Some(r.num),
+            _ => None,
+        };
+        let nums: Option<Vec<u8>> = ops.iter().map(st).collect();
+        if arith && let Some(nums) = nums {
+            let mk = |n: u8| Operand::new(OpKind::Reg(Reg::new(RegClass::St, n)));
+            let reverse_base = |b: &str| -> String {
+                match b {
+                    "fsub" => "fsubr",
+                    "fsubr" => "fsub",
+                    "fdiv" => "fdivr",
+                    "fdivr" => "fdiv",
+                    other => other,
+                }
+                .to_string()
             };
-            let flipped = match base {
-                "fsub" => "fsubr",
-                "fsubr" => "fsub",
-                "fdiv" => "fdivr",
-                _ => "fdiv",
-            };
-            swapped = format!("{flipped}{p}");
+            let mut name = base.to_string();
+            let mut pop = p;
+            let mut flip = false;
+            match (nums.as_slice(), pop) {
+                ([], false) => pop = true,
+                ([], true) => {}
+                ([i], false) => ops = vec![mk(0), mk(*i)],
+                ([i], true) => ops = vec![mk(*i), mk(0)],
+                ([d, s], true) => ops = vec![mk(if *d != 0 { *d } else { *s }), mk(0)],
+                ([d, s], false) => flip = *d != 0 && *s == 0,
+                _ => {}
+            }
+            if pop && nums.len() <= 2 {
+                ops.truncate(ops.len().min(2));
+            }
+            if (pop && matches!(base, "fsub" | "fsubr" | "fdiv" | "fdivr")) || flip {
+                name = reverse_base(&name);
+            }
+            if pop {
+                name.push('p');
+            }
+            swapped = name;
             mnem = swapped.as_str();
         }
     }
@@ -460,11 +488,16 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     let mut feature_miss = false;
     let mut ambiguous = false;
     let target_long = ctx.long_branch
+        || instr
+            .prefixes
+            .iter()
+            .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Disp32)))
         || opnds.iter().any(|o| match &o.op.kind {
             OpKind::Mem(m) if m.bare => !ctx.env.short_branch_ok(&m.disp),
             OpKind::Imm(e) => !ctx.env.short_branch_ok(e),
             _ => false,
         });
+    let intel_syntax = instr.intel;
     'outer: for (key, sfx) in &cands {
         let forms = &table()[key.as_str()];
         let has_near = forms.iter().any(|f| f.ops.contains(&K::Jz));
@@ -486,6 +519,15 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             {
                 continue;
             }
+            // Intel `push imm` has no 16-bit fallback.
+            if intel_syntax
+                && sfx.is_none()
+                && f.mnem == "push"
+                && f.size == Some(16)
+                && matches!(f.ops.first(), Some(K::Iw | K::Ibs(_)))
+            {
+                continue;
+            }
             if target_long && has_near && f.ops.contains(&K::Jb) {
                 continue;
             }
@@ -501,7 +543,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 feature_miss = true;
                 continue;
             }
-            if f.ambiguous && sfx.is_none() && ambiguous_mem(f, &opnds) {
+            if sfx.is_none() && is_ambiguous(f, forms, &opnds, ctx, instr.intel) {
                 ambiguous = true;
                 continue;
             }
@@ -534,11 +576,46 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     Emitter::new(form, instr, &opnds, ctx, force_vex3).emit()
 }
 
-fn ambiguous_mem(f: &Form, opnds: &[Opnd]) -> bool {
-    f.ops
-        .iter()
-        .zip(opnds)
-        .any(|(k, o)| matches!(k, K::E(_)) && mem_of(o).is_some_and(|m| m.size.is_none()))
+/// The memory size a form demands of operand `k`, if it is a sized memory
+/// operand.
+fn mem_demand(k: K) -> Option<u16> {
+    match k {
+        K::E(b) | K::W(_, b) | K::M(b) | K::Xs(b) | K::Yd(b) if b != 0 => Some(b),
+        _ => None,
+    }
+}
+
+/// Whether an unsized memory operand leaves the choice between forms that
+/// differ in the memory size they demand (LLVM: "ambiguous operand size").
+fn is_ambiguous(f: &Form, forms: &[Form], opnds: &[Opnd], ctx: &Ctx, intel: bool) -> bool {
+    if f.amb_exempt == 1 || (f.amb_exempt == 2 && !intel) {
+        return false;
+    }
+    for (i, o) in opnds.iter().enumerate() {
+        if !mem_of(o).is_some_and(|m| m.size.is_none() && !m.bare) {
+            continue;
+        }
+        let Some(mine) = mem_demand(f.ops[i]) else {
+            continue;
+        };
+        for g in forms {
+            if g.ops.len() != f.ops.len()
+                || g.amb_exempt == 1
+                || !ctx.features.contains(g.feat)
+                || !g
+                    .ops
+                    .iter()
+                    .zip(opnds)
+                    .all(|(k, o)| operand_matches(*k, o, ctx.env))
+            {
+                continue;
+            }
+            if mem_demand(g.ops[i]).is_some_and(|other| other != mine) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn skip_xchg_short(f: &Form, opnds: &[Opnd]) -> bool {
@@ -629,6 +706,17 @@ impl<'a> Emitter<'a> {
         }
         let mut base = m.base;
         let mut index = m.index;
+        // Intel syntax: `[rax+rsp]` makes rsp the base.
+        if self.instr.intel
+            && m.scale == 1
+            && let (Some(b), Some(i)) = (base, index)
+            && matches!(i.class, RegClass::G64 | RegClass::G32)
+            && i.num == 4
+            && b.num != 4
+        {
+            base = Some(i);
+            index = Some(b);
+        }
         let mut force_sib = false;
         if let Some(i) = index
             && matches!(i.class, RegClass::Riz | RegClass::Eiz)
@@ -837,10 +925,12 @@ impl<'a> Emitter<'a> {
         // Memory operand prefixes.
         let mem_enc = rm_mem.as_ref();
         let mut seg = mem_enc.and_then(|m| m.seg).or(string_seg);
+        let mut explicit_seg = false;
         if seg.is_none() {
             for p in &self.instr.prefixes {
                 if let Prefix::Seg(s) = p {
                     seg = Some(*s);
+                    explicit_seg = true;
                 }
             }
         }
@@ -859,7 +949,10 @@ impl<'a> Emitter<'a> {
 
         let mut bytes: Vec<u8> = Vec::new();
         let seg_byte = |s: u8| [0x26u8, 0x2e, 0x36, 0x3e, 0x64, 0x65][s as usize];
-        if let Some(s) = seg {
+        // LLVM order: an explicit segment prefix, then repeat/HLE prefixes and
+        // `data16`, then the segment of a memory operand and `addr32` (the
+        // other way round for string instructions), then the operand size.
+        if explicit_seg && let Some(s) = seg {
             bytes.push(seg_byte(s));
         }
         for p in &self.instr.prefixes {
@@ -869,13 +962,24 @@ impl<'a> Emitter<'a> {
                 _ => {}
             }
         }
-        if addr32 {
-            bytes.push(0x67);
-        }
-        if f.p66 {
+        if self.has(Prefix::Data16) {
             bytes.push(0x66);
         }
-        if self.has(Prefix::Data16) {
+        let mem_seg = if explicit_seg { None } else { seg };
+        if string_seg.is_some() && addr32 {
+            bytes.push(0x67);
+            if let Some(s) = mem_seg {
+                bytes.push(seg_byte(s));
+            }
+        } else {
+            if let Some(s) = mem_seg {
+                bytes.push(seg_byte(s));
+            }
+            if addr32 {
+                bytes.push(0x67);
+            }
+        }
+        if f.p66 {
             bytes.push(0x66);
         }
         if self.has(Prefix::Lock) {
