@@ -1,10 +1,19 @@
 //! A self-contained RV32I/RV64I assembler backend.
 //!
-//! The backend covers the base integer ISA (RV32I/RV64I), the M
-//! (multiply/divide, or its Zmmul subset), A (atomics), Zicsr and Zifencei
-//! extensions, explicit `c.*` compressed instructions (C/Zca), the
-//! floating-point extensions, the vector extensions, and the common standard
-//! pseudo-instructions.  ISA strings naming other extensions are rejected.
+//! The backend covers the base integer ISA (RV32I/RV64I and the 16-register
+//! RV32E/RV64E), the M (multiply/divide, or its Zmmul subset), A (atomics),
+//! Zicsr and Zifencei extensions, explicit `c.*` compressed instructions
+//! (C/Zca), and the common standard pseudo-instructions.  The scalar ratified
+//! extensions are covered too: B (Zba, Zbb, Zbs) and Zbc; scalar cryptography
+//! (Zbkb, Zbkc, Zbkx, Zknd, Zkne, Zknh, Zksed, Zksh, Zkr and the Zk/Zkn/Zks/Zkt
+//! umbrellas); Zicond; Zicbom/Zicbop/Zicboz; Zihintpause and Zihintntl (`ntl.*`,
+//! `c.ntl.*`); Zawrs; Zacas and Zabha; Zimop and Zcmop; Zalasr; Zilsd/Zclsd (RV32
+//! register pairs); the compressed Zcb, Zcmp (`cm.push`/`pop`/`popret`/`popretz`/
+//! `mva01s`/`mvsa01`) and Zcmt (`cm.jt`/`cm.jalt`); Zicfiss and Zicfilp (which
+//! LLVM still marks experimental); H, Svinval and Smrnmi.  Extensions that only
+//! add CSRs or behaviour (Ztso, Zama16b, Sstc, ...) are accepted by name, and
+//! every CSR name LLVM knows is available.  The floating-point and vector
+//! extensions follow; ISA strings naming other extensions are rejected.
 //!
 //! The vector extensions are `V` (1.0) and the embedded subsets `Zve32x`,
 //! `Zve32f`, `Zve64x`, `Zve64f` and `Zve64d`, with `Zvl*b` accepted (and
@@ -66,6 +75,9 @@
 //!   is accepted.
 //! * `.option arch, -f` (and the like) does not check that no dependent
 //!   extension is still enabled.
+//! * `prefetch.*` accepts `(rs1)` without an offset, which LLVM rejects.
+//! * CSR names are not gated by the extension that defines them, as in LLVM.
+//! * A parenthesised Zcmp stack adjustment such as `-(16)` is accepted.
 //! * `%hi` of a value that RV64 `lui`/`auipc` cannot materialise is an
 //!   error even for constants, as it is for a linker.
 //!
@@ -77,6 +89,7 @@ mod ast;
 mod encode;
 mod fp;
 mod parser;
+mod scalar_ext;
 mod vector;
 
 use crate::target::{Extensions, RiscVTarget, Xlen};
