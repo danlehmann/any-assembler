@@ -1,0 +1,1399 @@
+//! Lexer and parser for the MIPS backend.
+//!
+//! Like LLVM's assembler: one statement per line (or separated by `;`),
+//! labels before a directive/instruction, `#`/`//`/`/* ... */` comments, `$`
+//! register names and `%hi`/`%lo`/`%higher`/`%highest` operators.
+
+use crate::AsmError;
+use super::MipsArch;
+use super::ast::{
+    BinaryOp, Directive, Expr, FpMode, Instruction, Label, Operand, RelocKind, SetOption,
+    Statement, StatementKind, UnaryOp,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TokenKind {
+    Ident(String),
+    Number(i128),
+    Float(u64),
+    StringLit(Vec<u8>),
+    LocalRef { number: u32, forward: bool },
+    Comma,
+    LParen,
+    RParen,
+    LBracket,
+    RBracket,
+    Percent,
+    Colon,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    ShiftLeft,
+    ShiftRight,
+    Amp,
+    Pipe,
+    Caret,
+    Tilde,
+    EqEq,
+    Ne,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    LogicalAnd,
+    LogicalOr,
+    Bang,
+    Eq,
+    At,
+    Newline,
+    Eof,
+}
+
+#[derive(Debug, Clone)]
+struct Token {
+    kind: TokenKind,
+    line: usize,
+    column: usize,
+}
+
+pub fn parse(source: &str) -> Result<Vec<Statement>, AsmError> {
+    let tokens = lex(source)?;
+    Parser {
+        tokens,
+        pos: 0,
+        expression_depth: 0,
+    }
+    .parse_program()
+}
+
+// ---------------------------------------------------------------------------
+// Lexer
+// ---------------------------------------------------------------------------
+
+fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
+    let chars: Vec<char> = source.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    let mut line = 1usize;
+    let mut line_start = 0usize;
+
+    let push_newline = |tokens: &mut Vec<Token>, line: usize, column: usize| {
+        if tokens
+            .last()
+            .is_none_or(|t: &Token| t.kind != TokenKind::Newline)
+        {
+            tokens.push(Token {
+                kind: TokenKind::Newline,
+                line,
+                column,
+            });
+        }
+    };
+
+    while i < chars.len() {
+        let ch = chars[i];
+
+        if ch == ' ' || ch == '\t' || ch == '\r' {
+            i += 1;
+            continue;
+        }
+
+        if ch == '\n' {
+            push_newline(&mut tokens, line, i - line_start + 1);
+            line += 1;
+            i += 1;
+            line_start = i;
+            continue;
+        }
+
+        // A semicolon is a statement separator in RISC-V assembly.
+        if ch == ';' {
+            push_newline(&mut tokens, line, i - line_start + 1);
+            i += 1;
+            continue;
+        }
+
+        // RISC-V comments: `#` to end of line, `//` to end of line, and
+        // C-style block comments.
+        if ch == '#' || (ch == '/' && i + 1 < chars.len() && chars[i + 1] == '/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
+            let comment_column = i - line_start + 1;
+            i += 2;
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                if chars[i] == '\n' {
+                    line += 1;
+                    line_start = i + 1;
+                }
+                i += 1;
+            }
+            if i + 1 < chars.len() {
+                i += 2;
+            } else {
+                return Err(AsmError::at(
+                    line,
+                    comment_column,
+                    "unterminated block comment",
+                ));
+            }
+            continue;
+        }
+
+        if ch == '"' {
+            let column = i - line_start + 1;
+            let (value, next) = lex_string(&chars, i, line, column)?;
+            tokens.push(Token {
+                kind: TokenKind::StringLit(value),
+                line,
+                column,
+            });
+            i = next;
+            continue;
+        }
+
+        if ch == '\'' {
+            let column = i - line_start + 1;
+            let (value, next) = lex_char(&chars, i, line, column)?;
+            tokens.push(Token {
+                kind: TokenKind::Number(value as i128),
+                line,
+                column,
+            });
+            i = next;
+            continue;
+        }
+
+        if ch.is_ascii_alphabetic() || ch == '_' || ch == '.' || ch == '$' {
+            let start = i;
+            i += 1;
+            while i < chars.len()
+                && (chars[i].is_ascii_alphanumeric()
+                    || chars[i] == '_'
+                    || chars[i] == '.'
+                    || chars[i] == '$')
+            {
+                i += 1;
+            }
+            let ident: String = chars[start..i].iter().collect();
+            tokens.push(Token {
+                kind: TokenKind::Ident(ident),
+                line,
+                column: start - line_start + 1,
+            });
+            continue;
+        }
+
+        if ch.is_ascii_digit()
+            && let Some(end) = float_literal_end(&chars, i)
+        {
+            let text: String = chars[i..end].iter().collect();
+            let value: f64 = text.parse().map_err(|_| {
+                AsmError::at(line, i - line_start + 1, format!("invalid float literal {text}"))
+            })?;
+            tokens.push(Token {
+                kind: TokenKind::Float(value.to_bits()),
+                line,
+                column: i - line_start + 1,
+            });
+            i = end;
+            continue;
+        }
+
+        if ch.is_ascii_digit() {
+            let start = i;
+            let column = i - line_start + 1;
+            let mut base = 10u32;
+            if ch == '0' && i + 1 < chars.len() {
+                match chars[i + 1].to_ascii_lowercase() {
+                    'x' => {
+                        base = 16;
+                        i += 2;
+                    }
+                    // `0b` alone is a backward reference to local label 0.
+                    'b' if chars.get(i + 2).is_some_and(|c| *c == '0' || *c == '1') => {
+                        base = 2;
+                        i += 2;
+                    }
+                    // As in LLVM, a leading zero means octal.
+                    c if c.is_ascii_digit() => {
+                        base = 8;
+                        i += 1;
+                    }
+                    _ => {}
+                }
+            }
+
+            let digit_start = i;
+            while i < chars.len()
+                && (chars[i] == '_'
+                    || chars[i].is_ascii_digit()
+                    || (base == 16 && chars[i].is_ascii_hexdigit()))
+            {
+                i += 1;
+            }
+            let digits: String = chars[digit_start..i]
+                .iter()
+                .filter(|c| **c != '_')
+                .collect();
+            if digits.is_empty() {
+                return Err(AsmError::at(line, column, "numeric literal has no digits"));
+            }
+            let value = i128::from_str_radix(&digits, base).map_err(|_| {
+                AsmError::at(
+                    line,
+                    column,
+                    format!(
+                        "invalid numeric literal: {}",
+                        chars[start..i].iter().collect::<String>()
+                    ),
+                )
+            })?;
+
+            // `1f` and `1b` are local-label references.  They are only formed
+            // from decimal literals and only when no identifier character
+            // immediately follows.
+            if base == 10 && i < chars.len() {
+                let suffix = chars[i];
+                let next_is_ident = i + 1 < chars.len()
+                    && (chars[i + 1].is_ascii_alphanumeric()
+                        || chars[i + 1] == '_'
+                        || chars[i + 1] == '.'
+                        || chars[i + 1] == '$');
+                if (suffix == 'f' || suffix == 'b') && !next_is_ident {
+                    let number = u32::try_from(value).map_err(|_| {
+                        AsmError::at(line, column, "local label number is too large")
+                    })?;
+                    tokens.push(Token {
+                        kind: TokenKind::LocalRef {
+                            number,
+                            forward: suffix == 'f',
+                        },
+                        line,
+                        column,
+                    });
+                    i += 1;
+                    continue;
+                }
+            }
+
+            tokens.push(Token {
+                kind: TokenKind::Number(value),
+                line,
+                column,
+            });
+            continue;
+        }
+
+        if (ch == '<' || ch == '>') && i + 1 < chars.len() {
+            let next = chars[i + 1];
+            let kind = match (ch, next) {
+                ('<', '<') => Some(TokenKind::ShiftLeft),
+                ('>', '>') => Some(TokenKind::ShiftRight),
+                ('<', '=') => Some(TokenKind::Le),
+                ('>', '=') => Some(TokenKind::Ge),
+                ('<', '>') => Some(TokenKind::Ne),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                tokens.push(Token {
+                    kind,
+                    line,
+                    column: i - line_start + 1,
+                });
+                i += 2;
+                continue;
+            }
+        }
+
+        if (ch == '=' || ch == '!' || ch == '&' || ch == '|') && i + 1 < chars.len() {
+            let next = chars[i + 1];
+            let kind = match (ch, next) {
+                ('=', '=') => Some(TokenKind::EqEq),
+                ('!', '=') => Some(TokenKind::Ne),
+                ('&', '&') => Some(TokenKind::LogicalAnd),
+                ('|', '|') => Some(TokenKind::LogicalOr),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                tokens.push(Token {
+                    kind,
+                    line,
+                    column: i - line_start + 1,
+                });
+                i += 2;
+                continue;
+            }
+        }
+
+        let kind = match ch {
+            ',' => TokenKind::Comma,
+            '(' => TokenKind::LParen,
+            ')' => TokenKind::RParen,
+            '[' => TokenKind::LBracket,
+            ']' => TokenKind::RBracket,
+            '%' => TokenKind::Percent,
+            ':' => TokenKind::Colon,
+            '+' => TokenKind::Plus,
+            '-' => TokenKind::Minus,
+            '*' => TokenKind::Star,
+            '/' => TokenKind::Slash,
+            '&' => TokenKind::Amp,
+            '|' => TokenKind::Pipe,
+            '^' => TokenKind::Caret,
+            '~' => TokenKind::Tilde,
+            '<' => TokenKind::Lt,
+            '>' => TokenKind::Gt,
+            '!' => TokenKind::Bang,
+            '=' => TokenKind::Eq,
+            '@' => TokenKind::At,
+            _ => {
+                return Err(AsmError::at(
+                    line,
+                    i - line_start + 1,
+                    format!("unexpected character: '{ch}'"),
+                ));
+            }
+        };
+        tokens.push(Token {
+            kind,
+            line,
+            column: i - line_start + 1,
+        });
+        i += 1;
+    }
+
+    push_newline(&mut tokens, line, i - line_start + 1);
+    tokens.push(Token {
+        kind: TokenKind::Eof,
+        line,
+        column: i - line_start + 1,
+    });
+    Ok(tokens)
+}
+
+/// End of a decimal floating-point literal (`1.5`, `2e3`, `1.5e-2`) starting
+/// at `start`, if there is one.
+fn float_literal_end(chars: &[char], start: usize) -> Option<usize> {
+    let mut i = start;
+    while chars.get(i).is_some_and(|c| c.is_ascii_digit()) {
+        i += 1;
+    }
+    let mut is_float = false;
+    if chars.get(i) == Some(&'.') && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
+        is_float = true;
+        i += 1;
+        while chars.get(i).is_some_and(|c| c.is_ascii_digit()) {
+            i += 1;
+        }
+    }
+    if matches!(chars.get(i), Some('e' | 'E')) {
+        let mut j = i + 1;
+        if matches!(chars.get(j), Some('+' | '-')) {
+            j += 1;
+        }
+        if chars.get(j).is_some_and(|c| c.is_ascii_digit()) {
+            while chars.get(j).is_some_and(|c| c.is_ascii_digit()) {
+                j += 1;
+            }
+            return Some(j);
+        }
+    }
+    if is_float { Some(i) } else { None }
+}
+
+fn lex_string(
+    chars: &[char],
+    start: usize,
+    line: usize,
+    column: usize,
+) -> Result<(Vec<u8>, usize), AsmError> {
+    let mut i = start + 1;
+    let mut value = Vec::new();
+    while i < chars.len() && chars[i] != '"' {
+        if chars[i] == '\n' {
+            return Err(AsmError::at(line, column, "unterminated string literal"));
+        }
+        if chars[i] == '\\' {
+            let (byte, next) = lex_escape(chars, i, line, column, false)?;
+            value.push(byte);
+            i = next;
+        } else {
+            let mut buf = [0; 4];
+            value.extend_from_slice(chars[i].encode_utf8(&mut buf).as_bytes());
+            i += 1;
+        }
+    }
+    if i >= chars.len() {
+        return Err(AsmError::at(line, column, "unterminated string literal"));
+    }
+    Ok((value, i + 1))
+}
+
+/// Character literal, following LLVM: `\n`, `\t`, `\r`, `\b`, `\f` and `\'` are
+/// escapes; any other escaped character stands for itself (so `'\0'` is
+/// `'0'`).
+fn lex_char(
+    chars: &[char],
+    start: usize,
+    line: usize,
+    column: usize,
+) -> Result<(u32, usize), AsmError> {
+    let mut i = start + 1;
+    let value = match chars.get(i) {
+        Some('\\') => {
+            i += 1;
+            match chars.get(i) {
+                Some('n') => '\n',
+                Some('t') => '\t',
+                Some('r') => '\r',
+                Some('b') => '\u{8}',
+                Some('f') => '\u{c}',
+                Some(other) if *other != '\n' => *other,
+                _ => return Err(AsmError::at(line, column, "unterminated character literal")),
+            }
+        }
+        Some(c) if *c != '\n' => *c,
+        _ => return Err(AsmError::at(line, column, "unterminated character literal")),
+    };
+    i += 1;
+    if chars.get(i) != Some(&'\'') {
+        return Err(AsmError::at(
+            line,
+            column,
+            "character literal must contain exactly one character",
+        ));
+    }
+    Ok((value as u32, i + 1))
+}
+
+fn lex_escape(
+    chars: &[char],
+    start: usize,
+    line: usize,
+    column: usize,
+    allow_single_quote: bool,
+) -> Result<(u8, usize), AsmError> {
+    debug_assert_eq!(chars[start], '\\');
+    let mut i = start + 1;
+    if i >= chars.len() {
+        return Err(AsmError::at(line, column, "incomplete escape sequence"));
+    }
+    let c = chars[i];
+    i += 1;
+    let value = match c {
+        'n' => b'\n',
+        't' => b'\t',
+        'r' => b'\r',
+        'b' => 0x08,
+        'f' => 0x0c,
+        '\\' => b'\\',
+        '"' => b'"',
+        '\'' if allow_single_quote => b'\'',
+        '0'..='7' => {
+            let mut value = c.to_digit(8).unwrap() as u16;
+            let mut digits = 1;
+            while i < chars.len() && digits < 3 && ('0'..='7').contains(&chars[i]) {
+                value = value
+                    .wrapping_mul(8)
+                    .wrapping_add(chars[i].to_digit(8).unwrap() as u16);
+                i += 1;
+                digits += 1;
+            }
+            u8::try_from(value)
+                .map_err(|_| AsmError::at(line, column, "octal escape out of range"))?
+        }
+        'x' | 'X' => {
+            let mut value = 0u8;
+            let mut digits = 0;
+            while i < chars.len() && chars[i].is_ascii_hexdigit() {
+                value = value
+                    .wrapping_mul(16)
+                    .wrapping_add(chars[i].to_digit(16).unwrap() as u8);
+                i += 1;
+                digits += 1;
+            }
+            if digits == 0 {
+                return Err(AsmError::at(
+                    line,
+                    column,
+                    format!("\\{c} escape requires hex digits"),
+                ));
+            }
+            value
+        }
+        _ => {
+            return Err(AsmError::at(
+                line,
+                column,
+                format!("unsupported escape sequence: \\{c}"),
+            ));
+        }
+    };
+    Ok((value, i))
+}
+
+// ---------------------------------------------------------------------------
+// Parser
+// ---------------------------------------------------------------------------
+
+struct Parser {
+    tokens: Vec<Token>,
+    pos: usize,
+    expression_depth: usize,
+}
+
+const MAX_EXPRESSION_DEPTH: usize = 128;
+
+impl Parser {
+    fn cur(&self) -> &Token {
+        &self.tokens[self.pos.min(self.tokens.len() - 1)]
+    }
+
+    fn line(&self) -> usize {
+        self.cur().line
+    }
+
+    fn column(&self) -> usize {
+        self.cur().column
+    }
+
+    fn error(&self, message: impl Into<String>) -> AsmError {
+        AsmError::at(self.line(), self.column(), message)
+    }
+
+    fn advance(&mut self) -> Token {
+        let token = self.tokens[self.pos.min(self.tokens.len() - 1)].clone();
+        if self.pos + 1 < self.tokens.len() {
+            self.pos += 1;
+        }
+        token
+    }
+
+    fn at_end_of_statement(&self) -> bool {
+        matches!(self.cur().kind, TokenKind::Newline | TokenKind::Eof)
+    }
+
+    fn skip_newlines(&mut self) {
+        while matches!(self.cur().kind, TokenKind::Newline) {
+            self.advance();
+        }
+    }
+
+    fn expect_end_of_statement(&mut self) -> Result<(), AsmError> {
+        if self.at_end_of_statement() {
+            Ok(())
+        } else {
+            Err(self.error(format!("expected end of line, got {:?}", self.cur().kind)))
+        }
+    }
+
+    fn parse_program(mut self) -> Result<Vec<Statement>, AsmError> {
+        let mut statements = Vec::new();
+        loop {
+            self.skip_newlines();
+            if matches!(self.cur().kind, TokenKind::Eof) {
+                break;
+            }
+
+            let mut emitted_label = false;
+            loop {
+                match (
+                    &self.cur().kind,
+                    self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                ) {
+                    (TokenKind::Ident(name), Some(TokenKind::Colon)) => {
+                        let label = name.clone();
+                        let line = self.line();
+                        let column = self.column();
+                        self.advance();
+                        self.advance();
+                        statements.push(Statement {
+                            kind: StatementKind::Label(Label::Named(label)),
+                            line,
+                            column,
+                        });
+                        emitted_label = true;
+                    }
+                    (TokenKind::Number(number), Some(TokenKind::Colon)) => {
+                        let line = self.line();
+                        let column = self.column();
+                        let number = u32::try_from(*number).map_err(|_| {
+                            AsmError::at(line, column, "numeric local label must be non-negative")
+                        })?;
+                        self.advance();
+                        self.advance();
+                        statements.push(Statement {
+                            kind: StatementKind::Label(Label::Local(number)),
+                            line,
+                            column,
+                        });
+                        emitted_label = true;
+                    }
+                    _ => break,
+                }
+                if self.at_end_of_statement() {
+                    break;
+                }
+            }
+
+            if self.at_end_of_statement() {
+                continue;
+            }
+
+            if emitted_label {
+                // A label may share its line with a directive or instruction.
+            }
+
+            let line = self.line();
+            let column = self.column();
+            let kind = match self.cur().kind.clone() {
+                TokenKind::Ident(name) if name.starts_with('.') => {
+                    StatementKind::Directive(self.parse_directive(name)?)
+                }
+                TokenKind::Ident(name)
+                    if self
+                        .tokens
+                        .get(self.pos + 1)
+                        .is_some_and(|token| token.kind == TokenKind::Eq) =>
+                {
+                    self.advance();
+                    self.advance();
+                    StatementKind::Directive(Directive::Equ {
+                        name,
+                        value: self.parse_expr()?,
+                    })
+                }
+                TokenKind::Ident(name) => StatementKind::Instruction(self.parse_instruction(name)?),
+                other => {
+                    return Err(AsmError::at(
+                        line,
+                        column,
+                        format!("expected directive or instruction, got {other:?}"),
+                    ));
+                }
+            };
+            statements.push(Statement { kind, line, column });
+            self.expect_end_of_statement()?;
+        }
+        Ok(statements)
+    }
+
+    fn parse_directive(&mut self, name: String) -> Result<Directive, AsmError> {
+        let directive = self.advance();
+        let name = name.to_ascii_lowercase();
+        match name.as_str() {
+            ".text" => Ok(Directive::Section(".text".into())),
+            ".data" => Ok(Directive::Section(".data".into())),
+            ".rodata" => Ok(Directive::Section(".rodata".into())),
+            ".bss" => Ok(Directive::Section(".bss".into())),
+            ".sdata" => Ok(Directive::Section(".sdata".into())),
+            ".sbss" => Ok(Directive::Section(".sbss".into())),
+            ".section" => {
+                let token = self.advance();
+                let section = match token.kind {
+                    TokenKind::Ident(name) => name,
+                    TokenKind::StringLit(name) => String::from_utf8(name).map_err(|_| {
+                        AsmError::at(token.line, token.column, "section name must be UTF-8")
+                    })?,
+                    other => {
+                        return Err(AsmError::at(
+                            token.line,
+                            token.column,
+                            format!("expected section name, got {other:?}"),
+                        ));
+                    }
+                };
+                self.skip_to_end_of_statement();
+                Ok(Directive::Section(section))
+            }
+            ".global" | ".globl" | ".weak" => {
+                let mut names = Vec::new();
+                loop {
+                    let token = self.advance();
+                    match token.kind {
+                        TokenKind::Ident(name) => names.push(name),
+                        other => {
+                            return Err(AsmError::at(
+                                token.line,
+                                token.column,
+                                format!("expected symbol name, got {other:?}"),
+                            ));
+                        }
+                    }
+                    if !self.eat_comma() {
+                        break;
+                    }
+                }
+                Ok(Directive::Global(names))
+            }
+            ".align" | ".p2align" => {
+                let power = self.parse_expr()?;
+                let fill = self.parse_optional_fill()?;
+                Ok(Directive::Align { power, fill })
+            }
+            ".balign" => {
+                let alignment = self.parse_expr()?;
+                let fill = self.parse_optional_fill()?;
+                Ok(Directive::Balign { alignment, fill })
+            }
+            ".even" => Ok(Directive::Balign {
+                alignment: Expr::Const(2),
+                fill: None,
+            }),
+            ".byte" => Ok(Directive::Byte(self.parse_expr_list()?)),
+            ".short" | ".half" | ".hword" | ".2byte" => {
+                Ok(Directive::Short(self.parse_expr_list()?))
+            }
+            ".word" | ".long" | ".4byte" | ".int" => Ok(Directive::Word(self.parse_expr_list()?)),
+            ".dword" | ".quad" | ".8byte" => Ok(Directive::Dword(self.parse_expr_list()?)),
+            ".float" | ".single" => Ok(Directive::Float(self.parse_expr_list()?)),
+            ".double" => Ok(Directive::Double(self.parse_expr_list()?)),
+            ".space" | ".skip" | ".zero" => {
+                let size = self.parse_expr()?;
+                let fill = if self.eat_comma() {
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(Directive::Space { size, fill })
+            }
+            ".fill" => {
+                let count = self.parse_expr()?;
+                let size = if self.eat_comma() {
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                let value = if self.eat_comma() {
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(Directive::Fill { count, size, value })
+            }
+            ".ascii" => Ok(Directive::Ascii(self.parse_string_list()?)),
+            ".asciz" | ".string" => Ok(Directive::Asciz(self.parse_string_list()?)),
+            ".equ" | ".equiv" => self.parse_equ(),
+            ".set" => {
+                // `.set sym, expr` defines a symbol; `.set option` changes state.
+                if matches!(self.cur().kind, TokenKind::Ident(_))
+                    && matches!(
+                        self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                        Some(TokenKind::Comma) | Some(TokenKind::Eq)
+                    )
+                {
+                    return self.parse_equ();
+                }
+                self.parse_set(&directive, "")
+            }
+            ".module" => self.parse_set(&directive, "module"),
+            ".type" | ".size" | ".file" | ".ident" | ".end" | ".ent" | ".frame" | ".mask"
+            | ".fmask" | ".extern" | ".local" | ".hidden" | ".protected" | ".nan" | ".abicalls"
+            | ".previous" | ".loc" | ".cfi_startproc" | ".cfi_endproc" | ".weakref" => {
+                self.skip_to_end_of_statement();
+                Ok(Directive::Ignored)
+            }
+            _ => Err(AsmError::at(
+                directive.line,
+                directive.column,
+                format!("unsupported MIPS directive `{name}`"),
+            )),
+        }
+    }
+
+    fn parse_equ(&mut self) -> Result<Directive, AsmError> {
+        let token = self.advance();
+        let symbol = match token.kind {
+            TokenKind::Ident(name) => name,
+            other => {
+                return Err(AsmError::at(
+                    token.line,
+                    token.column,
+                    format!("expected symbol name, got {other:?}"),
+                ));
+            }
+        };
+        if !self.eat_comma() {
+            let _ = self.eat_eq();
+        }
+        let value = self.parse_expr()?;
+        Ok(Directive::Equ {
+            name: symbol,
+            value,
+        })
+    }
+
+    /// `.set`/`.module` options.  `prefix` is `"module"` for `.module`, which
+    /// accepts a smaller set.
+    fn parse_set(&mut self, directive: &Token, prefix: &str) -> Result<Directive, AsmError> {
+        let token = self.advance();
+        let word = match token.kind {
+            TokenKind::Ident(word) => word.to_ascii_lowercase(),
+            other => {
+                return Err(AsmError::at(
+                    token.line,
+                    token.column,
+                    format!("expected `.set` option, got {other:?}"),
+                ));
+            }
+        };
+        let unsupported = |what: &str| {
+            Err(AsmError::at(
+                directive.line,
+                directive.column,
+                format!("unsupported {what} `{word}`"),
+            ))
+        };
+        let option = match word.as_str() {
+            "reorder" => SetOption::Reorder(true),
+            "noreorder" => SetOption::Reorder(false),
+            "macro" => SetOption::Macro(true),
+            "nomacro" => SetOption::Macro(false),
+            "noat" => SetOption::At(None),
+            "at" => {
+                if self.eat_eq() {
+                    let line = self.line();
+                    let column = self.column();
+                    match self.advance().kind {
+                        TokenKind::Ident(name) => match parse_gpr(&name) {
+                            Some(reg) => SetOption::At(Some(reg)),
+                            None => {
+                                return Err(AsmError::at(line, column, "expected register"));
+                            }
+                        },
+                        _ => return Err(AsmError::at(line, column, "expected register")),
+                    }
+                } else {
+                    SetOption::At(Some(1))
+                }
+            }
+            "push" => SetOption::Push,
+            "pop" => SetOption::Pop,
+            "fp" | "fp32" | "fp64" | "fpxx" if prefix == "module" || word == "fp" => {
+                let mode = if word == "fp" {
+                    if !self.eat_eq() {
+                        // `.module fp=...` and `.set fp=...` both use `=`.
+                        return Err(self.error("expected `=` after `fp`"));
+                    }
+                    let token = self.advance();
+                    match token.kind {
+                        TokenKind::Number(32) => FpMode::Fp32,
+                        TokenKind::Number(64) => FpMode::Fp64,
+                        TokenKind::Ident(name) if name.eq_ignore_ascii_case("xx") => FpMode::Fpxx,
+                        _ => {
+                            return Err(AsmError::at(
+                                token.line,
+                                token.column,
+                                "expected 32, 64 or xx",
+                            ));
+                        }
+                    }
+                } else if word == "fp32" {
+                    FpMode::Fp32
+                } else if word == "fp64" {
+                    FpMode::Fp64
+                } else {
+                    FpMode::Fpxx
+                };
+                SetOption::Fp(mode)
+            }
+            "nomips16" | "nomicromips" | "nodsp" | "nodspr2" | "nodspr3" | "nomsa" | "nomt"
+            | "nomips3d" | "nomxu" | "noginv" | "nocrc" | "novirt" | "noxpa" | "nosmartmips"
+            | "nogp64" | "hardfloat" | "softfloat" | "nooddspreg" | "oddspreg" | "gp32"
+            | "gp64" | "singlefloat" | "doublefloat" => SetOption::Ignored,
+            "mips16" | "micromips" | "dsp" | "dspr2" | "dspr3" | "msa" | "mt" | "mips3d"
+            | "mxu" | "ginv" | "crc" | "virt" | "xpa" | "smartmips" | "eva" | "cnmips" => {
+                return unsupported("(unimplemented ISA extension) option");
+            }
+            other => match MipsArch::parse(other) {
+                Some(arch) => SetOption::Arch(arch),
+                None => return unsupported("`.set` option"),
+            },
+        };
+        self.skip_to_end_of_statement();
+        Ok(Directive::Set(option))
+    }
+    fn parse_optional_fill(&mut self) -> Result<Option<Expr>, AsmError> {
+        if self.eat_comma() {
+            let fill = self.parse_expr()?;
+            // A third argument (maximum padding) is accepted and ignored.
+            if self.eat_comma() {
+                let _ = self.parse_expr()?;
+            }
+            Ok(Some(fill))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn parse_expr_list(&mut self) -> Result<Vec<Expr>, AsmError> {
+        let mut values = Vec::new();
+        loop {
+            values.push(self.parse_expr()?);
+            if !self.eat_comma() {
+                break;
+            }
+        }
+        if values.is_empty() {
+            return Err(self.error("expected expression"));
+        }
+        Ok(values)
+    }
+
+    fn parse_string_list(&mut self) -> Result<Vec<Vec<u8>>, AsmError> {
+        let mut values = Vec::new();
+        loop {
+            let token = self.advance();
+            match token.kind {
+                TokenKind::StringLit(value) => values.push(value),
+                other => {
+                    return Err(AsmError::at(
+                        token.line,
+                        token.column,
+                        format!("expected string literal, got {other:?}"),
+                    ));
+                }
+            }
+            if !self.eat_comma() {
+                break;
+            }
+        }
+        Ok(values)
+    }
+
+    fn parse_instruction(&mut self, mnemonic: String) -> Result<Instruction, AsmError> {
+        self.advance();
+        let mut operands = Vec::new();
+        if !self.at_end_of_statement() {
+            loop {
+                operands.push(self.parse_operand()?);
+                if !self.eat_comma() {
+                    break;
+                }
+            }
+        }
+        Ok(Instruction {
+            mnemonic: mnemonic.to_ascii_lowercase(),
+            operands,
+        })
+    }
+
+    fn parse_operand(&mut self) -> Result<Operand, AsmError> {
+        if let TokenKind::Ident(name) = &self.cur().kind
+            && let Some(operand) = parse_register(name)
+        {
+            self.advance();
+            if let Operand::Gpr(index) = operand
+                && self.is_parenthesized_register()
+            {
+                self.advance();
+                let base = self.parse_register_operand()?;
+                self.expect_rparen()?;
+                return Ok(Operand::Index { index, base });
+            }
+            return Ok(operand);
+        }
+
+        // `(reg)` is a zero-offset memory operand.  A parenthesised
+        // expression such as `(1 + 2)` starts with the same token, so only
+        // take the memory form when the next two tokens are `register )`.
+        if self.is_parenthesized_register() {
+            self.advance(); // (
+            let base = self.parse_register_operand()?;
+            self.expect_rparen()?;
+            return Ok(Operand::Mem {
+                offset: Expr::Const(0),
+                base,
+            });
+        }
+
+        let offset = self.parse_expr()?;
+        if self.eat_lparen() {
+            let base = self.parse_register_operand()?;
+            self.expect_rparen()?;
+            Ok(Operand::Mem { offset, base })
+        } else {
+            Ok(Operand::Expr(offset))
+        }
+    }
+
+    fn parse_register_operand(&mut self) -> Result<u8, AsmError> {
+        let line = self.line();
+        let column = self.column();
+        match self.advance().kind {
+            TokenKind::Ident(name) => parse_gpr(&name).ok_or_else(|| {
+                AsmError::at(line, column, format!("expected register, got `{name}`"))
+            }),
+            other => Err(AsmError::at(
+                line,
+                column,
+                format!("expected register, got {other:?}"),
+            )),
+        }
+    }
+
+    fn is_parenthesized_register(&self) -> bool {
+        if !matches!(self.cur().kind, TokenKind::LParen) {
+            return false;
+        }
+        let Some(Token {
+            kind: TokenKind::Ident(name),
+            ..
+        }) = self.tokens.get(self.pos + 1)
+        else {
+            return false;
+        };
+        parse_gpr(name).is_some()
+            && matches!(
+                self.tokens.get(self.pos + 2).map(|token| &token.kind),
+                Some(TokenKind::RParen)
+            )
+    }
+
+    fn eat_lparen(&mut self) -> bool {
+        self.eat_kind(&TokenKind::LParen)
+    }
+
+    fn expect_rparen(&mut self) -> Result<(), AsmError> {
+        self.expect_kind(&TokenKind::RParen)
+    }
+
+    fn expect_comma(&mut self) -> Result<(), AsmError> {
+        self.expect_kind(&TokenKind::Comma)
+    }
+
+    fn eat_comma(&mut self) -> bool {
+        self.eat_kind(&TokenKind::Comma)
+    }
+
+    fn eat_eq(&mut self) -> bool {
+        self.eat_kind(&TokenKind::Eq)
+    }
+
+    fn eat_kind(&mut self, kind: &TokenKind) -> bool {
+        if std::mem::discriminant(&self.cur().kind) == std::mem::discriminant(kind) {
+            self.advance();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn expect_kind(&mut self, kind: &TokenKind) -> Result<(), AsmError> {
+        if self.eat_kind(kind) {
+            Ok(())
+        } else {
+            Err(self.error(format!("expected {kind:?}, got {:?}", self.cur().kind)))
+        }
+    }
+
+    fn skip_to_end_of_statement(&mut self) {
+        while !self.at_end_of_statement() {
+            self.advance();
+        }
+    }
+
+    fn parse_expr(&mut self) -> Result<Expr, AsmError> {
+        self.parse_logical_or()
+    }
+
+    fn parse_logical_or(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_logical_and()?;
+        while self.cur().kind == TokenKind::LogicalOr {
+            self.advance();
+            let rhs = self.parse_logical_and()?;
+            lhs = Expr::Binary {
+                op: BinaryOp::LogicalOr,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_logical_and(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_relational()?;
+        while self.cur().kind == TokenKind::LogicalAnd {
+            self.advance();
+            let rhs = self.parse_relational()?;
+            lhs = Expr::Binary {
+                op: BinaryOp::LogicalAnd,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    /// `==`, `!=`, `<>`, `<`, `<=`, `>` and `>=` share one precedence level
+    /// and associate left to right, as in LLVM's GNU-style expression parser.
+    fn parse_relational(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_additive()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::EqEq => BinaryOp::Eq,
+                TokenKind::Ne => BinaryOp::Ne,
+                TokenKind::Lt => BinaryOp::Lt,
+                TokenKind::Gt => BinaryOp::Gt,
+                TokenKind::Le => BinaryOp::Le,
+                TokenKind::Ge => BinaryOp::Ge,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_additive()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_additive(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_bitwise()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::Plus => BinaryOp::Add,
+                TokenKind::Minus => BinaryOp::Sub,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_bitwise()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_bitwise(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_mul_shift()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::Amp => BinaryOp::And,
+                TokenKind::Pipe => BinaryOp::Or,
+                TokenKind::Caret => BinaryOp::Xor,
+                // Binary `!` is "or not": `a ! b` is `a | ~b`.
+                TokenKind::Bang => BinaryOp::OrNot,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_mul_shift()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_mul_shift(&mut self) -> Result<Expr, AsmError> {
+        let mut lhs = self.parse_unary()?;
+        loop {
+            let op = match self.cur().kind {
+                TokenKind::Star => BinaryOp::Mul,
+                TokenKind::Slash => BinaryOp::Div,
+                TokenKind::Percent => BinaryOp::Mod,
+                TokenKind::ShiftLeft => BinaryOp::Shl,
+                TokenKind::ShiftRight => BinaryOp::Shr,
+                _ => break,
+            };
+            self.advance();
+            let rhs = self.parse_unary()?;
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_unary(&mut self) -> Result<Expr, AsmError> {
+        self.expression_depth += 1;
+        if self.expression_depth > MAX_EXPRESSION_DEPTH {
+            self.expression_depth -= 1;
+            return Err(self.error(format!(
+                "expression nesting exceeds {MAX_EXPRESSION_DEPTH} levels"
+            )));
+        }
+        let result = self.parse_unary_inner();
+        self.expression_depth -= 1;
+        result
+    }
+
+    fn parse_unary_inner(&mut self) -> Result<Expr, AsmError> {
+        match self.cur().kind {
+            TokenKind::Plus => {
+                self.advance();
+                Ok(Expr::Unary {
+                    op: UnaryOp::Plus,
+                    value: Box::new(self.parse_unary()?),
+                })
+            }
+            TokenKind::Minus => {
+                self.advance();
+                Ok(Expr::Unary {
+                    op: UnaryOp::Neg,
+                    value: Box::new(self.parse_unary()?),
+                })
+            }
+            TokenKind::Tilde => {
+                self.advance();
+                Ok(Expr::Unary {
+                    op: UnaryOp::Not,
+                    value: Box::new(self.parse_unary()?),
+                })
+            }
+            TokenKind::Bang => {
+                self.advance();
+                Ok(Expr::Unary {
+                    op: UnaryOp::LogicalNot,
+                    value: Box::new(self.parse_unary()?),
+                })
+            }
+            _ => self.parse_primary(),
+        }
+    }
+
+    fn parse_primary(&mut self) -> Result<Expr, AsmError> {
+        let token = self.advance();
+        match token.kind {
+            TokenKind::Number(value) => Ok(Expr::Const(value)),
+            TokenKind::Float(bits) => Ok(Expr::Float(bits)),
+            TokenKind::LocalRef { number, forward } => Ok(Expr::Local { number, forward }),
+            TokenKind::Ident(name) if name == "." => Ok(Expr::CurrentLocation),
+            TokenKind::Ident(name) => Ok(Expr::Symbol(name)),
+            TokenKind::LParen => {
+                let value = self.parse_expr()?;
+                self.expect_rparen()?;
+                Ok(value)
+            }
+            TokenKind::Percent => {
+                let line = self.line();
+                let column = self.column();
+                let name = match self.advance().kind {
+                    TokenKind::Ident(name) => name.to_ascii_lowercase(),
+                    other => {
+                        return Err(AsmError::at(
+                            line,
+                            column,
+                            format!("expected relocation name after `%`, got {other:?}"),
+                        ));
+                    }
+                };
+                let kind = match name.as_str() {
+                    "hi" => RelocKind::Hi,
+                    "lo" => RelocKind::Lo,
+                    "higher" => RelocKind::Higher,
+                    "highest" => RelocKind::Highest,
+                    _ => {
+                        return Err(AsmError::at(
+                            line,
+                            column,
+                            format!(
+                                "unsupported relocation operator `%{name}` \
+                                 (PIC, GOT and TLS relocations need a linker)"
+                            ),
+                        ));
+                    }
+                };
+                self.expect_lparen()?;
+                let value = self.parse_expr()?;
+                self.expect_rparen()?;
+                Ok(Expr::Reloc {
+                    kind,
+                    value: Box::new(value),
+                })
+            }
+            other => Err(AsmError::at(
+                token.line,
+                token.column,
+                format!("expected expression, got {other:?}"),
+            )),
+        }
+    }
+
+    fn expect_lparen(&mut self) -> Result<(), AsmError> {
+        self.expect_kind(&TokenKind::LParen)
+    }
+}
+
+/// Map a general register name (`$4`, `$a0`, `$fp`, ...) to its number.
+pub fn parse_gpr(name: &str) -> Option<u8> {
+    let lower = name.strip_prefix('$')?.to_ascii_lowercase();
+    if let Some(first) = lower.chars().next()
+        && first.is_ascii_digit()
+    {
+        let value: u32 = lower.parse().ok()?;
+        return u8::try_from(value).ok().filter(|v| *v < 32);
+    }
+    let reg = match lower.as_str() {
+        "zero" => 0,
+        "at" => 1,
+        "v0" => 2,
+        "v1" => 3,
+        "a0" => 4,
+        "a1" => 5,
+        "a2" => 6,
+        "a3" => 7,
+        "t0" => 8,
+        "t1" => 9,
+        "t2" => 10,
+        "t3" => 11,
+        "t4" => 12,
+        "t5" => 13,
+        "t6" => 14,
+        "t7" => 15,
+        "s0" => 16,
+        "s1" => 17,
+        "s2" => 18,
+        "s3" => 19,
+        "s4" => 20,
+        "s5" => 21,
+        "s6" => 22,
+        "s7" => 23,
+        "t8" => 24,
+        "t9" => 25,
+        "k0" => 26,
+        "k1" => 27,
+        "gp" => 28,
+        "sp" => 29,
+        "fp" | "s8" => 30,
+        "ra" => 31,
+        _ => return None,
+    };
+    Some(reg)
+}
+
+/// Map a register operand name to an operand: GPR, FPR (`$f0`), condition
+/// code (`$fcc0`) or DSP accumulator (`$ac0`).
+pub fn parse_register(name: &str) -> Option<Operand> {
+    if let Some(reg) = parse_gpr(name) {
+        return Some(Operand::Gpr(reg));
+    }
+    let lower = name.strip_prefix('$')?.to_ascii_lowercase();
+    let numbered = |prefix: &str, limit: u32| -> Option<u8> {
+        let digits = lower.strip_prefix(prefix)?;
+        if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        u8::try_from(digits.parse::<u32>().ok().filter(|v| *v < limit)?).ok()
+    };
+    if let Some(n) = numbered("fcc", 8) {
+        return Some(Operand::Fcc(n));
+    }
+    if let Some(n) = numbered("ac", 4) {
+        return Some(Operand::Acc(n));
+    }
+    numbered("f", 32).map(Operand::Fpr)
+}

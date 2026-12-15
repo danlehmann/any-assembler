@@ -1,31 +1,179 @@
-//! MIPS backend.
+//! A self-contained MIPS backend (MIPS32/MIPS64, big and little endian).
 //!
-//! Not implemented yet: [`assemble`] always returns an error.
+//! Covered: the integer instruction set of MIPS I through MIPS V and MIPS32/64
+//! releases 1, 2, 3, 5 and 6 (R6 removes and replaces instructions the way
+//! LLVM does), loads/stores, branches and jumps including branch-likely forms
+//! and R6 compact branches, the COP0 system instructions, the FPU (single,
+//! double, paired-single, `$fcc` condition codes, FR=0/FR=1 register models),
+//! and LLVM's assembler macros (`li`/`dli`, `la`/`dla`, `move`, `neg`, `abs`,
+//! `mul`/`div`/`rem` with trapping checks, `ulw`/`usw`, `sge`/`sgt`/..., `bge`
+//! style branches, symbolic loads/stores, `rol`/`ror`, ...).
+//!
+//! Like LLVM's assembler in `.set reorder` mode (the default) every
+//! branch and jump is followed by a `nop` delay slot; `.set noreorder` turns
+//! that off.  `.set at`/`noat`/`at=$reg`, `.set macro`/`nomacro`,
+//! `.set push`/`pop` and `.set mips32r2`-style ISA switches are honoured.
+//!
+//! Not supported (rejected with an error): microMIPS, MIPS16, DSP, MSA,
+//! MT, virtualization and other vendor extensions, and anything that needs
+//! GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, ...), because the
+//! output is linked bytes rather than an object.
+//!
+//! Known differences from LLVM:
+//!
+//! * Warnings LLVM prints are not produced.
+//! * Linker-resolved fixups are applied directly: a branch or jump whose
+//!   target is out of range or in another 256 MiB region is an error.
+//! * Some inputs LLVM rejects may be accepted, and a few exotic macro forms
+//!   (see the tests for the exact coverage) are rejected.
+
+mod ast;
+mod asm;
+mod insn;
+mod macros;
+mod matcher;
+mod parser;
 
 use crate::target::{Endian, Xlen};
 use crate::{AsmConfig, AsmError, AsmOutput};
 
+pub use ast::FpMode;
+
+/// The MIPS instruction-set revision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MipsArch {
+    Mips1,
+    Mips2,
+    Mips3,
+    Mips4,
+    Mips5,
+    Mips32,
+    Mips32r2,
+    Mips32r3,
+    Mips32r5,
+    Mips32r6,
+    Mips64,
+    Mips64r2,
+    Mips64r3,
+    Mips64r5,
+    Mips64r6,
+}
+
+impl MipsArch {
+    /// Parse an LLVM `-mcpu` style revision name (`mips32r2`, `mips64`, ...)
+    /// or the name of a generic CPU of that revision (`4kc`, `5kc`, ...).
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name.to_ascii_lowercase().as_str() {
+            "mips1" => Self::Mips1,
+            "mips2" => Self::Mips2,
+            "mips3" => Self::Mips3,
+            "mips4" => Self::Mips4,
+            "mips5" => Self::Mips5,
+            "mips32" | "4kc" | "4km" | "4kec" | "24kc" | "24kec" => Self::Mips32,
+            "mips32r2" | "24kc2" | "74kc" | "m4k" => Self::Mips32r2,
+            "mips32r3" => Self::Mips32r3,
+            "mips32r5" | "p5600" => Self::Mips32r5,
+            "mips32r6" => Self::Mips32r6,
+            "mips64" | "5kc" | "20kc" => Self::Mips64,
+            "mips64r2" | "octeon" => Self::Mips64r2,
+            "mips64r3" => Self::Mips64r3,
+            "mips64r5" => Self::Mips64r5,
+            "mips64r6" | "i6400" | "i6500" => Self::Mips64r6,
+            _ => return None,
+        })
+    }
+
+    /// Whether the revision has 64-bit general registers (MIPS III and up).
+    pub fn is_64bit(self) -> bool {
+        matches!(self, Self::Mips3 | Self::Mips4 | Self::Mips5) || self >= Self::Mips64
+    }
+
+    /// MIPS32/MIPS64 (any release).
+    pub fn is_mips32_family(self) -> bool {
+        self >= Self::Mips32
+    }
+
+    /// Release 2 or later (excluding nothing: includes R6).
+    pub fn has_r2(self) -> bool {
+        matches!(
+            self,
+            Self::Mips32r2
+                | Self::Mips32r3
+                | Self::Mips32r5
+                | Self::Mips32r6
+                | Self::Mips64r2
+                | Self::Mips64r3
+                | Self::Mips64r5
+                | Self::Mips64r6
+        )
+    }
+
+    pub fn is_r6(self) -> bool {
+        matches!(self, Self::Mips32r6 | Self::Mips64r6)
+    }
+
+    /// Default floating-point register model: 32 bit registers in pairs,
+    /// except 64-bit revisions and R6, which have 64-bit registers.
+    fn default_fp(self) -> FpMode {
+        if self.is_64bit() || self.is_r6() {
+            FpMode::Fp64
+        } else {
+            FpMode::Fp32
+        }
+    }
+}
+
 /// MIPS target details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MipsTarget {
+    /// Address width: `X32` is the O32 ABI, `X64` is N64.
     pub xlen: Xlen,
     pub endian: Endian,
+    /// Instruction-set revision.
+    pub arch: MipsArch,
+    /// Floating-point register model.
+    pub fp: FpMode,
+}
+
+impl Default for MipsTarget {
+    fn default() -> Self {
+        Self::new(Xlen::X32, Endian::Big)
+    }
 }
 
 impl MipsTarget {
+    /// A target with LLVM's driver defaults: MIPS32 release 2 for 32-bit
+    /// and MIPS64 release 2 for 64-bit.
+    pub fn new(xlen: Xlen, endian: Endian) -> Self {
+        let arch = match xlen {
+            Xlen::X32 => MipsArch::Mips32r2,
+            Xlen::X64 => MipsArch::Mips64r2,
+        };
+        Self::with_arch(xlen, endian, arch)
+    }
+
+    /// A target with an explicit revision.
+    pub fn with_arch(xlen: Xlen, endian: Endian, arch: MipsArch) -> Self {
+        Self {
+            xlen,
+            endian,
+            arch,
+            fp: arch.default_fp(),
+        }
+    }
+
     /// Build a target from the command-line options: `target` is the
-    /// `--target` name (`mips`, `mipsel`, `mips64` or `mips64el`), the
-    /// others are `--march`, `--cpu` and `--extensions` when given.
+    /// `--target` name (`mips`, `mipsel`, `mips64` or `mips64el`); `--march` and
+    /// `--cpu` name the revision (`mips32r2`, `mips64r6`, ...).
     pub fn from_cli(
         target: &str,
         march: Option<&str>,
         cpu: Option<&str>,
         extensions: Option<&str>,
     ) -> Result<Self, String> {
-        if march.is_some() || cpu.is_some() || extensions.is_some() {
-            return Err(format!(
-                "--march, --cpu and --extensions are not supported for `{target}` yet"
-            ));
+        if extensions.is_some() {
+            return Err(format!("--extensions is not supported for `{target}`"));
         }
         let (xlen, endian) = match target {
             "mips" => (Xlen::X32, Endian::Big),
@@ -34,15 +182,35 @@ impl MipsTarget {
             "mips64el" => (Xlen::X64, Endian::Little),
             _ => return Err(format!("unknown MIPS target `{target}`")),
         };
-        Ok(Self { xlen, endian })
+        let name = match (march, cpu) {
+            (Some(a), Some(b)) if a != b => {
+                return Err("--march and --cpu name different MIPS revisions".to_string());
+            }
+            (Some(name), _) | (None, Some(name)) => Some(name),
+            (None, None) => None,
+        };
+        let Some(name) = name else {
+            return Ok(Self::new(xlen, endian));
+        };
+        let arch = MipsArch::parse(name).ok_or_else(|| {
+            format!("unknown MIPS revision `{name}` (expected mips1..mips5, mips32[rN], mips64[rN])")
+        })?;
+        let target = Self::with_arch(xlen, endian, arch);
+        target.validate()?;
+        Ok(target)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.xlen == Xlen::X64 && !self.arch.is_64bit() {
+            return Err("the 64-bit (N64) ABI needs a 64-bit revision such as mips64r2".to_string());
+        }
+        Ok(())
     }
 }
 
 /// Assemble MIPS source code.
-pub fn assemble(
-    _code: &str,
-    _target: MipsTarget,
-    _config: &AsmConfig,
-) -> Result<AsmOutput, AsmError> {
-    Err(AsmError::new(0, "the MIPS backend is not implemented yet"))
+pub fn assemble(code: &str, target: MipsTarget, config: &AsmConfig) -> Result<AsmOutput, AsmError> {
+    target.validate().map_err(|message| AsmError::new(0, message))?;
+    let statements = parser::parse(code)?;
+    asm::assemble(&statements, target, config)
 }
