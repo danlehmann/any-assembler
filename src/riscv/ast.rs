@@ -187,3 +187,17 @@ pub struct Statement {
     /// 1-based source column of the statement, when known.
     pub column: usize,
 }
+
+impl std::fmt::Display for Operand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Reg(reg) => write!(f, "integer register x{}", reg.0),
+            Self::FpReg(reg) => write!(f, "floating-point register f{}", reg.0),
+            Self::VReg(reg) => write!(f, "vector register v{}", reg.0),
+            Self::VMask => write!(f, "the mask operand `v0.t`"),
+            Self::Real(_) => write!(f, "a floating-point constant"),
+            Self::Expr(_) => write!(f, "an expression"),
+            Self::Mem { .. } => write!(f, "a memory operand"),
+        }
+    }
+}

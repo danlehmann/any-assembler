@@ -1329,3 +1329,126 @@ fn directives_and_labels_with_vectors() {
 fn cfg_c() -> Cfg {
     cfg("rv64ivc", true, "+v,+c")
 }
+
+#[test]
+fn vtype_without_element_width_and_symbols() {
+    let cfg = RV64_V;
+    let mut sources: Vec<String> = [
+        "vsetvli a0, a1, ta",
+        "vsetvli a0, a1, m2",
+        "vsetvli a0, a1, ta, ma",
+        "vsetvli a0, a1, mf8, mu",
+        "vsetvli a0, a1, mu",
+        "vsetvli a0, a1, ma",
+        "vsetivli a0, 3, m8",
+        "vsetivli a0, 1, ta, ma",
+        "vsetvli a0, a1, e8, m1, ta, ma,",
+        "vsetvli a0, a1, e8,",
+        "vsetvli a0, a1, ta,",
+        "vsetivli a0, 3, e8, m1,",
+        "vsetvli a0, a1, 3,",
+        "vsetvl a0, a1, a2,",
+        "vadd.vv v1, v2, v3,",
+        "vsetvli a0, a1, m1, e8",
+        "vsetvli a0, a1, ta, m1",
+        "vsetvli a0, a1, ma, ta",
+        "vsetvli a0, a1, e8, e8",
+        "vsetvli a0, a1, m1, m2",
+        "vsetvli a0, a1, ta, tu",
+        "vsetvli a0, a1, ta, ma, ma",
+        "vsetvli a0, a1, e8,, m1",
+        "vsetvli a0, a1, e128, m1",
+        // A symbol with a vtype name is still a vtype name.
+        ".equ m2, 0\nvsetvli a0, a1, m2",
+        ".equ ma, 4\nvsetivli a0, 1, ma",
+        ".equ ta, 3\nvsetvli a0, a1, ta",
+        ".equ e8, 3\nvsetvli a0, a1, e8",
+        ".equ foo, 0xd0\nvsetvli a0, a1, foo",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    sources.push("vle8.v v1, 0x0(a0)\nvle8.v v1, 00(a0)".to_string());
+    for source in &sources {
+        check_acceptance(&cfg, source);
+    }
+}
+
+#[test]
+fn memory_offset_must_be_a_literal_zero() {
+    let cfg = RV64_V;
+    for source in [
+        "vle8.v v1, -0(a0)",
+        "vle8.v v1, +0(a0)",
+        "vle8.v v1, 1-1(a0)",
+        ".equ Z, 0\nvle8.v v1, Z(a0)",
+        "vse8.v v1, 0(a0)",
+        "vle8.v v1, 4(a0)",
+    ] {
+        check_acceptance(&cfg, source);
+    }
+}
+
+#[test]
+fn option_arch_cannot_disable_vector_dependencies() {
+    let cfg = cfg(
+        "rv64gv_zvfh_zvfbfwma_zvbb_zvbc_zvknhb",
+        true,
+        "+m,+a,+f,+d,+v,+zvfh,+zvfbfwma,+zvbb,+zvbc,+zvknhb",
+    );
+    let mut sources = Vec::new();
+    for ext in [
+        "zve32x", "zve64d", "zve32f", "zve64f", "zve64x", "d", "f", "zvfhmin", "zvfbfmin",
+        "zvl128b", "zvl64b", "zvl32b", "zvkb", "zfhmin", "zfbfmin", "zvbb", "zvbc", "zvfh", "v",
+        "zvknhb",
+    ] {
+        sources.push(format!(".option arch, -{ext}\nvadd.vv v1, v2, v3\n"));
+        sources.push(format!(
+            ".option push\n.option arch, -{ext}\n.option pop\nvfadd.vv v1, v2, v3\n"
+        ));
+    }
+    sources.push(".option arch, -zve32x, -zve32f, -zve64x, -zve64f, -zve64d, -v\nnop\n".into());
+    check_acceptance_all(&cfg, &sources);
+}
+
+#[test]
+fn symbols_named_like_registers() {
+    let rv64gc = cfg("rv64gc", true, "+m,+a,+f,+d,+c");
+    let rv64gcv = cfg("rv64gcv", true, "+m,+a,+f,+d,+c,+v");
+    let sources = [
+        "j v1\nv1: nop",
+        "jal v3\nv3: nop",
+        "call v4\nv4: nop",
+        ".equ v5, 4\ncsrr a0, v5",
+        ".equ v0.t, 1\naddi a0, a0, v0.t",
+        "j v31\nv31: nop",
+        "j ft1\nft1: nop",
+        "jal f3\nf3: nop",
+        ".equ fa0, 4\ncsrr a0, fa0",
+    ];
+    for source in sources {
+        check_acceptance(&rv64gc, source);
+        check_acceptance(&rv64gcv, source);
+    }
+    // Registers where a vector or floating-point instruction wants one.
+    check_acceptance(&rv64gcv, "vadd.vv v1, v2, v3");
+    check_acceptance(&rv64gcv, "fadd.s ft1, ft2, ft3");
+    check_acceptance(&rv64gcv, "c.fldsp ft1, 8(sp)");
+    // Errors never show internal representations.
+    for (source, march) in [
+        ("addi v1, a0, 1", "rv64gcv"),
+        ("vsetvli a0, v1, e8", "rv64gcv"),
+        ("vadd.vv v1, v2, a0", "rv64gcv"),
+        ("vadd.vv v1, v2, ft1", "rv64gcv"),
+        ("jalr v1", "rv64gcv"),
+        ("add a0, ft1, a2", "rv64gcv"),
+        ("fadd.s a0, a1, a2", "rv64gcv"),
+    ] {
+        if let Err(error) = ours(source, march) {
+            assert!(
+                !error.contains("Reg(") && !error.contains("VMask") && !error.contains("Expr("),
+                "{source}: {error}"
+            );
+        }
+    }
+}

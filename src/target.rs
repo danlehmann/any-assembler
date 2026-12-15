@@ -392,6 +392,114 @@ impl Extensions {
             (Extensions::ZCF, Extensions::ZCA, "zcf", "zca"),
             (Extensions::F, Extensions::ZICSR, "f", "zicsr"),
         ];
+        // Vector extensions, with LLVM's wording.
+        const VECTOR: &[(Extensions, Extensions, &str, &str)] = &[
+            (Extensions::V, Extensions::ZVE64D, "v", "zve64d"),
+            (Extensions::V, Extensions::ZVL128B, "v", "zvl128b"),
+            (Extensions::ZVE64D, Extensions::ZVE64F, "zve64d", "zve64f"),
+            (Extensions::ZVE64D, Extensions::D, "zve64d", "d"),
+            (Extensions::ZVE64F, Extensions::ZVE64X, "zve64f", "zve64x"),
+            (Extensions::ZVE64F, Extensions::ZVE32F, "zve64f", "zve32f"),
+            (Extensions::ZVE32F, Extensions::ZVE32X, "zve32f", "zve32x"),
+            (Extensions::ZVE32F, Extensions::F, "zve32f", "f"),
+            (Extensions::ZVE64X, Extensions::ZVE32X, "zve64x", "zve32x"),
+            (Extensions::ZVE64X, Extensions::ZVL64B, "zve64x", "zvl64b"),
+            (Extensions::ZVE32X, Extensions::ZVL32B, "zve32x", "zvl32b"),
+            (Extensions::ZVFH, Extensions::ZVFHMIN, "zvfh", "zvfhmin"),
+            (Extensions::ZVFH, Extensions::ZFHMIN, "zvfh", "zfhmin"),
+            (Extensions::ZVFHMIN, Extensions::ZVE32F, "zvfhmin", "zve32f"),
+            (
+                Extensions::ZVFBFMIN,
+                Extensions::ZVE32F,
+                "zvfbfmin",
+                "zve32f",
+            ),
+            (
+                Extensions::ZVFBFWMA,
+                Extensions::ZVFBFMIN,
+                "zvfbfwma",
+                "zvfbfmin",
+            ),
+            (
+                Extensions::ZVFBFWMA,
+                Extensions::ZFBFMIN,
+                "zvfbfwma",
+                "zfbfmin",
+            ),
+            (Extensions::ZVBB, Extensions::ZVKB, "zvbb", "zvkb"),
+            (Extensions::ZVBC, Extensions::ZVE64X, "zvbc", "zve64x"),
+            (Extensions::ZVKNHB, Extensions::ZVE64X, "zvknhb", "zve64x"),
+            (Extensions::ZVKB, Extensions::ZVE32X, "zvkb", "zve32x"),
+            (Extensions::ZVKG, Extensions::ZVE32X, "zvkg", "zve32x"),
+            (Extensions::ZVKNED, Extensions::ZVE32X, "zvkned", "zve32x"),
+            (Extensions::ZVKNHA, Extensions::ZVE32X, "zvknha", "zve32x"),
+            (Extensions::ZVKSED, Extensions::ZVE32X, "zvksed", "zve32x"),
+            (Extensions::ZVKSH, Extensions::ZVE32X, "zvksh", "zve32x"),
+            (Extensions::ZVL64B, Extensions::ZVL32B, "zvl64b", "zvl32b"),
+            (Extensions::ZVL128B, Extensions::ZVL64B, "zvl128b", "zvl64b"),
+            (
+                Extensions::ZVL256B,
+                Extensions::ZVL128B,
+                "zvl256b",
+                "zvl128b",
+            ),
+            (
+                Extensions::ZVL512B,
+                Extensions::ZVL256B,
+                "zvl512b",
+                "zvl256b",
+            ),
+            (
+                Extensions::ZVL1024B,
+                Extensions::ZVL512B,
+                "zvl1024b",
+                "zvl512b",
+            ),
+            (
+                Extensions::ZVL2048B,
+                Extensions::ZVL1024B,
+                "zvl2048b",
+                "zvl1024b",
+            ),
+            (
+                Extensions::ZVL4096B,
+                Extensions::ZVL2048B,
+                "zvl4096b",
+                "zvl2048b",
+            ),
+            (
+                Extensions::ZVL8192B,
+                Extensions::ZVL4096B,
+                "zvl8192b",
+                "zvl4096b",
+            ),
+            (
+                Extensions::ZVL16384B,
+                Extensions::ZVL8192B,
+                "zvl16384b",
+                "zvl8192b",
+            ),
+            (
+                Extensions::ZVL32768B,
+                Extensions::ZVL16384B,
+                "zvl32768b",
+                "zvl16384b",
+            ),
+            (
+                Extensions::ZVL65536B,
+                Extensions::ZVL32768B,
+                "zvl65536b",
+                "zvl32768b",
+            ),
+        ];
+        for &(extension, required, name, required_name) in VECTOR {
+            if self.contains(extension) && !self.contains(required) {
+                return Some(format!(
+                    "can't disable {required_name} extension; {name} extension requires \
+                     {required_name} extension"
+                ));
+            }
+        }
         for (extension, required, name, required_name) in REQUIRES {
             if self.contains(extension) && !self.contains(required) {
                 return Some(format!("'{name}' requires '{required_name}'"));

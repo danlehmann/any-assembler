@@ -149,7 +149,7 @@ impl Encoder<'_> {
                 "operand {position} of `{name}` must be an integer register (Zfinx)"
             ))),
             (_, other) => Err(self.err(format!(
-                "operand {position} of `{name}` must be a register, got {other:?}"
+                "operand {position} of `{name}` must be a register, got {other}"
             ))),
         }
     }

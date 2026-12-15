@@ -73,6 +73,8 @@ pub fn parse(source: &str) -> Result<Vec<Statement>, AsmError> {
         tokens,
         pos: 0,
         expression_depth: 0,
+        vector_operands: false,
+        fp_operands: false,
     }
     .parse_program()
 }
@@ -660,6 +662,12 @@ struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     expression_depth: usize,
+    /// Whether `v0`..`v31` and `v0.t` are registers (vector instructions)
+    /// rather than symbols.
+    vector_operands: bool,
+    /// Whether `f0`.. and `ft0`.. are registers (floating-point and vector
+    /// instructions) rather than symbols.
+    fp_operands: bool,
 }
 
 const MAX_EXPRESSION_DEPTH: usize = 128;
@@ -1060,6 +1068,10 @@ impl Parser {
 
     fn parse_instruction(&mut self, mnemonic: String) -> Result<Instruction, AsmError> {
         self.advance();
+        let mnemonic = mnemonic.to_ascii_lowercase();
+        self.vector_operands = super::vector::is_vector_mnemonic(&mnemonic);
+        self.fp_operands =
+            self.vector_operands || mnemonic.starts_with('f') || mnemonic.starts_with("c.f");
         let mut operands = Vec::new();
         if !self.at_end_of_statement() {
             loop {
@@ -1067,12 +1079,19 @@ impl Parser {
                 if !self.eat_comma() {
                     break;
                 }
+                // LLVM accepts a trailing comma after a `vtype` name.
+                if matches!(mnemonic.as_str(), "vsetvli" | "vsetivli")
+                    && self.at_end_of_statement()
+                    && self.pos > 0
+                    && matches!(self.tokens[self.pos - 2].kind, TokenKind::Ident(_))
+                {
+                    break;
+                }
             }
         }
-        Ok(Instruction {
-            mnemonic: mnemonic.to_ascii_lowercase(),
-            operands,
-        })
+        self.vector_operands = false;
+        self.fp_operands = false;
+        Ok(Instruction { mnemonic, operands })
     }
 
     fn parse_operand(&mut self) -> Result<Operand, AsmError> {
@@ -1084,12 +1103,15 @@ impl Parser {
             return Ok(Operand::Reg(reg));
         }
         if let TokenKind::Ident(name) = &self.cur().kind
+            && self.fp_operands
             && let Some(reg) = parse_fp_register(name)
         {
             self.advance();
             return Ok(Operand::FpReg(Reg(reg)));
         }
-        if let TokenKind::Ident(name) = &self.cur().kind {
+        if self.vector_operands
+            && let TokenKind::Ident(name) = &self.cur().kind
+        {
             if is_mask_operand(name) {
                 self.advance();
                 return Ok(Operand::VMask);

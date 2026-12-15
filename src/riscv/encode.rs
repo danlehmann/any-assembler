@@ -3162,9 +3162,9 @@ impl Encoder<'_> {
                         };
                         enc_i(0x73, funct3, 0, zimm, csr)
                     }
-                    other => {
+                    _ => {
                         return Err(self.err(format!(
-                            "operand 2 of `{}` must be a register or immediate, got {other:?}",
+                            "operand 2 of `{}` must be a register or immediate",
                             instruction.mnemonic
                         )));
                     }
@@ -3927,7 +3927,7 @@ impl Encoder<'_> {
                     Ok(enc_i(0x67, 0, 1, base.0, immediate))
                 }
                 other => Err(self.err(format!(
-                    "operand 1 of `jalr` must be a register or `(base)`, got {other:?}"
+                    "operand 1 of `jalr` must be a register or `(base)`, got {other}"
                 ))),
             },
             2 => {
@@ -3944,7 +3944,7 @@ impl Encoder<'_> {
                         Ok(enc_i(0x67, 0, 1, rd, immediate))
                     }
                     other => Err(self.err(format!(
-                        "operand 2 of `jalr` must be a register or memory operand, got {other:?}"
+                        "operand 2 of `jalr` must be a register or memory operand, got {other}"
                     ))),
                 }
             }
@@ -4122,7 +4122,7 @@ impl Encoder<'_> {
         match instruction.operands.get(index) {
             Some(Operand::Reg(reg)) => Ok(reg.0),
             Some(other) => Err(self.err(format!(
-                "operand {} of `{}` must be a register, got {other:?}",
+                "operand {} of `{}` must be a register, got {other}",
                 index + 1,
                 instruction.mnemonic
             ))),
@@ -4142,7 +4142,7 @@ impl Encoder<'_> {
         match instruction.operands.get(index) {
             Some(Operand::Expr(expr)) => Ok(expr),
             Some(other) => Err(self.err(format!(
-                "operand {} of `{}` must be an expression, got {other:?}",
+                "operand {} of `{}` must be an expression, got {other}",
                 index + 1,
                 instruction.mnemonic
             ))),
@@ -4162,7 +4162,7 @@ impl Encoder<'_> {
         match instruction.operands.get(index) {
             Some(Operand::Mem { base, offset }) => Ok((offset, base.0)),
             Some(other) => Err(self.err(format!(
-                "operand {} of `{}` must be a memory operand, got {other:?}",
+                "operand {} of `{}` must be a memory operand, got {other}",
                 index + 1,
                 instruction.mnemonic
             ))),
@@ -4196,7 +4196,7 @@ impl Encoder<'_> {
             Some(Operand::Expr(expr)) => expr,
             Some(other) => {
                 return Err(self.err(format!(
-                    "operand {} of `{}` must be a CSR name or number, got {other:?}",
+                    "operand {} of `{}` must be a CSR name or number, got {other}",
                     index + 1,
                     instruction.mnemonic
                 )));
@@ -4235,7 +4235,7 @@ impl Encoder<'_> {
             Some(Operand::Reg(reg)) => reg.0 as i128,
             Some(other) => {
                 return Err(self.err(format!(
-                    "operand {} of `{}` must be a 5-bit immediate, got {other:?}",
+                    "operand {} of `{}` must be a 5-bit immediate, got {other}",
                     index + 1,
                     instruction.mnemonic
                 )));
@@ -4293,7 +4293,7 @@ fn reg_from_operand(operand: &Operand, line: usize, column: usize) -> Result<u8,
         other => Err(AsmError::at(
             line,
             column,
-            format!("expected a register operand, got {other:?}"),
+            format!("expected a register operand, got {other}"),
         )),
     }
 }
@@ -4304,7 +4304,7 @@ fn expect_expr(operand: &Operand, line: usize, column: usize) -> Result<&Expr, A
         other => Err(AsmError::at(
             line,
             column,
-            format!("expected an expression operand, got {other:?}"),
+            format!("expected an expression operand, got {other}"),
         )),
     }
 }

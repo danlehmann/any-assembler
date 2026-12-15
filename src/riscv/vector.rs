@@ -1069,19 +1069,26 @@ pub fn is_mask_operand(name: &str) -> bool {
 /// The pieces of a `vtype` operand written as names (`e8, m1, ta, ma`).
 ///
 /// Returns the 11-bit `vtype` value, or `None` if the names are not a valid
-/// `vtype` in LLVM's order: element width, then an optional register group
+/// `vtype` in LLVM's order: an optional element width (e8 by default), then an optional register group
 /// multiplier, then an optional tail policy, then an optional mask policy.
 pub fn parse_vtype(names: &[&str]) -> Option<u32> {
-    let (first, mut rest) = names.split_first()?;
-    let (sew, alt) = match *first {
-        "e8" => (0, false),
-        "e16" => (1, false),
-        "e32" => (2, false),
-        "e64" => (3, false),
-        "e8alt" => (0, true),
-        "e16alt" => (1, true),
-        _ => return None,
+    let mut rest = names;
+    let (sew, alt) = match rest.first().copied() {
+        Some("e8") => (0, false),
+        Some("e16") => (1, false),
+        Some("e32") => (2, false),
+        Some("e64") => (3, false),
+        Some("e8alt") => (0, true),
+        Some("e16alt") => (1, true),
+        // The element width defaults to e8.
+        _ => (0, false),
     };
+    if matches!(
+        rest.first().copied(),
+        Some("e8" | "e16" | "e32" | "e64" | "e8alt" | "e16alt")
+    ) {
+        rest = &rest[1..];
+    }
     let mut vtype = (sew << 3) | (u32::from(alt) << 8);
     let lmul = |name: &str| match name {
         "m1" => Some(0),

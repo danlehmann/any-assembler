@@ -222,7 +222,7 @@ impl Encoder<'_> {
                             self.err(format!("operand {} of `{name}` must be `(rs1)`", index + 1))
                         );
                     };
-                    if self.eval(offset, self.pc)? != 0 {
+                    if !matches!(offset, Expr::Const(0)) {
                         return Err(self.err("optional integer offset must be 0"));
                     }
                     word |= u32::from(base.0) << 15;
