@@ -582,6 +582,9 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
         return Err(AsmError::new(0, "layout did not converge"));
     }
     for (si, sec) in sections.iter().enumerate() {
+        check_dynamic_sizes(sec, si, &syms, &bases)?;
+    }
+    for (si, sec) in sections.iter().enumerate() {
         let data = emit_section(sec, si, &syms, &bases, features)?;
         outputs.push(data);
     }
@@ -1070,6 +1073,50 @@ fn layout_pass(
         sec.size = off;
     }
     Ok(if relax { decided } else { changed })
+}
+
+/// Error out when a `.skip`/`.fill` whose size depends on labels would not
+/// have the size the final layout gave it (the labels would then disagree with
+/// the emitted bytes).
+fn check_dynamic_sizes(sec: &SectionData, si: usize, syms: &Symbols, bases: &[u64]) -> Result<()> {
+    let env = LayoutEnv {
+        syms,
+        bases,
+        strict: true,
+        seq: Cell::new(0),
+        section: Cell::new(si),
+        addr: Cell::new(0),
+        nodelta: Cell::new(false),
+    };
+    for item in &sec.items {
+        let ItemKind::Dir(d) = &item.kind else {
+            continue;
+        };
+        env.seq.set(item.seq);
+        env.addr.set(bases[si].wrapping_add(item.offset));
+        let now = match d {
+            Directive::Space { size, .. } if size.constant().is_none() => {
+                const_u(size, &env, ".space size", item.line, item.col)?
+            }
+            Directive::Fill { count, size, .. } if count.constant().is_none() => {
+                let n = const_u(count, &env, ".fill count", item.line, item.col)?;
+                let s = match size {
+                    Some(s) => const_u(s, &env, ".fill size", item.line, item.col)?,
+                    None => 1,
+                };
+                n.saturating_mul(s)
+            }
+            _ => continue,
+        };
+        if now != item.size as i128 {
+            return Err(AsmError::at(
+                item.line,
+                item.col,
+                "the size of this directive depends on its own position",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn emit_section(

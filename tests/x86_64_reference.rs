@@ -1405,8 +1405,10 @@ fn relaxation_matches_llvm_on_aligned_programs() {
     check(
         "1:\n.skip 30\npushq %rbp\nnop\nmovq (%rsp), %rax\n.skip 90\ncall L2\ncmpb $(L1-L0), %al\njl L3\nL0:\n.skip 90\nret\nmovl $1, %eax\naddq $(L1-L0), %rax\nnop\ncall L1\ncall 1f\n.p2align 5\n2:\n2:\nmovl $1, %eax\nret\nje L9\n1:\nL1:\njmp L6\njmp L3\n.long L1-L0\n.p2align 4\nL2:\nL3:\nL4:\nL5:\nL6:\nL7:\nL8:\nL9:\n1:\n2:\nnop\n",
     );
-    check(
+    check_unsupported(
         "1:\n.p2align 4,,3\njg L10\n.balign 16,,7\nL0:\n.balign 8\ncall L9\nL1:\n.p2align 4,,3\nja L7\njbe L7\njrcxz L10\nL2:\n.p2align 5\njmp L3\npushq %rbp\nnop\n.skip 30\ncall L8\naddq %rax, %rbx\nja L8\nnop\naddq %rax, %rbx\n.fill (L2-L3)/64+2\njg L5\nja L2\nL3:\n.p2align 5\naddq %rax, %rbx\nnop\nnop\njne L7\nloop L4\nL4:\nL5:\nL6:\nL7:\nL8:\nL9:\nL10:\nL11:\n1:\n2:\nnop\n",
+        "depends on its own position",
+        None,
     );
     check(".skip 200\nL1:\n.skip (L2-L1)/32\nnop\nL2:\nnop\n");
     check(".skip 20\nL1:\n.skip (L2-L1)/2\nnop\nL2:\nnop\n");
@@ -1435,5 +1437,56 @@ fn string_compare_instructions_take_size_suffixes() {
         "pcmpestril $0x80, %xmm0, %xmm0\npcmpestriq $0x80, %xmm0, %xmm0\npcmpestrmq $0x80, (%rax), %xmm0\nvpcmpestriq $0x80, %xmm0, %xmm0\n",
         Some(ALL_FEATURES),
         0,
+    );
+}
+
+#[test]
+fn string_operands_need_matching_index_registers() {
+    for src in [
+        "movsb (%rsi), %es:(%edi)\n",
+        "movsb (%esi), %es:(%rdi)\n",
+        "cmpsb %es:(%edi), (%rsi)\n",
+        "lodsb 0\n",
+        "lodsb sym\nsym:\n",
+        "stosb sym\nsym:\n",
+        "outsb sym,%dx\nsym:\n",
+        "movsb sym,(%rdi)\nsym:\n",
+        ".intel_syntax noprefix\nmovs byte ptr es:[edi], byte ptr [rsi]\n",
+    ] {
+        check_error(src, "");
+    }
+    check(
+        "movsb (%rsi), %es:(%rdi)\nmovsb (%esi), %es:(%edi)\nlodsb %fs:(%esi)\nlodsb (%rax)\nxlat 0\nxlat %fs:(%ebx)\n",
+    );
+}
+
+#[test]
+fn doubled_suffixes_and_riz_scale() {
+    for src in [
+        "crc32bl %al,%eax\n",
+        "crc32bq %al,%rax\n",
+        "movsll\n",
+        "movsww\n",
+        "lodsbb\n",
+        "scasqq\n",
+        "stosbb\n",
+        "cwdw\n",
+        "cmpsdl\n",
+        "invpcidq (%rax),%rax\n",
+        "rdpidq %rax\n",
+    ] {
+        check_error(src, "");
+    }
+    check(
+        "movl 8(,%riz,2), %eax\nmovl 8(,%eiz,4), %eax\nmovl 8(,%riz), %eax\nmovl (%rax,%riz,2), %eax\n",
+    );
+}
+
+#[test]
+fn label_dependent_sizes_must_be_self_consistent() {
+    check_unsupported(
+        "start:\njmp end\n.skip 100\n.fill 128-(end-start), 1, 0x90\nend:\nret\n.quad end\n",
+        "depends on its own position",
+        None,
     );
 }

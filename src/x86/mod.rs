@@ -55,6 +55,12 @@
 //!   random programs; sizes that depend on later labels (`.fill (L2-L1)/64`) are
 //!   evaluated against the layout so far and kept, as LLVM does.  Exotic
 //!   programs may still relax differently.
+//! * A `.skip`/`.fill` whose size depends on labels must give the same size
+//!   against the final layout, or assembly fails (LLVM silently emits bytes
+//!   that disagree with its labels).  Where both tools settle consistently but on
+//!   different sizes (self-referential `.fill (L2-L1)/64`), results may differ.
+//! * A label difference that does not fit a one-byte field (`cmpb $(L0-L5),%al`)
+//!   is an error here; LLVM truncates it silently.
 //! * Expressions are limited to 200 nesting levels and 5000 operators.
 
 mod ast;

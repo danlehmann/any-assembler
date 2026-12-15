@@ -227,7 +227,15 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
             _ => false,
         },
         // LLVM does not check the registers of string operands.
-        K::Xs(b) | K::Yd(b) => mem.is_some_and(|m| mem_size_ok(m, b)),
+        K::Xs(b) | K::Yd(b) => mem.is_some_and(|m| {
+            mem_size_ok(m, b)
+                && m.base.is_some_and(|r| {
+                    matches!(
+                        r.class,
+                        RegClass::G64 | RegClass::G32 | RegClass::Rip | RegClass::Eip
+                    )
+                })
+        }),
         K::Xl => mem.is_some(),
         K::Mo(b) => mem.is_some_and(|m| is_absolute(m) && mem_size_ok(m, b)),
         K::Vsib(c) => mem.is_some_and(|m| m.index.is_some_and(|i| i.class == vclass(c))),
@@ -272,6 +280,20 @@ fn suffix_fits(f: &Form, size: u16) -> bool {
 /// `lretq`): all its forms have the size its last letter names, so a further
 /// suffix is invalid.
 fn is_sized_alias(base: &str) -> bool {
+    // Never suffixable (a suffix would double one already spelled, or the
+    // mnemonic has no operand size).
+    if matches!(base, "cwd" | "cmpsd" | "invpcid" | "rdpid") {
+        return true;
+    }
+    if let Some(stem) = base.strip_suffix(['b', 'w', 'l', 'q'])
+        && !stem.is_empty()
+        && matches!(
+            stem,
+            "crc32" | "movs" | "lods" | "stos" | "scas" | "cmps" | "ins" | "outs"
+        )
+    {
+        return true;
+    }
     let size = match base.as_bytes().last() {
         Some(b'b') => 8,
         Some(b'w') => 16,
@@ -536,6 +558,24 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 && !suffix_fits(f, *s)
             {
                 continue;
+            }
+            // Both string operands must use the same index register width.
+            {
+                let mut widths = f
+                    .ops
+                    .iter()
+                    .zip(&opnds)
+                    .filter(|(k, _)| matches!(k, K::Xs(_) | K::Yd(_)))
+                    .filter_map(|(_, o)| {
+                        mem_of(o)
+                            .and_then(|m| m.base)
+                            .map(|r| r.class == RegClass::G32 || r.class == RegClass::Eip)
+                    });
+                if let Some(first) = widths.next()
+                    && widths.any(|w| w != first)
+                {
+                    continue;
+                }
             }
             // String operands paired with the accumulator must use %rsi/%rdi.
             if f.ops.iter().any(|k| matches!(k, K::Acc(_)))
@@ -816,7 +856,11 @@ impl<'a> Emitter<'a> {
             (None, None) => {
                 e.modrm_mod = 0;
                 e.modrm_rm = 4;
-                e.sib = Some(0x25);
+                e.sib = Some(if force_sib {
+                    (scale_bits << 6) | 0x25
+                } else {
+                    0x25
+                });
                 e.disp = Some((4, value, false, true, !sym_disp));
             }
             (None, Some(i)) => {
@@ -901,7 +945,7 @@ impl<'a> Emitter<'a> {
                         string_a32 = [m.base, m.index]
                             .into_iter()
                             .flatten()
-                            .any(|r| r.class == RegClass::G32);
+                            .any(|r| matches!(r.class, RegClass::G32 | RegClass::Eip));
                     }
                 }
             }
