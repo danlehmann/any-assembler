@@ -632,7 +632,9 @@ fn adr(a: &Args, page: bool) -> R {
     let e = a.expr(1)?;
     let val = a.val(1)?;
     if let Some(r) = &val.reloc {
-        return Err(format!("unsupported relocation specifier `:{r}:` in adr/adrp"));
+        return Err(format!(
+            "unsupported relocation specifier `:{r}:` in adr/adrp"
+        ));
     }
     let imm: i128;
     if page {

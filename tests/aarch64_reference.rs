@@ -80,13 +80,55 @@ fn check_error(source: &str, mattr: Option<&str>, needle: &str) {
     }
 }
 
-fn corpus(ok: &str, err: &str, mattr: Option<&'static str>) {
-    check(ok, mattr);
-    for line in err.lines().filter(|l| !l.trim().is_empty()) {
+/// Lines (1-based, within `source`) that LLVM's assembler rejects; panics if
+/// `llc` fails for another reason.
+fn llc_rejected_lines(source: &str, mattr: Option<&'static str>) -> Vec<usize> {
+    let src = remap_text_section(source);
+    let target = llc_target(mattr);
+    let result = std::panic::catch_unwind(|| llc_bytes(&src, &target, 0, &[]));
+    let Err(payload) = result else {
+        return Vec::new();
+    };
+    let msg = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_default();
+    assert!(
+        msg.contains("<inline asm>"),
+        "llc failed unexpectedly: {msg}"
+    );
+    let mut lines: Vec<usize> = msg
+        .split("<inline asm>:")
+        .skip(1)
+        .filter_map(|rest| rest.split(':').next()?.parse::<usize>().ok())
+        // The harness prepends a `.section` line to the snippet.
+        .map(|n| n.saturating_sub(1))
+        .collect();
+    lines.sort_unstable();
+    lines.dedup();
+    lines
+}
+
+/// Every non-empty line of `source` must be rejected by LLVM and by us.
+fn assert_all_rejected(source: &str, mattr: Option<&'static str>) {
+    let n = source.lines().filter(|l| !l.trim().is_empty()).count();
+    let rejected = llc_rejected_lines(source, mattr);
+    assert_eq!(
+        rejected.len(),
+        n,
+        "LLVM does not reject every line of:\n{source}"
+    );
+    for line in source.lines().filter(|l| !l.trim().is_empty()) {
         if assemble(line, &config(mattr, 0)).is_ok() {
             panic!("`{line}` is rejected by LLVM but accepted here");
         }
     }
+}
+
+fn corpus(ok: &str, err: &str, mattr: Option<&'static str>) {
+    check(ok, mattr);
+    assert_all_rejected(err, mattr);
 }
 
 #[test]
@@ -468,4 +510,350 @@ fn base_address_and_empty_input() {
     let out = assemble("", &config(None, 0)).unwrap();
     assert!(out.text_bytes().is_empty());
     check_at("nop\nb .\nbl .+8\nnop", None, 0x1234_5670, &[]);
+}
+
+// ---------------------------------------------------------------------------
+// Regression tests for review findings
+// ---------------------------------------------------------------------------
+
+fn reject(source: &str, mattr: Option<&'static str>, needle: &str) {
+    assert_eq!(
+        llc_rejected_lines(source, mattr).len(),
+        1,
+        "LLVM accepts `{source}`"
+    );
+    check_error(source, mattr, needle);
+}
+
+#[test]
+fn symbol_redefinition_uses_history() {
+    check(".set x, 1\nadd x0, x0, #x\n.set x, 2", None);
+    check(".word y\n.set y, 5\n.set y, 6\n.word y", None);
+    check(
+        ".set x, 1\n.set x, x + 1\n.word x\nx = x * 10\n.word x",
+        None,
+    );
+    check("a = 1\n.word a\na = 2\n.word a", None);
+    let (mut long_chain, mut sum) = (String::from("a0 = 1\n"), String::from(".word 0"));
+    for i in 1..500 {
+        long_chain.push_str(&format!("a{i} = a{} + 1\n", i - 1));
+    }
+    long_chain.push_str(".word a499\n");
+    check(&long_chain, None);
+    for _ in 0..1500 {
+        sum.push_str(" + 1");
+    }
+    check(&sum, None);
+    // A forward chain is evaluated lazily.
+    let mut fwd = String::from(".word a300\n");
+    for i in 1..=300 {
+        fwd.push_str(&format!("a{i} = a{} + 1\n", i - 1));
+    }
+    fwd.push_str("a0 = 5\n");
+    check(&fwd, None);
+    check_error(".set a, a", None, "recursive");
+    check_error(".word x\nx = y\ny = x", None, "recursively");
+}
+
+#[test]
+fn huge_expression_is_an_error_not_a_crash() {
+    let src = format!(".word 1{}", " + 1".repeat(100_000));
+    check_error(&src, None, "too complex");
+}
+
+#[test]
+fn ldr_literal_of_absolute_symbol_folds_to_movz() {
+    check_at(
+        ".equ K, 0x10\nldr x0, =K\nldr x1, =K + 1\nnop",
+        None,
+        0x1000,
+        &[],
+    );
+    check_at(
+        ".equ K, 0x123456789\nldr x0, =K\nldr x1, =K\nldr x2, =0x123456789\nldr w3, =K2\n.equ K2, 5",
+        None,
+        0x1000,
+        &[],
+    );
+    // A label is not an absolute constant.
+    check_at(
+        "x: nop\n.set k, x + 4\nldr x0, =k\nldr x1, =x",
+        None,
+        0x2000,
+        &[],
+    );
+}
+
+#[test]
+fn literal_pool_values_are_bound_at_the_ldr() {
+    check_at(
+        "1: nop\nldr x0, =1b\n1: nop\nldr x2, =1b",
+        None,
+        0x1000,
+        &[],
+    );
+    check_at("ldr x0, =1f\nnop\n1: nop", None, 0x1000, &[]);
+    check_at("nop\nldr x7, =label - .\nlabel: nop", None, 0x1000, &[]);
+    check_at("nop\nldr x7, =. + 8\nnop\nldr x8, =.", None, 0x1000, &[]);
+}
+
+#[test]
+fn pool_errors_have_a_line() {
+    let e = assemble("nop\nldr w0, =0x1ffffffff\nnop", &config(None, 0)).unwrap_err();
+    assert_eq!(e.line, 2);
+}
+
+#[test]
+fn vector_logical_immediates_only_for_orr_and_bic() {
+    reject("and v1.4s, #15", None, "invalid operand");
+    reject("eor v1.4s, #15", None, "invalid operand");
+    reject("orn v1.4s, #15", None, "invalid operand");
+    reject("bsl v1.4s, #15", None, "invalid operand");
+    reject("bit v1.4s, #15", None, "invalid operand");
+    reject("bif v1.4s, #15", None, "invalid operand");
+    check("orr v1.4s, #15\nbic v1.4s, #15, lsl #8", None);
+}
+
+#[test]
+fn single_lane_lists_need_matching_count() {
+    reject("ld1 {v0.b, v1.b}[0], [x0]", None, "list of 1");
+    reject("st1 {v0.s, v1.s, v2.s}[1], [x0]", None, "list of 1");
+    reject("ld2 {v0.s}[1], [x0]", None, "list of 2");
+    reject("ld3 {v0.s, v1.s}[1], [x0]", None, "list of 3");
+    check(
+        "ld1 {v0.b}[0], [x0]\nld2 {v0.s, v1.s}[1], [x0]\nst4 {v0.d, v1.d, v2.d, v3.d}[1], [x0]",
+        None,
+    );
+}
+
+#[test]
+fn neg_has_no_immediate_form() {
+    reject("neg x0, #4095", None, "invalid operand");
+    reject("neg x0, .", None, "invalid operand");
+    reject("negs w0, #1", None, "invalid operand");
+    check("neg x0, x1\nnegs w0, w1, lsl #2\nneg x0, x1, asr #3", None);
+}
+
+#[test]
+fn alignment_padding_and_max_skip() {
+    check(".byte 1\n.align 3\nnop", None);
+    check(".byte 1, 2\n.p2align 4\nnop", None);
+    check(".byte 1\n.p2align 3,,2\nnop", None);
+    check(".byte 1\n.p2align 3,,6\nnop", None);
+    check(".byte 1\n.p2align 4,0xff,3\n.byte 2", None);
+    check(".byte 1\n.balign 8,0x11,2\n.byte 2", None);
+    check(".byte 1\n.balign 8,0x11,7\n.byte 2", None);
+    check(".byte 1\n.balignw 4, 0x1234\n.byte 2", None);
+    check(".byte 1, 1, 1\n.balignw 8, 0x1234\n.byte 2", None);
+    check(
+        ".byte 1, 1, 1, 1, 1, 1, 1\n.balignl 16, 0x12345678\n.byte 2",
+        None,
+    );
+    check(".byte 1, 1\n.balignw 8\n.byte 2", None);
+    check(".byte 1, 1\n.balignw 8,,3\n.byte 2", None);
+    check(".byte 1, 1\n.p2alignl 3, 0x12345678\n.byte 2", None);
+    check(".byte 1\n.p2alignw 3, 0x1234\n.byte 2", None);
+}
+
+#[test]
+fn lo12_alignment_and_range() {
+    let src = "adrp x1, data\nldr x1, [x1, :lo12:data + 4]\n.data\n.balign 8\ndata: .quad 0";
+    check_error(&format!(".text\n{src}"), None, "section");
+    let cfg = config(None, 0x1000).with_section_base(".data", 0x20000);
+    let e = assemble(&format!(".text\n{src}"), &cfg).unwrap_err();
+    assert!(e.message.contains("alignment"), "{e}");
+    for (insn, align) in [("ldr q1", 16), ("ldr h1", 2), ("ldrh w1", 2), ("ldr w1", 4)] {
+        let src = format!(
+            "adrp x1, data\n{insn}, [x1, :lo12:data + 1]\n.data\n.balign {align}\ndata: .quad 0"
+        );
+        let e = assemble(&src, &cfg).unwrap_err();
+        assert!(e.message.contains("alignment"), "{insn}: {e}");
+    }
+    // Absolute values must fit the 12-bit field.
+    reject("k = -8\nadd x0, x0, :lo12:k", None, "out of range");
+    reject("k = 0x12345\nadd x0, x0, :lo12:k", None, "out of range");
+    reject("k = 0x12345\nldr x0, [x0, :lo12:k]", None, "out of range");
+    check(
+        "k = 0x128\nadd x0, x0, :lo12:k\nldr x0, [x0, :lo12:k + 8]",
+        None,
+    );
+}
+
+#[test]
+fn scalar_fp_requires_fp() {
+    let nofp = Some("-fp-armv8");
+    for line in [
+        "fmov d0, d1",
+        "fadd s0, s1, s2",
+        "ldr d0, [x0]",
+        "str q0, [x0]",
+        "fcvtzs x0, d1",
+        "fcmp s0, #0.0",
+        "ldr s0, .",
+        "ldp q0, q1, [x0]",
+        "scvtf d0, x1",
+        "fmov s0, #1.0",
+        "ldur b0, [x0]",
+    ] {
+        reject(line, nofp, "fp-armv8");
+    }
+    check("add x0, x1, x2\nldr x0, [x1]\nprfm pldl1keep, [x0]", None);
+    reject("mrs x0, fpcr", nofp, "fp-armv8");
+}
+
+#[test]
+fn unpredictable_operand_overlaps() {
+    let bad = "\
+ldr x0, [x0], #8
+ldr x0, [x0, #8]!
+str x0, [x0, #8]!
+str x1, [x1], #8
+ldrb w0, [x0, #1]!
+strb w0, [x0, #1]!
+ldrsw x0, [x0], #4
+ldrh w1, [x1], #2
+ldrsb x2, [x2, #1]!
+ldp x0, x1, [x0], #16
+ldp x0, x1, [x1], #16
+stp x0, x1, [x0], #16
+stp x0, x1, [x1], #16
+stp x0, x1, [x0, #16]!
+ldp w0, w1, [x0, #8]!
+ldpsw x0, x1, [x0, #8]!
+ldp x0, x0, [x2]
+ldp s0, s0, [x2]
+ldp d0, d0, [x0], #8
+ldp xzr, xzr, [x2]
+ldpsw x0, x0, [x2]
+ldpsw x0, x0, [x2], #8
+stxr w0, x0, [x2]
+stxr w2, x1, [x2]
+stxr w1, x1, [x2]
+stxr wzr, xzr, [x2]
+stlxr w0, x0, [x2]
+stxrb w0, w0, [x2]
+stxrh w2, w0, [x2]
+stxp w0, x0, x1, [x2]
+stxp w0, x1, x0, [x2]
+stxp w1, x0, x1, [x2]
+stxp w2, x0, x1, [x2]
+stlxp w2, x0, x1, [x2]
+stxp wzr, xzr, xzr, [x2]
+ldraa x0, [x0, #8]!
+ldrab x0, [x0, #8]!
+";
+    let mattr = Some("+pauth");
+    assert_all_rejected(bad, mattr);
+    let good = "\
+ldr xzr, [sp], #8
+str xzr, [sp, #8]!
+ldr x0, [x0]
+ldr x0, [x1, #8]!
+ldr d0, [x0], #8
+ldp x0, x1, [sp], #16
+ldp xzr, x1, [sp], #16
+stp xzr, xzr, [sp, #-16]!
+ldp x0, x0, [x2], #16
+ldp x0, x0, [x2, #16]!
+ldnp x0, x0, [x2]
+ldpsw x0, x1, [x1], #8
+ldpsw x0, x1, [x0], #8
+stp x0, x0, [x2]
+stxr w3, x1, [x2]
+stxr w0, x1, [sp]
+stxr w1, xzr, [x2]
+stxp w3, x1, x1, [x2]
+ldxp x0, x0, [x1]
+ldxp x0, x1, [x0]
+swp x0, x0, [x1]
+ldraa x0, [x1, #8]!
+ldraa x0, [x0, #8]
+";
+    check(good, Some("+pauth,+lse"));
+}
+
+#[test]
+fn operand_forms_llvm_rejects() {
+    for (src, needle) in [
+        ("tst w3, #1, x5", "invalid operand"),
+        ("ldr x0, [x1]!", "invalid operand"),
+        ("ldp x0, x1, [x2]!", "invalid operand"),
+        ("ldr w0, [x1, x2, uxtx]", "invalid"),
+        ("ldr w0, [x1, x2, lsl]", "invalid"),
+        ("ldrh w0, [x1, x2, uxtx #1]", "invalid"),
+        ("mvn w2, #4095", "invalid operand"),
+        ("adds x0, x0, #:lo12:sym\nsym:", "relocation"),
+        ("sub x0, x0, :lo12:sym\nsym:", "relocation"),
+        ("cmp x0, :lo12:sym\nsym:", "relocation"),
+        ("tsb csync", "tracev8.4"),
+        (".ascii \"\\400\"", "octal"),
+        (".byte 'a", "character"),
+        ("x: nop\nadrp x0, :pg_hi21:x", "relocation"),
+        ("sxtw w0, w1", "invalid operand"),
+        ("uxtb x0, x1", "invalid operand"),
+        ("uxtw w0, w1", "invalid operand"),
+        ("add x0, xzr, #1", "invalid operand"),
+        ("add xzr, x1, #1", "invalid operand"),
+        ("cmp xzr, #1", "invalid operand"),
+    ] {
+        reject(src, None, needle);
+    }
+    reject(".asciz \"a\" \"b\"", None, "end of statement");
+}
+
+#[test]
+fn syntax_llvm_accepts() {
+    check("fcvt h0, d1\nfcvt d0, h1\nfcvt h0, s1\nfcvt s0, h1", None);
+    check(
+        "add x0, xzr, x1\ncmp xzr, x1\ncmn xzr, x1, lsl #2\nadd xzr, x1, x2\nadds xzr, x1, #1\n\
+         subs w0, wzr, w1\nadd x0, sp, x1\ncmp wsp, w1",
+        None,
+    );
+    check(
+        "beq .\nbne .+8\nbgt .\nbhi .\nblo .\nbhs .\nbcs .\nbls .\nbal .\nbvs .",
+        None,
+    );
+    check("udf #5\nudf #65535\nudf #0", None);
+    check_error("udf #65536", None, "range");
+    check(".ascii \"a\" \"b\",  \"c\"", None);
+    check("ld1 {v0.4s}, [x0], xzr\nst1 {v0.s}[1], [x0], xzr", None);
+    check(
+        "cmle v0.4s, v1.4s, v2.4s\ncmlt d0, d1, d2\ncmlo v0.4s, v1.4s, v2.4s\ncmls d0, d1, d2\n\
+         fcmle v0.4s, v1.4s, v2.4s\nfcmlt s0, s1, s2\nfacle v0.4s, v1.4s, v2.4s\n\
+         faclt s0, s1, s2\ncmle v0.4s, v1.4s, #0",
+        None,
+    );
+    check(
+        "mov v0.1d, v1.1d\nmov v0.4h, v1.4h\nmov v0.2d, v1.2d\nmov v0.2s, v1.2s\nmov v0.8h, v1.8h",
+        None,
+    );
+    check_error("mov v0.2d, v1.4s", None, "arrangement");
+    check(
+        "sxtb x0, x1\nsxth x0, x1\nsxtw x0, x1\nsxtw x0, w1\nsxtb w0, w1\nuxtb w0, w1\nuxtb x0, w1\n\
+         uxth x0, w1\nuxtw x0, w1\nuxtw x0, x1\nuxtw x0, xzr",
+        None,
+    );
+    check(
+        "mov x0, #-0xffffffffffffffff\nmov x0, #-0x8000000000000001\nmov w0, #0x1ffffffff\n\
+         mov w0, #-0x80000001\nmov x0, #0xffffffffffffffff",
+        None,
+    );
+    check(
+        "prfm pldslckeep, [x0]\nprfm pldslcstrm, [x0]\nprfm plislckeep, [x0]\n\
+         prfm plislcstrm, [x0]\nprfm pstslckeep, [x0]\nprfm pstslcstrm, [x0]",
+        None,
+    );
+    check(
+        "str x31, [sp]\nldr x31, [sp]\nldrb w31, [sp]\nadd x31, x1, x2\nmov x31, x1",
+        None,
+    );
+    check("tsb csync", Some("+tracev8.4"));
+    check(
+        "mrs x0, icv_hppir_el1\nmsr icv_hppir_el1, x0\nmrs x0, icv_hapr_el1",
+        None,
+    );
+    check(
+        "ldr x0, [x1, x2, lsl #0]\nldr x0, [x1, x2, sxtx]\nldrb w0, [x1, x2, sxtx #0]",
+        None,
+    );
 }

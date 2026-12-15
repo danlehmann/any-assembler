@@ -456,7 +456,10 @@ fn pair(a: &Args, load: bool, kind: PairKind) -> R {
     }
     let n = addr.base.num as u32;
     let (t1, t2) = (reg_num(0), reg_num(1));
-    if kind != PairKind::NoAlloc && t1 == t2 && load && (v == 1 || kind == PairKind::Sw || mode == 2)
+    if kind != PairKind::NoAlloc
+        && t1 == t2
+        && load
+        && (v == 1 || kind == PairKind::Sw || mode == 2)
     {
         return Err("unpredictable LDP instruction, Rt2==Rt".into());
     }

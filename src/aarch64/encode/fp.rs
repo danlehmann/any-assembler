@@ -98,13 +98,19 @@ fn dispatch(m: &str, a: &Args) -> Option<R> {
 
 /// FP type field (`ftype`) and register number of an FP scalar operand.
 fn freg(a: &Args, i: usize) -> Result<(u32, u32), String> {
+    let r = freg_raw(a, i)?;
+    if r.0 == 3 {
+        a.need_feat(Features::FP16)?;
+    }
+    Ok(r)
+}
+
+/// Like `freg`, without requiring FEAT_FP16 for half precision (`fcvt`).
+fn freg_raw(a: &Args, i: usize) -> Result<(u32, u32), String> {
     match a.ops.get(i) {
         Some(Operand::Fpr { size, num }) => {
             let ty = match size {
-                1 => {
-                    a.need_feat(Features::FP16)?;
-                    3
-                }
+                1 => 3,
                 2 => 0,
                 3 => 1,
                 _ => {
@@ -160,8 +166,8 @@ fn fcvt(a: &Args) -> R {
     if !fpr_kinds(a) {
         return Err(ERR_OPS.into());
     }
-    let (dt, d) = freg(a, 0)?;
-    let (st, s) = freg(a, 1)?;
+    let (dt, d) = freg_raw(a, 0)?;
+    let (st, s) = freg_raw(a, 1)?;
     if dt == st {
         return Err("fcvt requires different source and destination types".into());
     }

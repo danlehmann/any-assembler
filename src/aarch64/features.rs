@@ -75,8 +75,9 @@ impl Features {
     const V8_3: Features = Features(
         Self::V8_2.0 | Self::PAUTH.0 | Self::JSCVT.0 | Self::FCMA.0 | Self::RCPC.0 | Self::FP16.0,
     );
-    const V8_4: Features =
-        Features(Self::V8_3.0 | Self::DOTPROD.0 | Self::FLAGM.0 | Self::RCPC_IMMO.0 | Self::TRACE.0);
+    const V8_4: Features = Features(
+        Self::V8_3.0 | Self::DOTPROD.0 | Self::FLAGM.0 | Self::RCPC_IMMO.0 | Self::TRACE.0,
+    );
     const V8_5: Features = Features(
         Self::V8_4.0 | Self::SB.0 | Self::SSBS.0 | Self::PREDRES.0 | Self::BTI.0 | Self::CCDP.0,
     );

@@ -232,51 +232,66 @@ fn eval_with(
         Expr::Reloc(name, _) => {
             return Err(format!("relocation specifier `:{name}:` is not valid here"));
         }
-        Expr::Binary(op, a, b) => {
-            let (x, y) = (ev(a)?, ev(b)?);
-            let ovf = || "expression overflow".to_string();
-            match op {
-                Bin::Add => x.checked_add(y).ok_or_else(ovf)?,
-                Bin::Sub => x.checked_sub(y).ok_or_else(ovf)?,
-                Bin::Mul => x.checked_mul(y).ok_or_else(ovf)?,
-                Bin::Div => {
-                    if y == 0 {
-                        return Err("division by zero".into());
-                    }
-                    x.checked_div(y).ok_or_else(ovf)?
-                }
-                Bin::Mod => {
-                    if y == 0 {
-                        return Err("division by zero".into());
-                    }
-                    x.checked_rem(y).ok_or_else(ovf)?
-                }
-                Bin::Shl => {
-                    if !(0..127).contains(&y) {
-                        return Err("shift amount out of range".into());
-                    }
-                    x.checked_shl(y as u32).ok_or_else(ovf)?
-                }
-                Bin::Shr => {
-                    if !(0..127).contains(&y) {
-                        return Err("shift amount out of range".into());
-                    }
-                    x >> y
-                }
-                Bin::And => x & y,
-                Bin::Or => x | y,
-                Bin::Xor => x ^ y,
-                Bin::OrNot => x | !y,
-                Bin::Eq => -((x == y) as i128),
-                Bin::Ne => -((x != y) as i128),
-                Bin::Lt => -((x < y) as i128),
-                Bin::Gt => -((x > y) as i128),
-                Bin::Le => -((x <= y) as i128),
-                Bin::Ge => -((x >= y) as i128),
-                Bin::LAnd => (x != 0 && y != 0) as i128,
-                Bin::LOr => (x != 0 || y != 0) as i128,
+        Expr::Binary(..) => {
+            // Walk the left spine iteratively: long `a + b + c + ...` chains
+            // are left-deep and must not use one stack frame per term.
+            let mut spine = Vec::new();
+            let mut cur = e;
+            while let Expr::Binary(op, l, r) = cur {
+                spine.push((*op, &**r));
+                cur = l;
             }
+            let mut acc = ev(cur)?;
+            for (op, r) in spine.into_iter().rev() {
+                acc = apply_bin(op, acc, ev(r)?)?;
+            }
+            acc
         }
+    })
+}
+
+fn apply_bin(op: Bin, x: i128, y: i128) -> Result<i128, String> {
+    let ovf = || "expression overflow".to_string();
+    Ok(match op {
+        Bin::Add => x.checked_add(y).ok_or_else(ovf)?,
+        Bin::Sub => x.checked_sub(y).ok_or_else(ovf)?,
+        Bin::Mul => x.checked_mul(y).ok_or_else(ovf)?,
+        Bin::Div => {
+            if y == 0 {
+                return Err("division by zero".into());
+            }
+            x.checked_div(y).ok_or_else(ovf)?
+        }
+        Bin::Mod => {
+            if y == 0 {
+                return Err("division by zero".into());
+            }
+            x.checked_rem(y).ok_or_else(ovf)?
+        }
+        Bin::Shl => {
+            if !(0..127).contains(&y) {
+                return Err("shift amount out of range".into());
+            }
+            x.checked_shl(y as u32).ok_or_else(ovf)?
+        }
+        Bin::Shr => {
+            if !(0..127).contains(&y) {
+                return Err("shift amount out of range".into());
+            }
+            x >> y
+        }
+        Bin::And => x & y,
+        Bin::Or => x | y,
+        Bin::Xor => x ^ y,
+        Bin::OrNot => x | !y,
+        Bin::Eq => -((x == y) as i128),
+        Bin::Ne => -((x != y) as i128),
+        Bin::Lt => -((x < y) as i128),
+        Bin::Gt => -((x > y) as i128),
+        Bin::Le => -((x <= y) as i128),
+        Bin::Ge => -((x >= y) as i128),
+        Bin::LAnd => (x != 0 && y != 0) as i128,
+        Bin::LOr => (x != 0 || y != 0) as i128,
     })
 }
 
@@ -691,7 +706,9 @@ impl Asm<'_> {
                         }
                         _ => return Err(cur.err("expected string")),
                     }
-                    if !cur.eat(',') && !(name == ".ascii" && matches!(cur.peek(), Some(Tok::Str(_)))) {
+                    if !cur.eat(',')
+                        && !(name == ".ascii" && matches!(cur.peek(), Some(Tok::Str(_))))
+                    {
                         break;
                     }
                 }
@@ -872,7 +889,7 @@ impl Asm<'_> {
         let synthetic: Insn;
         let mut insn = insn;
         if insn.mnemonic == "ldr"
-            && let (Some(Operand::Gpr(rt)), Some(Operand::Literal(e))) =
+            && let (Some(Operand::Gpr(rt)), Some(Operand::Literal(_))) =
                 (insn.ops.first(), insn.ops.get(1))
         {
             if let Some((imm, shift)) = self.folded.get(&idx).and_then(|c| movz_form(rt, *c)) {
@@ -967,7 +984,9 @@ impl Asm<'_> {
                     cur.pos += 1;
                     put(d, off, &b);
                     off += b.len() as u64 + (name != ".ascii") as u64;
-                    if !cur.eat(',') && !(name == ".ascii" && matches!(cur.peek(), Some(Tok::Str(_)))) {
+                    if !cur.eat(',')
+                        && !(name == ".ascii" && matches!(cur.peek(), Some(Tok::Str(_))))
+                    {
                         break;
                     }
                 }
