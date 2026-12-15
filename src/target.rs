@@ -3,7 +3,7 @@
 pub use crate::aarch64::AArch64Target;
 use crate::ast::{Cpu, Isa};
 pub use crate::mips::MipsTarget;
-pub use crate::powerpc::PowerPcTarget;
+pub use crate::powerpc::{PowerPcCpu, PowerPcTarget};
 pub use crate::x86::X86Target;
 
 /// Address width of a target.
