@@ -120,6 +120,8 @@ enum ExprLocation {
     /// A difference of two addresses is a constant, but `jump` still accepts
     /// such symbols as targets (as LLVM does).
     AddressDifference,
+    /// Arithmetic derived from an address difference, such as `z + 4`.
+    AddressDerivedConstant,
     Constant,
 }
 
@@ -160,13 +162,13 @@ fn expr_location(
         Expr::Unary { op, value } => match op {
             UnaryOp::LogicalNot => ExprLocation::Constant,
             UnaryOp::Plus => expr_location(value, layout, order, resolving),
-            UnaryOp::Neg | UnaryOp::Not => {
-                if expr_location(value, layout, order, resolving) == ExprLocation::Address {
-                    ExprLocation::Address
-                } else {
-                    ExprLocation::Constant
+            UnaryOp::Neg | UnaryOp::Not => match expr_location(value, layout, order, resolving) {
+                ExprLocation::Address => ExprLocation::Address,
+                ExprLocation::AddressDifference | ExprLocation::AddressDerivedConstant => {
+                    ExprLocation::AddressDerivedConstant
                 }
-            }
+                ExprLocation::Constant => ExprLocation::Constant,
+            },
         },
         Expr::Binary { op, lhs, rhs } => match op {
             BinaryOp::Eq
@@ -187,27 +189,30 @@ fn expr_location(
                     (ExprLocation::Address, _) | (_, ExprLocation::Address) => {
                         ExprLocation::Address
                     }
-                    _ => ExprLocation::Constant,
+                    (ExprLocation::Constant, ExprLocation::Constant) => ExprLocation::Constant,
+                    _ => ExprLocation::AddressDerivedConstant,
                 }
             }
             _ => {
-                if expr_location(lhs, layout, order, resolving) == ExprLocation::Address
-                    || expr_location(rhs, layout, order, resolving) == ExprLocation::Address
-                {
+                let lhs = expr_location(lhs, layout, order, resolving);
+                let rhs = expr_location(rhs, layout, order, resolving);
+                if lhs == ExprLocation::Address || rhs == ExprLocation::Address {
                     ExprLocation::Address
+                } else if lhs != ExprLocation::Constant || rhs != ExprLocation::Constant {
+                    ExprLocation::AddressDerivedConstant
                 } else {
                     ExprLocation::Constant
                 }
             }
         },
         Expr::Reloc { kind, value } => match kind {
-            RelocKind::Hi | RelocKind::Lo => {
-                if expr_location(value, layout, order, resolving) == ExprLocation::Address {
-                    ExprLocation::Address
-                } else {
-                    ExprLocation::Constant
+            RelocKind::Hi | RelocKind::Lo => match expr_location(value, layout, order, resolving) {
+                ExprLocation::Address => ExprLocation::Address,
+                ExprLocation::AddressDifference | ExprLocation::AddressDerivedConstant => {
+                    ExprLocation::AddressDerivedConstant
                 }
-            }
+                ExprLocation::Constant => ExprLocation::Constant,
+            },
             RelocKind::PcrelHi | RelocKind::PcrelLo => ExprLocation::Address,
         },
     }
@@ -220,6 +225,15 @@ fn expr_is_address(
     resolving: &mut Vec<(String, usize)>,
 ) -> bool {
     expr_location(expr, layout, order, resolving) == ExprLocation::Address
+}
+
+fn expr_has_address_provenance(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    resolving: &mut Vec<(String, usize)>,
+) -> bool {
+    expr_location(expr, layout, order, resolving) != ExprLocation::Constant
 }
 
 fn reject_current_location(
@@ -3043,7 +3057,7 @@ impl Encoder<'_> {
         let rd = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
         if matches!(expr, Expr::Reloc { .. })
-            || !expr_is_address(expr, self.layout, self.order, &mut Vec::new())
+            || !expr_has_address_provenance(expr, self.layout, self.order, &mut Vec::new())
         {
             return Err(self.err("load from a symbol requires an address symbol"));
         }
@@ -3071,7 +3085,7 @@ impl Encoder<'_> {
         let source = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
         if matches!(expr, Expr::Reloc { .. })
-            || !expr_is_address(expr, self.layout, self.order, &mut Vec::new())
+            || !expr_has_address_provenance(expr, self.layout, self.order, &mut Vec::new())
         {
             return Err(self.err("store to a symbol requires an address symbol"));
         }

@@ -2133,9 +2133,26 @@ jump z, t0
 "#;
     check_linked(jump_difference, "rv64i", 0, &[]);
 
+    let derived_load_and_jump = r#"
+.text
+.option norvc
+nop
+a: nop
+.equ z, . - a
+lw a0, z
+sw a0, z, t0
+lw a1, z + 4
+b: nop
+.equ w, b - a
+.equ w2, w + 4
+jump w2, t0
+"#;
+    check_linked(derived_load_and_jump, "rv64i", 0, &[]);
+
     check_error(
         ".text\n.equ f, 4\njump f, t0\n",
         "rv64i",
         "valid jump target",
     );
+    check_error(".text\n.equ f, 4\nlw a0, f\n", "rv64i", "address symbol");
 }
