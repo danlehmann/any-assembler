@@ -51,7 +51,7 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "bfc" => bfc(a),
         "lsl" | "lsr" | "asr" | "ror" => shift(a, m),
         "lslv" | "lsrv" | "asrv" | "rorv" => dp2(a, shift_op(&m[..3])),
-        "sxtb" | "sxth" | "sxtw" | "uxtb" | "uxth" => extend(a, m),
+        "sxtb" | "sxth" | "sxtw" | "uxtb" | "uxth" | "uxtw" => extend(a, m),
         "extr" => extr(a),
         "csel" => condsel(a, 0, 0),
         "csinc" => condsel(a, 0, 1),
@@ -107,6 +107,9 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "tbz" => tbz(a, 0x36000000),
         "tbnz" => tbz(a, 0x37000000),
         _ if m.starts_with("b.") => bcond(a, &m[2..]),
+        _ if m.len() == 3 && m.starts_with('b') && cond_code(&m[1..]).is_some() => {
+            bcond(a, &m[1..])
+        }
         _ => return None,
     })
 }
@@ -139,7 +142,7 @@ fn addsub(a: &Args, sub: u32, s: bool, cmp: bool, neg: bool) -> R {
     let rn_g;
     let rd_g;
     if cmp {
-        rn_g = a.reg_sp(0)?;
+        rn_g = a.gpr(0)?;
         rd_g = Gpr {
             num: 31,
             wide: rn_g.wide,
@@ -147,6 +150,9 @@ fn addsub(a: &Args, sub: u32, s: bool, cmp: bool, neg: bool) -> R {
             zr: true,
         };
     } else if neg {
+        if a.is_expr(1) {
+            return Err(ERR_OPS.into());
+        }
         let d = a.reg_zr(0)?;
         rd_g = d;
         rn_g = Gpr {
@@ -156,8 +162,8 @@ fn addsub(a: &Args, sub: u32, s: bool, cmp: bool, neg: bool) -> R {
             zr: true,
         };
     } else {
-        rd_g = if s { a.reg_zr(0)? } else { a.reg_sp(0)? };
-        rn_g = a.reg_sp(1)?;
+        rd_g = if s { a.reg_zr(0)? } else { a.gpr(0)? };
+        rn_g = a.gpr(1)?;
     }
     same_width(rd_g, rn_g)?;
     addsub_core(a, sub, s, rd_g, rn_g, 2 - o)
@@ -168,7 +174,10 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
     let sbit = (s as u32) << 29;
     let modifier = a.ops.get(op2 + 1);
     if a.is_expr(op2) {
-        // Immediate.
+        // Immediate: Rd and Rn are SP-capable, not the zero register.
+        if rn_g.zr || (rd_g.zr && !s) {
+            return Err(ERR_OPS.into());
+        }
         let (mut sh, explicit) = match modifier {
             None => (0u32, false),
             Some(Operand::Shift(ExtKind::Lsl, Some(e))) => {
@@ -184,7 +193,7 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
         let val = a.val(op2)?;
         let mut imm = val.v;
         if let Some(r) = &val.reloc {
-            if r != "lo12" || explicit {
+            if r != "lo12" || explicit || sub != 0 || s {
                 return Err(format!("unsupported relocation specifier `:{r}:` here"));
             }
             imm &= 0xfff;
@@ -240,6 +249,9 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
         None => has_sp,
     };
     if is_ext {
+        if rn_g.zr || (rd_g.zr && !s) {
+            return Err(ERR_OPS.into());
+        }
         let (kind, amt) = match ext {
             Some((k, amt)) => (k, amt),
             None => (ExtKind::Lsl, None),
@@ -416,6 +428,9 @@ fn tst(a: &Args) -> R {
     a.between(2, 3)?;
     let rn_g = a.reg_zr(0)?;
     if a.is_expr(1) {
+        if a.len() > 2 {
+            return Err(ERR_OPS.into());
+        }
         let z = zr_like(rn_g);
         // Immediate form: the destination is the zero register.
         let v = a.imm(1)?;
@@ -438,6 +453,9 @@ fn tst(a: &Args) -> R {
 
 fn mvn(a: &Args) -> R {
     a.between(2, 3)?;
+    if a.is_expr(1) {
+        return Err(ERR_OPS.into());
+    }
     let d = a.reg_zr(0)?;
     logical_core(a, 1, true, d, zr_like(d), 1)
 }
@@ -474,7 +492,7 @@ fn mov(a: &Args) -> R {
 /// `mov Rd, #imm`: movz, movn or orr (bitmask immediate), in that order.
 pub fn mov_imm(d: Gpr, v: i128) -> R {
     let size = if d.wide { 32 } else { 64 };
-    if !(-(1i128 << 63)..(1i128 << 64)).contains(&v) {
+    if !(-(1i128 << 64) + 1..(1i128 << 64)).contains(&v) {
         return Err("immediate out of range".into());
     }
     let mask = if d.wide { 0xffff_ffffu64 } else { u64::MAX };
@@ -613,12 +631,8 @@ fn adr(a: &Args, page: bool) -> R {
     let d = a.x_zr(0)?;
     let e = a.expr(1)?;
     let val = a.val(1)?;
-    if val
-        .reloc
-        .as_deref()
-        .is_some_and(|r| r != "pg_hi21" && r != "pg_hi21_nc")
-    {
-        return Err("unsupported relocation specifier in adr/adrp".into());
+    if let Some(r) = &val.reloc {
+        return Err(format!("unsupported relocation specifier `:{r}:` in adr/adrp"));
     }
     let imm: i128;
     if page {
@@ -760,23 +774,21 @@ fn extend(a: &Args, m: &str) -> R {
     a.exact(2)?;
     let d = a.reg_zr(0)?;
     let n = a.reg_zr(1)?;
-    if !n.wide {
-        return Err("source must be a 32-bit register".into());
-    }
     let signed = m.starts_with('s');
-    if !signed && !d.wide {
-        return Err("destination must be a 32-bit register".into());
+    // `sxt*`/`uxtw` accept an X source for an X destination (only the low
+    // bits are used); `uxtb`/`uxth` always take a W source.
+    let src_ok = n.wide || (!d.wide && m != "uxtb" && m != "uxth");
+    if !src_ok || (m == "uxtw" || m == "sxtw") && d.wide {
+        return Err(ERR_OPS.into());
     }
     let imms = match &m[3..] {
         "b" => 7,
         "h" => 15,
         _ => 31,
     };
-    if m == "uxtw" {
-        return Err(ERR_OPS.into());
-    }
+    let sf_bit = if signed || m == "uxtw" { sf(d) } else { 0 };
     Ok(bf_word(
-        sf(d),
+        sf_bit,
         if signed { 0 } else { 2 },
         0,
         imms,

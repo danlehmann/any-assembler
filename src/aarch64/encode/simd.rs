@@ -237,6 +237,30 @@ const FP_MISC: &[(&str, u32, u32, u32, bool, u32)] = &[
 ];
 
 fn dispatch(m: &str, a: &Args) -> Option<R> {
+    // `cmle Vd, Vn, Vm` and friends are `cmge Vd, Vm, Vn`.
+    let swapped = match m {
+        "cmle" => Some("cmge"),
+        "cmlt" => Some("cmgt"),
+        "cmlo" => Some("cmhi"),
+        "cmls" => Some("cmhs"),
+        "fcmle" => Some("fcmge"),
+        "fcmlt" => Some("fcmgt"),
+        "facle" => Some("facge"),
+        "faclt" => Some("facgt"),
+        _ => None,
+    };
+    if let Some(real) = swapped
+        && a.len() == 3
+        && !matches!(a.ops.get(2), Some(Operand::Expr(_) | Operand::Float(_)))
+    {
+        let ops = vec![a.ops[0].clone(), a.ops[2].clone(), a.ops[1].clone()];
+        let b = Args {
+            m: real,
+            ops: &ops,
+            cx: a.cx,
+        };
+        return dispatch(real, &b);
+    }
     // Integer three-same, by-element and modified-immediate overlaps first.
     let imm_third =
         a.len() == 3 && matches!(a.ops.get(2), Some(Operand::Expr(_) | Operand::Float(_)));
@@ -615,8 +639,12 @@ fn dispatch_misc(m: &str, a: &Args) -> Option<R> {
 }
 
 fn logic(a: &Args, u: u32, size: u32) -> R {
-    if is_vec(a, 0) && a.len() >= 2 && matches!(a.ops.get(1), Some(Operand::Expr(_))) {
-        return super::simd2::mod_imm_logic(a, size == 3 || a.m == "bic");
+    if is_vec(a, 0)
+        && a.len() >= 2
+        && matches!(a.ops.get(1), Some(Operand::Expr(_)))
+        && matches!(a.m, "orr" | "bic")
+    {
+        return super::simd2::mod_imm_logic(a, a.m == "bic");
     }
     a.exact(3)?;
     let (d, ad) = vv(a, 0)?;
@@ -803,10 +831,10 @@ fn mov(a: &Args) -> R {
     if is_vec(a, 0) && is_vec(a, 1) {
         let (d, ad) = vv(a, 0)?;
         let (n, an) = vv(a, 1)?;
-        if ad != an || !matches!(ad, Arr::B8 | Arr::B16) {
+        if ad != an || ad.is_element() {
             return bad_arr();
         }
-        let q = (ad == Arr::B16) as u32;
+        let q = ad.is_q() as u32;
         return Ok(0x0ea01c00 | (q << 30) | rm(n) | rn(n) | rd(d));
     }
     if is_elem(a, 0) {

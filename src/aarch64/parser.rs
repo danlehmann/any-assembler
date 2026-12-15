@@ -247,9 +247,12 @@ pub struct Cursor<'a> {
     pub pos: usize,
     pub line: usize,
     depth: u32,
+    nodes: u32,
 }
 
 const MAX_DEPTH: u32 = 200;
+/// Most binary operators in one statement; keeps evaluation recursion shallow.
+const MAX_NODES: u32 = 2000;
 
 impl<'a> Cursor<'a> {
     pub fn new(toks: &'a [Token], line: usize) -> Self {
@@ -258,6 +261,7 @@ impl<'a> Cursor<'a> {
             pos: 0,
             line,
             depth: 0,
+            nodes: 0,
         }
     }
 
@@ -355,6 +359,10 @@ impl<'a> Cursor<'a> {
                 break;
             }
             self.pos += 1;
+            self.nodes += 1;
+            if self.nodes > MAX_NODES {
+                return Err(self.err("expression too complex"));
+            }
             let rhs = self.parse_prec(prec + 1)?;
             lhs = Expr::Binary(op, Box::new(lhs), Box::new(rhs));
         }
@@ -454,6 +462,7 @@ pub fn parse_reg_name(name: &str) -> Option<Operand> {
     }
     let n = n as u8;
     match head {
+        "x" | "w" if suffix.is_none() && n == 31 => Some(gp(31, head == "w", false, true)),
         "x" | "w" if suffix.is_none() && n < 31 => Some(gp(n, head == "w", false, false)),
         "b" | "h" | "s" | "d" | "q" if suffix.is_none() => {
             let size = match head {

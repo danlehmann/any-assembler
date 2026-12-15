@@ -37,7 +37,7 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "hint" => hint_imm(a),
         "bti" => bti(a),
         "psb" => csync(a, Features::SPE, 17),
-        "tsb" => csync(a, Features::NONE, 18),
+        "tsb" => csync(a, Features::TRACE, 18),
         "sb" => a.need_feat(Features::SB).and_then(|_| {
             a.exact(0)?;
             Ok(0xd50330ff)
@@ -54,6 +54,7 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
             .need_feat(Features::EL3)
             .and_then(|_| exception(a, 0xd4000003, true)),
         "brk" => exception(a, 0xd4200000, true),
+        "udf" => exception_udf(a),
         "hlt" => exception(a, 0xd4400000, true),
         "dcps1" => exception(a, 0xd4a00001, false),
         "dcps2" => exception(a, 0xd4a00002, false),
@@ -171,6 +172,12 @@ fn isb(a: &Args) -> R {
         a.imm_in(0, 0, 15)? as u32
     };
     Ok(0xd50330df | (crm << 8))
+}
+
+/// `udf #imm16`: a permanently undefined instruction.
+fn exception_udf(a: &Args) -> R {
+    a.exact(1)?;
+    Ok(a.imm_in(0, 0, 65535)? as u32)
 }
 
 fn exception(a: &Args, base: u32, required: bool) -> R {

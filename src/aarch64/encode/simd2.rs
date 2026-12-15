@@ -880,7 +880,7 @@ fn structure_ldst(m: &str, a: &Args) -> R {
                 Ok(0x00800000 | rm(31))
             }
             Some(Operand::Gpr(g)) => {
-                if g.sp || g.zr || g.wide {
+                if g.sp || g.wide {
                     return Err("post-index register must be a 64-bit general register".into());
                 }
                 Ok(0x00800000 | rm(g.num as u32))
@@ -915,6 +915,9 @@ fn structure_ldst(m: &str, a: &Args) -> R {
         // Single structure to/from one lane: arrangement is element-only.
         if !arr.is_element() {
             return bad_arr();
+        }
+        if count != n {
+            return Err(format!("expected a list of {n} registers"));
         }
         let idx = (a.cx.ev)(le)?.v;
         let esize = arr.esize();

@@ -6,6 +6,14 @@ use crate::aarch64::features::Features;
 use crate::aarch64::parser::{ExtKind, Gpr, MemOff, Operand};
 
 pub fn encode(m: &str, a: &Args) -> Option<R> {
+    let r = dispatch(m, a)?;
+    if r.is_ok() && a.ops.iter().any(|o| matches!(o, Operand::Fpr { .. })) {
+        return Some(a.need_feat(Features::FP).and(r));
+    }
+    Some(r)
+}
+
+fn dispatch(m: &str, a: &Args) -> Option<R> {
     if let Some(r) = single_family(m, a) {
         return Some(r);
     }
@@ -102,7 +110,7 @@ fn single_form(
     match addr.off {
         MemOff::None => {
             if addr.pre {
-                return Ok(Form::Imm9(0, 3));
+                return Err(ERR_OPS.into());
             }
             if force_unscaled {
                 return Ok(Form::Imm9(0, 0));
@@ -115,7 +123,11 @@ fn single_form(
                 if r != "lo12" || addr.pre || force_unscaled {
                     return Err(format!("unsupported relocation specifier `:{r}:` here"));
                 }
-                return Ok(Form::Unsigned(((val.v & 0xfff) as u32) >> scale));
+                let low = (val.v & 0xfff) as u32;
+                if low & ((1 << scale) - 1) != 0 {
+                    return Err("improper alignment for relocation".into());
+                }
+                return Ok(Form::Unsigned(low >> scale));
             }
             let v = val.v;
             if addr.pre {
@@ -157,7 +169,8 @@ fn single_form(
                 Some((k, e)) => (*k, e.as_ref()),
             };
             let opt = match (kind, rm.wide) {
-                (ExtKind::Lsl | ExtKind::Uxtx, false) => 3,
+                (ExtKind::Lsl, false) if amt.is_some() => 3,
+                (ExtKind::Lsl, false) if ext.is_none() => 3,
                 (ExtKind::Sxtx, false) => 7,
                 (ExtKind::Uxtw, true) => 2,
                 (ExtKind::Sxtw, true) => 6,
@@ -284,6 +297,14 @@ fn single(a: &Args, load: bool, kind: u32, mode: u32) -> R {
     if mode == 2 && !matches!(form, Form::Imm9(_, 0)) {
         return Err(ERR_OPS.into());
     }
+    let writeback = matches!(form, Form::Imm9(_, 1 | 3));
+    if writeback && t == addr.base.num as u32 && t != 31 {
+        return Err(format!(
+            "unpredictable {} instruction, writeback base is also a {}",
+            if load { "LDR" } else { "STR" },
+            if load { "destination" } else { "source" }
+        ));
+    }
     let mut w = apply_form(base, form, addr.base.num as u32, t);
     if mode == 2 {
         // ldtr/sttr: bits 11:10 = 10.
@@ -341,6 +362,8 @@ fn prefetch_op(n: &str) -> Option<u32> {
         "l2strm" => (1, 1),
         "l3keep" => (2, 0),
         "l3strm" => (2, 1),
+        "slckeep" => (3, 0),
+        "slcstrm" => (3, 1),
         _ => return None,
     };
     Some((ty << 3) | (target << 1) | pol)
@@ -416,7 +439,8 @@ fn pair(a: &Args, load: bool, kind: PairKind) -> R {
         (a.imm(p)?, 1)
     } else {
         match addr.off {
-            MemOff::None => (0, if addr.pre { 3 } else { 2 }),
+            MemOff::None if addr.pre => return Err(ERR_OPS.into()),
+            MemOff::None => (0, 2),
             MemOff::Imm(e) => {
                 let val = (a.cx.ev)(e)?;
                 if val.reloc.is_some() {
@@ -429,6 +453,26 @@ fn pair(a: &Args, load: bool, kind: PairKind) -> R {
     };
     if kind == PairKind::NoAlloc && mode != 2 {
         return Err(ERR_OPS.into());
+    }
+    let n = addr.base.num as u32;
+    let (t1, t2) = (reg_num(0), reg_num(1));
+    if kind != PairKind::NoAlloc && t1 == t2 && load && (v == 1 || kind == PairKind::Sw || mode == 2)
+    {
+        return Err("unpredictable LDP instruction, Rt2==Rt".into());
+    }
+    if mode != 2 && v == 0 && n != 31 {
+        let hit = if kind == PairKind::Sw {
+            t1 == n && load && mode == 3
+        } else {
+            t1 == n || t2 == n
+        };
+        if hit {
+            return Err(format!(
+                "unpredictable {} instruction, writeback base is also a {}",
+                if load { "LDP" } else { "STP" },
+                if load { "destination" } else { "source" }
+            ));
+        }
     }
     if imm % size != 0 || !sext(imm / size, 7) {
         return Err(format!(
@@ -577,6 +621,9 @@ fn excl_store(a: &Args, suffix: &str, o0: u32) -> R {
     let s = a.w_zr(0)?;
     let (size, t) = data_reg(a, 1, suffix)?;
     let n = base_only(a, 2)?;
+    if s == t || (s == n && n != 31) {
+        return Err("unpredictable STXR instruction, status is also a source".into());
+    }
     Ok(0x08000000 | (size << 30) | (s << 16) | (o0 << 15) | (31 << 10) | (n << 5) | t)
 }
 
@@ -601,6 +648,9 @@ fn excl_pair_store(a: &Args, o0: u32) -> R {
     let s = a.w_zr(0)?;
     let (size, t1, t2) = pair_regs(a, 1, 2)?;
     let n = base_only(a, 3)?;
+    if s == t1 || s == t2 || (s == n && n != 31) {
+        return Err("unpredictable STXP instruction, status is also a source".into());
+    }
     Ok(0x88200000 | ((size - 2) << 30) | (s << 16) | (o0 << 15) | (t2 << 10) | (n << 5) | t1)
 }
 
@@ -793,6 +843,9 @@ fn ldra(a: &Args, b: bool) -> R {
     };
     if off % 8 != 0 || !sext(off / 8, 10) {
         return Err("index must be a multiple of 8 in range [-4096, 4088]".into());
+    }
+    if addr.pre && t == addr.base.num as u32 && t != 31 {
+        return Err("unpredictable LDRA instruction, writeback base is also a destination".into());
     }
     let imm = ((off / 8) as u32) & 0x3ff;
     let s = imm >> 9;

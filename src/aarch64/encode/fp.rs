@@ -16,6 +16,14 @@ fn fpr_kinds(a: &Args) -> bool {
 }
 
 pub fn encode(m: &str, a: &Args) -> Option<R> {
+    let r = dispatch(m, a)?;
+    Some(match r {
+        Ok(w) => a.need_feat(Features::FP).map(|()| w),
+        e => e,
+    })
+}
+
+fn dispatch(m: &str, a: &Args) -> Option<R> {
     let one = |base: u32| Some(one_src(a, base));
     let two = |base: u32| Some(two_src(a, base));
     match m {

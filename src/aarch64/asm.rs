@@ -39,6 +39,10 @@ struct PoolEntry {
     /// Deduplication key: LLVM shares entries for equal constants and for
     /// plain symbol references (without addend), also across `.ltorg`s.
     key: Option<String>,
+    /// Statement of the `ldr` (for local labels) and its source position.
+    idx: usize,
+    line: usize,
+    col: usize,
     size: u64,
     /// Section offset assigned when the pool is flushed.
     off: u64,
@@ -61,7 +65,15 @@ struct Asm<'a> {
     prev: Option<usize>,
     labels: HashMap<String, (usize, u64)>,
     label_order: Vec<String>,
-    equs: HashMap<String, Expr>,
+    /// Symbol assignments (`.set`/`.equ`/`=`) with the statement index of each
+    /// definition; a use sees the latest earlier one (or the first, for a forward use).
+    equs: HashMap<String, Vec<(usize, Expr)>>,
+    /// Definitions being evaluated (cycle detection).
+    active: std::cell::RefCell<Vec<usize>>,
+    /// While set, labels are invisible (used to find absolute constants).
+    hide_labels: std::cell::Cell<bool>,
+    /// `ldr Rt, =const` statements folded to `movz`: statement index to value.
+    folded: HashMap<usize, i128>,
     globals: HashSet<String>,
     locals: HashMap<u32, Vec<(usize, u64)>>,
     pools: Vec<Pool>,
@@ -91,6 +103,9 @@ pub fn assemble(
         labels: HashMap::new(),
         label_order: Vec::new(),
         equs: HashMap::new(),
+        active: std::cell::RefCell::new(Vec::new()),
+        hide_labels: std::cell::Cell::new(false),
+        folded: HashMap::new(),
         globals: HashSet::new(),
         locals: HashMap::new(),
         pools: Vec::new(),
@@ -185,7 +200,7 @@ fn eval_with(
     local: LocalLookup,
     depth: u32,
 ) -> Result<i128, String> {
-    if depth > 100 {
+    if depth > 2500 {
         return Err("expression nesting too deep".into());
     }
     let ev = |x: &Expr| eval_with(x, dot, sym, local, depth + 1);
@@ -263,6 +278,15 @@ fn eval_with(
             }
         }
     })
+}
+
+fn mentions(e: &Expr, name: &str) -> bool {
+    match e {
+        Expr::Symbol(s) => s == name,
+        Expr::Unary(_, x) | Expr::Reloc(_, x) => mentions(x, name),
+        Expr::Binary(_, a, b) => mentions(a, name) || mentions(b, name),
+        _ => false,
+    }
 }
 
 fn bind_dot(e: &Expr, addr: u64) -> Expr {
@@ -344,11 +368,22 @@ impl Asm<'_> {
 
     fn eval_depth(&self, e: &Expr, idx: usize, dot: u64, depth: u32) -> Result<i128, String> {
         let sym = |name: &str| -> Option<Result<i128, String>> {
-            if let Some(eq) = self.equs.get(name) {
-                if depth > 50 {
+            if let Some(defs) = self.equs.get(name) {
+                let (di, eq) = defs
+                    .iter()
+                    .rev()
+                    .find(|(i, _)| *i < idx)
+                    .unwrap_or(&defs[0]);
+                if self.active.borrow().contains(di) || self.active.borrow().len() > 1000 {
                     return Some(Err(format!("symbol `{name}` is defined recursively")));
                 }
-                return Some(self.eval_depth(eq, idx, dot, depth + 1));
+                self.active.borrow_mut().push(*di);
+                let r = self.eval_depth(eq, *di, dot, depth + 1);
+                self.active.borrow_mut().pop();
+                return Some(r);
+            }
+            if self.hide_labels.get() {
+                return None;
             }
             self.labels
                 .get(name)
@@ -366,9 +401,35 @@ impl Asm<'_> {
         eval_with(e, dot, &sym, &local, depth)
     }
 
+    /// The value of `e` if it is an absolute constant at statement `idx`:
+    /// built from literals and already-defined absolute symbols only.
+    fn abs_value(&self, e: &Expr, idx: usize) -> Option<i128> {
+        fn relocatable(e: &Expr) -> bool {
+            match e {
+                Expr::Dot | Expr::Local(..) | Expr::Reloc(..) => true,
+                Expr::Unary(_, x) => relocatable(x),
+                Expr::Binary(_, a, b) => relocatable(a) || relocatable(b),
+                _ => false,
+            }
+        }
+        if relocatable(e) {
+            return None;
+        }
+        self.hide_labels.set(true);
+        let r = self.eval_expr(e, idx, 0).ok();
+        self.hide_labels.set(false);
+        r
+    }
+
     fn eval_val(&self, e: &Expr, idx: usize, dot: u64) -> Result<Val, String> {
         if let Expr::Reloc(name, inner) = e {
             let v = self.eval_expr(inner, idx, dot)?;
+            if name == "lo12"
+                && let Some(c) = self.abs_value(inner, idx)
+                && !(0..=0xfff).contains(&c)
+            {
+                return Err("fixup value out of range".into());
+            }
             return Ok(Val {
                 v,
                 reloc: Some(name.clone()),
@@ -457,11 +518,15 @@ impl Asm<'_> {
         if insn.ops.len() != 2 {
             return Err(err(s, "invalid operand for `ldr` with `=`"));
         }
-        if movz_form(rt, e).is_some() {
+        let constant = self.abs_value(e, idx);
+        if let Some(c) = constant
+            && movz_form(rt, c).is_some()
+        {
+            self.folded.insert(idx, c);
             return Ok(());
         }
         let size = if rt.wide { 4 } else { 8 };
-        let constant = const_eval(e);
+        let e = &bind_dot(e, self.dot());
         let key = match (constant, e) {
             (Some(c), _) => Some(format!("c{c}")),
             (None, Expr::Symbol(n)) => Some(format!("s{n}")),
@@ -487,6 +552,9 @@ impl Asm<'_> {
                     expr: e.clone(),
                     constant,
                     key,
+                    idx,
+                    line: s.line,
+                    col: s.col,
                     size,
                     off: 0,
                 });
@@ -587,8 +655,15 @@ impl Asm<'_> {
                 if self.labels.contains_key(&n) {
                     return Err(err(s, format!("symbol `{n}` is already defined")));
                 }
-                let bound = bind_dot(&e, self.dot());
-                self.equs.insert(n, bound);
+                let mut bound = bind_dot(&e, self.dot());
+                if !self.equs.contains_key(&n) && mentions(&bound, &n) {
+                    return Err(err(s, format!("recursive use of `{n}`")));
+                }
+                // Fold absolute values now so long chains stay flat.
+                if let Some(v) = self.abs_value(&e, idx) {
+                    bound = Expr::Const(v);
+                }
+                self.equs.entry(n).or_default().push((idx, bound));
             }
             ".byte" | ".2byte" | ".hword" | ".short" | ".half" | ".word" | ".4byte" | ".long"
             | ".int" | ".8byte" | ".quad" | ".xword" | ".dword" | ".inst" | ".float"
@@ -616,7 +691,7 @@ impl Asm<'_> {
                         }
                         _ => return Err(cur.err("expected string")),
                     }
-                    if !cur.eat(',') {
+                    if !cur.eat(',') && !(name == ".ascii" && matches!(cur.peek(), Some(Tok::Str(_)))) {
                         break;
                     }
                 }
@@ -657,20 +732,27 @@ impl Asm<'_> {
                 size = total as u64;
                 self.grow(size, s)?;
             }
-            ".align" | ".p2align" | ".balign" => {
+            ".align" | ".p2align" | ".balign" | ".p2alignw" | ".p2alignl" | ".balignw"
+            | ".balignl" => {
                 let v = self.const_arg(&mut cur, s, idx)?;
+                let mut max = None;
                 if cur.eat(',') {
                     if cur.peek() != Some(&Tok::Punct(',')) {
                         cur.parse_expr()?;
                     }
                     if cur.eat(',') {
-                        cur.parse_expr()?;
+                        max = Some(self.const_arg(&mut cur, s, idx)?);
                     }
                 }
                 cur.expect_end()?;
                 let align = align_bytes(name, v).map_err(|m| err(s, m))?;
                 let off = self.secs[self.cur].size;
-                size = (align - off % align) % align;
+                let mut pad = (align - off % align) % align;
+                if max.is_some_and(|m| pad as i128 > m) {
+                    pad = 0;
+                }
+                let unit = align_unit(name);
+                size = pad / unit * unit;
                 self.grow(size, s)?;
             }
             ".ltorg" | ".pool" => {
@@ -723,8 +805,7 @@ impl Asm<'_> {
         let keys: Vec<usize> = self.flushed.keys().copied().collect();
         for k in keys {
             let (sec, entries) = self.flushed[&k].clone();
-            self.emit_pool(&entries, sec, &mut data[sec], stmts.len())
-                .map_err(|m| AsmError::new(0, m))?;
+            self.emit_pool(&entries, sec, &mut data[sec])?;
         }
         let mut sections = Vec::new();
         for (sec, d) in self.secs.iter().zip(data) {
@@ -755,12 +836,13 @@ impl Asm<'_> {
         entries: &[PoolEntry],
         _sec: usize,
         data: &mut [u8],
-        idx: usize,
-    ) -> Result<(), String> {
+    ) -> Result<(), AsmError> {
         for e in entries {
             let v = match e.constant {
                 Some(c) => c,
-                None => self.eval_expr(&e.expr, idx, 0)?,
+                None => self
+                    .eval_expr(&e.expr, e.idx, 0)
+                    .map_err(|m| AsmError::at(e.line, e.col, m))?,
             };
             let ok = if e.size == 4 {
                 (-(1i128 << 31)..(1i128 << 32)).contains(&v)
@@ -768,9 +850,10 @@ impl Asm<'_> {
                 (-(1i128 << 63)..(1i128 << 64)).contains(&v)
             };
             if !ok {
-                return Err(format!(
-                    "literal pool value {v:#x} does not fit in {} bytes",
-                    e.size
+                return Err(AsmError::at(
+                    e.line,
+                    e.col,
+                    format!("literal pool value {v:#x} does not fit in {} bytes", e.size),
                 ));
             }
             put(data, e.off, &(v as u64).to_le_bytes()[..e.size as usize]);
@@ -792,7 +875,7 @@ impl Asm<'_> {
             && let (Some(Operand::Gpr(rt)), Some(Operand::Literal(e))) =
                 (insn.ops.first(), insn.ops.get(1))
         {
-            if let Some((imm, shift)) = movz_form(rt, e) {
+            if let Some((imm, shift)) = self.folded.get(&idx).and_then(|c| movz_form(rt, *c)) {
                 let mut ops = vec![Operand::Gpr(*rt), Operand::Expr(Expr::Const(imm as i128))];
                 if shift != 0 {
                     ops.push(Operand::Shift(
@@ -884,7 +967,7 @@ impl Asm<'_> {
                     cur.pos += 1;
                     put(d, off, &b);
                     off += b.len() as u64 + (name != ".ascii") as u64;
-                    if !cur.eat(',') {
+                    if !cur.eat(',') && !(name == ".ascii" && matches!(cur.peek(), Some(Tok::Str(_)))) {
                         break;
                     }
                 }
@@ -920,7 +1003,8 @@ impl Asm<'_> {
                     }
                 }
             }
-            ".align" | ".p2align" | ".balign" => {
+            ".align" | ".p2align" | ".balign" | ".p2alignw" | ".p2alignl" | ".balignw"
+            | ".balignl" => {
                 cur.parse_expr()?;
                 let mut fill = None;
                 if cur.eat(',') && cur.peek() != Some(&Tok::Punct(',')) {
@@ -929,12 +1013,16 @@ impl Asm<'_> {
                 }
                 match fill {
                     Some(v) => {
-                        for i in 0..p.size {
-                            d[(p.off + i) as usize] = v as u8;
+                        let bytes = (v as u64).to_le_bytes();
+                        let unit = align_unit(name) as usize;
+                        for i in 0..p.size as usize {
+                            d[p.off as usize + i] = bytes[i % unit];
                         }
                     }
                     None if self.secs[p.sec].exec => {
-                        let mut off = p.off;
+                        // Zeros up to a word boundary, then NOPs.
+                        let z = ((4 - p.off % 4) % 4).min(p.size);
+                        let mut off = p.off + z;
                         while off + 4 <= p.off + p.size {
                             put(d, off, &NOP.to_le_bytes());
                             off += 4;
@@ -1007,8 +1095,17 @@ fn data_unit(name: &str) -> u64 {
     }
 }
 
+/// Fill unit of an alignment directive (`w`/`l` variants use 2/4 bytes).
+fn align_unit(name: &str) -> u64 {
+    match name.as_bytes().last() {
+        Some(b'w') => 2,
+        Some(b'l') => 4,
+        _ => 1,
+    }
+}
+
 fn align_bytes(name: &str, v: i128) -> Result<u64, String> {
-    let bytes = if name == ".balign" {
+    let bytes = if name.starts_with(".balign") {
         if v <= 0 || (v & (v - 1)) != 0 {
             return Err("alignment must be a power of 2".into());
         }
@@ -1070,8 +1167,7 @@ fn section_args(cur: &mut Cursor) -> Result<(String, bool), AsmError> {
 
 /// Whether `ldr Rt, =expr` becomes `movz` (as LLVM does), and with which
 /// immediate and shift.
-fn movz_form(rt: &Gpr, e: &Expr) -> Option<(u64, u32)> {
-    let c = const_eval(e)?;
+fn movz_form(rt: &Gpr, c: i128) -> Option<(u64, u32)> {
     let mut imm = c as u64;
     let mut shift = 0;
     while imm > 0xffff && imm.trailing_zeros() >= 16 {

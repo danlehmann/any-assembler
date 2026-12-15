@@ -262,6 +262,9 @@ fn lex_escape(b: &[u8], i: &mut usize) -> Result<u8, String> {
                 *i += 1;
                 n += 1;
             }
+            if v > 255 {
+                return Err("invalid octal escape sequence (out of range)".into());
+            }
             v as u8
         }
         b'x' => {
@@ -315,8 +318,9 @@ fn lex_char(s: &str) -> Result<(i128, usize), String> {
         }
         None => return Err("unterminated character literal".into()),
     };
-    if b.get(i) == Some(&b'\'') {
-        i += 1;
+    if b.get(i) != Some(&b'\'') {
+        return Err("unterminated character literal".into());
     }
+    i += 1;
     Ok((v as i128, i))
 }
