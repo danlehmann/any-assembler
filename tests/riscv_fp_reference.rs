@@ -759,6 +759,45 @@ fsd ft1, far - 4, t0
 }
 
 #[test]
+fn pcrel_lo_and_hi_forms() {
+    for cfg in [&RV64_ALL, &RV32_ALL] {
+        check(
+            cfg,
+            "
+1: auipc a0, %pcrel_hi(data)
+flw ft0, %pcrel_lo(1b)(a0)
+2: auipc a1, %pcrel_hi(data + 8)
+fsd fa0, %pcrel_lo(2b)(a1)
+fld fa1, %pcrel_lo(2b)(a1)
+fsh fa1, %pcrel_lo(1b)(a0)
+lui a2, %hi(data)
+fld fa2, %lo(data)(a2)
+fsq fa2, %lo(data + 16)(a2)
+data:
+.word 1, 2, 3, 4, 5
+",
+        );
+    }
+}
+
+#[test]
+fn symbol_temporaries() {
+    for line in [
+        "flw ft0, sym, x0",
+        "flw ft0, sym, zero",
+        "flw ft0, sym, sp",
+        "fld ft0, sym(a0)",
+        "fld ft0, sym",
+        "fsd ft0, sym(a0)",
+        "flw ft0, sym, a0",
+        "fsw ft0, sym, ft0",
+    ] {
+        let line = format!("{line}\nsym:");
+        check_acceptance(&RV64_ALL, &line);
+    }
+}
+
+#[test]
 fn symbol_load_errors() {
     for line in [
         "flw ft0, 5, t0",
