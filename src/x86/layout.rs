@@ -42,6 +42,8 @@ struct Label {
     name: String,
     section: usize,
     offset: Cell<u64>,
+    /// Offset as of the last visit by the layout (without relaxation growth).
+    visit: Cell<u64>,
     global: bool,
     local: bool,
 }
@@ -66,12 +68,18 @@ struct LayoutEnv<'a> {
     seq: Cell<usize>,
     section: Cell<usize>,
     addr: Cell<u64>,
+    nodelta: Cell<bool>,
 }
 
 impl LayoutEnv<'_> {
     fn label_addr(&self, id: usize) -> i128 {
         let l = &self.syms.labels[id];
-        self.bases[l.section] as i128 + l.offset.get() as i128
+        let off = if self.nodelta.get() {
+            l.visit.get()
+        } else {
+            l.offset.get()
+        };
+        self.bases[l.section] as i128 + off as i128
     }
 
     fn equ_for(&self, name: &str) -> Option<&Expr> {
@@ -327,6 +335,7 @@ impl Builder {
             name: name.to_string(),
             section: self.current,
             offset: Cell::new(0),
+            visit: Cell::new(0),
             global: false,
             local: false,
         });
@@ -369,6 +378,7 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
                     name: format!("{n}"),
                     section: b.current,
                     offset: Cell::new(0),
+                    visit: Cell::new(0),
                     global: false,
                     local: true,
                 });
@@ -500,9 +510,24 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
         .map(|s| config.section_base(&s.name))
         .collect();
 
-    // Relaxation.  As in LLVM, every step decides a section's relaxations
-    // against the layout at the start of the step, then lays the section out.
-    layout_pass(&mut sections, &syms, &bases, features, true, false, None)?;
+    // Relaxation.  Like LLVM, a pass walks the fragments in order: earlier
+    // labels have their new offsets, later ones their old offset plus the growth
+    // of this pass so far (alignment padding is not re-derived ahead of time).
+    // Immediates are judged without that growth.  Passes repeat while a branch
+    // or immediate grew.
+    layout_pass(
+        &mut sections,
+        &syms,
+        &bases,
+        features,
+        Pass {
+            optimistic: true,
+            strict: false,
+            only: None,
+            relax: false,
+            freeze: false,
+        },
+    )?;
     let mut rounds = 0;
     loop {
         rounds += 1;
@@ -511,18 +536,19 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
         }
         let mut changed = false;
         for si in 0..sections.len() {
-            if decide_section(&mut sections[si], si, &syms, &bases, features)? {
-                changed = true;
-                layout_pass(
-                    &mut sections,
-                    &syms,
-                    &bases,
-                    features,
-                    true,
-                    false,
-                    Some(si),
-                )?;
-            }
+            changed |= layout_pass(
+                &mut sections,
+                &syms,
+                &bases,
+                features,
+                Pass {
+                    optimistic: true,
+                    strict: false,
+                    only: Some(si),
+                    relax: true,
+                    freeze: false,
+                },
+            )?;
         }
         if !changed {
             break;
@@ -530,11 +556,30 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
     }
     // Final pass: strict evaluation and byte generation.
     let mut outputs: Vec<Vec<u8>> = Vec::new();
-    loop {
-        let changed = layout_pass(&mut sections, &syms, &bases, features, false, true, None)?;
+    // Sizes of `.skip`/`.fill` that depend on labels were fixed by the last
+    // relaxation pass; like LLVM they are not re-evaluated afterwards.
+    let mut settled = false;
+    for _ in 0..64 {
+        let changed = layout_pass(
+            &mut sections,
+            &syms,
+            &bases,
+            features,
+            Pass {
+                optimistic: false,
+                strict: true,
+                only: None,
+                relax: false,
+                freeze: true,
+            },
+        )?;
         if !changed {
+            settled = true;
             break;
         }
+    }
+    if !settled {
+        return Err(AsmError::new(0, "layout did not converge"));
     }
     for (si, sec) in sections.iter().enumerate() {
         let data = emit_section(sec, si, &syms, &bases, features)?;
@@ -766,16 +811,36 @@ fn check_size(total: u64, line: usize) -> Result<()> {
     Ok(())
 }
 
+/// How a layout pass behaves.
+#[derive(Clone, Copy)]
+struct Pass {
+    /// Assume short forms where a value is not known yet.
+    optimistic: bool,
+    /// Report out-of-range values.
+    strict: bool,
+    /// Lay out only this section.
+    only: Option<usize>,
+    /// Decide relaxations while laying out (and report only those as changes).
+    relax: bool,
+    /// Keep the sizes of `.skip`/`.fill` fixed by the relaxation passes.
+    freeze: bool,
+}
+
 /// Run one layout pass: assign offsets and sizes.  Returns whether anything changed.
 fn layout_pass(
     sections: &mut [SectionData],
     syms: &Symbols,
     bases: &[u64],
     features: X86Features,
-    optimistic: bool,
-    strict: bool,
-    only: Option<usize>,
+    pass: Pass,
 ) -> Result<bool> {
+    let Pass {
+        optimistic,
+        strict,
+        only,
+        relax,
+        freeze,
+    } = pass;
     let env = LayoutEnv {
         syms,
         bases,
@@ -783,8 +848,10 @@ fn layout_pass(
         seq: Cell::new(0),
         section: Cell::new(0),
         addr: Cell::new(0),
+        nodelta: Cell::new(false),
     };
     let mut changed = false;
+    let mut decided = false;
     for (si, sec) in sections.iter_mut().enumerate() {
         if only.is_some_and(|o| o != si) {
             continue;
@@ -792,7 +859,31 @@ fn layout_pass(
         env.section.set(si);
         let mut off = 0u64;
         let code = sec.code;
-        for item in sec.items.iter_mut() {
+        for idx in 0..sec.items.len() {
+            // A `.skip`/`.fill` whose size is an expression sees later labels as
+            // if it were empty (LLVM lays out the following fragments first).
+            let mut zeroed = false;
+            if !strict
+                && !relax
+                && let ItemKind::Dir(
+                    Directive::Space { size, .. } | Directive::Fill { count: size, .. },
+                ) = &sec.items[idx].kind
+                && size.constant().is_none()
+            {
+                let mut o = off;
+                for later in &sec.items[idx + 1..] {
+                    match &later.kind {
+                        ItemKind::Label(id) => {
+                            let l = &syms.labels[*id];
+                            l.offset.set(o);
+                            l.visit.set(o);
+                        }
+                        _ => o += later.size,
+                    }
+                }
+                zeroed = true;
+            }
+            let item = &mut sec.items[idx];
             env.seq.set(item.seq);
             env.addr.set(bases[si].wrapping_add(off));
             if item.offset != off {
@@ -802,6 +893,7 @@ fn layout_pass(
             let size = match &mut item.kind {
                 ItemKind::Label(id) => {
                     let l = &syms.labels[*id];
+                    l.visit.set(off);
                     if l.offset.get() != off {
                         l.offset.set(off);
                         changed = true;
@@ -815,6 +907,43 @@ fn layout_pass(
                     relaxable,
                 } => {
                     let size;
+                    if relax {
+                        // Decide against the layout so far: earlier labels are
+                        // exact, later ones carry the growth of this pass.
+                        loop {
+                            let ctx = Ctx {
+                                env: &env,
+                                features,
+                                addr: bases[si].wrapping_add(off),
+                                long_branch: *long,
+                                optimistic: false,
+                                wide: *wide,
+                                decide: true,
+                            };
+                            match encode::encode(instr, &ctx) {
+                                Err(EncErr::NeedLong) if !*long => {
+                                    *long = true;
+                                    decided = true;
+                                }
+                                Err(EncErr::NeedWide) if !*wide => {
+                                    // Immediates are judged against the layout
+                                    // without this pass's growth.
+                                    env.nodelta.set(true);
+                                    let still = matches!(
+                                        encode::encode(instr, &ctx),
+                                        Err(EncErr::NeedWide)
+                                    );
+                                    env.nodelta.set(false);
+                                    if !still {
+                                        break;
+                                    }
+                                    *wide = true;
+                                    decided = true;
+                                }
+                                _ => break,
+                            }
+                        }
+                    }
                     loop {
                         let ctx = Ctx {
                             env: &env,
@@ -833,6 +962,7 @@ fn layout_pass(
                             Err(EncErr::NeedLong) => {
                                 *long = true;
                                 changed = true;
+                                decided = true;
                             }
                             Err(EncErr::Msg(m)) => {
                                 return Err(AsmError::at(item.line, item.col, m));
@@ -858,10 +988,13 @@ fn layout_pass(
                     }
                     Directive::Space { size, .. } => {
                         let n = const_u(size, &env, ".space size", item.line, item.col)?;
-                        if n < 0 || n as u128 > MAX_SECTION_SIZE as u128 {
+                        if freeze {
+                            item.size
+                        } else if n < 0 || n as u128 > MAX_SECTION_SIZE as u128 {
                             return Err(AsmError::at(item.line, item.col, "invalid .space size"));
+                        } else {
+                            n as u64
                         }
-                        n as u64
                     }
                     Directive::Fill { count, size, .. } => {
                         let n = const_u(count, &env, ".fill count", item.line, item.col)?;
@@ -869,18 +1002,25 @@ fn layout_pass(
                             Some(s) => const_u(s, &env, ".fill size", item.line, item.col)?,
                             None => 1,
                         };
-                        if n < 0 || !(0..=8).contains(&s) {
+                        if freeze {
+                            item.size
+                        } else if n < 0 || !(0..=8).contains(&s) {
                             return Err(AsmError::at(
                                 item.line,
                                 item.col,
                                 "invalid .fill operands",
                             ));
+                        } else {
+                            let total = n as u128 * s as u128;
+                            if total > MAX_SECTION_SIZE as u128 {
+                                return Err(AsmError::at(
+                                    item.line,
+                                    item.col,
+                                    ".fill is too large",
+                                ));
+                            }
+                            total as u64
                         }
-                        let total = n as u128 * s as u128;
-                        if total > MAX_SECTION_SIZE as u128 {
-                            return Err(AsmError::at(item.line, item.col, ".fill is too large"));
-                        }
-                        total as u64
                     }
                     Directive::Org { offset, .. } => {
                         let v = const_u(offset, &env, ".org offset", item.line, item.col)?;
@@ -908,72 +1048,28 @@ fn layout_pass(
                     other => data_bytes(other, &env, item.line, item.col)?.len() as u64,
                 },
             };
+            let growth = size as i64 - if zeroed { 0 } else { item.size as i64 };
             if size != item.size {
                 item.size = size;
                 changed = true;
             }
+            let line = item.line;
+            if relax && growth != 0 {
+                // Later labels move with the growth (LLVM keeps stale offsets
+                // plus the growth so far; it does not redo alignment).
+                for later in &sec.items[idx + 1..] {
+                    if let ItemKind::Label(id) = &later.kind {
+                        let l = &syms.labels[*id];
+                        l.offset.set((l.offset.get() as i64 + growth) as u64);
+                    }
+                }
+            }
             off += size;
-            check_size(off, item.line)?;
+            check_size(off, line)?;
         }
         sec.size = off;
     }
-    Ok(changed)
-}
-
-/// Decide which branches and immediates of a section must grow, using the
-/// current (start-of-step) layout.  Returns whether anything changed.
-fn decide_section(
-    sec: &mut SectionData,
-    si: usize,
-    syms: &Symbols,
-    bases: &[u64],
-    features: X86Features,
-) -> Result<bool> {
-    let env = LayoutEnv {
-        syms,
-        bases,
-        strict: false,
-        seq: Cell::new(0),
-        section: Cell::new(si),
-        addr: Cell::new(0),
-    };
-    let mut changed = false;
-    for item in sec.items.iter_mut() {
-        let ItemKind::Instr {
-            instr, long, wide, ..
-        } = &mut item.kind
-        else {
-            continue;
-        };
-        env.seq.set(item.seq);
-        let addr = bases[si].wrapping_add(item.offset);
-        env.addr.set(addr);
-        loop {
-            let ctx = Ctx {
-                env: &env,
-                features,
-                addr,
-                long_branch: *long,
-                optimistic: false,
-                wide: *wide,
-                decide: true,
-            };
-            match encode::encode(instr, &ctx) {
-                Ok(_) => break,
-                Err(EncErr::NeedLong) if !*long => {
-                    *long = true;
-                    changed = true;
-                }
-                Err(EncErr::NeedWide) if !*wide => {
-                    *wide = true;
-                    changed = true;
-                }
-                // Errors are reported by the layout and final passes.
-                Err(_) => break,
-            }
-        }
-    }
-    Ok(changed)
+    Ok(if relax { decided } else { changed })
 }
 
 fn emit_section(
@@ -990,6 +1086,7 @@ fn emit_section(
         seq: Cell::new(0),
         section: Cell::new(si),
         addr: Cell::new(0),
+        nodelta: Cell::new(false),
     };
     let mut out: Vec<u8> = Vec::with_capacity(sec.size as usize);
     for item in &sec.items {
@@ -1073,6 +1170,8 @@ fn emit_section(
                         None => 0,
                     };
                     let bytes = (v as u128).to_le_bytes();
+                    // As in LLVM, the count is evaluated again here, against the
+                    // final labels; it can differ from the size the layout used.
                     for _ in 0..n {
                         out.extend_from_slice(&bytes[..s]);
                     }

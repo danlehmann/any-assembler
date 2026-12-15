@@ -77,6 +77,8 @@ pub enum K {
     Sti,
     /// String source `(%rsi)` of the given bits.
     Xs(u16),
+    /// Memory operand of `xlat`, which LLVM ignores.
+    Xl,
     /// String destination `(%rdi)`.
     Yd(u16),
     /// Absolute memory offset (`movabs` forms).
@@ -213,6 +215,7 @@ fn kind(tok: &str, osz: u16) -> Result<K, String> {
         "ST0" => K::St0,
         "STi" => K::Sti,
         "X0" => K::Xmm0,
+        "Xl" => K::Xl,
         "M" => K::M(0),
         "VSX" => K::Vsib(Vc::X),
         "VSY" => K::Vsib(Vc::Y),

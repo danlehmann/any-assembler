@@ -47,7 +47,14 @@
 //!   brackets (`[rax+3&1]`).
 //! * `--cpu` gating makes this assembler stricter than `llc`, which does not
 //!   reject instructions of extensions missing from `-mattr`.
-//! * Duplicate prefixes are collapsed rather than repeated.
+//! * Duplicate prefixes are collapsed rather than repeated.  Prefix orders LLVM
+//!   rejects (`rep data16 movsb`, `lock xacquire ...`) are accepted.
+//! * `rex64` and the other raw REX prefixes are not supported.
+//! * Branch relaxation follows LLVM's pass structure (earlier labels exact, later
+//!   ones stale plus the growth so far), validated on tens of thousands of
+//!   random programs; sizes that depend on later labels (`.fill (L2-L1)/64`) are
+//!   evaluated against the layout so far and kept, as LLVM does.  Exotic
+//!   programs may still relax differently.
 //! * Expressions are limited to 200 nesting levels and 5000 operators.
 
 mod ast;

@@ -399,6 +399,10 @@ phminposuw VX,WX:128 : p66 0F 38 41 @sse4.1
 vphminposuw VX,WX:128 : v128 p66 0F 38 41 @avx
 pcmp{estrm,estri,istrm,istri} VX,WX:128,Ib : p66 0F 3A {60,61,62,63} @sse4.2
 vpcmp{estrm,estri,istrm,istri} VX,WX:128,Ib : v128 p66 0F 3A {60,61,62,63} @avx
+pcmp{estrm,estri}l VX,WX:128,Ib : p66 0F 3A {60,61} @sse4.2
+pcmp{estrm,estri}q VX,WX:128,Ib : w p66 0F 3A {60,61} @sse4.2
+vpcmp{estrm,estri}l VX,WX:128,Ib : v128 p66 0F 3A {60,61} @avx
+vpcmp{estrm,estri}q VX,WX:128,Ib : v128 vw1 p66 0F 3A {60,61} @avx
 round{ps,pd} VX,WX:128,Ib : p66 0F 3A {08,09} @sse4.1
 round{ss,sd} VX,WX:{32,64},Ib : p66 0F 3A {0A,0B} @sse4.1
 vround{ps,pd} VX,WX:128,Ib : v128 p66 0F 3A {08,09} @avx +y

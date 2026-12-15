@@ -28,6 +28,8 @@ pub enum BinOp {
     Mod,
     Shl,
     Shr,
+    /// Arithmetic right shift (Intel-syntax operands).
+    Sar,
     And,
     Or,
     Xor,
@@ -79,6 +81,7 @@ pub fn bin_op(op: BinOp, a: i128, b: i128) -> Option<i128> {
         BinOp::Mod => x.checked_rem(y).or((y == -1).then_some(0))? as i128,
         BinOp::Shl => x.wrapping_shl((y & 63) as u32) as i128,
         BinOp::Shr => ((x as u64) >> (y & 63)) as i64 as i128,
+        BinOp::Sar => (x >> (y & 63)) as i128,
         BinOp::And => (x & y) as i128,
         BinOp::Or => (x | y) as i128,
         BinOp::Xor => (x ^ y) as i128,
@@ -100,6 +103,8 @@ pub struct Mem {
     pub base: Option<Reg>,
     pub index: Option<Reg>,
     pub scale: u8,
+    /// An Intel `reg*scale` term was written (even `*1`).
+    pub scaled: bool,
     pub disp: Expr,
     /// Whether any displacement was written (`0(%rax)` forces a disp8).
     pub has_disp: bool,

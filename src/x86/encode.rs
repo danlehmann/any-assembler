@@ -226,15 +226,9 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
             OpKind::Imm(_) => true,
             _ => false,
         },
-        K::Xs(b) | K::Yd(b) => mem.is_some_and(|m| {
-            let want = if matches!(k, K::Xs(_)) { 6 } else { 7 };
-            m.index.is_none()
-                && m.base.is_some_and(|r| {
-                    r.num == want && matches!(r.class, RegClass::G64 | RegClass::G32)
-                })
-                && m.disp.constant() == Some(0)
-                && mem_size_ok(m, b)
-        }),
+        // LLVM does not check the registers of string operands.
+        K::Xs(b) | K::Yd(b) => mem.is_some_and(|m| mem_size_ok(m, b)),
+        K::Xl => mem.is_some(),
         K::Mo(b) => mem.is_some_and(|m| is_absolute(m) && mem_size_ok(m, b)),
         K::Vsib(c) => mem.is_some_and(|m| m.index.is_some_and(|i| i.class == vclass(c))),
         K::One
@@ -258,19 +252,36 @@ fn suffix_fits(f: &Form, size: u16) -> bool {
     if f.ops
         .iter()
         .any(|k| matches!(k, K::V(_) | K::W(..) | K::U(_) | K::H(_)))
-        && !f.mnem.contains("cvtsi2")
+        && !(f.mnem.contains("cvtsi2") || f.mnem.contains("2si"))
     {
         return false;
     }
     match f.size {
         Some(fs) => fs == size,
+        None if f.mnem == "call" && f.ops.contains(&K::Jz) => size == 64,
         None => matches!(
             (f.mnem.as_str(), size),
             ("fnstcw" | "fstcw" | "fldcw" | "fnstsw" | "fstsw", 16)
                 | ("lgdt" | "lidt" | "sgdt" | "sidt", 64)
-                | ("mov", 16)
+                | ("mov" | "sldt" | "smsw" | "str", 16)
         ),
     }
+}
+
+/// Whether a table key is itself a size-suffixed spelling (`movzbl`, `nopw`,
+/// `lretq`): all its forms have the size its last letter names, so a further
+/// suffix is invalid.
+fn is_sized_alias(base: &str) -> bool {
+    let size = match base.as_bytes().last() {
+        Some(b'b') => 8,
+        Some(b'w') => 16,
+        Some(b'l') => 32,
+        Some(b'q') => 64,
+        _ => return false,
+    };
+    table()
+        .get(base)
+        .is_some_and(|forms| forms.iter().all(|f| f.size == Some(size)))
 }
 
 /// Resolve a mnemonic to candidate (table key, suffix size) pairs.
@@ -290,7 +301,9 @@ fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
             _ => None,
         };
         if let Some(size) = size
+            && !matches!(base, "movsxd" | "movzx" | "movsx" | "crc32")
             && t.contains_key(base)
+            && !is_sized_alias(base)
         {
             v.push((base.to_string(), Some(size)));
         }
@@ -362,7 +375,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     // AT&T x87 arithmetic: one-operand and bare forms, and the long-standing
     // convention that `fsub`/`fdiv` with a register destination (and always
     // the popping `p` forms) are the reverse operations.
-    if !instr.intel {
+    {
         let (base, p) = match mnem.strip_suffix('p') {
             Some(b) if matches!(b, "fadd" | "fmul" | "fsub" | "fsubr" | "fdiv" | "fdivr") => {
                 (b, true)
@@ -375,7 +388,10 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             _ => None,
         };
         let nums: Option<Vec<u8>> = ops.iter().map(st).collect();
-        if arith && let Some(nums) = nums {
+        if arith
+            && let Some(nums) = nums
+            && (!instr.intel || nums.len() < 2 || (p && nums[0] == 0 && nums[1] != 0))
+        {
             let mk = |n: u8| Operand::new(OpKind::Reg(Reg::new(RegClass::St, n)));
             let reverse_base = |b: &str| -> String {
                 match b {
@@ -402,7 +418,9 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             if pop && nums.len() <= 2 {
                 ops.truncate(ops.len().min(2));
             }
-            if (pop && matches!(base, "fsub" | "fsubr" | "fdiv" | "fdivr")) || flip {
+            if !instr.intel
+                && ((pop && matches!(base, "fsub" | "fsubr" | "fdiv" | "fdivr")) || flip)
+            {
                 name = reverse_base(&name);
             }
             if pop {
@@ -516,6 +534,32 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             }
             if let Some(s) = sfx
                 && !suffix_fits(f, *s)
+            {
+                continue;
+            }
+            // String operands paired with the accumulator must use %rsi/%rdi.
+            if f.ops.iter().any(|k| matches!(k, K::Acc(_)))
+                && !f.ops.iter().zip(&opnds).all(|(k, o)| match (k, mem_of(o)) {
+                    (K::Xs(_) | K::Yd(_), Some(m)) => {
+                        let want = if matches!(k, K::Xs(_)) { 6 } else { 7 };
+                        m.index.is_none()
+                            && m.disp.constant() == Some(0)
+                            && m.base.is_some_and(|r| {
+                                r.num == want && matches!(r.class, RegClass::G64 | RegClass::G32)
+                            })
+                    }
+                    _ => true,
+                })
+            {
+                continue;
+            }
+            // A bare AT&T branch target (no `*`) is never an indirect operand.
+            if !intel_syntax
+                && matches!(f.mnem.as_str(), "call" | "jmp")
+                && matches!(f.ops.first(), Some(K::E(_)))
+                && opnds
+                    .first()
+                    .is_some_and(|o| matches!(&o.op.kind, OpKind::Mem(m) if m.bare))
             {
                 continue;
             }
@@ -708,7 +752,7 @@ impl<'a> Emitter<'a> {
         let mut index = m.index;
         // Intel syntax: `[rax+rsp]` makes rsp the base.
         if self.instr.intel
-            && m.scale == 1
+            && !m.scaled
             && let (Some(b), Some(i)) = (base, index)
             && matches!(i.class, RegClass::G64 | RegClass::G32)
             && i.num == 4
@@ -854,7 +898,10 @@ impl<'a> Emitter<'a> {
                         } else if m.seg.is_some_and(|s| s != 0) {
                             return err("the destination string operand must use %es");
                         }
-                        string_a32 = m.base.is_some_and(|b| b.class == RegClass::G32);
+                        string_a32 = [m.base, m.index]
+                            .into_iter()
+                            .flatten()
+                            .any(|r| r.class == RegClass::G32);
                     }
                 }
             }
@@ -925,15 +972,6 @@ impl<'a> Emitter<'a> {
         // Memory operand prefixes.
         let mem_enc = rm_mem.as_ref();
         let mut seg = mem_enc.and_then(|m| m.seg).or(string_seg);
-        let mut explicit_seg = false;
-        if seg.is_none() {
-            for p in &self.instr.prefixes {
-                if let Prefix::Seg(s) = p {
-                    seg = Some(*s);
-                    explicit_seg = true;
-                }
-            }
-        }
         let mo_mem = f.ops.iter().zip(ops).find_map(|(k, o)| {
             if matches!(k, K::Mo(_)) {
                 mem_of(o)
@@ -944,15 +982,36 @@ impl<'a> Emitter<'a> {
         if let Some(m) = mo_mem {
             seg = m.seg;
         }
-        let addr32 =
-            f.a32 || self.has(Prefix::Addr32) || mem_enc.is_some_and(|m| m.addr32) || string_a32;
+        let is_string = f.ops.iter().any(|k| matches!(k, K::Xs(_) | K::Yd(_)));
+        let addr32 = f.a32 || mem_enc.is_some_and(|m| m.addr32) || string_a32;
 
         let mut bytes: Vec<u8> = Vec::new();
         let seg_byte = |s: u8| [0x26u8, 0x2e, 0x36, 0x3e, 0x64, 0x65][s as usize];
-        // LLVM order: an explicit segment prefix, then repeat/HLE prefixes and
-        // `data16`, then the segment of a memory operand and `addr32` (the
-        // other way round for string instructions), then the operand size.
-        if explicit_seg && let Some(s) = seg {
+        // LLVM order: an explicit segment prefix, then the `rep`/HLE prefixes
+        // and `data16` as written, then the segment of a memory operand and
+        // `addr32` (the other way round for string instructions), then the
+        // operand size.  `rep` on a non-string instruction follows the segment.
+        for p in &self.instr.prefixes {
+            match p {
+                Prefix::Data16 => bytes.push(0x66),
+                Prefix::Addr32 => bytes.push(0x67),
+                Prefix::Seg(s) => bytes.push(seg_byte(*s)),
+                _ => {}
+            }
+        }
+        let mem_seg = seg;
+        let has_rep = self
+            .instr
+            .prefixes
+            .iter()
+            .any(|p| matches!(p, Prefix::Rep | Prefix::Repne));
+        let has_hle = self
+            .instr
+            .prefixes
+            .iter()
+            .any(|p| matches!(p, Prefix::Xacquire | Prefix::Xrelease));
+        let seg_before = has_rep && !has_hle && string_seg.is_none() && !is_string;
+        if seg_before && let Some(s) = mem_seg {
             bytes.push(seg_byte(s));
         }
         for p in &self.instr.prefixes {
@@ -962,10 +1021,7 @@ impl<'a> Emitter<'a> {
                 _ => {}
             }
         }
-        if self.has(Prefix::Data16) {
-            bytes.push(0x66);
-        }
-        let mem_seg = if explicit_seg { None } else { seg };
+        let mem_seg = if seg_before { None } else { mem_seg };
         if string_seg.is_some() && addr32 {
             bytes.push(0x67);
             if let Some(s) = mem_seg {
@@ -982,7 +1038,7 @@ impl<'a> Emitter<'a> {
         if f.p66 {
             bytes.push(0x66);
         }
-        if self.has(Prefix::Lock) {
+        if self.has(Prefix::Lock) && f.vex.is_none() {
             bytes.push(0xf0);
         }
         if self.has(Prefix::Notrack) {

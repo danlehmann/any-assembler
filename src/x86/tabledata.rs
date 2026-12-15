@@ -238,12 +238,15 @@ jmp Jz : E9
 jmp Eq : o64 FF /4
 ret - : C3
 ret Iw : C2
+xlat/xlatb Xl : D7
 ljmp M : FF /5
 ljmpl M : FF /5
 ljmpq M : w FF /5
+ljmpw M : o16 FF /5
 lcall M : FF /3
 lcalll M : FF /3
 lcallq M : w FF /3
+lcallw M : o16 FF /3
 retq - : C3
 retq Iw : C2
 retw - : o16 C3
@@ -252,6 +255,9 @@ lret/retf Iw : CA
 lretq - : w CB
 lretl - : CB
 lretw - : o16 CB
+lretq Iw : w CA
+lretl Iw : CA
+lretw Iw : o16 CA
 leave - : C9
 leaveq - : C9
 enter Iw,Ibl : C8
@@ -284,6 +290,11 @@ movsbq Gq,Eb : w 0F BE
 movswl Gd,Ew : 0F BF
 movswq Gq,Ew : w 0F BF
 movslq Gq,Ed : w 63
+movsl Gq,Ed : w 63
+movzb Gv,Eb : 0F B6
+movzw Gy,Ew : 0F B7
+movsb Gv,Eb : 0F BE
+movsw Gy,Ew : 0F BF
 movsxd Gy,Ed : 63
 bsf Gv,Ev : 0F BC
 bsr Gv,Ev : 0F BD
@@ -452,7 +463,9 @@ lmsw Ew : 0F 01 /6
 smsw M16 : 0F 01 /4
 smsw Rv : 0F 01 /4
 lar Gv,Ew : 0F 02
+lar Gv,Rv : 0F 02
 lsl Gv,Ew : 0F 03
+lsl Gv,Rv : 0F 03
 movnti M,Gy : 0F C3
 invpcid Gq,M : p66 0F 38 82 @invpcid
 adcx Gy,Ey : p66 0F 38 F6 @adx

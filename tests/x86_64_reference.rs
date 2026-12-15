@@ -1324,3 +1324,116 @@ fn data_sections_match_llvm() {
         ".byte 1, 2, 0xff\n.word 0x1234\n.long -1\n.quad 0x123456789abcdef0\n.ascii \"ab\"\n.asciz \"c\"\n.string \"de\"\n.fill 3, 2, 0x0102\n.space 4, 9\n.octa 0x0123456789abcdef0123456789abcdef\n.uleb128 300\n.sleb128 -300\n",
     );
 }
+
+#[test]
+fn suffixed_call_and_jmp_take_relative_targets() {
+    check("f: nop\ncallq f\n");
+    check("callq 0x1000\n");
+    check("f: nop\ncallq f+4\n");
+    check("f: nop\ncallq *f\ncall *%rax\ncallq *(%rax)\n");
+    check_error("f: nop\njmpq f\n", "");
+}
+
+#[test]
+fn intel_expressions_shift_arithmetically() {
+    check(
+        ".intel_syntax noprefix\nmov rax, -16 shr 2\nmov rax, -16 >> 2\nmov rax, -1 >> 60\nmov rax, 0x8000000000000000 >> 63\nmov eax, 7 % 4\n",
+    );
+    check_data(
+        ".intel_syntax noprefix\n.quad 1 + 2 << 1\n.quad 5 || 0\n.quad -16 >> 2\n.quad 7 % 4\n",
+    );
+    check(".intel_syntax noprefix\ny = 3 + 2 << 1\nmov eax, y\n");
+    // AT&T operands and directives stay logical.
+    check("movq $-16 >> 2, %rax\n");
+}
+
+#[test]
+fn suffixed_spellings_llvm_accepts() {
+    check(
+        "cvtsd2siq %xmm0,%rax\ncvtsd2sil %xmm0,%eax\ncvtss2siq %xmm0,%rax\ncvttsd2siq %xmm0,%rax\ncvttss2sil %xmm0,%eax\nlretq $8\nlretl $8\nlretw $8\nlarl %eax,%eax\nlarq %rax,%rax\nsldtw (%rax)\nsmsww (%rax)\n",
+    );
+    check_with(
+        "vcvtsd2siq %xmm0,%rax\nvcvttss2siq %xmm0,%rax\n",
+        Some(ALL_FEATURES),
+        0,
+    );
+    check(
+        "lodsb %es:(%rdi)\nlodsb (%rdi)\ncmpsb (%rsi),(%rdi)\nstosb (%rsi)\nscasb (%rsi)\nxlat (%rbx)\nxlat %fs:(%rbx)\nmovsb (%rdi),(%rsi)\n",
+    );
+    check(
+        "movzb (%rax),%eax\nmovsb (%rax),%rax\nmovzw (%rax),%rax\nmovsw (%rax),%eax\nmovsl (%rax),%rax\nmovzb %al,%ax\n",
+    );
+}
+
+#[test]
+fn guessed_operand_sizes_are_rejected() {
+    for src in [
+        "movsxl (%rax),%eax\n",
+        "movzxq (%rax),%rax\n",
+        "crc32l %al,%eax\n",
+        "crc32q %al,%rax\n",
+        "movzbll (%rax),%eax\n",
+        "movsww (%rax),%ax\n",
+        "crc32qq %rax,%rax\n",
+        "nopww (%rax)\n",
+        "pushfqq\n",
+    ] {
+        check_error(src, "");
+    }
+}
+
+#[test]
+fn segment_and_repeat_prefix_order() {
+    check(
+        "rep addl $1, %fs:(%rax)\nrepne addl $1, %fs:(%rax)\nrep addw $1, %fs:(%rax)\nrep movq %fs:(%rax), %xmm0\nrep pushw %fs:(%rax)\n",
+    );
+    check(
+        "data16 rep movsb (%esi),%es:(%edi)\nfs data16 addw $1, (%eax)\ndata16 fs addl $1, %fs:(%eax)\naddr32 rep movsb (%esi),%es:(%edi)\n",
+    );
+    check_with("lock vaddps (%rax),%xmm1,%xmm2\n", Some(ALL_FEATURES), 0);
+    check_error(".intel_syntax noprefix\nmov eax,[rax+rsp*1]\n", "");
+    check_error(".intel_syntax noprefix\nmov eax,[rsp*1+rax]\n", "");
+    check(".intel_syntax noprefix\nmov eax,[rax+rsp]\nmov eax,[rsp+rax]\n");
+}
+
+#[test]
+fn relaxation_matches_llvm_on_aligned_programs() {
+    check("jne 2f\naddq $(L1-L0), %rax\n1:\n.p2align 5\n.skip 100\njg 2f\nje 1b\nL0:\nL1:\n2:\n");
+    check(
+        "movl $1, %eax\njne L7\nmovq (%rsp), %rax\njne L6\naddq %rax, %rbx\njmp L1\naddq %rax, %rbx\njbe L8\ncmpb $(L1-L0), %al\nje 2f\nL0:\njrcxz L8\njg 2f\naddq $(L1-L0), %rax\n.skip 100\njg L7\n.p2align 3,0xcc\nL1:\njmp 2f\n.balign 8\naddq %rax, %rbx\npushq $(L2-L0)\nL2:\nL6:\nL7:\nL8:\n2:\n",
+    );
+    check(
+        "1:\n.skip 30\npushq %rbp\nnop\nmovq (%rsp), %rax\n.skip 90\ncall L2\ncmpb $(L1-L0), %al\njl L3\nL0:\n.skip 90\nret\nmovl $1, %eax\naddq $(L1-L0), %rax\nnop\ncall L1\ncall 1f\n.p2align 5\n2:\n2:\nmovl $1, %eax\nret\nje L9\n1:\nL1:\njmp L6\njmp L3\n.long L1-L0\n.p2align 4\nL2:\nL3:\nL4:\nL5:\nL6:\nL7:\nL8:\nL9:\n1:\n2:\nnop\n",
+    );
+    check(
+        "1:\n.p2align 4,,3\njg L10\n.balign 16,,7\nL0:\n.balign 8\ncall L9\nL1:\n.p2align 4,,3\nja L7\njbe L7\njrcxz L10\nL2:\n.p2align 5\njmp L3\npushq %rbp\nnop\n.skip 30\ncall L8\naddq %rax, %rbx\nja L8\nnop\naddq %rax, %rbx\n.fill (L2-L3)/64+2\njg L5\nja L2\nL3:\n.p2align 5\naddq %rax, %rbx\nnop\nnop\njne L7\nloop L4\nL4:\nL5:\nL6:\nL7:\nL8:\nL9:\nL10:\nL11:\n1:\n2:\nnop\n",
+    );
+    check(".skip 200\nL1:\n.skip (L2-L1)/32\nnop\nL2:\nnop\n");
+    check(".skip 20\nL1:\n.skip (L2-L1)/2\nnop\nL2:\nnop\n");
+}
+
+#[test]
+fn intel_x87_short_forms_and_far_branches() {
+    check(
+        ".intel_syntax noprefix\nfadd st(3)\nfadd\nfaddp st(3)\nfmul st(2)\nfsub st(2)\nfsubr\nfdivp\nfdivrp st(1)\nfaddp st, st(2)\nfsubp st(0), st(1)\nfdivrp st, st(2)\n",
+    );
+    check("ljmpw *(%rax)\nlcallw *(%rax)\nljmpl *(%rax)\nljmpq *(%rax)\n");
+    check(
+        ".intel_syntax noprefix\nlods byte ptr [rsi]\nstos dword ptr [rdi]\ncmps byte ptr [rsi], byte ptr [rdi]\nscas byte ptr [rdi]\nmovs dword ptr [rdi], dword ptr [rsi]\n",
+    );
+}
+
+#[test]
+fn undefined_symbols_in_sizes_are_errors() {
+    check_error("nop\n.skip (L2-L1)/32\nL1:\nnop\n", "undefined symbol");
+    check_error("nop\n.skip L2\nnop\n", "undefined symbol");
+}
+
+#[test]
+fn string_compare_instructions_take_size_suffixes() {
+    check_with(
+        "pcmpestril $0x80, %xmm0, %xmm0\npcmpestriq $0x80, %xmm0, %xmm0\npcmpestrmq $0x80, (%rax), %xmm0\nvpcmpestriq $0x80, %xmm0, %xmm0\n",
+        Some(ALL_FEATURES),
+        0,
+    );
+}

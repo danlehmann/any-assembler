@@ -230,6 +230,8 @@ struct Cur<'a> {
     ops: usize,
     /// Allow literals wider than 64 bits (`.octa`).
     wide: bool,
+    /// Parsing a directive: expressions follow GNU rules even in Intel mode.
+    directive: bool,
 }
 
 impl<'a> Cur<'a> {
@@ -243,6 +245,7 @@ impl<'a> Cur<'a> {
             depth: 0,
             ops: 0,
             wide: false,
+            directive: false,
         }
     }
 
@@ -309,11 +312,11 @@ impl<'a> Cur<'a> {
     fn binop(&mut self) -> Option<(BinOp, usize, usize)> {
         self.ws();
         let rest = &self.s[self.pos..];
-        if self.intel {
+        if self.intel && !self.directive {
             // Intel operator keywords and precedences.
             for (kw, op, prec) in [
                 ("shl", BinOp::Shl, 4),
-                ("shr", BinOp::Shr, 4),
+                ("shr", BinOp::Sar, 4),
                 ("and", BinOp::And, 3),
                 ("xor", BinOp::Xor, 2),
                 ("or", BinOp::Or, 1),
@@ -330,13 +333,14 @@ impl<'a> Cur<'a> {
             return match rest.as_bytes().first() {
                 Some(b'*') => sym(BinOp::Mul, 6, 1),
                 Some(b'/') => sym(BinOp::Div, 6, 1),
+                Some(b'%') => sym(BinOp::Mod, 6, 1),
                 Some(b'+') => sym(BinOp::Add, 5, 1),
                 Some(b'-') => sym(BinOp::Sub, 5, 1),
                 Some(b'&') if !rest.starts_with("&&") => sym(BinOp::And, 3, 1),
                 Some(b'|') if !rest.starts_with("||") => sym(BinOp::Or, 1, 1),
                 Some(b'^') => sym(BinOp::Xor, 2, 1),
                 Some(b'<') if rest.starts_with("<<") => sym(BinOp::Shl, 4, 2),
-                Some(b'>') if rest.starts_with(">>") => sym(BinOp::Shr, 4, 2),
+                Some(b'>') if rest.starts_with(">>") => sym(BinOp::Sar, 4, 2),
                 _ => None,
             };
         }
@@ -375,7 +379,7 @@ impl<'a> Cur<'a> {
             (BinOp::Mul, 6, 1)
         } else if two("/") {
             (BinOp::Div, 6, 1)
-        } else if two("%") && !self.intel {
+        } else if two("%") && (!self.intel || self.directive) {
             (BinOp::Mod, 6, 1)
         } else {
             return None;
@@ -517,6 +521,7 @@ impl<'a> Cur<'a> {
             let dir = lower.as_bytes()[digits_len];
             let digits = &lower[..digits_len];
             let binary_literal = self.intel
+                && !self.directive
                 && dir == b'b'
                 && digits.len() > 1
                 && digits.bytes().all(|d| d == b'0' || d == b'1');
@@ -531,11 +536,11 @@ impl<'a> Cur<'a> {
             parse_radix(h, 16)
         } else if let Some(b) = lower.strip_prefix("0b") {
             parse_radix(b, 2)
-        } else if self.intel && lower.ends_with('h') && lower.len() > 1 {
+        } else if self.intel && !self.directive && lower.ends_with('h') && lower.len() > 1 {
             parse_radix(&lower[..lower.len() - 1], 16)
-        } else if self.intel && lower.ends_with('b') && lower.len() > 1 {
+        } else if self.intel && !self.directive && lower.ends_with('b') && lower.len() > 1 {
             parse_radix(&lower[..lower.len() - 1], 2)
-        } else if self.intel && lower.ends_with('o') && lower.len() > 1 {
+        } else if self.intel && !self.directive && lower.ends_with('o') && lower.len() > 1 {
             parse_radix(&lower[..lower.len() - 1], 8)
         } else if lower.len() > 1 && lower.starts_with('0') {
             parse_radix(&lower[1..], 8)
@@ -664,6 +669,7 @@ impl<'a> Cur<'a> {
             base: None,
             index: None,
             scale: 1,
+            scaled: false,
             disp: Expr::Num(0),
             has_disp: false,
             size: None,
@@ -801,6 +807,7 @@ impl<'a> Cur<'a> {
                 base: None,
                 index: None,
                 scale: 1,
+                scaled: false,
                 disp: Expr::Num(0),
                 has_disp: false,
                 size,
@@ -901,6 +908,7 @@ impl<'a> Cur<'a> {
                     }
                     mem.index = Some(regs[0]);
                     mem.scale = scale;
+                    mem.scaled = true;
                 }
                 (2, None) => {
                     if mem.base.is_some() || mem.index.is_some() {
@@ -1045,6 +1053,7 @@ fn parse_statement(
             cur.ws();
             if cur.peek() == Some(b'=') && !text[cur.pos..].starts_with("==") {
                 cur.pos += 1;
+                cur.directive = true;
                 let value = cur.expr()?;
                 out.push(Stmt {
                     kind: StmtKind::Directive(Directive::Equ {
@@ -1247,6 +1256,19 @@ fn opt_expr(cur: &mut Cur) -> Result<Option<Expr>> {
 }
 
 fn parse_directive(
+    state: &mut State,
+    cur: &mut Cur,
+    name: &str,
+    line: usize,
+    column: usize,
+) -> Result<Option<Directive>> {
+    cur.directive = true;
+    let r = parse_directive_inner(state, cur, name, line, column);
+    cur.directive = false;
+    r
+}
+
+fn parse_directive_inner(
     state: &mut State,
     cur: &mut Cur,
     name: &str,
