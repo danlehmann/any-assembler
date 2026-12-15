@@ -431,7 +431,7 @@ struct OptionState {
 impl OptionState {
     fn new(target: RiscVTarget) -> Self {
         Self {
-            extensions: target.extensions.with_implied(),
+            extensions: target.extensions.with_implied_for(target.xlen),
             stack: Vec::new(),
         }
     }
@@ -449,12 +449,27 @@ impl OptionState {
         column: usize,
     ) -> Result<bool, AsmError> {
         match directive {
-            Directive::OptionRvc(true) => self.extensions.insert(Extensions::C | Extensions::ZCA),
+            Directive::OptionRvc(true) => {
+                self.extensions.insert(Extensions::C | Extensions::ZCA);
+                self.extensions = self.extensions.with_implied_for(target_xlen);
+            }
             Directive::OptionRvc(false) => self.extensions.remove(Extensions::C | Extensions::ZCA),
             Directive::OptionArchModify(changes) => {
                 for (enable, extension) in changes {
                     if *enable {
-                        self.extensions.insert(extension.with_implied());
+                        if extension.contains(Extensions::ZCF) && target_xlen == Xlen::X64 {
+                            return Err(AsmError::at(
+                                line,
+                                column,
+                                "`.option arch` is invalid: 'zcf' is only supported for 'rv32'",
+                            ));
+                        }
+                        // Enabling what is already on changes nothing, in
+                        // particular it does not re-derive `Zcd`/`Zcf`.
+                        if !self.extensions.contains(*extension) {
+                            self.extensions.insert(extension.with_implied());
+                            self.extensions = self.extensions.with_implied_for(target_xlen);
+                        }
                         continue;
                     }
                     // As in LLVM, removing an extension keeps the subsets it
@@ -483,6 +498,13 @@ impl OptionState {
                 }
                 self.extensions.insert(Extensions::I);
                 if let Some(message) = self.extensions.conflict() {
+                    return Err(AsmError::at(
+                        line,
+                        column,
+                        format!("`.option arch` is invalid: {message}"),
+                    ));
+                }
+                if let Some(message) = self.extensions.missing_dependency() {
                     return Err(AsmError::at(
                         line,
                         column,

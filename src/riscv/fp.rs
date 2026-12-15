@@ -556,10 +556,10 @@ pub fn csr_pseudo(name: &str) -> Option<CsrPseudo> {
     let (csr, kind) = match name {
         "frflags" => (1, CsrKind::Read),
         "frrm" => (2, CsrKind::Read),
-        "frcsr" => (3, CsrKind::Read),
+        "frcsr" | "frsr" => (3, CsrKind::Read),
         "fsflags" => (1, CsrKind::Swap),
         "fsrm" => (2, CsrKind::Swap),
-        "fscsr" => (3, CsrKind::Swap),
+        "fscsr" | "fssr" => (3, CsrKind::Swap),
         "fsflagsi" => (1, CsrKind::SwapImm),
         "fsrmi" => (2, CsrKind::SwapImm),
         _ => return None,
@@ -598,7 +598,12 @@ pub fn parse_fp_register(name: &str) -> Option<u8> {
         digits.parse::<u8>().ok().filter(|n| *n < limit)
     };
     if rest.starts_with(|c: char| c.is_ascii_digit()) {
-        return numbered(rest, 32);
+        // No leading zeros: `f08` is not a register.
+        return if rest.len() > 1 && rest.starts_with('0') {
+            None
+        } else {
+            numbered(rest, 32)
+        };
     }
     let (kind, digits) = rest.split_at(rest.find(|c: char| c.is_ascii_digit())?);
     // `ft0` is written without a leading zero.
@@ -679,13 +684,21 @@ pub fn fli_index_of_name(name: &str) -> Option<u32> {
 /// exponent) into the bits of its `f64` value.
 pub fn parse_real_literal(text: &str) -> Option<u64> {
     let lower = text.to_ascii_lowercase();
-    if let Some(hex) = lower.strip_prefix("0x") {
-        return parse_hex_real(hex).map(f64::to_bits);
-    }
-    if lower.bytes().any(|b| b == b'_') {
-        return None;
-    }
-    lower.parse::<f64>().ok().map(f64::to_bits)
+    let value = if let Some(hex) = lower.strip_prefix("0x") {
+        parse_hex_real(hex)?
+    } else {
+        if lower.bytes().any(|b| b == b'_') {
+            return None;
+        }
+        // A bare exponent marker (`1e`, `1e+`) means exponent zero.
+        let trimmed = match lower.split_once('e') {
+            Some((mantissa, exponent)) if !exponent.bytes().any(|b| b.is_ascii_digit()) => mantissa,
+            _ => lower.as_str(),
+        };
+        trimmed.parse::<f64>().ok()?
+    };
+    // `1e99999` overflows: only the name `inf` is infinity.
+    value.is_finite().then(|| value.to_bits())
 }
 
 fn parse_hex_real(text: &str) -> Option<f64> {
@@ -735,7 +748,7 @@ mod tests {
         assert_eq!(parse_fp_register("fp"), None);
         assert_eq!(parse_fp_register("f"), None);
         assert_eq!(parse_fp_register("ft"), None);
-        assert_eq!(parse_fp_register("f08"), Some(8));
+        assert_eq!(parse_fp_register("f08"), None);
     }
 
     #[test]
@@ -747,6 +760,11 @@ mod tests {
         assert_eq!(value("0x1p-4"), Some(0.0625));
         assert_eq!(value("0x1.8p1"), Some(3.0));
         assert_eq!(value("0x.8"), Some(0.5));
+        assert_eq!(value("1."), Some(1.0));
+        assert_eq!(value("1e+"), Some(1.0));
+        assert_eq!(value("0.5e"), Some(0.5));
+        assert_eq!(value("1e99999"), None);
+        assert_eq!(value("0x1p99999"), None);
     }
 
     #[test]

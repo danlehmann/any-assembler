@@ -257,6 +257,22 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                 .iter()
                 .filter(|c| **c != '_')
                 .collect();
+            if digits.is_empty() && base == 16 && chars.get(i) == Some(&'.') {
+                // `0x.8p0`: a hexadecimal real with no integer digits.
+                if let Some(end) = hex_real_end(&chars, i) {
+                    let text: String = chars[start..end].iter().collect();
+                    let Some(bits) = parse_real_literal(&text) else {
+                        return Err(AsmError::at(line, column, "invalid floating-point literal"));
+                    };
+                    tokens.push(Token {
+                        kind: TokenKind::Real(bits),
+                        line,
+                        column,
+                    });
+                    i = end;
+                    continue;
+                }
+            }
             if digits.is_empty() {
                 return Err(AsmError::at(line, column, "numeric literal has no digits"));
             }
@@ -408,8 +424,9 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
     Ok(tokens)
 }
 
-/// Where the real literal starting at `start` ends, given that `chars[start]`
-/// starts a literal with a decimal point or exponent in it.
+/// Where the decimal real literal starting at `start` ends: digits, an
+/// optional fraction and an optional exponent.  As in LLVM, an exponent marker
+/// need not be followed by digits (`1e+` is 1.0).
 fn real_literal_end(chars: &[char], start: usize) -> usize {
     let mut i = start;
     while i < chars.len() && chars[i].is_ascii_digit() {
@@ -424,21 +441,33 @@ fn real_literal_end(chars: &[char], start: usize) -> usize {
     exponent_end(chars, i, 'e')
 }
 
-/// The end of an optional exponent (`e5`, `E-3`, `p+2`) at `i`.
+fn is_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '$'
+}
+
+/// The end of an optional decimal exponent (`e5`, `E-3`, or a bare `e`/`e+`)
+/// at `i`.  A bare marker only counts when it ends the token, so `1else`
+/// has no exponent.
 fn exponent_end(chars: &[char], i: usize, marker: char) -> usize {
-    if i < chars.len() && chars[i].to_ascii_lowercase() == marker {
-        let mut j = i + 1;
-        if j < chars.len() && (chars[j] == '+' || chars[j] == '-') {
-            j += 1;
-        }
-        if j < chars.len() && chars[j].is_ascii_digit() {
-            while j < chars.len() && chars[j].is_ascii_digit() {
-                j += 1;
-            }
-            return j;
-        }
+    if chars
+        .get(i)
+        .is_none_or(|c| c.to_ascii_lowercase() != marker)
+    {
+        return i;
     }
-    i
+    let mut j = i + 1;
+    if matches!(chars.get(j), Some('+' | '-')) {
+        j += 1;
+    }
+    let digits = j;
+    while chars.get(j).is_some_and(char::is_ascii_digit) {
+        j += 1;
+    }
+    if j > digits || !chars.get(j).is_some_and(|c| is_ident_char(*c)) {
+        j
+    } else {
+        i
+    }
 }
 
 /// If the integer literal `chars[start..int_end]` continues as a real
@@ -448,9 +477,9 @@ fn real_suffix_end(chars: &[char], start: usize, int_end: usize, base: u32) -> O
     match base {
         10 => {
             let is_fraction = next == '.'
-                && chars
+                && !chars
                     .get(int_end + 1)
-                    .is_some_and(|c| c.is_ascii_digit() || c.eq_ignore_ascii_case(&'e'));
+                    .is_some_and(|c| c.is_ascii_alphabetic() && !c.eq_ignore_ascii_case(&'e'));
             let is_exponent = next.eq_ignore_ascii_case(&'e');
             if !is_fraction && !is_exponent {
                 return None;
@@ -458,22 +487,37 @@ fn real_suffix_end(chars: &[char], start: usize, int_end: usize, base: u32) -> O
             let end = real_literal_end(chars, start);
             (end > int_end).then_some(end)
         }
-        16 => {
-            if next != '.' && !next.eq_ignore_ascii_case(&'p') {
-                return None;
-            }
-            let mut i = int_end;
-            if chars[i] == '.' {
-                i += 1;
-                while i < chars.len() && chars[i].is_ascii_hexdigit() {
-                    i += 1;
-                }
-            }
-            let end = exponent_end(chars, i, 'p');
-            (end > i).then_some(end)
-        }
+        16 => hex_real_end(chars, int_end),
         _ => None,
     }
+}
+
+/// The end of a hexadecimal real literal whose integer digits end at `i`
+/// (there may be none: `0x.8p0`).  A binary exponent needs digits.
+fn hex_real_end(chars: &[char], int_end: usize) -> Option<usize> {
+    let mut i = int_end;
+    if chars.get(i) == Some(&'.') {
+        i += 1;
+        while i < chars.len() && chars[i].is_ascii_hexdigit() {
+            i += 1;
+        }
+    }
+    let after_fraction = i;
+    if chars.get(i).is_some_and(|c| c.eq_ignore_ascii_case(&'p')) {
+        let mut j = i + 1;
+        if matches!(chars.get(j), Some('+' | '-')) {
+            j += 1;
+        }
+        let digits = j;
+        while j < chars.len() && chars[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j == digits {
+            return None;
+        }
+        return Some(j);
+    }
+    (after_fraction > int_end).then_some(after_fraction)
 }
 
 fn lex_string(

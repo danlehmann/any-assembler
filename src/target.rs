@@ -180,14 +180,31 @@ impl Extensions {
         self.intersects(Self(Self::C.0 | Self::ZCA.0))
     }
 
-    /// Whether `fld`/`fsd` have 16-bit forms: `D` with `C` or `Zcd`.
-    pub const fn has_compressed_double(self) -> bool {
-        self.contains(Self::D) && self.intersects(Self(Self::C.0 | Self::ZCD.0))
+    /// [`Self::with_implied`], plus the implications that depend on the
+    /// address width: `C` with `D` implies `Zcd`, and `C` with `F` implies
+    /// `Zcf` on RV32.  LLVM tests `Zcd`/`Zcf` (not `C`) when compressing, so
+    /// `.option arch, -c` leaves the compressed FP forms available.
+    #[must_use]
+    pub const fn with_implied_for(self, xlen: Xlen) -> Self {
+        let this = self.with_implied();
+        let mut bits = this.0;
+        if this.contains(Self::C) && this.contains(Self::D) {
+            bits |= Self::ZCD.0;
+        }
+        if this.contains(Self::C) && this.contains(Self::F) && matches!(xlen, Xlen::X32) {
+            bits |= Self::ZCF.0;
+        }
+        Self(bits)
     }
 
-    /// Whether `flw`/`fsw` have 16-bit forms (on RV32): `F` with `C` or `Zcf`.
+    /// Whether `fld`/`fsd` have 16-bit forms: `D` with `Zcd`.
+    pub const fn has_compressed_double(self) -> bool {
+        self.contains(Self(Self::D.0 | Self::ZCD.0))
+    }
+
+    /// Whether `flw`/`fsw` have 16-bit forms (on RV32): `F` with `Zcf`.
     pub const fn has_compressed_single(self) -> bool {
-        self.contains(Self::F) && self.intersects(Self(Self::C.0 | Self::ZCF.0))
+        self.contains(Self(Self::F.0 | Self::ZCF.0))
     }
 
     /// The first pair of enabled extensions that cannot be combined, as LLVM
@@ -197,6 +214,34 @@ impl Extensions {
         let with = self.with_implied();
         (with.contains(Self::F) && with.contains(Self::ZFINX))
             .then_some("'f' and 'zfinx' extensions are incompatible")
+    }
+
+    /// The first enabled floating-point extension whose requirement is not
+    /// enabled (for example `Zcd` without `D`), as LLVM reports it, or `None`.
+    pub fn missing_dependency(self) -> Option<String> {
+        const REQUIRES: [(Extensions, Extensions, &str, &str); 14] = [
+            (Extensions::D, Extensions::F, "d", "f"),
+            (Extensions::Q, Extensions::D, "q", "d"),
+            (Extensions::ZFH, Extensions::ZFHMIN, "zfh", "zfhmin"),
+            (Extensions::ZFHMIN, Extensions::F, "zfhmin", "f"),
+            (Extensions::ZFA, Extensions::F, "zfa", "f"),
+            (Extensions::ZFBFMIN, Extensions::F, "zfbfmin", "f"),
+            (Extensions::ZHINX, Extensions::ZHINXMIN, "zhinx", "zhinxmin"),
+            (Extensions::ZHINXMIN, Extensions::ZFINX, "zhinxmin", "zfinx"),
+            (Extensions::ZDINX, Extensions::ZFINX, "zdinx", "zfinx"),
+            (Extensions::ZCD, Extensions::D, "zcd", "d"),
+            (Extensions::ZCF, Extensions::F, "zcf", "f"),
+            (Extensions::ZCD, Extensions::ZCA, "zcd", "zca"),
+            (Extensions::ZCF, Extensions::ZCA, "zcf", "zca"),
+            (Extensions::F, Extensions::ZICSR, "f", "zicsr"),
+        ];
+        for (extension, required, name, required_name) in REQUIRES {
+            if self.contains(extension) && !self.contains(required) {
+                return Some(format!("'{name}' requires '{required_name}'"));
+            }
+        }
+        (self.contains(Self::ZFINX) && !self.contains(Self::ZICSR))
+            .then(|| "'zfinx' requires 'zicsr'".to_string())
     }
 
     /// Parse a single extension letter (`i`, `m`, `a`, `f`, `d`, `c`, `g`).
@@ -432,7 +477,7 @@ impl RiscVTarget {
         }
         let extensions = Extensions::parse_list(body)?;
         if width == Xlen::X32 || !extensions.contains(Extensions::ZCF) {
-            Ok(Self::new(width, extensions))
+            Ok(Self::new(width, extensions.with_implied_for(width)))
         } else {
             Err(format!("'zcf' is only supported for 'rv32' (in `{march}`)"))
         }

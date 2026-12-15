@@ -1330,3 +1330,120 @@ fn symbols_named_like_fp_registers_in_data() {
         "ft0:\n.word 1\nfa1:\nfadd.s ft0, ft1, ft2\n.equ f5, 3\n.word f5",
     );
 }
+
+// ---------------------------------------------------------------------------
+// `.option arch` and the C/Zcd/Zcf implications
+// ---------------------------------------------------------------------------
+
+#[test]
+fn option_arch_keeps_compressed_fp_forms() {
+    let c_d64 = cfg("rv64idc", true, "+d,+c", false);
+    let c_f32 = cfg("rv32ifc", false, "+f,+c", false);
+    for source in [
+        ".option arch, -c\nfld fs0, 0(s0)\nfld fs0, 8(sp)\nc.fld fs0, 8(s0)\nc.fsdsp fs0, 8(sp)",
+        ".option arch, -zcd\nfld fs0, 0(s0)\nfsd fs0, 8(sp)",
+        ".option arch, -zcd, +c\nfld fs0, 0(s0)",
+        ".option arch, -c, +c\nfld fs0, 0(s0)",
+        ".option norvc\nfld fs0, 0(s0)\n.option rvc\nfld fs0, 0(s0)\nc.fld fs0, 0(s0)",
+    ] {
+        check(&c_d64, source);
+    }
+    for source in [
+        ".option arch, -c\nflw fs0, 8(s0)\nc.flw fs0, 8(s0)\nc.fswsp fs0, 4(sp)",
+        ".option arch, -zcf\nflw fs0, 0(s0)",
+        ".option norvc\nflw fs0, 0(s0)\n.option rvc\nflw fs0, 0(s0)",
+    ] {
+        check(&c_f32, source);
+    }
+    // Enabling C afterwards (or F/D under C) brings Zcd/Zcf with it.
+    check(
+        &cfg("rv64id", true, "+d", false),
+        ".option rvc\nfld fs0, 0(s0)\nc.fld fs0, 0(s0)",
+    );
+    check(
+        &cfg("rv64ic", true, "+c", false),
+        ".option arch, +d\nfld fs0, 0(s0)",
+    );
+    check(
+        &cfg("rv32ic", false, "+c", false),
+        ".option arch, +f\nflw fs0, 0(s0)",
+    );
+}
+
+#[test]
+fn option_arch_dependency_errors() {
+    let cd = cfg("rv64idc", true, "+d,+c", false);
+    for line in [
+        ".option arch, -f",
+        ".option arch, -d",
+        ".option arch, -zicsr\nfadd.s ft0, ft1, ft2",
+        ".option arch, -zicsr",
+        ".option arch, -d, -f, +zfinx",
+        ".option arch, +zcf",
+        ".option arch, -zca",
+    ] {
+        assert!(!check_acceptance(&cd, line), "{line}");
+    }
+    assert!(!check_acceptance(
+        &cfg("rv64i_zcd", true, "+zcd", false),
+        ".option arch, -zca"
+    ));
+    assert!(!check_acceptance(
+        &cfg("rv32i_zcf_zcd", false, "+zcf,+zcd", false),
+        ".option arch, -zca"
+    ));
+    assert!(!check_acceptance(&RV64_ZFINX, ".option arch, -zicsr"));
+    assert!(!check_acceptance(
+        &cfg("rv64iq", true, "+q", false),
+        ".option arch, -d"
+    ));
+    assert!(!check_acceptance(
+        &cfg("rv64i_zfh", true, "+zfh", false),
+        ".option arch, -zfhmin"
+    ));
+    assert!(check_acceptance(
+        &cfg("rv32idc", false, "+d,+c", false),
+        ".option arch, +zcf"
+    ));
+}
+
+#[test]
+fn real_literal_spellings() {
+    for value in [
+        "1.",
+        "2.",
+        "0.5e",
+        "1e+",
+        "1e-",
+        "1e",
+        "1.e",
+        ".5e",
+        "0x.8p0",
+        "0x1.p0",
+        "0x1p",
+        "0x.p0",
+        "1e99999",
+        "0x1p99999",
+        "1.0e+1",
+        "1_0.0",
+    ] {
+        check_acceptance(&RV64_ALL, &format!("fli.s fa0, {value}"));
+    }
+    check(
+        &RV64_ALL,
+        "fli.s fa0, 1.\nfli.s fa0, 0x.8p0\nfli.s fa0, 1e+",
+    );
+}
+
+#[test]
+fn leading_zero_fp_registers_and_old_csr_aliases() {
+    for line in [
+        "fadd.s f08, f1, f2",
+        "fadd.s f1, f01, f2",
+        "fadd.s f0, f1, f2",
+    ] {
+        check_acceptance(&RV64_FD, line);
+    }
+    check(&RV64_FD, "frsr a0\nfssr a0, a1\nfssr a1");
+    check(&RV32_ZFINX, "frsr a0\nfssr a0, a1");
+}
