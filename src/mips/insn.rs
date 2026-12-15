@@ -29,6 +29,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use super::MipsArch;
+use super::ast::FpMode;
 
 pub const M2: u16 = 1;
 pub const M3: u16 = 2;
@@ -43,6 +44,10 @@ pub const IDX: u16 = 256;
 pub const FPL: u16 = 512;
 /// MIPS III and later, including MIPS32/MIPS64.
 pub const GE3: u16 = 1024;
+/// Paired-single instructions need 64-bit floating-point registers.
+pub const PS: u16 = 4096;
+/// Needs 64-bit floating-point registers (`.l` conversions to or from FP).
+pub const F64: u16 = 8192;
 /// Unaligned indexed FP accesses: not on MIPS IV/V.
 pub const LUX: u16 = 2048;
 
@@ -54,7 +59,7 @@ pub struct Insn {
 }
 
 /// Whether an instruction with `caps` exists on `arch`.
-pub fn allowed(arch: MipsArch, caps: u16) -> bool {
+pub fn allowed(arch: MipsArch, fp: FpMode, caps: u16) -> bool {
     use MipsArch::*;
     let checks = [
         (M2, arch != Mips1),
@@ -66,6 +71,8 @@ pub fn allowed(arch: MipsArch, caps: u16) -> bool {
         (R6, arch.is_r6()),
         (NOR6, !arch.is_r6()),
         (FPL, arch.is_64bit() || arch.has_r2()),
+        (PS, fp == FpMode::Fp64),
+        (F64, fp == FpMode::Fp64),
         (GE3, arch >= Mips3),
         (LUX, !matches!(arch, Mips4 | Mips5)),
         (
@@ -100,6 +107,8 @@ fn parse_caps(spec: &str) -> u16 {
             "l" => FPL,
             "ge3" => GE3,
             "lux" => LUX,
+            "ps" => PS,
+            "f64" => F64,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -117,8 +126,8 @@ srav d,t,s 00000007 -
 jr s 00000008 !6
 jalr s 0000f809 !6
 jalr d,s 00000009 !6
-movz d,s,t 0000000a 4
-movn d,s,t 0000000b 4
+movz d,s,t 0000000a 4+!6
+movn d,s,t 0000000b 4+!6
 syscall - 0000000c -
 syscall c 0000000c -
 break - 0000000d -
@@ -178,8 +187,8 @@ rotrv d,t,s 00000046 r2
 drotr d,t,< 0020003a r2+3
 drotr32 d,t,< 0020003e r2+3
 drotrv d,t,s 00000056 r2+3
-movf d,s,f 00000001 4
-movt d,s,f 00010001 4
+movf d,s,f 00000001 4+!6
+movt d,s,f 00010001 4+!6
 jr.hb s 00000408 r2+!6
 jalr.hb s 0000fc09 !6
 jalr.hb d,s 00000409 !6
@@ -196,8 +205,8 @@ tlti s,j 040a0000 2+!6
 tltiu s,j 040b0000 2+!6
 teqi s,j 040c0000 2+!6
 tnei s,j 040e0000 2+!6
-bltzal s,b 04100000 -
-bgezal s,b 04110000 -
+bltzal s,b 04100000 !6
+bgezal s,b 04110000 !6
 bltzall s,b 04120000 2+!6
 bgezall s,b 04130000 2+!6
 synci m 041f0000 r2
@@ -338,15 +347,82 @@ ddiv d,s,t 0000009e r6+3
 dmod d,s,t 000000de r6+3
 ddivu d,s,t 0000009f r6+3
 dmodu d,s,t 000000df r6+3
-selnez d,s,t 00000067 r6
+selnez d,s,t 00000037 r6
 seleqz d,s,t 00000035 r6
-clz v,s 00000050 r6
-clo v,s 00000051 r6
-dclz v,s 00000052 r6+3
-dclo v,s 00000053 r6+3
+clz d,s 00000050 r6
+clo d,s 00000051 r6
+dclz d,s 00000052 r6+3
+dclo d,s 00000053 r6+3
 jalr s 0000f809 r6
 jalr d,s 00000009 r6
 jr s 00000009 r6
+lsa d,s,t,k 00000005 r6
+dlsa d,s,t,k 00000015 r6+3
+bitswap d,t 7c000020 r6
+dbitswap d,t 7c000024 r6+3
+align d,s,t,P 7c000220 r6
+dalign d,s,t,N 7c000224 r6+3
+aui t,s,i 3c000000 r6
+daui t,s,i 74000000 r6+3
+dahi s,s,i 04060000 r6+3
+dati s,s,i 041e0000 r6+3
+addiupc s,l ec000000 r6
+lapc s,l ec000000 r6
+lwpc s,l ec080000 r6
+lwupc s,l ec100000 r6
+ldpc s,L ec180000 r6+3
+auipc s,i ec1e0000 r6
+aluipc s,i ec1f0000 r6
+bc A c8000000 r6
+balc A e8000000 r6
+beqzc s,a d8000000 r6
+bnezc s,a f8000000 r6
+jic t,j d8000000 r6
+jialc t,j f8000000 r6
+jrc t d8000000 r6
+jalrc t f8000000 r6
+blezalc t,b 18000000 r6
+bgezalc V,b 18000000 r6
+bgtzalc t,b 1c000000 r6
+bltzalc V,b 1c000000 r6
+blezc t,b 58000000 r6
+bgezc V,b 58000000 r6
+bgtzc t,b 5c000000 r6
+bltzc V,b 5c000000 r6
+beqzalc t,b 20000000 r6
+bnezalc t,b 60000000 r6
+bgec s,t,b 58000000 r6
+bltc s,t,b 5c000000 r6
+bgeuc s,t,b 18000000 r6
+bltuc s,t,b 1c000000 r6
+beqc s,t,b 20000000 r6
+bnec s,t,b 60000000 r6
+bovc s,t,b 20000000 r6
+bnvc s,t,b 60000000 r6
+bc1eqz T,b 45200000 r6
+bc1nez T,b 45a00000 r6
+bc2eqz t,b 49200000 r6
+bc2nez t,b 49a00000 r6
+ll t,n 7c000036 r6
+sc t,n 7c000026 r6
+lld t,n 7c000037 r6+3
+scd t,n 7c000027 r6+3
+cache o,n 7c000025 r6
+pref o,n 7c000035 r6
+sigrie - 04170000 r6
+sdbbp - 0000000e r6
+sdbbp c 0000000e r6
+sigrie u 04170000 r6
+eretnc - 42000058 r6
+nal - 04100000 -
+bal b 04110000 -
+jr.hb s 00000409 r6
+jalr.hb s 0000fc09 r6
+jalr.hb d,s 00000409 r6
+lwc2 t,M 49400000 r6
+swc2 t,M 49600000 r6
+ldc2 t,M 49c00000 r6
+sdc2 t,M 49e00000 r6
 ";
 
 const FORMATS: [(&str, u32); 5] = [("s", 16), ("d", 17), ("w", 20), ("l", 21), ("ps", 22)];
@@ -354,6 +430,11 @@ const FORMATS: [(&str, u32); 5] = [("s", 16), ("d", 17), ("w", 20), ("l", 21), (
 const CONDS: [&str; 16] = [
     "f", "un", "eq", "ueq", "olt", "ult", "ole", "ule", "sf", "ngle", "seq", "ngl", "lt", "nge",
     "le", "ngt",
+];
+
+const R6_CONDS: [&str; 16] = [
+    "af", "un", "eq", "ueq", "lt", "ult", "le", "ule", "saf", "sun", "seq", "sueq", "slt", "sult",
+    "sle", "sule",
 ];
 
 fn fmt_of(name: &str) -> u32 {
@@ -381,7 +462,7 @@ fn build() -> Table {
     let cop1 = |fmt: &str, funct: u32| 0x4400_0000 | (fmt_of(fmt) << 21) | funct;
     // Arithmetic on single and double (and paired single with `ps`).
     for f in ["s", "d", "ps"] {
-        let ps = if f == "ps" { IDX } else { 0 };
+        let ps = if f == "ps" { IDX | PS } else { 0 };
         for (name, funct) in [("add", 0), ("sub", 1), ("mul", 2)] {
             add(&format!("{name}.{f}"), "D,S,T", cop1(f, funct), ps);
         }
@@ -403,10 +484,10 @@ fn build() -> Table {
         }
     }
     for f in ["s", "d"] {
-        add(&format!("round.l.{f}"), "D,S", cop1(f, 8), FPL);
-        add(&format!("trunc.l.{f}"), "D,S", cop1(f, 9), FPL);
-        add(&format!("ceil.l.{f}"), "D,S", cop1(f, 0xa), FPL);
-        add(&format!("floor.l.{f}"), "D,S", cop1(f, 0xb), FPL);
+        add(&format!("round.l.{f}"), "D,S", cop1(f, 8), FPL | F64);
+        add(&format!("trunc.l.{f}"), "D,S", cop1(f, 9), FPL | F64);
+        add(&format!("ceil.l.{f}"), "D,S", cop1(f, 0xa), FPL | F64);
+        add(&format!("floor.l.{f}"), "D,S", cop1(f, 0xb), FPL | F64);
         add(&format!("round.w.{f}"), "D,S", cop1(f, 0xc), M2);
         add(&format!("trunc.w.{f}"), "D,S", cop1(f, 0xd), M2);
         add(&format!("ceil.w.{f}"), "D,S", cop1(f, 0xe), M2);
@@ -416,24 +497,45 @@ fn build() -> Table {
         add(&format!("cvt.w.{f}"), "D,S", cop1(f, 0x24), 0);
         add(&format!("cvt.l.{f}"), "D,S", cop1(f, 0x25), FPL);
     }
+    for (f, fmt) in [("s", 16u32), ("d", 17)] {
+        for (name, funct) in [
+            ("sel", 0x10),
+            ("seleqz", 0x14),
+            ("selnez", 0x17),
+            ("min", 0x1c),
+            ("mina", 0x1d),
+            ("max", 0x1e),
+            ("maxa", 0x1f),
+            ("maddf", 0x18),
+            ("msubf", 0x19),
+        ] {
+            add(&format!("{name}.{f}"), "D,S,T", cop1(f, funct), R6);
+        }
+        add(&format!("rint.{f}"), "D,S", cop1(f, 0x1a), R6);
+        add(&format!("class.{f}"), "D,S", cop1(f, 0x1b), R6);
+        let cmp_fmt = fmt + 4;
+        for (i, cond) in R6_CONDS.iter().enumerate() {
+            let word = 0x4600_0000 | (cmp_fmt << 21) | i as u32;
+            add(&format!("cmp.{cond}.{f}"), "D,S,T", word, R6);
+        }
+    }
     add("cvt.s.d", "D,S", cop1("d", 0x20), 0);
     add("cvt.s.w", "D,S", cop1("w", 0x20), 0);
-    add("cvt.s.l", "D,S", cop1("l", 0x20), FPL);
+    add("cvt.s.l", "D,S", cop1("l", 0x20), FPL | F64);
     add("cvt.d.s", "D,S", cop1("s", 0x21), 0);
     add("cvt.d.w", "D,S", cop1("w", 0x21), 0);
-    add("cvt.d.l", "D,S", cop1("l", 0x21), FPL);
-    add("cvt.ps.s", "D,S,T", cop1("s", 0x26), IDX);
-    add("cvt.s.pl", "D,S", cop1("ps", 0x28), IDX);
-    add("cvt.s.pu", "D,S", cop1("ps", 0x20), IDX);
-    add("pll.ps", "D,S,T", cop1("ps", 0x2c), IDX);
-    add("plu.ps", "D,S,T", cop1("ps", 0x2d), IDX);
-    add("pul.ps", "D,S,T", cop1("ps", 0x2e), IDX);
-    add("puu.ps", "D,S,T", cop1("ps", 0x2f), IDX);
-    add("alnv.ps", "D,S,T,s", 0x4c00_001e, IDX);
+    add("cvt.d.l", "D,S", cop1("l", 0x21), FPL | F64);
+    add("cvt.ps.s", "D,S,T", cop1("s", 0x26), IDX | PS);
+    add("cvt.s.pl", "D,S", cop1("ps", 0x28), IDX | PS);
+    add("cvt.s.pu", "D,S", cop1("ps", 0x20), IDX | PS);
+    add("pll.ps", "D,S,T", cop1("ps", 0x2c), IDX | PS);
+    add("plu.ps", "D,S,T", cop1("ps", 0x2d), IDX | PS);
+    add("pul.ps", "D,S,T", cop1("ps", 0x2e), IDX | PS);
+    add("puu.ps", "D,S,T", cop1("ps", 0x2f), IDX | PS);
     for (base, name) in [(0x20u32, "madd"), (0x28, "msub"), (0x30, "nmadd"), (0x38, "nmsub")] {
         add(&format!("{name}.s"), "D,R,S,T", 0x4c00_0000 | base, IDX);
         add(&format!("{name}.d"), "D,R,S,T", 0x4c00_0000 | base | 1, IDX);
-        add(&format!("{name}.ps"), "D,R,S,T", 0x4c00_0000 | base | 6, IDX);
+        add(&format!("{name}.ps"), "D,R,S,T", 0x4c00_0000 | base | 6, IDX | PS);
     }
     table
 }

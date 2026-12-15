@@ -5,7 +5,7 @@ use crate::AsmError;
 use crate::target::Xlen;
 
 use super::asm::Asm;
-use super::ast::{Expr, Operand, RelocKind};
+use super::ast::{Expr, FpMode, Operand, RelocKind};
 use super::insn;
 use super::matcher::Imm;
 
@@ -48,6 +48,20 @@ const TWO_OPERAND: &[&str] = &[
 
 impl Asm<'_> {
     pub fn assemble_instruction(&mut self, m: &str, ops: &[Operand]) -> Result<(), AsmError> {
+        if self.forbidden_slot {
+            self.forbidden_slot = false;
+            if ends_basic_block(m) {
+                self.emit(0, None)?;
+            }
+        }
+        self.assemble_one(m, ops)?;
+        if self.opts.reorder && self.opts.arch.is_r6() && has_forbidden_slot(m) {
+            self.forbidden_slot = true;
+        }
+        Ok(())
+    }
+
+    fn assemble_one(&mut self, m: &str, ops: &[Operand]) -> Result<(), AsmError> {
         let mut ops = ops.to_vec();
         let two_operand = match ops.as_slice() {
             [Operand::Gpr(_), Operand::Gpr(_)] => {
@@ -131,6 +145,32 @@ impl Asm<'_> {
             return Ok(false);
         }
         match (m, ops) {
+            ("beqc" | "bnec" | "bgec" | "bltc" | "bgeuc" | "bltuc", [Gpr(a), Gpr(b), target])
+                if self.opts.arch.is_r6() =>
+            {
+                if a == b {
+                    return self.err("registers must be different");
+                }
+                if *a == 0 || *b == 0 {
+                    return self.err("invalid operand ($zero) for instruction");
+                }
+                if matches!(m, "bgec" | "bltc" | "bgeuc" | "bltuc") {
+                    return Ok(false);
+                }
+                // The same opcode encodes two branches, told apart by the
+                // register order; LLVM sorts the operands to pick one.
+                let (lo, hi) = if a <= b { (*a, *b) } else { (*b, *a) };
+                self.op(m, vec![g(lo), g(hi), target.clone()])?;
+            }
+            ("bovc" | "bnvc", [Gpr(a), Gpr(b), target]) if self.opts.arch.is_r6() => {
+                let (lo, hi) = if a <= b { (*a, *b) } else { (*b, *a) };
+                self.op(m, vec![g(hi), g(lo), target.clone()])?;
+            }
+            ("ext" | "ins" | "dext" | "dextm" | "dextu" | "dins" | "dinsm" | "dinsu", [Gpr(t), Gpr(s), Expr(pos), Expr(size)]) => {
+                let pos = self.require_const(pos, "bit position")?;
+                let size = self.require_const(size, "bit size")?;
+                self.bitfield(m, *t, *s, pos, size)?;
+            }
             ("nop", []) => {
                 self.emit(0, None)?;
             }
@@ -167,7 +207,7 @@ impl Asm<'_> {
                 self.op("sub", vec![g(*d), g(0), g(*s)])?;
             }
             ("b", [Expr(_)]) => self.op("beq", vec![g(0), g(0), ops[0].clone()])?,
-            ("bal", [Expr(_)]) => self.op("bgezal", vec![g(0), ops[0].clone()])?,
+            ("bal", [Expr(_)]) => self.op("bal", vec![ops[0].clone()])?,
             ("beqz" | "bnez" | "beqzl" | "bnezl", [Gpr(s), Expr(_)]) => {
                 let real = match m {
                     "beqz" => "beq",
@@ -223,9 +263,6 @@ impl Asm<'_> {
             ("rol" | "ror" | "drol" | "dror", [Gpr(d), Gpr(s), rhs]) => {
                 self.rotate(m, *d, *s, rhs)?
             }
-            ("mul", [Gpr(d), Gpr(s), Gpr(t)]) => {
-                return Ok(false);
-            }
             ("dmul", [Gpr(d), Gpr(s), Gpr(t)]) if !self.opts.arch.is_r6() => {
                 self.require_64()?;
                 self.op("dmultu", vec![g(*s), g(*t)])?;
@@ -257,6 +294,7 @@ impl Asm<'_> {
             ("ulw" | "usw" | "ulh" | "ulhu" | "ush", [Gpr(rt), Expr(offset)]) => {
                 self.unaligned(m, *rt, offset, 0)?
             }
+            ("li.s" | "li.d", [Fpr(_) | Gpr(_), Expr(e)]) => self.li_fp(m, &ops[0], e)?,
             ("tge" | "tgeu" | "tlt" | "tltu" | "teq" | "tne", [Gpr(s), Expr(e)]) => {
                 let real = match m {
                     "tge" => "tgei",
@@ -267,11 +305,6 @@ impl Asm<'_> {
                     _ => "tnei",
                 };
                 self.op(real, vec![g(*s), Operand::Expr(e.clone())])?
-            }
-            ("movf" | "movt" | "movf.s" | "movt.s" | "movf.d" | "movt.d", [_, _]) => {
-                let mut full = ops.to_vec();
-                full.push(Fcc(0));
-                self.op(m, full)?
             }
             _ => return Ok(false),
         }
@@ -319,7 +352,7 @@ impl Asm<'_> {
 
     fn load_addr_imm_base(&mut self, rd: u8, v: i128, src: Option<u8>) -> Result<(), AsmError> {
         if self.is_64bit_gpr() {
-            self.load_imm(rd, v as i64, false, false, src)
+            self.load_imm(rd, v as i64, false, true, src)
         } else {
             self.load_imm32(rd, v, src)
         }
@@ -488,8 +521,25 @@ impl Asm<'_> {
         let no_expand = matches!(real, "lwl" | "lwr" | "ldl" | "ldr");
         let _ = no_expand;
         match self.imm_of(&offset) {
+            Ok(Imm::Const(v)) if self.opts.arch.is_r6() && matches!(real, "ll" | "sc" | "lld" | "scd") => {
+                if (-256..256).contains(&v) {
+                    return Ok(false);
+                }
+                let limit = if self.is_64bit_gpr() { 1i128 << 63 } else { 1i128 << 31 };
+                if !(-limit..limit.max(1i128 << 32)).contains(&v) {
+                    return self.err("memory offset is out of range");
+                }
+                let tmp = self.mem_temp(is_load, rt_reg, base)?;
+                self.load_addr_imm_base(tmp, v, Some(base).filter(|b| *b != 0))?;
+                direct(self, Operand::Mem { offset: Expr::Const(0), base: tmp })?;
+                Ok(true)
+            }
             Ok(Imm::Const(v)) => {
                 if fits_i16(v) {
+                    if is_fp_alias {
+                        direct(self, Operand::Mem { offset: Expr::Const(v), base })?;
+                        return Ok(true);
+                    }
                     return Ok(false);
                 }
                 if is_fp_alias {
@@ -505,7 +555,22 @@ impl Asm<'_> {
                 direct(self, Operand::Mem { offset: Expr::Const(lo), base: tmp })?;
                 Ok(true)
             }
-            Ok(Imm::Fix(..)) => Ok(false),
+            Ok(Imm::Fix(kind, inner)) => {
+                if is_fp_alias {
+                    let offset = Expr::Reloc {
+                        kind: match kind {
+                            super::asm::FixKind::Lo16 => RelocKind::Lo,
+                            super::asm::FixKind::Hi16 => RelocKind::Hi,
+                            super::asm::FixKind::Higher16 => RelocKind::Higher,
+                            _ => RelocKind::Highest,
+                        },
+                        value: Box::new(inner),
+                    };
+                    direct(self, Operand::Mem { offset, base })?;
+                    return Ok(true);
+                }
+                Ok(false)
+            }
             Err(_) => {
                 let e = self.target_of(&offset);
                 let tmp = self.mem_temp(is_load, rt_reg, base)?;
@@ -959,4 +1024,151 @@ impl Asm<'_> {
         }
         self.op("or", vec![g(d), g(d), g(at)])
     }
+}
+
+impl Asm<'_> {
+    /// `li.s`/`li.d` for values LLVM builds without a constant pool.
+    fn li_fp(&mut self, m: &str, dst: &Operand, e: &Expr) -> Result<(), AsmError> {
+        let fd = match dst {
+            Operand::Fpr(r) | Operand::Gpr(r) => *r,
+            _ => return self.err("invalid operand"),
+        };
+        let Some(value) = self.float_value(e)? else {
+            return self.err("floating-point immediate must be a constant");
+        };
+        let pool = "this floating-point constant needs a literal pool, which is not supported";
+        let fpr = |r: u8| Operand::Fpr(r);
+        if m == "li.s" {
+            let bits = (value as f32).to_bits();
+            if bits == 0 {
+                return self.op("mtc1", vec![g(0), fpr(fd)]);
+            }
+            if bits & 0xffff != 0 {
+                return self.err(pool);
+            }
+            let at = self.at()?;
+            self.op("lui", vec![g(at), c((bits >> 16) as i128)])?;
+            return self.op("mtc1", vec![g(at), fpr(fd)]);
+        }
+        let bits = value.to_bits();
+        if self.opts.fp == FpMode::Fp64 && self.is_64bit_gpr() {
+            if bits == 0 {
+                return self.op("dmtc1", vec![g(0), fpr(fd)]);
+            }
+            let (lz, tz) = (bits.leading_zeros(), bits.trailing_zeros());
+            if 64 - lz - tz > 16 {
+                return self.err(pool);
+            }
+            let at = self.at()?;
+            self.load_imm(at, bits as i64, false, false, None)?;
+            return self.op("dmtc1", vec![g(at), fpr(fd)]);
+        }
+        if bits & 0xffff_ffff != 0 || (bits >> 32) & 0xffff != 0 {
+            return self.err(pool);
+        }
+        if bits == 0 {
+            self.op("mtc1", vec![g(0), fpr(fd)])?;
+            return self.op("mthc1", vec![g(0), fpr(fd)]);
+        }
+        let at = self.at()?;
+        self.op("lui", vec![g(at), c((bits >> 48) as i128)])?;
+        self.op("mtc1", vec![g(0), fpr(fd)])?;
+        self.op("mthc1", vec![g(at), fpr(fd)])
+    }
+}
+
+impl Asm<'_> {
+    /// The value of a floating-point literal or constant expression.
+    pub fn float_value(&self, e: &Expr) -> Result<Option<f64>, AsmError> {
+        Ok(match self.subst(e) {
+            Expr::Float(bits) => Some(f64::from_bits(bits)),
+            Expr::Unary { op, value } if matches!(op, super::ast::UnaryOp::Neg | super::ast::UnaryOp::Plus) => {
+                self.float_value(&value)?.map(|v| if op == super::ast::UnaryOp::Neg { -v } else { v })
+            }
+            other => self.const_value(&other)?.map(|v| v as f64),
+        })
+    }
+}
+
+impl Asm<'_> {
+    /// `ext`/`ins` and the 64-bit `dext*`/`dins*` family; the plain `dext` and
+    /// `dins` pick the `m`/`u` variant from the operands, like LLVM.
+    fn bitfield(&mut self, m: &str, t: u8, s: u8, pos: i128, size: i128) -> Result<(), AsmError> {
+        if !self.opts.arch.has_r2() {
+            return self.err("instruction requires a CPU feature not currently enabled");
+        }
+        let double = m.starts_with('d');
+        if double {
+            self.require_64()?;
+        }
+        let limit: i128 = if double { 64 } else { 32 };
+        if !(0..limit).contains(&pos) {
+            return self.err(format!("expected a position in 0..{}", limit - 1));
+        }
+        if size < 1 || size > limit || pos + size > limit {
+            return self.err(format!("expected a size in 1..{} that fits the position", limit));
+        }
+        let extract = m.contains("ext");
+        // (opcode funct, msb/size field, lsb field)
+        let (funct, msb, lsb) = if !double {
+            (if extract { 0x00 } else { 0x04 }, if extract { size - 1 } else { pos + size - 1 }, pos)
+        } else if extract {
+            let kind = match m {
+                "dextm" => 1,
+                "dextu" => 2,
+                "dext" if pos < 32 && size <= 32 => 0,
+                "dext" if pos < 32 => 1,
+                "dext" => 2,
+                _ => 0,
+            };
+            match kind {
+                0 if pos < 32 && size <= 32 && m != "dextm" && m != "dextu" => (0x03, size - 1, pos),
+                1 if pos < 32 && size > 32 => (0x01, size - 33, pos),
+                2 if pos >= 32 && size <= 32 => (0x02, size - 1, pos - 32),
+                _ => return self.err("operands out of range for this instruction"),
+            }
+        } else {
+            let end = pos + size - 1;
+            let kind = match m {
+                "dinsm" => 1,
+                "dinsu" => 2,
+                "dins" if pos < 32 && end < 32 => 0,
+                "dins" if pos < 32 => 1,
+                "dins" => 2,
+                _ => 0,
+            };
+            match kind {
+                0 if end < 32 && m == "dins" => (0x07, end, pos),
+                1 if pos < 32 && end >= 32 => (0x05, end - 32, pos),
+                2 if pos >= 32 => (0x06, end - 32, pos - 32),
+                _ => return self.err("operands out of range for this instruction"),
+            }
+        };
+        let word = 0x7c00_0000
+            | (u32::from(s) << 21)
+            | (u32::from(t) << 16)
+            | ((msb as u32) << 11)
+            | ((lsb as u32) << 6)
+            | funct;
+        self.emit(word, None)
+    }
+}
+
+/// Conditional compact branches (Release 6): the next instruction must not
+/// be a control transfer.
+fn has_forbidden_slot(m: &str) -> bool {
+    matches!(
+        m,
+        "beqzc" | "bnezc" | "blezalc" | "bgezalc" | "bgtzalc" | "bltzalc" | "blezc" | "bgezc"
+            | "bgtzc" | "bltzc" | "beqzalc" | "bnezalc" | "bgec" | "bltc" | "bgeuc" | "bltuc"
+            | "beqc" | "bnec" | "bovc" | "bnvc"
+    )
+}
+
+/// Instructions that LLVM keeps out of a compact branch's forbidden slot.
+fn ends_basic_block(m: &str) -> bool {
+    (m.starts_with('b') && !matches!(m, "bitswap"))
+        || m.starts_with('j')
+        || matches!(m, "teq" | "tne" | "tge" | "tgeu" | "tlt" | "tltu")
+        || matches!(m, "eret" | "eretnc" | "deret" | "syscall" | "sdbbp" | "nal" | "wait")
 }

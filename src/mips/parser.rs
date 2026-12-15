@@ -1072,10 +1072,6 @@ impl Parser {
         self.expect_kind(&TokenKind::RParen)
     }
 
-    fn expect_comma(&mut self) -> Result<(), AsmError> {
-        self.expect_kind(&TokenKind::Comma)
-    }
-
     fn eat_comma(&mut self) -> bool {
         self.eat_kind(&TokenKind::Comma)
     }

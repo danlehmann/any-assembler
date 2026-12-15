@@ -58,14 +58,14 @@ impl Asm<'_> {
         let mut range_error: Option<String> = None;
         let mut unavailable = false;
         for entry in entries {
-            if !insn::allowed(self.opts.arch, entry.caps) {
+            if !insn::allowed(self.opts.arch, self.opts.fp, entry.caps) {
                 unavailable = true;
                 continue;
             }
             match self.try_entry(entry, name, ops) {
                 Ok((word, fix)) => {
                     self.emit(word, fix)?;
-                    if has_delay_slot(name, self.opts.arch.is_r6()) {
+                    if has_delay_slot(name) {
                         self.delay_nop()?;
                     }
                     return Ok(true);
@@ -81,7 +81,7 @@ impl Asm<'_> {
         }
         if unavailable {
             let shape_ok = entries.iter().any(|e| self.shape_matches(e, ops));
-            if shape_ok || entries.iter().all(|e| !insn::allowed(self.opts.arch, e.caps)) {
+            if shape_ok || entries.iter().all(|e| !insn::allowed(self.opts.arch, self.opts.fp, e.caps)) {
                 return self.err("instruction requires a CPU feature not currently enabled");
             }
         }
@@ -131,14 +131,15 @@ impl Asm<'_> {
             }
             _ => Err(Mismatch::Shape),
         };
-        let fpr = |shift: u32, word: &mut u32| match op {
-            Operand::Fpr(r) => {
-                if name.ends_with(".d") && self.opts.fp != super::FpMode::Fp64 && r % 2 == 1 {
-                    return Err(Mismatch::Range(
-                        "double-precision register must be even in 32-bit FPR mode".into(),
-                    ));
+        let fpr = |shift: u32, letter: u8, word: &mut u32| match op {
+            Operand::Fpr(r) | Operand::Gpr(r) => {
+                let mut r = *r;
+                // Without 64-bit FPRs a double lives in an even/odd pair named
+                // by its even register.
+                if self.opts.fp != super::FpMode::Fp64 && fpr_is_pair(name, letter) {
+                    r &= !1;
                 }
-                *word |= u32::from(*r) << shift;
+                *word |= u32::from(r) << shift;
                 Ok(())
             }
             _ => Err(Mismatch::Shape),
@@ -163,12 +164,12 @@ impl Asm<'_> {
             b's' => gpr(21, word)?,
             b't' => gpr(16, word)?,
             b'h' => gpr(11, word)?,
-            b'D' => fpr(6, word)?,
-            b'S' => fpr(11, word)?,
-            b'T' => fpr(16, word)?,
-            b'R' => fpr(21, word)?,
+            b'D' => fpr(6, letter, word)?,
+            b'S' => fpr(11, letter, word)?,
+            b'T' => fpr(16, letter, word)?,
+            b'R' => fpr(21, letter, word)?,
             b'y' => match op {
-                Operand::Gpr(r) | Operand::Fpr(r) => *word |= u32::from(*r) << 11,
+                Operand::Gpr(r) => *word |= u32::from(*r) << 11,
                 _ => return Err(Mismatch::Shape),
             },
             b'i' | b'j' | b'u' => {
@@ -188,6 +189,23 @@ impl Asm<'_> {
                         *word |= (v as u32) & 0xffff;
                     }
                     Ok(Imm::Fix(kind, inner)) => *fix = Some(Fix { kind, expr: inner }),
+                    Err(message) => return Err(Mismatch::Range(message)),
+                }
+            }
+            b'M' => {
+                // R6 COP2 loads and stores: 11-bit offset, base in bits 15:11.
+                let (offset, base) = match op {
+                    Operand::Mem { offset, base } => (offset, *base),
+                    Operand::Expr(offset) => (offset, 0),
+                    _ => return Err(Mismatch::Shape),
+                };
+                match self.imm_of(offset) {
+                    Ok(Imm::Const(v)) if (-1024..1024).contains(&v) => {
+                        *word |= (u32::from(base) << 11) | ((v as u32) & 0x7ff);
+                    }
+                    Ok(Imm::Const(_)) | Ok(Imm::Fix(..)) => {
+                        return Err(range("expected memory with 11-bit signed offset"));
+                    }
                     Err(message) => return Err(Mismatch::Range(message)),
                 }
             }
@@ -309,6 +327,21 @@ impl Asm<'_> {
                 }
                 _ => return Err(Mismatch::Shape),
             },
+            b'V' => match op {
+                Operand::Gpr(r) => *word |= (u32::from(*r) << 21) | (u32::from(*r) << 16),
+                _ => return Err(Mismatch::Shape),
+            },
+            b'P' | b'N' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                let max = if letter == b'P' { 3 } else { 7 };
+                let v = constant(expr, "byte position")?;
+                if !(0..=max).contains(&v) {
+                    return Err(range("byte position is out of range"));
+                }
+                *word |= (v as u32) << 6;
+            }
             b'k' => {
                 let Operand::Expr(expr) = op else {
                     return Err(Mismatch::Shape);
@@ -327,12 +360,37 @@ impl Asm<'_> {
 
 /// Whether the instruction has a branch delay slot (so `.set reorder` adds a
 /// `nop` after it).
-pub fn has_delay_slot(name: &str, r6: bool) -> bool {
+pub fn has_delay_slot(name: &str) -> bool {
     match name {
         "jr" | "jalr" | "jr.hb" | "jalr.hb" | "j" | "jal" | "b" | "bal" | "beq" | "bne" | "blez"
         | "bgtz" | "bltz" | "bgez" | "bltzal" | "bgezal" | "beql" | "bnel" | "blezl" | "bgtzl"
         | "bltzl" | "bgezl" | "bltzall" | "bgezall" | "bc1f" | "bc1t" | "bc1fl" | "bc1tl"
-        | "bc2f" | "bc2t" | "bc2fl" | "bc2tl" => !(r6 && matches!(name, "blez" | "bgtz" | "bltzal" | "bgezal") && false),
+        | "bc2f" | "bc2t" | "bc2fl" | "bc2tl" | "bc1eqz" | "bc1nez" | "bc2eqz" | "bc2nez" | "nal" => true,
+        _ => false,
+    }
+}
+
+/// Whether the FP operand `letter` of `name` is a double-width value (held
+/// in a register pair when FPRs are 32 bits wide).
+fn fpr_is_pair(name: &str, letter: u8) -> bool {
+    if matches!(
+        name,
+        "ldc1" | "sdc1" | "ldxc1" | "sdxc1" | "luxc1" | "suxc1" | "mthc1" | "mfhc1"
+    ) {
+        return true;
+    }
+    if name.starts_with("cvt.l.") {
+        return false;
+    }
+    let parts: Vec<&str> = name.split('.').collect();
+    let wide = |fmt: &str| matches!(fmt, "d" | "l" | "ps" | "pl" | "pu");
+    match parts.as_slice() {
+        [op, dst, src]
+            if matches!(*op, "cvt" | "round" | "trunc" | "ceil" | "floor") =>
+        {
+            wide(if letter == b'D' { dst } else { src })
+        }
+        [.., last] if parts.len() > 1 => wide(last),
         _ => false,
     }
 }

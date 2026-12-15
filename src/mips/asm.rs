@@ -50,10 +50,6 @@ pub enum FixKind {
     Pc19,
     /// R6 18-bit PC-relative doubleword offset (`ldpc`).
     Pc18,
-    /// R6 `aluipc`/`auipc` high 16 bits of a PC-relative offset.
-    PcHi16,
-    /// R6 `addiu` low 16 bits of a PC-relative offset.
-    PcLo16,
 }
 
 #[derive(Debug, Clone)]
@@ -109,6 +105,9 @@ pub struct Asm<'a> {
     pub equs: HashMap<String, Expr>,
     globals: HashSet<String>,
     pub loc: Loc,
+    /// A conditional compact branch was just assembled in `.set reorder` mode
+    /// (Release 6): a following branch or jump needs a `nop` in between.
+    pub forbidden_slot: bool,
 }
 
 /// A symbol lookup performed while evaluating an expression.
@@ -239,6 +238,7 @@ impl<'a> Asm<'a> {
                 col: 0,
                 order: 0,
             },
+            forbidden_slot: false,
         };
         asm.switch_section(".text")?;
         Ok(asm)
@@ -542,12 +542,8 @@ impl<'a> Asm<'a> {
 
     fn float_data(&mut self, values: &[Expr], double: bool) -> Result<(), AsmError> {
         for value in values {
-            let number = match self.subst(value) {
-                Expr::Float(bits) => f64::from_bits(bits),
-                other => match self.const_value(&other)? {
-                    Some(v) => v as f64,
-                    None => return self.err("floating-point directive needs a constant"),
-                },
+            let Some(number) = self.float_value(value)? else {
+                return self.err("floating-point directive needs a constant");
             };
             let (bits, size) = if double {
                 (number.to_bits(), 8)
@@ -744,7 +740,9 @@ impl<'a> Asm<'a> {
             }
             // PC-relative loads count from the instruction itself.
             FixKind::Pc19 | FixKind::Pc18 => {
-                let delta = value - pc as i128;
+                // `ldpc` counts from the doubleword containing the instruction.
+                let base = if fix.kind == FixKind::Pc18 { (pc & !7) as i128 } else { pc as i128 };
+                let delta = value - base;
                 let (align, bits) = if fix.kind == FixKind::Pc19 { (4, 19) } else { (8, 18) };
                 if delta % align != 0 {
                     return Err(loc.err(format!("target is not {align}-byte aligned")));
@@ -756,8 +754,6 @@ impl<'a> Asm<'a> {
                 }
                 (units as u32) & ((1u32 << bits) - 1)
             }
-            FixKind::PcHi16 => reloc_value(RelocKind::Hi, value - pc as i128) as u32,
-            FixKind::PcLo16 => reloc_value(RelocKind::Lo, value - pc as i128) as u32 & 0xffff,
         };
         Ok(word | field)
     }
@@ -771,6 +767,10 @@ pub fn assemble(
     let mut asm = Asm::new(target, config)?;
     for (order, statement) in statements.iter().enumerate() {
         asm.statement(statement, order)?;
+    }
+    if asm.forbidden_slot {
+        asm.forbidden_slot = false;
+        asm.emit(0, None)?;
     }
     asm.finish()
 }
