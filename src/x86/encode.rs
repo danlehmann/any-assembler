@@ -18,6 +18,8 @@ pub trait Env {
     /// Whether the expression resolves to an absolute value at assembly time
     /// (for example a difference of two labels in one section).
     fn is_absolute(&self, e: &Expr) -> bool;
+    /// Whether symbol values are final (range errors are only reported then).
+    fn strict(&self) -> bool;
 }
 
 pub struct Ctx<'a> {
@@ -152,12 +154,13 @@ fn imm_matches(k: K, o: &Opnd) -> bool {
         // LLVM assumes a non-constant immediate fits and relaxes it later.
         return matches!(
             k,
-            K::Ib | K::Ibs(_) | K::Id | K::Is | K::Iz(_) | K::Iq | K::Iv(_) | K::Iw
+            K::Ib | K::Ibl | K::Ibs(_) | K::Id | K::Is | K::Iz(_) | K::Iq | K::Iv(_) | K::Iw
         );
     };
     match k {
         K::One => v == 1,
-        K::Ib => true,
+        K::Ib => (-128..=255).contains(&v),
+        K::Ibl => true,
         K::Ibs(osz) => match osz {
             16 => (-128..=127).contains(&v) || (0xff80..=0xffff).contains(&v),
             32 => (-128..=127).contains(&v) || (0xffff_ff80..=0xffff_ffff).contains(&v),
@@ -230,9 +233,39 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
         }),
         K::Mo(b) => mem.is_some_and(|m| is_absolute(m) && mem_size_ok(m, b)),
         K::Vsib(c) => mem.is_some_and(|m| m.index.is_some_and(|i| i.class == vclass(c))),
-        K::One | K::Ib | K::Ibs(_) | K::Iw | K::Id | K::Is | K::Iz(_) | K::Iq | K::Iv(_) => {
-            imm_matches(k, o)
-        }
+        K::One
+        | K::Ib
+        | K::Ibl
+        | K::Ibs(_)
+        | K::Iw
+        | K::Id
+        | K::Is
+        | K::Iz(_)
+        | K::Iq
+        | K::Iv(_) => imm_matches(k, o),
+    }
+}
+
+/// Whether a size suffix may select form `f`: the form must have that
+/// operand size, or be one of the few size-less forms LLVM gives suffixed
+/// spellings (`fnstcww`, `lgdtq`, `fxsaveq`, ...).
+fn suffix_fits(f: &Form, size: u16) -> bool {
+    // Only the scalar integer conversions take a suffix among vector forms.
+    if f.ops
+        .iter()
+        .any(|k| matches!(k, K::V(_) | K::W(..) | K::U(_) | K::H(_)))
+        && !f.mnem.contains("cvtsi2")
+    {
+        return false;
+    }
+    match f.size {
+        Some(fs) => fs == size,
+        None => matches!(
+            (f.mnem.as_str(), size),
+            ("fnstcw" | "fstcw" | "fldcw" | "fnstsw" | "fstsw", 16)
+                | ("lgdt" | "lidt" | "sgdt" | "sidt", 64)
+                | ("mov", 16)
+        ),
     }
 }
 
@@ -256,6 +289,22 @@ fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
             && t.contains_key(base)
         {
             v.push((base.to_string(), Some(size)));
+        }
+        // `fxsaveq` and friends are the REX.W spellings.
+        if sz == "q"
+            && matches!(
+                base,
+                "fxsave"
+                    | "fxrstor"
+                    | "xsave"
+                    | "xrstor"
+                    | "xsaveopt"
+                    | "xsavec"
+                    | "xsaves"
+                    | "xrstors"
+            )
+        {
+            v.push((format!("{base}64"), None));
         }
     }
     v
@@ -286,6 +335,20 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 && b.num == 2
             {
                 o.kind = OpKind::Reg(b);
+            }
+        }
+    }
+    if instr.intel {
+        for o in &mut ops {
+            let OpKind::Mem(m) = &o.kind else { continue };
+            if !m.bare || m.seg.is_some() {
+                continue;
+            }
+            if ctx.env.const_value(&m.disp).is_some() {
+                // A symbol equated to a constant is an immediate.
+                o.kind = OpKind::Imm(m.disp.clone());
+            } else if m.disp.sym_count() > 1 && !matches!(mnem, "call" | "jmp") {
+                return err("cannot use more than one symbol in memory operand");
             }
         }
     }
@@ -377,6 +440,18 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     if cands.is_empty() {
         return err(format!("invalid instruction mnemonic '{}'", instr.mnemonic));
     }
+    if instr
+        .prefixes
+        .iter()
+        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Evex)))
+        || instr.ops.iter().any(|o| o.decor != Decor::default())
+    {
+        return err("EVEX encodings and AVX-512 operand decorations are not supported");
+    }
+    let force_vex = instr
+        .prefixes
+        .iter()
+        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3)));
     let force_vex3 = instr
         .prefixes
         .iter()
@@ -407,7 +482,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 continue;
             }
             if let Some(s) = sfx
-                && f.size.is_some_and(|fs| fs != *s)
+                && !suffix_fits(f, *s)
             {
                 continue;
             }
@@ -438,6 +513,9 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
         }
     }
     let chosen = matched.first().copied();
+    if force_vex && chosen.is_some_and(|f| f.vex.is_none()) {
+        return err("invalid instruction: {vex} requires a VEX-encodable instruction");
+    }
     let Some(form) = chosen else {
         if ambiguous {
             return err("ambiguous operand size for instruction");
@@ -532,6 +610,23 @@ impl<'a> Emitter<'a> {
             Some(v) => v,
             None => env.eval(&m.disp)?,
         };
+        if let Some(i) = m.index
+            && matches!(i.class, RegClass::Rip | RegClass::Eip)
+        {
+            return err(format!(
+                "{} is not allowed as an index register",
+                if i.class == RegClass::Rip {
+                    "%rip"
+                } else {
+                    "%eip"
+                }
+            ));
+        }
+        if !sym_disp && !(i32::MIN as i128..=i32::MAX as i128).contains(&value) {
+            return err(format!(
+                "displacement {value} is not within [-2147483648, 2147483647]"
+            ));
+        }
         let mut base = m.base;
         let mut index = m.index;
         let mut force_sib = false;
@@ -621,7 +716,7 @@ impl<'a> Emitter<'a> {
                     e.modrm_rm = 4;
                     let (ix, sc) = match idx {
                         Some(i) => (i.num & 7, scale_bits),
-                        None => (4, 0),
+                        None => (4, if force_sib { scale_bits } else { 0 }),
                     };
                     e.sib = Some((sc << 6) | (ix << 3) | low);
                 } else {
@@ -882,7 +977,7 @@ impl<'a> Emitter<'a> {
     ) -> R<()> {
         for (k, o) in imm_ops {
             let (size, signed, pcrel): (u8, bool, bool) = match k {
-                K::Ib | K::Ibs(_) => (1, false, false),
+                K::Ib | K::Ibl | K::Ibs(_) => (1, false, false),
                 K::Iw => (2, false, false),
                 K::Id => (4, false, false),
                 K::Is => (4, true, false),
@@ -1075,7 +1170,7 @@ impl<'a> Emitter<'a> {
             } else {
                 fits_range(v, fx.size as u32 * 8)
             };
-            if !ok {
+            if !ok && self.ctx.env.strict() {
                 return err(format!("value {v:#x} does not fit in {} bytes", fx.size));
             }
             let b = (v as u128).to_le_bytes();

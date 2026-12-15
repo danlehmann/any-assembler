@@ -485,15 +485,15 @@ fstp{,t} M80 : DB /7
 fstp STi : DD D8 +r
 fild{,s} M16 : DF /0
 fild{,l} M32 : DB /0
-fild{,ll} M64 : DF /5
+fild{,ll,q} M64 : DF /5
 fist{,s} M16 : DF /2
 fist{,l} M32 : DB /2
 fistp{,s} M16 : DF /3
 fistp{,l} M32 : DB /3
-fistp{,ll} M64 : DF /7
+fistp{,ll,q} M64 : DF /7
 fisttp{,s} M16 : DF /1 @sse3
 fisttp{,l} M32 : DB /1 @sse3
-fisttp{,ll} M64 : DD /1 @sse3
+fisttp{,ll,q} M64 : DD /1 @sse3
 fbld M80 : DF /4
 fbstp M80 : DF /6
 [fadd,fmul,fcom,fcomp,fsub,fsubr,fdiv,fdivr] M32 : D8 /[0,1,2,3,4,5,6,7]

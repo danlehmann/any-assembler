@@ -42,49 +42,54 @@ pub enum BinOp {
 }
 
 impl Expr {
+    /// Number of symbol references (labels, `.`, numeric label references).
+    pub fn sym_count(&self) -> usize {
+        match self {
+            Expr::Num(_) => 0,
+            Expr::Sym(_) | Expr::Dot | Expr::Local(..) => 1,
+            Expr::Neg(e) | Expr::Not(e) | Expr::LNot(e) => e.sym_count(),
+            Expr::Bin(_, a, b) => a.sym_count() + b.sym_count(),
+        }
+    }
+
     /// The value if the expression has no symbol references at all.
     pub fn constant(&self) -> Option<i128> {
         match self {
             Expr::Num(n) => Some(*n),
             Expr::Sym(_) | Expr::Dot | Expr::Local(..) => None,
-            Expr::Neg(e) => Some(e.constant()?.wrapping_neg()),
-            Expr::Not(e) => Some(!e.constant()?),
+            Expr::Neg(e) => Some((e.constant()? as i64).wrapping_neg() as i128),
+            Expr::Not(e) => Some(!(e.constant()? as i64) as i128),
             Expr::LNot(e) => Some((e.constant()? == 0) as i128),
             Expr::Bin(op, a, b) => bin_op(*op, a.constant()?, b.constant()?),
         }
     }
 }
 
+/// Evaluate a binary operator with LLVM's semantics: 64-bit two's complement
+/// wrapping, signed `/` and `%`, logical `>>`, comparisons giving -1 and
+/// `&&`/`||` giving 1.
 pub fn bin_op(op: BinOp, a: i128, b: i128) -> Option<i128> {
+    let (x, y) = (a as i64, b as i64);
+    let t = |c: bool| -(c as i128);
     Some(match op {
-        BinOp::Add => a.wrapping_add(b),
-        BinOp::Sub => a.wrapping_sub(b),
-        BinOp::Mul => a.wrapping_mul(b),
-        BinOp::Div => a.checked_div(b)?,
-        BinOp::Mod => a.checked_rem(b)?,
-        BinOp::Shl => {
-            if !(0..127).contains(&b) {
-                return None;
-            }
-            a.wrapping_shl(b as u32)
-        }
-        BinOp::Shr => {
-            if !(0..127).contains(&b) {
-                return None;
-            }
-            a >> b
-        }
-        BinOp::And => a & b,
-        BinOp::Or => a | b,
-        BinOp::Xor => a ^ b,
-        BinOp::Eq => -((a == b) as i128),
-        BinOp::Ne => -((a != b) as i128),
-        BinOp::Lt => -((a < b) as i128),
-        BinOp::Gt => -((a > b) as i128),
-        BinOp::Le => -((a <= b) as i128),
-        BinOp::Ge => -((a >= b) as i128),
-        BinOp::LAnd => -((a != 0 && b != 0) as i128),
-        BinOp::LOr => -((a != 0 || b != 0) as i128),
+        BinOp::Add => x.wrapping_add(y) as i128,
+        BinOp::Sub => x.wrapping_sub(y) as i128,
+        BinOp::Mul => x.wrapping_mul(y) as i128,
+        BinOp::Div => x.checked_div(y).or((y == -1).then_some(x))? as i128,
+        BinOp::Mod => x.checked_rem(y).or((y == -1).then_some(0))? as i128,
+        BinOp::Shl => x.wrapping_shl((y & 63) as u32) as i128,
+        BinOp::Shr => ((x as u64) >> (y & 63)) as i64 as i128,
+        BinOp::And => (x & y) as i128,
+        BinOp::Or => (x | y) as i128,
+        BinOp::Xor => (x ^ y) as i128,
+        BinOp::Eq => t(x == y),
+        BinOp::Ne => t(x != y),
+        BinOp::Lt => t(x < y),
+        BinOp::Gt => t(x > y),
+        BinOp::Le => t(x <= y),
+        BinOp::Ge => t(x >= y),
+        BinOp::LAnd => (x != 0 && y != 0) as i128,
+        BinOp::LOr => (x != 0 || y != 0) as i128,
     })
 }
 

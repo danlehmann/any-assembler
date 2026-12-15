@@ -121,8 +121,8 @@ impl LayoutEnv<'_> {
                 }
                 None => 0,
             },
-            Expr::Neg(a) => self.eval_depth(a, depth)?.wrapping_neg(),
-            Expr::Not(a) => !self.eval_depth(a, depth)?,
+            Expr::Neg(a) => (self.eval_depth(a, depth)? as i64).wrapping_neg() as i128,
+            Expr::Not(a) => !(self.eval_depth(a, depth)? as i64) as i128,
             Expr::LNot(a) => (self.eval_depth(a, depth)? == 0) as i128,
             Expr::Bin(op, a, b) => {
                 let (x, y) = (self.eval_depth(a, depth)?, self.eval_depth(b, depth)?);
@@ -154,8 +154,8 @@ impl LayoutEnv<'_> {
                 }
                 self.parse_val(self.equ_for(name)?, depth + 1)?
             }
-            Expr::Neg(a) => self.parse_val(a, depth)?.wrapping_neg(),
-            Expr::Not(a) => !self.parse_val(a, depth)?,
+            Expr::Neg(a) => (self.parse_val(a, depth)? as i64).wrapping_neg() as i128,
+            Expr::Not(a) => !(self.parse_val(a, depth)? as i64) as i128,
             Expr::LNot(a) => (self.parse_val(a, depth)? == 0) as i128,
             Expr::Bin(op, a, b) => {
                 bin_op(*op, self.parse_val(a, depth)?, self.parse_val(b, depth)?)?
@@ -255,6 +255,10 @@ impl Env for LayoutEnv<'_> {
 
     fn const_value(&self, e: &Expr) -> Option<i128> {
         self.parse_val(e, 0)
+    }
+
+    fn strict(&self) -> bool {
+        self.strict
     }
 
     fn is_absolute(&self, e: &Expr) -> bool {
@@ -422,6 +426,12 @@ pub fn assemble(stmts: &[Stmt], features: X86Features, config: &AsmConfig) -> Re
                         subst_dot(value, &hidden)
                     } else {
                         value.clone()
+                    };
+                    // A redefinition that mentions the symbol itself uses the
+                    // previous definition.
+                    let value = match b.syms.equs.get(name).and_then(|d| d.last()) {
+                        Some(prev) => subst_sym(&value, name, &prev.expr),
+                        None => value,
                     };
                     b.seq += 1;
                     let defs = b.syms.equs.entry(name.clone()).or_default();
@@ -973,6 +983,21 @@ fn subst_dot(e: &Expr, name: &str) -> Expr {
             *op,
             Box::new(subst_dot(a, name)),
             Box::new(subst_dot(b, name)),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn subst_sym(e: &Expr, name: &str, with: &Expr) -> Expr {
+    match e {
+        Expr::Sym(n) if n == name => with.clone(),
+        Expr::Neg(a) => Expr::Neg(Box::new(subst_sym(a, name, with))),
+        Expr::Not(a) => Expr::Not(Box::new(subst_sym(a, name, with))),
+        Expr::LNot(a) => Expr::LNot(Box::new(subst_sym(a, name, with))),
+        Expr::Bin(op, a, b) => Expr::Bin(
+            *op,
+            Box::new(subst_sym(a, name, with)),
+            Box::new(subst_sym(b, name, with)),
         ),
         other => other.clone(),
     }

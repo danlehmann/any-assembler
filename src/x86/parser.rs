@@ -152,6 +152,8 @@ struct Cur<'a> {
     /// recursive evaluator and destructor within the stack.
     depth: usize,
     ops: usize,
+    /// Allow literals wider than 64 bits (`.octa`).
+    wide: bool,
 }
 
 impl<'a> Cur<'a> {
@@ -164,6 +166,7 @@ impl<'a> Cur<'a> {
             intel,
             depth: 0,
             ops: 0,
+            wide: false,
         }
     }
 
@@ -267,37 +270,37 @@ impl<'a> Cur<'a> {
         } else if two("&&") {
             (BinOp::LAnd, 2, 2)
         } else if two("==") {
-            (BinOp::Eq, 5, 2)
+            (BinOp::Eq, 3, 2)
         } else if two("!=") || two("<>") {
-            (BinOp::Ne, 5, 2)
+            (BinOp::Ne, 3, 2)
         } else if two("<<") {
-            (BinOp::Shl, 7, 2)
+            (BinOp::Shl, 6, 2)
         } else if two(">>") {
-            (BinOp::Shr, 7, 2)
+            (BinOp::Shr, 6, 2)
         } else if two("<=") {
-            (BinOp::Le, 6, 2)
+            (BinOp::Le, 3, 2)
         } else if two(">=") {
-            (BinOp::Ge, 6, 2)
+            (BinOp::Ge, 3, 2)
         } else if two("<") {
-            (BinOp::Lt, 6, 1)
+            (BinOp::Lt, 3, 1)
         } else if two(">") {
-            (BinOp::Gt, 6, 1)
+            (BinOp::Gt, 3, 1)
         } else if two("|") {
-            (BinOp::Or, 3, 1)
+            (BinOp::Or, 5, 1)
         } else if two("^") {
-            (BinOp::Xor, 3, 1)
+            (BinOp::Xor, 5, 1)
         } else if two("&") {
-            (BinOp::And, 4, 1)
+            (BinOp::And, 5, 1)
         } else if two("+") {
-            (BinOp::Add, 8, 1)
+            (BinOp::Add, 4, 1)
         } else if two("-") {
-            (BinOp::Sub, 8, 1)
+            (BinOp::Sub, 4, 1)
         } else if two("*") {
-            (BinOp::Mul, 9, 1)
+            (BinOp::Mul, 6, 1)
         } else if two("/") {
-            (BinOp::Div, 9, 1)
+            (BinOp::Div, 6, 1)
         } else if two("%") && !self.intel {
-            (BinOp::Mod, 9, 1)
+            (BinOp::Mod, 6, 1)
         } else {
             return None;
         })
@@ -420,13 +423,17 @@ impl<'a> Cur<'a> {
         let tok = &self.s[start..end];
         self.pos = end;
         let lower = tok.to_ascii_lowercase();
+        let wide = self.wide;
         let parse_radix = |digits: &str, radix: u32| -> Option<i128> {
             if digits.is_empty() {
                 return None;
             }
-            u128::from_str_radix(digits, radix)
-                .ok()
-                .and_then(|v| i128::try_from(v).ok())
+            // Values wrap to 64 bits, as in LLVM; wider literals are rejected.
+            let v = u128::from_str_radix(digits, radix).ok()?;
+            if wide {
+                return Some(v as i128);
+            }
+            u64::try_from(v).ok().map(|v| v as i64 as i128)
         };
         // Numeric local label references: `1f` / `1b`.
         let digits_len = lower.bytes().take_while(u8::is_ascii_digit).count();
@@ -461,7 +468,9 @@ impl<'a> Cur<'a> {
         };
         match v {
             Some(v) => Ok(Expr::Num(v)),
-            None => self.err(format!("invalid number `{tok}`")),
+            None => self.err(format!(
+                "invalid number or literal value out of range `{tok}`"
+            )),
         }
     }
 
@@ -1233,10 +1242,15 @@ fn parse_directive(
             size: 8,
             values: expr_list(cur)?,
         },
-        ".octa" | ".16byte" => Directive::Data {
-            size: 16,
-            values: expr_list(cur)?,
-        },
+        ".octa" | ".16byte" => {
+            cur.wide = true;
+            let values = expr_list(cur);
+            cur.wide = false;
+            Directive::Data {
+                size: 16,
+                values: values?,
+            }
+        }
         ".uleb128" => Directive::Uleb(expr_list(cur)?),
         ".sleb128" => Directive::Sleb(expr_list(cur)?),
         ".float" | ".single" | ".double" => {

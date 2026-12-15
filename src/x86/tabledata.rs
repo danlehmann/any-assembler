@@ -38,10 +38,10 @@ pub fn generated(t: &mut String) {
         let _ = writeln!(t, "{name} Ev,Gv : {:02X}", b + 1);
         let _ = writeln!(t, "{name} Gb,Eb : {:02X}", b + 2);
         let _ = writeln!(t, "{name} Gv,Ev : {:02X}", b + 3);
-        let _ = writeln!(t, "{name} AL,Ib : {:02X}", b + 4);
+        let _ = writeln!(t, "{name} AL,Ibl : {:02X}", b + 4);
         let _ = writeln!(t, "{name} Ev,Ibs : 83 /{n}");
         let _ = writeln!(t, "{name} eAX,Iz : {:02X}", b + 5);
-        let _ = writeln!(t, "{name} Eb,Ib : 80 /{n}");
+        let _ = writeln!(t, "{name} Eb,Ibl : 80 /{n}");
         let _ = writeln!(t, "{name} Ev,Iz : 81 /{n}");
     }
     let shifts = [
@@ -127,9 +127,9 @@ test Eb,Gb : 84
 test Ev,Gv : 85
 test Gb,Eb : 84
 test Gv,Ev : 85
-test AL,Ib : A8
+test AL,Ibl : A8
 test eAX,Iz : A9
-test Eb,Ib : F6 /0
+test Eb,Ibl : F6 /0
 test Ev,Iz : F7 /0
 inc Eb : FE /0
 inc Ev : FF /0
@@ -163,17 +163,17 @@ mov Ev,Gv : 89
 mov Gb,Eb : 8A
 mov Gv,Ev : 8B
 mov M16,Sw : 8C
-mov Ev,Sw : 8C
+mov Rv,Sw : 8C
 mov.intel Ew,Sw : 8C
 mov.intel Sw,Ew : o16 8E
 mov Sw,Ew : 8E
 mov Sw,Ed : 8E
 mov Sw,M16 : 8E
 mov Sw,Eq : w 8E
-mov Ob,Ib : B0 +r
+mov Ob,Ibl : B0 +r
 mov Ow,Iw : o16 B8 +r
 mov Od,Id : o32 B8 +r
-mov Eb,Ib : C6 /0
+mov Eb,Ibl : C6 /0
 mov Ev,Iz : C7 /0
 mov Oq,Iq : w B8 +r
 mov Rq,CR : o64 0F 20
@@ -198,7 +198,7 @@ xchg Eb,Gb : 86
 xchg Ev,Gv : 87
 push Ov : d64 50 +r
 push Ibs : o64 6A
-push Id : o64 68
+push Is : o64 68
 push Ibs : o16 6A
 push Iw : o16 68
 push Ev : d64 FF /6
@@ -219,10 +219,17 @@ jmp Jz : E9
 jmp Eq : o64 FF /4
 ret - : C3
 ret Iw : C2
+retq - : C3
+retq Iw : C2
+retw - : o16 C3
 lret/retf - : CB
 lret/retf Iw : CA
+lretq - : w CB
+lretl - : CB
+lretw - : o16 CB
 leave - : C9
-enter Iw,Ib : C8
+leaveq - : C9
+enter Iw,Ibl : C8
 loop Jb : E2
 loope/loopz Jb : E1
 loopne/loopnz Jb : E0
@@ -290,7 +297,8 @@ out DX,AL : EE
 out DX,AX : o16 EF
 out DX,EAX : EF
 ins/insb Yb,DX : 6C
-ins Yv,DX : 6D
+ins Yw,DX : o16 6D
+ins Yd,DX : 6D
 insb - : 6C
 insw Yw,DX : o16 6D
 insw - : o16 6D
@@ -298,7 +306,8 @@ insl/insd Yd,DX : 6D
 insl/insd - : 6D
 outs/outsb DX,Xb : 6E
 outsb - : 6E
-outs DX,Xv : 6F
+outs DX,Xw : o16 6F
+outs DX,Xd : 6F
 outsw DX,Xw : o16 6F
 outsw - : o16 6F
 outsl/outsd DX,Xd : 6F
@@ -409,14 +418,14 @@ sidt M : 0F 01 /1
 lldt Ew : 0F 00 /2
 ltr Ew : 0F 00 /3
 sldt M16 : 0F 00 /0
-sldt Ev : 0F 00 /0
+sldt Rv : 0F 00 /0
 str M16 : 0F 00 /1
-str Ev : 0F 00 /1
+str Rv : 0F 00 /1
 verr Ew : 0F 00 /4
 verw Ew : 0F 00 /5
 lmsw Ew : 0F 01 /6
 smsw M16 : 0F 01 /4
-smsw Ev : 0F 01 /4
+smsw Rv : 0F 01 /4
 lar Gv,Ew : 0F 02
 lsl Gv,Ew : 0F 03
 movnti M,Gy : 0F C3

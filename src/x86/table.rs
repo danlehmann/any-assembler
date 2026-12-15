@@ -47,6 +47,8 @@ pub enum K {
     Gs,
     /// Unsigned-or-signed byte immediate (-128..=255).
     Ib,
+    /// Byte immediate that LLVM truncates silently (ALU, `mov`, `test`).
+    Ibl,
     /// Sign-extended byte immediate for the given operand size (0 = strict).
     Ibs(u16),
     Iw,
@@ -103,6 +105,7 @@ impl K {
             K::H(_) | K::Hg(_) => Role::Vvvv,
             K::L(_) => Role::Is4,
             K::Ib
+            | K::Ibl
             | K::Ibs(_)
             | K::Iw
             | K::Id
@@ -192,6 +195,7 @@ fn kind(tok: &str, osz: u16) -> Result<K, String> {
         "FS" => K::Fs,
         "GS" => K::Gs,
         "Ib" => K::Ib,
+        "Ibl" => K::Ibl,
         "Ibs" => K::Ibs(osz),
         "Iw" => K::Iw,
         "Id" => K::Id,
