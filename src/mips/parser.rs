@@ -741,12 +741,8 @@ impl Parser {
                 let fill = self.parse_optional_fill()?;
                 Ok(Directive::Balign { alignment, fill })
             }
-            ".even" => Ok(Directive::Balign {
-                alignment: Expr::Const(2),
-                fill: None,
-            }),
             ".byte" => Ok(Directive::Byte(self.parse_expr_list()?)),
-            ".short" | ".half" | ".hword" | ".2byte" => {
+            ".short" | ".hword" | ".2byte" => {
                 Ok(Directive::Short(self.parse_expr_list()?))
             }
             ".word" | ".long" | ".4byte" | ".int" => Ok(Directive::Word(self.parse_expr_list()?)),
@@ -901,6 +897,19 @@ impl Parser {
                     FpMode::Fpxx
                 };
                 SetOption::Fp(mode)
+            }
+            "arch" if self.eat_eq() => {
+                let token = self.advance();
+                let name = match &token.kind {
+                    TokenKind::Ident(name) => name.to_ascii_lowercase(),
+                    _ => String::new(),
+                };
+                match MipsArch::parse(&name) {
+                    Some(arch) => SetOption::Arch(arch),
+                    None => {
+                        return Err(AsmError::at(token.line, token.column, "unknown architecture"));
+                    }
+                }
             }
             "nomips16" | "nomicromips" | "nodsp" | "nodspr2" | "nodspr3" | "nomsa" | "nomt"
             | "nomips3d" | "nomxu" | "noginv" | "nocrc" | "novirt" | "noxpa" | "nosmartmips"

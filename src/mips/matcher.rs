@@ -155,6 +155,10 @@ impl Asm<'_> {
                 Operand::Gpr(0) => {}
                 _ => return Err(Mismatch::Shape),
             },
+            b'v' => {
+                gpr(11, word)?;
+                gpr(16, word)?
+            }
             b'd' => gpr(11, word)?,
             b's' => gpr(21, word)?,
             b't' => gpr(16, word)?,

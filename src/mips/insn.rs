@@ -3,6 +3,7 @@
 //! Each entry is a mnemonic, an operand format, a base encoding and the ISA
 //! revisions it exists in.  Format letters, one per comma-separated operand:
 //!
+//! * `v`: a general register in both the rd and rt fields (`clz`, `clo`).
 //! * `z`: the register `$zero`, which has no field.
 //! * `d` `s` `t`: general registers in the rd, rs and rt fields.
 //! * `D` `S` `T` `R`: FPRs in the fd, fs, ft and fr fields; `y`: a register
@@ -40,6 +41,10 @@ pub const NOR6: u16 = 128;
 pub const IDX: u16 = 256;
 /// Floating-point <-> 64-bit integer conversions: 64-bit ISAs and release 2.
 pub const FPL: u16 = 512;
+/// MIPS III and later, including MIPS32/MIPS64.
+pub const GE3: u16 = 1024;
+/// Unaligned indexed FP accesses: not on MIPS IV/V.
+pub const LUX: u16 = 2048;
 
 #[derive(Debug, Clone)]
 pub struct Insn {
@@ -61,6 +66,8 @@ pub fn allowed(arch: MipsArch, caps: u16) -> bool {
         (R6, arch.is_r6()),
         (NOR6, !arch.is_r6()),
         (FPL, arch.is_64bit() || arch.has_r2()),
+        (GE3, arch >= Mips3),
+        (LUX, !matches!(arch, Mips4 | Mips5)),
         (
             IDX,
             !arch.is_r6() && (matches!(arch, Mips4 | Mips5 | Mips32r2 | Mips32r3 | Mips32r5) || arch >= Mips64),
@@ -91,6 +98,8 @@ fn parse_caps(spec: &str) -> u16 {
             "!6" => NOR6,
             "x" => IDX,
             "l" => FPL,
+            "ge3" => GE3,
+            "lux" => LUX,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -172,10 +181,10 @@ drotrv d,t,s 00000056 r2+3
 movf d,s,f 00000001 4
 movt d,s,f 00010001 4
 jr.hb s 00000408 r2+!6
-jalr.hb s 0000fc09 r2+!6
-jalr.hb d,s 00000409 r2+!6
+jalr.hb s 0000fc09 !6
+jalr.hb d,s 00000409 !6
 ssnop - 00000040 -
-ehb - 000000c0 r2
+ehb - 000000c0 -
 pause - 00000140 r2
 bltz s,b 04000000 -
 bgez s,b 04010000 -
@@ -210,8 +219,8 @@ beql s,t,b 50000000 2+!6
 bnel s,t,b 54000000 2+!6
 blezl s,b 58000000 2+!6
 bgtzl s,b 5c000000 2+!6
-daddi t,s,i 60000000 3+!6
-daddiu t,s,i 64000000 3
+daddi t,s,j 60000000 3+!6
+daddiu t,s,j 64000000 3
 ldl t,m 68000000 3+!6
 ldr t,m 6c000000 3+!6
 madd s,t 70000000 32+!6
@@ -219,10 +228,10 @@ maddu s,t 70000001 32+!6
 mul d,s,t 70000002 32+!6
 msub s,t 70000004 32+!6
 msubu s,t 70000005 32+!6
-clz d,s 70000020 32+!6
-clo d,s 70000021 32+!6
-dclz d,s 70000024 64+!6
-dclo d,s 70000025 64+!6
+clz v,s 70000020 32+!6
+clo v,s 70000021 32+!6
+dclz v,s 70000024 64+!6
+dclo v,s 70000025 64+!6
 sdbbp - 7000003f 32+!6
 sdbbp c 7000003f 32+!6
 wsbh d,t 7c0000a0 r2
@@ -230,7 +239,7 @@ seb d,t 7c000420 r2
 seh d,t 7c000620 r2
 dsbh d,t 7c0000a4 r2+3
 dshd d,t 7c000164 r2+3
-rdhwr t,h 7c00003b r2
+rdhwr t,h 7c00003b -
 lb t,m 80000000 -
 lh t,m 84000000 -
 lwl t,m 88000000 !6
@@ -246,11 +255,11 @@ sw t,m ac000000 -
 sdl t,m b0000000 3+!6
 sdr t,m b4000000 3+!6
 swr t,m b8000000 !6
-cache o,m bc000000 2+!6
+cache o,m bc000000 ge3+!6
 ll t,m c0000000 2+!6
 lwc1 T,m c4000000 -
 lwc2 t,m c8000000 !6
-pref o,m cc000000 4+!6
+pref o,m cc000000 ge3+!6
 lld t,m d0000000 3+!6
 ldc1 T,m d4000000 2
 ldc2 t,m d8000000 !6
@@ -263,37 +272,30 @@ sdc1 T,m f4000000 2
 sdc2 t,m f8000000 !6
 sd t,m fc000000 3
 mfc0 t,d 40000000 -
-mfc0 t,d,e 40000000 32
+mfc0 t,d,e 40000000 -
 mtc0 t,d 40800000 -
-mtc0 t,d,e 40800000 32
-dmfc0 t,d 40200000 3
+mtc0 t,d,e 40800000 -
+dmfc0 t,d 40200000 2
 dmfc0 t,d,e 40200000 3+32
-dmtc0 t,d 40a00000 3
+dmtc0 t,d 40a00000 2
 dmtc0 t,d,e 40a00000 3+32
 mfc2 t,d 48000000 -
-mfc2 t,d,e 48000000 32
+mfc2 t,d,e 48000000 -
 mtc2 t,d 48800000 -
-mtc2 t,d,e 48800000 32
-cfc2 t,d 48400000 -
-ctc2 t,d 48c00000 -
-dmfc2 t,d 48200000 3
-dmtc2 t,d 48a00000 3
-mfhc2 t,d 48600000 r2+!6
-mthc2 t,d 48e00000 r2+!6
+mtc2 t,d,e 48800000 -
+dmfc2 t,d 48200000 2
+dmtc2 t,d 48a00000 2
 tlbr - 42000001 -
 tlbwi - 42000002 -
 tlbwr - 42000006 -
 tlbp - 42000008 -
-eret - 42000018 2
+eret - 42000018 ge3
 deret - 4200001f 32
-wait - 42000020 32
-wait c 42000020 32
+wait - 42000020 -
 di - 41606000 r2
 di t 41606000 r2
 ei - 41606020 r2
 ei t 41606020 r2
-rdpgpr d,t 41400000 r2
-wrpgpr d,t 41c00000 r2
 mfc1 t,S 44000000 -
 dmfc1 t,S 44200000 3
 cfc1 t,y 44400000 -
@@ -312,11 +314,10 @@ bc1tl b 45030000 2+!6
 bc1tl f,b 45030000 4+!6
 lwxc1 D,X 4c000000 x
 ldxc1 D,X 4c000001 x
-luxc1 D,X 4c000005 x+64
+luxc1 D,X 4c000005 x+lux
 swxc1 S,X 4c000008 x
 sdxc1 S,X 4c000009 x
-suxc1 S,X 4c00000d x+64
-prefx p,X 4c00000f x
+suxc1 S,X 4c00000d x+lux
 ";
 
 // R6-only instructions and R6 replacements of removed ones.
@@ -339,10 +340,10 @@ ddivu d,s,t 0000009f r6+3
 dmodu d,s,t 000000df r6+3
 selnez d,s,t 00000067 r6
 seleqz d,s,t 00000035 r6
-clz d,s 00000050 r6
-clo d,s 00000051 r6
-dclz d,s 00000052 r6+3
-dclo d,s 00000053 r6+3
+clz v,s 00000050 r6
+clo v,s 00000051 r6
+dclz v,s 00000052 r6+3
+dclo v,s 00000053 r6+3
 jalr s 0000f809 r6
 jalr d,s 00000009 r6
 jr s 00000009 r6

@@ -563,7 +563,12 @@ impl<'a> Asm<'a> {
     fn set_option(&mut self, option: &SetOption) -> Result<(), AsmError> {
         match option {
             SetOption::Reorder(on) => self.opts.reorder = *on,
-            SetOption::Macro(on) => self.opts.macros = *on,
+            SetOption::Macro(on) => {
+                if !*on && self.opts.reorder {
+                    return self.err("`noreorder' must be set before `nomacro'");
+                }
+                self.opts.macros = *on;
+            }
             SetOption::At(reg) => self.opts.at = *reg,
             SetOption::Arch(arch) => {
                 if self.target.xlen == Xlen::X64 && !arch.is_64bit() {
