@@ -2034,11 +2034,9 @@ la a0, y
     let output = assemble(".text\n.option arch, +c\nc.nop\n", &config("rv32i", 0)).unwrap();
     assert_eq!(output.text_bytes(), [0x01, 0x00]);
 
-    assemble(
-        ".text\n.option arch, +zba, +zca\n.option arch, rv32e\nnop\n",
-        &config("rv32i", 0),
-    )
-    .unwrap();
+    // Zca is the integer subset of C, which is all this backend encodes.
+    let output = assemble(".text\n.option arch, +zca\nc.nop\n", &config("rv32i", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x01, 0x00]);
 }
 
 #[test]
@@ -2062,7 +2060,7 @@ fn ninth_review_rejects_invalid_forms() {
     check_error(".text\nzext.w a0, a1\n", "rv32i", "RV64");
     check_error(".text\n.ascii \"\\'\"\n", "rv32i", "unsupported escape");
     check_error(
-        ".text\n.option arch, rv32e\nnop\n",
+        ".text\n.option arch, rv32i\nnop\n",
         "rv64i",
         "ISA string is RV32",
     );
@@ -2155,4 +2153,197 @@ jump w2, t0
         "valid jump target",
     );
     check_error(".text\n.equ f, 4\nlw a0, f\n", "rv64i", "address symbol");
+}
+
+// ---------------------------------------------------------------------------
+// Far calls, comparison precedence, and `.option arch` extension state
+// ---------------------------------------------------------------------------
+
+#[test]
+fn far_call_and_tail_offsets_match_llvm() {
+    // Offsets on both sides of the +-0x800 rounding boundary of the AUIPC
+    // high part, plus larger ones that need a multi-bit high part.
+    for gap in [
+        0x7f4u32, 0x7f8, 0x7fc, 0x800, 0xffc, 0x1000, 0x1804, 0x12340,
+    ] {
+        let forward = format!(
+            ".text\ncall target\ntail target\ncall t0, target\njump target, t1\n\
+             .space {gap:#x}\ntarget:\nnop\n"
+        );
+        let backward = format!(
+            ".text\ntarget:\nnop\n.space {gap:#x}\n\
+             call target\ntail target\ncall t0, target\njump target, t1\n"
+        );
+        for march in ["rv32i", "rv64i", "rv32imac"] {
+            for base in [0x1_0000, 0x8000_0000] {
+                check_linked(&forward, march, base, &[]);
+                check_linked(&backward, march, base, &[]);
+            }
+        }
+    }
+
+    // A constant `call` target is an offset from the call itself.
+    let output = assemble(".text\n.equ k, 0x12344\ncall k\n", &config("rv32i", 0)).unwrap();
+    assert_eq!(
+        output.text_bytes(),
+        [0x97, 0x20, 0x01, 0x00, 0xe7, 0x80, 0x40, 0x34]
+    );
+    let output = assemble(
+        ".text\ncall far\n.space 0x1000\nfar:\nnop\n",
+        &config("rv32i", 0),
+    )
+    .unwrap();
+    assert_eq!(
+        &output.text_bytes()[..8],
+        [0x97, 0x10, 0x00, 0x00, 0xe7, 0x80, 0x80, 0x00]
+    );
+}
+
+#[test]
+fn call_into_another_section_matches_llvm() {
+    let source = r#"
+.text
+call data_fn
+tail data_fn
+.section .data
+.word 0
+data_fn:
+.word 0
+"#;
+    check_linked(source, "rv64i", 0x8000_0000, &[(".data", 0x8012_3000)]);
+    check_linked(source, "rv32i", 0x8000_0000, &[(".data", 0x7ffe_d000)]);
+}
+
+#[test]
+fn comparison_operators_share_one_precedence_level() {
+    check_raw(
+        r#"
+.text
+.quad 3 < 2 == 0
+.quad 1 == 1 < 5
+.quad 2 > 1 != 0 >= -1
+.quad 1 + 2 == 3 <= 0
+.quad 5 <> 5 == 0 && 1
+.quad 0 == 0 > -2 || 0
+"#,
+        "rv64i",
+    );
+}
+
+#[test]
+fn option_arch_tracks_the_enabled_extensions() {
+    // Adding an extension enables its instructions until the matching pop.
+    let source = ".text\n.option push\n.option arch, +m\nmul a0, a0, a1\n.option pop\n";
+    let output = assemble(source, &config("rv32i", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x33, 0x05, 0xb5, 0x02]);
+    check_error(
+        &format!("{source}mul a0, a0, a1\n"),
+        "rv32i",
+        "requires the `M`",
+    );
+
+    // Removing one, or replacing the ISA string, disables them again.
+    check_error(
+        ".text\n.option arch, -m\nmul a0, a0, a1\n",
+        "rv32im",
+        "requires the `M`",
+    );
+    check_error(
+        ".text\n.option arch, rv32i\ndiv a0, a0, a1\n",
+        "rv32im",
+        "requires the `M`",
+    );
+    check_error(
+        ".text\n.option arch, rv32i\nc.nop\n",
+        "rv32imac",
+        "compressed instruction",
+    );
+    check_error(
+        ".text\n.option arch, -a\nlr.w a0, (a1)\n",
+        "rv32ia",
+        "requires the `A`",
+    );
+
+    // Zmmul provides multiplication but not division.
+    let output = assemble(
+        ".text\n.option arch, +zmmul\nmul a0, a0, a1\n",
+        &config("rv32i", 0),
+    )
+    .unwrap();
+    assert_eq!(output.text_bytes(), [0x33, 0x05, 0xb5, 0x02]);
+    check_error(
+        ".text\n.option arch, +zmmul\ndiv a0, a0, a1\n",
+        "rv32i",
+        "requires the `M`",
+    );
+
+    // `.option rvc` state survives push/pop alongside the other extensions.
+    let output = assemble(
+        ".text\n.option push\n.option norvc\nunimp\n.option pop\nunimp\n",
+        &config("rv32imac", 0),
+    )
+    .unwrap();
+    assert_eq!(output.text_bytes(), [0x73, 0x10, 0x00, 0xc0, 0x00, 0x00]);
+}
+
+#[test]
+fn unimplemented_extensions_are_rejected() {
+    // Accepting these would silently assemble pseudo-instructions such as
+    // `zext.h` differently from an assembler that implements them, or (for
+    // RV32E) accept registers the target does not have.
+    for extension in ["zba", "zbb", "zbc", "zbs", "zcb", "zcd", "zcf", "zcmp", "e"] {
+        check_error(
+            &format!(".text\n.option arch, +{extension}\nnop\n"),
+            "rv32i",
+            "not supported by this assembler",
+        );
+    }
+    check_error(
+        ".text\n.option arch, rv32e\nnop\n",
+        "rv32i",
+        "not supported by this assembler",
+    );
+    for march in ["rv32e", "rv32imac_zbb", "rv64imac_zba"] {
+        let error = RiscVTarget::from_march(march).unwrap_err();
+        assert!(error.contains("not supported"), "{march}: {error}");
+    }
+}
+
+#[test]
+fn fill_value_accepts_label_differences() {
+    check_raw(
+        r#"
+.text
+.option norvc
+a:
+nop
+nop
+b:
+.fill 2, 4, b - a
+.fill 1, 2, (b - a) * 3
+"#,
+        "rv32i",
+    );
+}
+
+#[test]
+fn sfence_vma_and_rv32_high_half_csrs_match_llvm() {
+    check_raw(
+        r#"
+.text
+sfence.vma
+sfence.vma a0
+sfence.vma a0, a1
+sfence.vma zero, a1
+csrr a0, mseccfgh
+csrr a0, stimecmph
+csrr a1, pmpcfg1
+csrr a1, pmpcfg15
+"#,
+        "rv32i",
+    );
+    check_raw(".text\ncsrr a1, pmpcfg0\ncsrr a1, pmpcfg14\n", "rv64i");
+    for name in ["mseccfgh", "stimecmph", "pmpcfg1", "pmpcfg15"] {
+        check_error(&format!(".text\ncsrr a0, {name}\n"), "rv64i", "unknown CSR");
+    }
 }

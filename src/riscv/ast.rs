@@ -4,7 +4,7 @@
 //! pseudo-expansion happens later, during layout/encoding, because several
 //! pseudo-instructions (notably `li` and `la`) do not have a fixed size.
 
-use crate::target::Xlen;
+use crate::target::{Extensions, Xlen};
 
 /// A source expression.
 ///
@@ -112,17 +112,21 @@ pub enum Label {
 pub enum Directive {
     Section(String),
     Global(Vec<String>),
-    /// `.option rvc` / `.option norvc` / `.option arch, +c`.
+    /// `.option rvc` / `.option norvc`.
+    OptionRvc(bool),
+    /// `.option arch, +ext, -ext`: `(enable, extension)` pairs in source
+    /// order.
     ///
-    /// `arch, -c` disables compressed instructions for subsequent statements,
+    /// `-c` disables compressed instructions for subsequent statements,
     /// including switching `unimp` back to its 4-byte encoding.  LLVM keeps C
     /// enabled for this option; this backend follows the semantic meaning.
-    OptionC(bool),
-    /// A full ISA string in `.option arch`; carries its address width so the
-    /// layout pass can reject an ISA for the wrong RV32/RV64 target.
-    OptionArch {
+    OptionArchModify(Vec<(bool, Extensions)>),
+    /// A full ISA string in `.option arch`, replacing the enabled extensions.
+    /// It carries its address width so the layout pass can reject an ISA for
+    /// the wrong RV32/RV64 target.
+    OptionArchSet {
         xlen: Xlen,
-        enable_c: bool,
+        extensions: Extensions,
     },
     OptionPush,
     OptionPop,

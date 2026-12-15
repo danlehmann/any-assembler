@@ -45,21 +45,11 @@ impl Extensions {
     pub const C: Self = Self(1 << 5);
     pub const ZICSR: Self = Self(1 << 6);
     pub const ZIFENCEI: Self = Self(1 << 7);
-    /// Embedded base ISA.  Accepted for `.option arch` strings; the backend
-    /// still uses the full integer register set.
-    pub const E: Self = Self(1 << 8);
-    /// Extensions accepted by `.option arch` even when this backend does not
-    /// encode their instructions.
-    pub const ZBA: Self = Self(1 << 9);
-    pub const ZBB: Self = Self(1 << 10);
-    pub const ZBC: Self = Self(1 << 11);
-    pub const ZBS: Self = Self(1 << 12);
-    pub const ZCA: Self = Self(1 << 13);
-    pub const ZCB: Self = Self(1 << 14);
-    pub const ZCD: Self = Self(1 << 15);
-    pub const ZCF: Self = Self(1 << 16);
-    pub const ZCMP: Self = Self(1 << 17);
-    pub const ZMMUL: Self = Self(1 << 18);
+    /// Integer subset of `C`.  The backend has no compressed floating-point
+    /// instructions, so `Zca` enables the same `c.*` mnemonics as `C`.
+    pub const ZCA: Self = Self(1 << 8);
+    /// Multiplication subset of `M` (no division or remainder).
+    pub const ZMMUL: Self = Self(1 << 9);
 
     /// The `G` shorthand: `IMAFD_Zicsr_Zifencei`.
     pub const G: Self = Self(
@@ -80,8 +70,22 @@ impl Extensions {
         self.0 & other.0 == other.0
     }
 
+    /// Whether any extension in `other` is enabled.
+    pub const fn intersects(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
     pub fn insert(&mut self, other: Self) {
         self.0 |= other.0;
+    }
+
+    pub fn remove(&mut self, other: Self) {
+        self.0 &= !other.0;
+    }
+
+    /// Whether `c.*` mnemonics are available (`C` or `Zca`).
+    pub const fn has_compressed(self) -> bool {
+        self.intersects(Self(Self::C.0 | Self::ZCA.0))
     }
 
     /// Parse a single extension letter (`i`, `m`, `a`, `f`, `d`, `c`, `g`).
@@ -94,7 +98,6 @@ impl Extensions {
             'd' => Some(Self::D),
             'c' => Some(Self::C),
             'g' => Some(Self::G),
-            'e' => Some(Self::E),
             _ => None,
         }
     }
@@ -104,18 +107,57 @@ impl Extensions {
         match name.to_ascii_lowercase().as_str() {
             "zicsr" => Some(Self::ZICSR),
             "zifencei" => Some(Self::ZIFENCEI),
-            "zba" => Some(Self::ZBA),
-            "zbb" => Some(Self::ZBB),
-            "zbc" => Some(Self::ZBC),
-            "zbs" => Some(Self::ZBS),
             "zca" => Some(Self::ZCA),
-            "zcb" => Some(Self::ZCB),
-            "zcd" => Some(Self::ZCD),
-            "zcf" => Some(Self::ZCF),
-            "zcmp" => Some(Self::ZCMP),
             "zmmul" => Some(Self::ZMMUL),
             _ => None,
         }
+    }
+
+    /// Parse one extension name: a single letter or a multi-letter name.
+    ///
+    /// Extensions whose instructions (or register restrictions) this
+    /// assembler does not implement are rejected rather than silently
+    /// accepted, so code that relies on them cannot assemble differently
+    /// from what a full assembler would produce.
+    pub fn parse_one(name: &str) -> Result<Self, String> {
+        let lower = name.to_ascii_lowercase();
+        let mut chars = lower.chars();
+        let known = match (chars.next(), chars.next()) {
+            (Some(letter), None) => Self::from_letter(letter),
+            _ => Self::from_name(&lower),
+        };
+        known.ok_or_else(|| {
+            if Self::is_unsupported_name(&lower) {
+                format!("RISC-V extension `{name}` is not supported by this assembler")
+            } else {
+                format!("unknown RISC-V extension `{name}`")
+            }
+        })
+    }
+
+    /// Ratified extensions that are recognised only to give a clearer error.
+    fn is_unsupported_name(lower: &str) -> bool {
+        matches!(
+            lower,
+            "e" | "q"
+                | "v"
+                | "h"
+                | "b"
+                | "zba"
+                | "zbb"
+                | "zbc"
+                | "zbs"
+                | "zcb"
+                | "zcd"
+                | "zcf"
+                | "zcmp"
+                | "zcmt"
+                | "zfh"
+                | "zfa"
+                | "zicond"
+                | "zawrs"
+                | "zacas"
+        )
     }
 
     /// Parse a comma-separated extension list (`m,a,f`) or an ISA-style
@@ -133,18 +175,16 @@ impl Extensions {
                 continue;
             }
             let lower = part.to_ascii_lowercase();
-            if lower.chars().all(|c| Self::from_letter(c).is_some()) {
+            // Multi-letter names start with `z`, `s` or `x`; anything else
+            // is a run of single-letter extensions such as `imac`.
+            if lower.len() > 1 && !lower.starts_with(['z', 's', 'x']) {
+                let mut buf = [0u8; 4];
                 for c in lower.chars() {
-                    extensions.insert(Self::from_letter(c).expect("checked above"));
+                    extensions.insert(Self::parse_one(c.encode_utf8(&mut buf))?);
                 }
             } else {
-                let ext = Self::from_name(&lower)
-                    .ok_or_else(|| format!("unknown RISC-V extension `{part}`"))?;
-                extensions.insert(ext);
+                extensions.insert(Self::parse_one(&lower)?);
             }
-        }
-        if !extensions.contains(Self::I) {
-            extensions.insert(Self::I);
         }
         Ok(extensions)
     }
@@ -299,5 +339,20 @@ mod tests {
     fn reject_unknown_extension() {
         assert!(RiscVTarget::from_march("rv64iq").is_err());
         assert!(Extensions::parse_list("m,not-an-extension").is_err());
+    }
+
+    #[test]
+    fn reject_unimplemented_extensions() {
+        for march in [
+            "rv32e",
+            "rv32ie",
+            "rv32imac_zbb",
+            "rv64imac_zba",
+            "rv64i_zcb",
+        ] {
+            let error = RiscVTarget::from_march(march).unwrap_err();
+            assert!(error.contains("not supported"), "{march}: {error}");
+        }
+        assert!(RiscVTarget::from_march("rv32i_zca_zmmul").is_ok());
     }
 }

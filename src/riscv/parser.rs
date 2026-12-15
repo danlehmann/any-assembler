@@ -781,24 +781,14 @@ impl Parser {
                     }
                 }
                 match words.as_slice() {
-                    [(None, word)] if word == "rvc" => Ok(Directive::OptionC(true)),
-                    [(None, word)] if word == "norvc" => Ok(Directive::OptionC(false)),
+                    [(None, word)] if word == "rvc" => Ok(Directive::OptionRvc(true)),
+                    [(None, word)] if word == "norvc" => Ok(Directive::OptionRvc(false)),
                     [(None, word)] if word == "push" => Ok(Directive::OptionPush),
                     [(None, word)] if word == "pop" => Ok(Directive::OptionPop),
                     [(None, word)]
                         if matches!(word.as_str(), "relax" | "norelax" | "pic" | "nopic") =>
                     {
                         Ok(Directive::Ignored)
-                    }
-                    [(None, arch), (Some('+'), ext)] if arch == "arch" && ext == "c" => {
-                        Ok(Directive::OptionC(true))
-                    }
-                    // `arch, -c` disables compressed instructions for
-                    // subsequent statements, including switching `unimp` back
-                    // to its 4-byte encoding.  LLVM keeps C enabled for this
-                    // option; we follow the semantic meaning instead.
-                    [(None, arch), (Some('-'), ext)] if arch == "arch" && ext == "c" => {
-                        Ok(Directive::OptionC(false))
                     }
                     [(None, arch), (None, isa)] if arch == "arch" => {
                         let target = RiscVTarget::from_march(isa).map_err(|message| {
@@ -808,38 +798,25 @@ impl Parser {
                                 format!("invalid `.option arch` value: {message}"),
                             )
                         })?;
-                        Ok(Directive::OptionArch {
+                        Ok(Directive::OptionArchSet {
                             xlen: target.xlen,
-                            enable_c: target.extensions.contains(Extensions::C),
+                            extensions: target.extensions,
                         })
                     }
-                    // Lists such as `arch, +m, -c` are accepted; the last
-                    // `+c`/`-c` changes this backend's compressed state.
+                    // Lists such as `arch, +m, -c` are applied in order.
                     [(None, arch), rest @ ..]
                         if arch == "arch"
                             && !rest.is_empty()
                             && rest.iter().all(|(sign, _)| sign.is_some()) =>
                     {
-                        if let Some((_, extension)) = rest
-                            .iter()
-                            .find(|(_, extension)| !is_known_extension(extension))
-                        {
-                            return Err(AsmError::at(
-                                directive.line,
-                                directive.column,
-                                format!("unknown RISC-V extension `{extension}`"),
-                            ));
+                        let mut changes = Vec::with_capacity(rest.len());
+                        for (sign, name) in rest {
+                            let extension = Extensions::parse_one(name).map_err(|message| {
+                                AsmError::at(directive.line, directive.column, message)
+                            })?;
+                            changes.push((*sign == Some('+'), extension));
                         }
-                        let c_state = rest
-                            .iter()
-                            .filter(|(_, ext)| ext == "c")
-                            .map(|(sign, _)| *sign == Some('+'))
-                            .next_back();
-                        match c_state {
-                            Some(true) => Ok(Directive::OptionC(true)),
-                            Some(false) => Ok(Directive::OptionC(false)),
-                            None => Ok(Directive::Ignored),
-                        }
+                        Ok(Directive::OptionArchModify(changes))
                     }
                     _ => Err(AsmError::at(
                         directive.line,
@@ -1096,33 +1073,18 @@ impl Parser {
         Ok(lhs)
     }
 
+    /// `==`, `!=`, `<>`, `<`, `<=`, `>` and `>=` share one precedence level
+    /// and associate left to right, as in LLVM's GNU-style expression parser.
     fn parse_relational(&mut self) -> Result<Expr, AsmError> {
-        let mut lhs = self.parse_equality()?;
-        loop {
-            let op = match self.cur().kind {
-                TokenKind::Lt => BinaryOp::Lt,
-                TokenKind::Gt => BinaryOp::Gt,
-                TokenKind::Le => BinaryOp::Le,
-                TokenKind::Ge => BinaryOp::Ge,
-                _ => break,
-            };
-            self.advance();
-            let rhs = self.parse_equality()?;
-            lhs = Expr::Binary {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-            };
-        }
-        Ok(lhs)
-    }
-
-    fn parse_equality(&mut self) -> Result<Expr, AsmError> {
         let mut lhs = self.parse_additive()?;
         loop {
             let op = match self.cur().kind {
                 TokenKind::EqEq => BinaryOp::Eq,
                 TokenKind::Ne => BinaryOp::Ne,
+                TokenKind::Lt => BinaryOp::Lt,
+                TokenKind::Gt => BinaryOp::Gt,
+                TokenKind::Le => BinaryOp::Le,
+                TokenKind::Ge => BinaryOp::Ge,
                 _ => break,
             };
             self.advance();
@@ -1350,14 +1312,4 @@ pub fn parse_register(name: &str) -> Option<u8> {
         _ => return None,
     };
     Some(reg)
-}
-
-fn is_known_extension(name: &str) -> bool {
-    if name.chars().count() == 1 {
-        return name
-            .chars()
-            .next()
-            .is_some_and(|c| Extensions::from_letter(c).is_some());
-    }
-    Extensions::from_name(name).is_some()
 }

@@ -169,9 +169,6 @@ fn select_target(
         return Target::RiscV(RiscVTarget::new(xlen, extensions));
     }
 
-    if target == Some("arm") && march.is_some() {
-        fail("--march is only valid for RISC-V targets");
-    }
     if extensions.is_some() {
         fail("--extensions is only valid for RISC-V targets");
     }

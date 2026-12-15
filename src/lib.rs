@@ -28,8 +28,10 @@ pub struct AsmConfig {
     pub base_address: u64,
     /// Per-section base address overrides, keyed by section name (e.g. `".data"`).
     ///
-    /// Sections not listed here use 0, except `.text`, which uses
-    /// [`base_address`](Self::base_address).
+    /// On ARM, sections not listed here use 0, except `.text`, which uses
+    /// [`base_address`](Self::base_address). On RISC-V every section other
+    /// than `.text` must be listed; switching to an unlisted section is an
+    /// error.
     ///
     /// ARM section bases must be 4-byte aligned.
     pub section_bases: HashMap<String, u64>,

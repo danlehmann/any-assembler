@@ -1,9 +1,11 @@
 //! A self-contained RV32I/RV64I assembler backend.
 //!
-//! The backend currently covers the base integer ISA (RV32I/RV64I), the M
-//! (multiply/divide), A (atomics), and Zicsr extensions, plus the common GNU
-//! `as` pseudo-instructions.  Compressed (C), floating-point (F/D), and vector
-//! instructions are intentionally out of scope.
+//! The backend covers the base integer ISA (RV32I/RV64I), the M
+//! (multiply/divide, or its Zmmul subset), A (atomics), Zicsr and Zifencei
+//! extensions, explicit `c.*` compressed instructions (C/Zca), and the common
+//! GNU `as` pseudo-instructions.  Ordinary instructions are never compressed
+//! automatically.  Floating-point (F/D) and vector instructions are out of
+//! scope, and ISA strings naming other extensions are rejected.
 //!
 //! Output is always little-endian.  Labels are resolved to absolute addresses
 //! (section base plus section offset), and PC-relative instructions use those

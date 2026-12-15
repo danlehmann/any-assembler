@@ -372,9 +372,90 @@ struct Layout {
     globals: HashSet<String>,
     equs: HashMap<String, Vec<EquDef>>,
     symbol_order: Vec<String>,
+    /// Whether compressed instructions were ever enabled; instructions then
+    /// only need 2-byte alignment.
     c_available: bool,
-    c_enabled: bool,
-    option_stack: Vec<bool>,
+    options: OptionState,
+}
+
+/// Extension state controlled by `.option`, tracked identically by the
+/// layout and emit passes.
+#[derive(Debug, Clone)]
+struct OptionState {
+    extensions: Extensions,
+    stack: Vec<Extensions>,
+}
+
+impl OptionState {
+    fn new(target: RiscVTarget) -> Self {
+        Self {
+            extensions: target.extensions,
+            stack: Vec::new(),
+        }
+    }
+
+    fn c_enabled(&self) -> bool {
+        self.extensions.has_compressed()
+    }
+
+    /// Apply an `.option` directive.  Returns `false` for other directives.
+    fn apply(
+        &mut self,
+        directive: &Directive,
+        target_xlen: Xlen,
+        line: usize,
+        column: usize,
+    ) -> Result<bool, AsmError> {
+        match directive {
+            Directive::OptionRvc(true) => self.extensions.insert(Extensions::C),
+            Directive::OptionRvc(false) => self.extensions.remove(Extensions::C | Extensions::ZCA),
+            Directive::OptionArchModify(changes) => {
+                for (enable, extension) in changes {
+                    if *enable {
+                        self.extensions.insert(*extension);
+                    } else {
+                        // Removing an extension also removes the subsets it
+                        // implies, so `-c` really turns compression off.
+                        let mut removed = *extension;
+                        if removed.contains(Extensions::C) {
+                            removed |= Extensions::ZCA;
+                        }
+                        if removed.contains(Extensions::M) {
+                            removed |= Extensions::ZMMUL;
+                        }
+                        self.extensions.remove(removed);
+                    }
+                }
+                self.extensions.insert(Extensions::I);
+            }
+            Directive::OptionArchSet { xlen, extensions } => {
+                if *xlen != target_xlen {
+                    return Err(AsmError::at(
+                        line,
+                        column,
+                        format!(
+                            "`.option arch` ISA string is RV{}, but the target is RV{}",
+                            xlen.bits(),
+                            target_xlen.bits()
+                        ),
+                    ));
+                }
+                self.extensions = *extensions;
+            }
+            Directive::OptionPush => self.stack.push(self.extensions),
+            Directive::OptionPop => {
+                self.extensions = self.stack.pop().ok_or_else(|| {
+                    AsmError::at(
+                        line,
+                        column,
+                        "`.option pop` without a matching `.option push`",
+                    )
+                })?;
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
 }
 
 impl Layout {
@@ -398,9 +479,8 @@ impl Layout {
             globals: HashSet::new(),
             equs: HashMap::new(),
             symbol_order: Vec::new(),
-            c_available: target.extensions.contains(Extensions::C),
-            c_enabled: target.extensions.contains(Extensions::C),
-            option_stack: Vec::new(),
+            c_available: target.extensions.has_compressed(),
+            options: OptionState::new(target),
         })
     }
 
@@ -729,38 +809,16 @@ fn apply_layout_directive(
                 });
             }
         }
-        Directive::OptionC(enable) => {
-            if *enable {
+        Directive::OptionRvc(_)
+        | Directive::OptionArchModify(_)
+        | Directive::OptionArchSet { .. }
+        | Directive::OptionPush
+        | Directive::OptionPop => {
+            let xlen = layout.xlen;
+            layout.options.apply(directive, xlen, line, column)?;
+            if layout.options.c_enabled() {
                 layout.c_available = true;
             }
-            layout.c_enabled = *enable;
-        }
-        Directive::OptionArch { xlen, enable_c } => {
-            if *xlen != layout.xlen {
-                return Err(AsmError::at(
-                    line,
-                    column,
-                    format!(
-                        "`.option arch` ISA string is RV{}, but the target is RV{}",
-                        xlen.bits(),
-                        layout.xlen.bits()
-                    ),
-                ));
-            }
-            if *enable_c {
-                layout.c_available = true;
-            }
-            layout.c_enabled = *enable_c;
-        }
-        Directive::OptionPush => layout.option_stack.push(layout.c_enabled),
-        Directive::OptionPop => {
-            layout.c_enabled = layout.option_stack.pop().ok_or_else(|| {
-                AsmError::at(
-                    line,
-                    column,
-                    "`.option pop` without a matching `.option push`",
-                )
-            })?;
         }
         Directive::Ignored => {}
     }
@@ -1145,7 +1203,7 @@ fn instruction_size(
     column: usize,
 ) -> Result<u64, AsmError> {
     if is_compressed_mnemonic(&instruction.mnemonic) {
-        if !layout.c_enabled {
+        if !layout.options.c_enabled() {
             return Err(AsmError::at(
                 line,
                 column,
@@ -1268,7 +1326,7 @@ fn instruction_size(
         {
             Ok(2 * INSN_SIZE)
         }
-        "unimp" => Ok(if layout.c_enabled {
+        "unimp" => Ok(if layout.options.c_enabled() {
             C_INSN_SIZE
         } else {
             INSN_SIZE
@@ -1385,37 +1443,14 @@ fn emit_pass(
     let mut current_section = 0usize;
     let mut records: HashMap<(usize, u64), PcrelRecord> = HashMap::new();
     let mut last_pcrel: HashMap<usize, PcrelRecord> = HashMap::new();
-    let mut c_enabled = target.extensions.contains(Extensions::C);
-    let mut option_stack: Vec<bool> = Vec::new();
+    let mut options = OptionState::new(target);
 
     for (index, statement) in statements.iter().enumerate() {
         match &statement.kind {
             StatementKind::Label(_) => {}
             StatementKind::Directive(directive) => {
-                match directive {
-                    Directive::OptionC(enable) => {
-                        c_enabled = *enable;
-                        continue;
-                    }
-                    Directive::OptionArch { enable_c, .. } => {
-                        c_enabled = *enable_c;
-                        continue;
-                    }
-                    Directive::OptionPush => {
-                        option_stack.push(c_enabled);
-                        continue;
-                    }
-                    Directive::OptionPop => {
-                        c_enabled = option_stack.pop().ok_or_else(|| {
-                            AsmError::at(
-                                statement.line,
-                                statement.column,
-                                "`.option pop` without a matching `.option push`",
-                            )
-                        })?;
-                        continue;
-                    }
-                    _ => {}
+                if options.apply(directive, target.xlen, statement.line, statement.column)? {
+                    continue;
                 }
                 emit_directive(
                     directive,
@@ -1448,7 +1483,7 @@ fn emit_pass(
                     layout,
                     target,
                     section: current_section,
-                    c_enabled,
+                    extensions: options.extensions,
                     pc: address,
                     order: index,
                     expected_size: instruction_sizes[index],
@@ -1514,8 +1549,9 @@ fn emit_directive(
         Directive::Global(_)
         | Directive::Equ { .. }
         | Directive::Ignored
-        | Directive::OptionC(_)
-        | Directive::OptionArch { .. }
+        | Directive::OptionRvc(_)
+        | Directive::OptionArchModify(_)
+        | Directive::OptionArchSet { .. }
         | Directive::OptionPush
         | Directive::OptionPop => {}
         Directive::Align { power, fill }
@@ -1641,9 +1677,12 @@ fn emit_directive(
                 .min(8);
             let value = match value {
                 Some(value) => {
+                    // The fill value must be absolute: constants and label
+                    // differences are fine, a bare address is not.
                     let mut value_ctx =
                         directive_ctx(layout, sections, *current_section, order, line, column)?;
-                    value_ctx.allow_labels = false;
+                    value_ctx.allow_labels =
+                        !expr_is_address(value, layout, order, &mut Vec::new());
                     eval_expr(&value_ctx, value, &mut Vec::new())? as u64
                 }
                 None => 0,
@@ -1719,7 +1758,8 @@ struct Encoder<'a> {
     layout: &'a Layout,
     target: RiscVTarget,
     section: usize,
-    c_enabled: bool,
+    /// Extensions enabled at this instruction (target plus `.option`).
+    extensions: Extensions,
     pc: u64,
     order: usize,
     expected_size: u64,
@@ -1786,7 +1826,7 @@ impl Encoder<'_> {
         if extension == Extensions::ZICSR || extension == Extensions::ZIFENCEI {
             return Ok(());
         }
-        if !self.target.extensions.contains(extension) {
+        if !self.extensions.contains(extension) {
             return Err(self.err(format!(
                 "instruction requires the `{name}` extension (not enabled for this target)"
             )));
@@ -1794,9 +1834,22 @@ impl Encoder<'_> {
         Ok(())
     }
 
+    /// Multiplication is available with `M` or its `Zmmul` subset.
+    fn require_multiply(&self) -> Result<(), AsmError> {
+        if !self
+            .extensions
+            .intersects(Extensions::M | Extensions::ZMMUL)
+        {
+            return Err(self.err(
+                "instruction requires the `M` or `Zmmul` extension (not enabled for this target)",
+            ));
+        }
+        Ok(())
+    }
+
     fn encode_bytes(&mut self, instruction: &Instruction, pc: u64) -> Result<Vec<u8>, AsmError> {
         if is_compressed_mnemonic(&instruction.mnemonic) {
-            if !self.c_enabled {
+            if !self.extensions.has_compressed() {
                 return Err(self.err(format!(
                     "compressed instruction `{}` requires `.option rvc` or a target with the C extension",
                     instruction.mnemonic
@@ -1806,7 +1859,7 @@ impl Encoder<'_> {
             return Ok(halfword.to_le_bytes().to_vec());
         }
         if instruction.mnemonic == "unimp" {
-            if self.c_enabled {
+            if self.extensions.has_compressed() {
                 return Ok(0u16.to_le_bytes().to_vec());
             }
             return Ok(0xc000_1073u32.to_le_bytes().to_vec());
@@ -2349,7 +2402,7 @@ impl Encoder<'_> {
             0
         };
         Ok(vec![
-            enc_u(0x17, temp_reg, (high >> 12) & 0xfffff),
+            enc_u(0x17, temp_reg, high),
             enc_i(0x67, 0, dest, temp_reg, low),
         ])
     }
@@ -2588,19 +2641,19 @@ impl Encoder<'_> {
             "srlw" => rv64_r_type(5, 0),
             "sraw" => rv64_r_type(5, 0x20),
             "mul" => {
-                self.require_extension(Extensions::M, "M")?;
+                self.require_multiply()?;
                 r_type(0, 1)
             }
             "mulh" => {
-                self.require_extension(Extensions::M, "M")?;
+                self.require_multiply()?;
                 r_type(1, 1)
             }
             "mulhsu" => {
-                self.require_extension(Extensions::M, "M")?;
+                self.require_multiply()?;
                 r_type(2, 1)
             }
             "mulhu" => {
-                self.require_extension(Extensions::M, "M")?;
+                self.require_multiply()?;
                 r_type(3, 1)
             }
             "div" => {
@@ -2621,7 +2674,11 @@ impl Encoder<'_> {
             }
             "mulw" | "divw" | "divuw" | "remw" | "remuw" => {
                 self.require_rv64(mnemonic)?;
-                self.require_extension(Extensions::M, "M")?;
+                if mnemonic == "mulw" {
+                    self.require_multiply()?;
+                } else {
+                    self.require_extension(Extensions::M, "M")?;
+                }
                 self.expect_operands(instruction, 3)?;
                 let funct3 = match mnemonic {
                     "mulw" => 0,
@@ -2726,6 +2783,21 @@ impl Encoder<'_> {
             "wfi" => {
                 self.expect_operands(instruction, 0)?;
                 Ok(0x1050_0073)
+            }
+            "sfence.vma" => {
+                // `sfence.vma`, `sfence.vma rs1`, or `sfence.vma rs1, rs2`.
+                if instruction.operands.len() > 2 {
+                    return Err(self.err("`sfence.vma` expects at most two operands"));
+                }
+                let rs1 = match instruction.operands.len() {
+                    0 => 0,
+                    _ => self.reg_operand(instruction, 0)?,
+                };
+                let rs2 = match instruction.operands.len() {
+                    2 => self.reg_operand(instruction, 1)?,
+                    _ => 0,
+                };
+                Ok(enc_r(0x73, 0, 0x09, 0, rs1, rs2))
             }
             "fence" => self.encode_fence(instruction),
             "fence.tso" => {
@@ -3769,7 +3841,9 @@ fn csr_number(name: &str) -> Option<u16> {
         "mhartid" => 0xf14,
         "mconfigptr" => 0xf15,
         "mseccfg" => 0x747,
+        "mseccfgh" => 0x757,
         "stimecmp" => 0x14d,
+        "stimecmph" => 0x15d,
         "tselect" => 0x7a0,
         "tdata1" => 0x7a1,
         "tdata2" => 0x7a2,
@@ -3849,9 +3923,21 @@ fn csr_name_is_rv32_only(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     if matches!(
         lower.as_str(),
-        "mstatush" | "menvcfgh" | "mcycleh" | "minstreth" | "cycleh" | "timeh" | "instreth"
+        "mstatush"
+            | "menvcfgh"
+            | "mseccfgh"
+            | "stimecmph"
+            | "mcycleh"
+            | "minstreth"
+            | "cycleh"
+            | "timeh"
+            | "instreth"
     ) {
         return true;
+    }
+    // Odd-numbered `pmpcfg` registers hold the upper half of an RV64 register.
+    if let Some(index) = lower.strip_prefix("pmpcfg").and_then(parse_csr_index) {
+        return index % 2 == 1;
     }
     for prefix in ["mhpmcounter", "mhpmevent", "hpmcounter"] {
         if let Some(suffix) = lower.strip_prefix(prefix) {
