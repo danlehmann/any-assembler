@@ -40,8 +40,12 @@
 //!   relocation resolves to); other sizes are rejected.  `foo@pcrel` is
 //!   valid only as the displacement of a prefixed instruction with R=1.
 //! - A PC-relative label in a prefixed instruction (`pla r3, label`) is
-//!   resolved like LLVM does, including its quirk of storing the two halves
-//!   of the 34-bit distance swapped on little-endian targets.
+//!   encoded correctly on every endianness: the prefix word holds the high 18
+//!   bits of the 34-bit distance and the suffix the low 16.  This is a
+//!   deliberate difference from LLVM 23, which resolves such a label itself
+//!   and on little-endian targets swaps the two halves (`pla 3, foo` with
+//!   `foo` 0x108 ahead is `paddi 3,0,17301504,1` there and `paddi 3,0,264,1`
+//!   on big endian).  The tests compare against LLVM's big-endian output.
 //! - Condition register names (`cr1`, `lt`, ...) are accepted only in CR
 //!   operands; elsewhere they are undefined symbols, as in LLVM.  Bare
 //!   `lr`/`ctr`/... as an SPR operand (`mfspr 3, lr`) are not supported.

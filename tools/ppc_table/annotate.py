@@ -126,6 +126,21 @@ def annotate(table_paths, corpus_path):
             if base is not None and base == full and (row["name"], oi) not in defaults:
                 defaults[(row["name"], oi)] = v
 
+    # An instruction and its record form (`mtfsf`, `mtfsf.`) take the same
+    # operands: share what was learned about either.
+    names = {row["name"] for rows in tables.values() for row in rows}
+    for name in names:
+        twin = name + "."
+        if twin in names:
+            for oi in range(32):
+                if (name, oi) in cr_ok or (twin, oi) in cr_ok:
+                    cr_ok.update({(name, oi), (twin, oi)})
+            for oi in range(32):
+                if (name, oi) in defaults and (twin, oi) not in defaults:
+                    defaults[(twin, oi)] = defaults[(name, oi)]
+                if (twin, oi) in defaults and (name, oi) not in defaults:
+                    defaults[(name, oi)] = defaults[(twin, oi)]
+
     for path, rows in tables.items():
         for row in rows:
             new = []

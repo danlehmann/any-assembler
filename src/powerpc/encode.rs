@@ -787,11 +787,6 @@ impl InsnCtx<'_> {
     }
 
     /// Address of the instruction being encoded.
-    /// Whether the target is little endian.
-    pub fn little_endian(&self) -> bool {
-        self.asm.target.endian == Endian::Little
-    }
-
     pub fn pc(&self) -> i128 {
         self.asm.section_address(self.pos.section, self.pos.offset)
     }
@@ -799,14 +794,7 @@ impl InsnCtx<'_> {
 
 /// Encode one table instruction from evaluated operands; `pc` is the
 /// address of the instruction, for PC-relative prefixed forms.
-pub fn encode_table(
-    name: &str,
-    entry: &isa::Entry,
-    ops: &[Opd],
-    at: (i128, bool),
-) -> Result<u64, String> {
-    let (pc, little_endian) = at;
-    let resolved_label = std::cell::Cell::new(false);
+pub fn encode_table(name: &str, entry: &isa::Entry, ops: &[Opd], pc: i128) -> Result<u64, String> {
     let prefixed = isa::is_prefixed(entry);
     // The value of the trailing `R` operand decides how a label is read.
     let mut r_set = false;
@@ -844,6 +832,13 @@ pub fn encode_table(
                      prefixed instruction with R=1"
                 ));
             }
+            // LLVM accepts no `@l`/`@h`... on the wide immediates of prefixed
+            // instructions, whether of an address or a number.
+            if prefixed && spec.hi > 0xffff && val.sliced && !val.pcrel {
+                return Err(format!(
+                    "operand {n} of `{name}`: a modifier is not valid in a prefixed immediate"
+                ));
+            }
             if val.reloc && wide {
                 return Err(format!(
                     "operand {n} of `{name}`: unsupported relocation in a prefixed instruction"
@@ -854,11 +849,17 @@ pub fn encode_table(
                 // and a relocation otherwise, which cannot be resolved here.
                 if wide && r_set {
                     val.v -= pc;
-                    resolved_label.set(true);
                 } else {
-                    return Err(format!(
-                        "operand {n} of `{name}`: a label needs R=1 in a prefixed instruction"
-                    ));
+                    return Err(if r_set {
+                        format!(
+                            "operand {n} of `{name}`: a PC-relative label is not supported in this \
+                             operand"
+                        )
+                    } else {
+                        format!(
+                            "operand {n} of `{name}`: a label needs R=1 in a prefixed instruction"
+                        )
+                    });
                 }
             }
             let Ok(v) = i64::try_from(val.v) else {
@@ -909,16 +910,6 @@ pub fn encode_table(
         && word & (0x1f << 16) != 0
     {
         return Err(format!("`{name}` with R=1 requires a zero base register"));
-    }
-    if resolved_label.get() && little_endian {
-        // LLVM resolves a PC-relative label itself and, on little-endian
-        // targets, stores the two halves of the 34-bit distance swapped (the
-        // low 16 bits OR-ed into the prefix word, the high 18 into the
-        // suffix).  The output is reproduced as is.
-        let high = (word >> 32) & 0x3_ffff;
-        let low = word & 0xffff;
-        word &= !((0x3_ffff << 32) | 0xffff);
-        word |= (low << 32) | high;
     }
     Ok(word)
 }

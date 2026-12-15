@@ -28,7 +28,7 @@ fn num(v: i128) -> Opd {
 
 fn table(name: &str, ops: &[Opd]) -> Result<u64, String> {
     let entry = isa::lookup(name).ok_or_else(|| format!("unknown instruction `{name}`"))?;
-    encode_table(name, entry, ops, (0, false))
+    encode_table(name, entry, ops, 0)
 }
 
 /// The constant value of an operand, or an error naming what was expected.
@@ -61,7 +61,7 @@ fn encode_word(ctx: &InsnCtx<'_>, insn: &Instruction) -> Result<u64, String> {
         return result;
     }
     let entry = isa::lookup(name).ok_or_else(|| format!("unknown instruction `{name}`"))?;
-    encode_table(name, entry, &ops, (ctx.pc(), ctx.little_endian()))
+    encode_table(name, entry, &ops, ctx.pc())
 }
 
 // ---------------------------------------------------------------------------
@@ -91,7 +91,7 @@ fn pla(ctx: &InsnCtx<'_>, ops: &[Opd]) -> Result<u64, String> {
         "pla",
         entry,
         &[rt, Opd::Val(base), Opd::Val(disp), r],
-        (ctx.pc(), ctx.little_endian()),
+        ctx.pc(),
     )
 }
 

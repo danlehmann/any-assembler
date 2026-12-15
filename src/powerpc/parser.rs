@@ -924,6 +924,10 @@ impl Parser {
         } {
             self.advance();
             mnemonic.push(sign);
+            // LLVM rejects `bne+ -4`, though `bne- -4` is fine.
+            if sign == '+' && self.cur().kind == TokenKind::Minus {
+                return Err(self.error("unexpected `-` after a `+` branch hint"));
+            }
         }
         let mut operands = Vec::new();
         if !self.at_end_of_statement() {

@@ -680,15 +680,8 @@ fn dot_advances_within_data_directives() {
 #[test]
 fn prefixed_pc_relative_labels() {
     check_power10(
-        "pla 3, foo
-        paddi 3, 0, foo, 1
-        plwz 3, foo(0), 1
-        pld 3, foo(0), 1
-        plfd 3, foo(0), 1
-        pstw 3, foo(0), 1
-        paddi 3, 0, foo+4, 1
-        paddi 3, 0, .+8, 1
-        pla 3, foo@pcrel
+        // (Plain labels are covered by the little-endian test below.)
+        "pla 3, foo@pcrel
         plwz 3, foo@pcrel(0), 1
         .space 0x100
         foo: nop",
@@ -696,7 +689,7 @@ fn prefixed_pc_relative_labels() {
     );
     check_error("paddi 3, 0, foo, 0\nfoo: nop", "R=1");
     check_error("plwz 3, foo(0), 0\nfoo: nop", "R=1");
-    check_error("paddi 3, 0, foo@l, 0\nfoo: nop", "relocation");
+    check_error("paddi 3, 0, foo@l, 0\nfoo: nop", "modifier");
     check_error("plwz 3, foo@pcrel(0), 0\nfoo: nop", "pcrel");
     check_error("li 3, foo@pcrel\nfoo: nop", "pcrel");
     check_error("b foo@pcrel\nfoo: nop", "");
@@ -873,4 +866,98 @@ fn accepted_and_rejected_corner_cases() {
     ] {
         check_error(source, "");
     }
+}
+
+/// The displacement of a prefixed instruction at `offset` of `bytes`: the
+/// high 18 bits are in the prefix word, the low 16 in the suffix.
+fn prefixed_displacement(bytes: &[u8], offset: usize, little_endian: bool) -> i64 {
+    let word = |at: usize| {
+        let b: [u8; 4] = bytes[at..at + 4].try_into().unwrap();
+        if little_endian {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        }
+    };
+    let value = (i64::from(word(offset) & 0x3_ffff) << 16) | i64::from(word(offset + 4) & 0xffff);
+    (value << 30) >> 30
+}
+
+/// LLVM 23 swaps the halves of the 34-bit distance of a PC-relative label it
+/// resolves itself on little-endian targets.  We deliberately emit the
+/// architecturally correct encoding, so this checks our little-endian output
+/// against LLVM's big-endian output (word by word byte swapped) and against
+/// the displacement computed by hand.
+#[test]
+fn prefixed_pc_relative_labels_are_correct_on_little_endian() {
+    let big_pwr10 = LlcTarget {
+        triple: "powerpc64-unknown-linux-gnu",
+        cpu: Some("pwr10"),
+        mattr: None,
+        emulation: "elf64ppc",
+    };
+    let little = &VARIANTS[2];
+    assert_eq!(little.endian, Endian::Little);
+    let forward = "nop
+        pla 3, foo
+        paddi 4, 0, foo, 1
+        plwz 5, foo(0), 1
+        pld 6, foo+4(0), 1
+        pstd 7, foo(0), 1
+        plfd 8, bar(0), 1
+        pstxv 9, bar(0), 1
+        plxvp 10, bar(0), 1
+        pla 11, bar+8
+        .space 0x100
+        foo: nop
+        .space 0x1000
+        bar: nop";
+    for base in [0u64, 0x1008, 0x1234_5000] {
+        let expected = llc_bytes(&remap_text_section(forward), &big_pwr10, base, &[]);
+        let swapped: Vec<u8> = expected
+            .chunks(4)
+            .flat_map(|w| w.iter().rev().copied().collect::<Vec<_>>())
+            .collect();
+        assert_eq!(mine(little, forward, base), swapped, "base {base:#x}");
+    }
+    // Backward labels (LLVM crashes on these): check the distance directly.
+    let source = "foo: nop\n.space 0x40\npla 3, foo\npaddi 4, 0, foo, 1\npld 5, foo(0), 1\n.space 0x20\npstw 6, foo(0), 1";
+    for base in [0u64, 0x1008] {
+        let out = mine(little, source, base);
+        for (offset, expected) in [(0x44, -0x44), (0x4c, -0x4c), (0x54, -0x54), (0x80, -0x80)] {
+            assert_eq!(
+                prefixed_displacement(&out, offset, true),
+                expected,
+                "offset {offset:#x} at base {base:#x}"
+            );
+        }
+    }
+    // The forward displacement of the first `pla`, decoded by hand.
+    let out = mine(little, forward, 0x1008);
+    // foo follows the 8 prefixed instructions (8 bytes each, the last `pla` and
+    // `.space` aside): compute from the symbol table instead of by hand.
+    let table = assemble(forward, &config(little, 0x1008)).unwrap();
+    let foo = table
+        .symbols
+        .iter()
+        .find(|s| s.name == "foo")
+        .unwrap()
+        .offset;
+    assert_eq!(prefixed_displacement(&out, 4, true), foo as i64 - 4);
+}
+
+#[test]
+fn mtfsf_accepts_cr_names_like_its_record_form() {
+    check("mtfsf 255, 1, 0, eq\nmtfsf. 255, 1, 0, eq\nmtfsf 255, 1, 1, cr2");
+}
+
+#[test]
+fn prefixed_immediates_reject_modifiers_and_hints_reject_a_minus() {
+    check_error("paddis 3, 4, 0x12345678@l", "");
+    check_error("plis 3, 0x123456789@h", "");
+    check_error("paddi 3, 4, 0x1234@l", "");
+    check_error("beq+ -4", "");
+    check_error("bdnz+ -4", "");
+    check_error("paddis 3, 0, foo, 1\nfoo: nop", "PC-relative label");
+    check("beq- -4\nbne- -8\nbeq+ 4\nbeq+ cr1, -4\nbne+ (-4)\nbne+ 0-4");
 }
