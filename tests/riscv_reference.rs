@@ -303,16 +303,13 @@ fn panic(_: &core::panic::PanicInfo) -> ! {{ loop {{}} }}
     std::fs::read(&bin).unwrap_or_default()
 }
 
+/// Compare against LLVM with `.text` at address 0.
+///
+/// The reference is always linked: whether LLVM resolves a fixup at assembly
+/// time or leaves a relocation for the linker varies between LLVM versions,
+/// so the bytes of an unlinked object are not a stable reference.
 fn check_raw(source: &str, march: &str) {
-    require_llvm(march);
-    let expected = llvm_bytes(source, march, None, &[]);
-    let output = assemble(source, &config(march, 0)).unwrap();
-    assert_eq!(
-        output.text_bytes(),
-        expected,
-        "raw mismatch for {march}:\n{source}\nexpected: {expected:02x?}\nactual: {:02x?}",
-        output.text_bytes()
-    );
+    check_linked(source, march, 0, &[]);
 }
 
 fn check_linked(source: &str, march: &str, base: u64, section_bases: &[(&str, u64)]) {
@@ -1363,13 +1360,14 @@ fn current_location_and_options_reject_unsupported_forms() {
         .is_err()
     );
 
-    assert!(assemble(".text\n.option arch, -c\nc.nop\n", &config("rv32imac", 0)).is_err());
+    // `-c` leaves Zca enabled, as in LLVM; `c.*` mnemonics stay available.
+    assert!(assemble(".text\n.option arch, -c\nc.nop\n", &config("rv32imac", 0)).is_ok());
     assert!(
         assemble(
             ".text\n.option arch, +m, -c\nc.nop\n",
             &config("rv32imac", 0)
         )
-        .is_err()
+        .is_ok()
     );
 
     let output = assemble(
@@ -1850,14 +1848,31 @@ fn rv64_la_small_constants_and_hi_constants_match_llvm() {
 .option norvc
 la a0, 4
 la a1, 2047
-lui a2, %hi(0x80000000)
-lui a3, %hi(0x7fffffff)
-lui a4, %hi(0x7ffff800)
-lui a5, %hi(0x7ffff7ff)
-lui a6, %hi(0xffffffff)
-lui a7, %hi(0x100000000)
+lui a2, %hi(0x7ffff7ff)
+lui a3, %hi(-0x80000000)
+lui a4, %hi(0xffffffff80000000)
+lui a5, %hi(-1)
 "#,
         "rv64i",
+    );
+    // RV64 `lui` sign-extends, so these values cannot be produced.  Older
+    // LLVM truncated them silently; a linker rejects the relocation.
+    for value in [
+        "0x80000000",
+        "0x7fffffff",
+        "0x7ffff800",
+        "0xffffffff",
+        "0x100000000",
+    ] {
+        check_error(
+            &format!(".text\nlui a0, %hi({value})\n"),
+            "rv64i",
+            "rounds outside signed 32 bits",
+        );
+    }
+    check_raw(
+        ".text\nlui a0, %hi(0x80000000)\nlui a1, %hi(0xffffffff)\n",
+        "rv32i",
     );
 }
 
@@ -2085,7 +2100,11 @@ fn ninth_review_rejects_invalid_forms() {
         "{err}"
     );
 
+    // As in LLVM, `-c` leaves Zca enabled, so `unimp` stays compressed;
+    // `.option norvc` is what turns compression off.
     let output = assemble(".text\n.option arch, -c\nunimp\n", &config("rv32imac", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x00, 0x00]);
+    let output = assemble(".text\n.option norvc\nunimp\n", &config("rv32imac", 0)).unwrap();
     assert_eq!(output.text_bytes(), [0x73, 0x10, 0x00, 0xc0]);
 }
 
@@ -2140,12 +2159,23 @@ a: nop
 lw a0, z
 sw a0, z, t0
 lw a1, z + 4
+"#;
+    check_linked(derived_load_and_jump, "rv64i", 0, &[]);
+
+    // Kept apart from the symbol loads above: newer LLVM does not fold a
+    // label difference that spans one of those pseudo-instructions.
+    let derived_jump = r#"
+.text
+.option norvc
+nop
+a: nop
+nop
 b: nop
 .equ w, b - a
 .equ w2, w + 4
 jump w2, t0
 "#;
-    check_linked(derived_load_and_jump, "rv64i", 0, &[]);
+    check_linked(derived_jump, "rv64i", 0, &[]);
 
     check_error(
         ".text\n.equ f, 4\njump f, t0\n",
@@ -2242,14 +2272,9 @@ fn option_arch_tracks_the_enabled_extensions() {
         "requires the `M`",
     );
 
-    // Removing one, or replacing the ISA string, disables them again.
+    // Replacing the ISA string disables what it does not name.
     check_error(
-        ".text\n.option arch, -m\nmul a0, a0, a1\n",
-        "rv32im",
-        "requires the `M`",
-    );
-    check_error(
-        ".text\n.option arch, rv32i\ndiv a0, a0, a1\n",
+        ".text\n.option arch, rv32i\nmul a0, a0, a1\n",
         "rv32im",
         "requires the `M`",
     );
@@ -2259,12 +2284,40 @@ fn option_arch_tracks_the_enabled_extensions() {
         "compressed instruction",
     );
     check_error(
-        ".text\n.option arch, -a\nlr.w a0, (a1)\n",
+        ".text\n.option arch, rv32i\nlr.w a0, (a1)\n",
         "rv32ia",
         "requires the `A`",
     );
 
-    // Zmmul provides multiplication but not division.
+    // As in LLVM, removing an extension keeps the subsets it implied.
+    let output = assemble(
+        ".text\n.option arch, -m, -a, -c\nmul a0, a0, a1\nlr.w a0, (a1)\n\
+         amoadd.w a0, a2, (a1)\nc.nop\n",
+        &config("rv32imac", 0),
+    )
+    .unwrap();
+    assert_eq!(
+        output.text_bytes(),
+        [
+            0x33, 0x05, 0xb5, 0x02, 0x2f, 0xa5, 0x05, 0x10, 0x2f, 0xa5, 0xc5, 0x00, 0x01, 0x00
+        ]
+    );
+    check_error(
+        ".text\n.option arch, -m\ndiv a0, a0, a1\n",
+        "rv32im",
+        "requires the `M`",
+    );
+    // ...and a subset cannot be removed while its superset is enabled.
+    for (march, subset) in [("rv32im", "zmmul"), ("rv32ic", "zca"), ("rv32ia", "zaamo")] {
+        check_error(
+            &format!(".text\n.option arch, -{subset}\nnop\n"),
+            march,
+            "cannot disable a subset",
+        );
+    }
+
+    // Zmmul provides multiplication but not division; Zalrsc and Zaamo
+    // split the A extension the same way.
     let output = assemble(
         ".text\n.option arch, +zmmul\nmul a0, a0, a1\n",
         &config("rv32i", 0),
@@ -2275,6 +2328,16 @@ fn option_arch_tracks_the_enabled_extensions() {
         ".text\n.option arch, +zmmul\ndiv a0, a0, a1\n",
         "rv32i",
         "requires the `M`",
+    );
+    check_error(
+        ".text\n.option arch, +zalrsc\namoadd.w a0, a2, (a1)\n",
+        "rv32i",
+        "`Zaamo`",
+    );
+    check_error(
+        ".text\n.option arch, +zaamo\nlr.w a0, (a1)\n",
+        "rv32i",
+        "`Zalrsc`",
     );
 
     // `.option rvc` state survives push/pop alongside the other extensions.
@@ -2339,10 +2402,30 @@ csrr a0, mseccfgh
 csrr a0, stimecmph
 csrr a1, pmpcfg1
 csrr a1, pmpcfg15
+csrr a2, henvcfgh
+csrr a2, mstateen0h
+csrr a2, vstimecmph
 "#,
         "rv32i",
     );
+    check_raw(
+        r#"
+.text
+dret
+csrr a2, hstatus
+csrr a2, scountovf
+csrr a2, sstateen0
+csrr a2, mstateen0
+csrr a2, scontext
+csrr a2, mnscratch
+csrr a2, vstimecmp
+"#,
+        "rv64i",
+    );
     check_raw(".text\ncsrr a1, pmpcfg0\ncsrr a1, pmpcfg14\n", "rv64i");
+    // `pause` needs Zihintpause in LLVM, which not every reference target has.
+    let output = assemble(".text\npause\n", &config("rv64i", 0)).unwrap();
+    assert_eq!(output.text_bytes(), [0x0f, 0x00, 0x00, 0x01]);
     for name in ["mseccfgh", "stimecmph", "pmpcfg1", "pmpcfg15"] {
         check_error(&format!(".text\ncsrr a0, {name}\n"), "rv64i", "unknown CSR");
     }

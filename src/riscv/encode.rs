@@ -389,7 +389,7 @@ struct OptionState {
 impl OptionState {
     fn new(target: RiscVTarget) -> Self {
         Self {
-            extensions: target.extensions,
+            extensions: target.extensions.with_implied(),
             stack: Vec::new(),
         }
     }
@@ -407,24 +407,37 @@ impl OptionState {
         column: usize,
     ) -> Result<bool, AsmError> {
         match directive {
-            Directive::OptionRvc(true) => self.extensions.insert(Extensions::C),
+            Directive::OptionRvc(true) => self.extensions.insert(Extensions::C | Extensions::ZCA),
             Directive::OptionRvc(false) => self.extensions.remove(Extensions::C | Extensions::ZCA),
             Directive::OptionArchModify(changes) => {
                 for (enable, extension) in changes {
                     if *enable {
-                        self.extensions.insert(*extension);
-                    } else {
-                        // Removing an extension also removes the subsets it
-                        // implies, so `-c` really turns compression off.
-                        let mut removed = *extension;
-                        if removed.contains(Extensions::C) {
-                            removed |= Extensions::ZCA;
-                        }
-                        if removed.contains(Extensions::M) {
-                            removed |= Extensions::ZMMUL;
-                        }
-                        self.extensions.remove(removed);
+                        self.extensions.insert(extension.with_implied());
+                        continue;
                     }
+                    // As in LLVM, removing an extension keeps the subsets it
+                    // implied (`-c` leaves Zca, `-m` leaves Zmmul), and a
+                    // subset cannot be removed while its superset is on.
+                    for (superset, name, subsets) in [
+                        (Extensions::M, "m", Extensions::ZMMUL),
+                        (Extensions::C, "c", Extensions::ZCA),
+                        (Extensions::A, "a", Extensions::ZAAMO | Extensions::ZALRSC),
+                    ] {
+                        if self.extensions.contains(superset)
+                            && !extension.contains(superset)
+                            && extension.intersects(subsets)
+                        {
+                            return Err(AsmError::at(
+                                line,
+                                column,
+                                format!(
+                                    "`.option arch` cannot disable a subset of the `{name}` \
+                                     extension while `{name}` is enabled"
+                                ),
+                            ));
+                        }
+                    }
+                    self.extensions.remove(*extension);
                 }
                 self.extensions.insert(Extensions::I);
             }
@@ -2784,6 +2797,14 @@ impl Encoder<'_> {
                 self.expect_operands(instruction, 0)?;
                 Ok(0x1050_0073)
             }
+            "dret" => {
+                self.expect_operands(instruction, 0)?;
+                Ok(0x7b20_0073)
+            }
+            "pause" => {
+                self.expect_operands(instruction, 0)?;
+                Ok(0x0100_000f)
+            }
             "sfence.vma" => {
                 // `sfence.vma`, `sfence.vma rs1`, or `sfence.vma rs1, rs2`.
                 if instruction.operands.len() > 2 {
@@ -2988,9 +3009,7 @@ impl Encoder<'_> {
                 value,
             } => {
                 let target = self.eval(value, self.pc)?;
-                if expr_is_address(value, self.layout, self.order, &mut Vec::new()) {
-                    self.check_hi_rounding("%hi", target)?;
-                }
+                self.check_hi_rounding("%hi", target)?;
                 ((high_part(target) >> 12) & 0xfffff) as u32
             }
             Expr::Reloc {
@@ -3033,9 +3052,7 @@ impl Encoder<'_> {
                 value,
             } => {
                 let target = self.eval(value, pc)?;
-                if expr_is_address(value, self.layout, self.order, &mut Vec::new()) {
-                    self.check_hi_rounding("%hi", target)?;
-                }
+                self.check_hi_rounding("%hi", target)?;
                 Ok(enc_u(
                     0x17,
                     rd,
@@ -3053,8 +3070,18 @@ impl Encoder<'_> {
         }
     }
 
+    /// On RV64 `lui`/`auipc` sign-extend their result, so a `%hi` whose
+    /// rounded value leaves the signed 32-bit range cannot be materialised.
+    /// A linker rejects the same values as an out-of-range `R_RISCV_HI20`.
     fn check_hi_rounding(&self, name: &str, value: i128) -> Result<(), AsmError> {
         if self.target.xlen == Xlen::X64 {
+            // Literals above `i64::MAX` denote the same 64-bit pattern as
+            // their negative two's-complement value.
+            let value = if (0..=i128::from(u64::MAX)).contains(&value) {
+                i128::from(value as u64 as i64)
+            } else {
+                value
+            };
             let rounded = value.checked_add(0x800).ok_or_else(|| {
                 self.err(format!(
                     "`{name}` target {value:#x} overflows the address space"
@@ -3354,7 +3381,15 @@ impl Encoder<'_> {
     }
 
     fn encode_amo(&mut self, instruction: &Instruction, spec: AmoSpec) -> Result<u32, AsmError> {
-        self.require_extension(Extensions::A, "A")?;
+        let (subset, name) = match spec.op {
+            AmoOp::Lr | AmoOp::Sc => (Extensions::ZALRSC, "Zalrsc"),
+            _ => (Extensions::ZAAMO, "Zaamo"),
+        };
+        if !self.extensions.intersects(Extensions::A | subset) {
+            return Err(self.err(format!(
+                "instruction requires the `A` or `{name}` extension (not enabled for this target)"
+            )));
+        }
         if spec.width == AmoWidth::D {
             self.require_rv64(&instruction.mnemonic)?;
         }
@@ -3840,6 +3875,16 @@ fn csr_number(name: &str) -> Option<u16> {
         "mimpid" => 0xf13,
         "mhartid" => 0xf14,
         "mconfigptr" => 0xf15,
+        "hstatus" => 0x600,
+        "henvcfgh" => 0x61a,
+        "scountovf" => 0xda0,
+        "sstateen0" => 0x10c,
+        "mstateen0" => 0x30c,
+        "mstateen0h" => 0x31c,
+        "scontext" => 0x5a8,
+        "mnscratch" => 0x740,
+        "vstimecmp" => 0x24d,
+        "vstimecmph" => 0x25d,
         "mseccfg" => 0x747,
         "mseccfgh" => 0x757,
         "stimecmp" => 0x14d,
@@ -3926,6 +3971,9 @@ fn csr_name_is_rv32_only(name: &str) -> bool {
         "mstatush"
             | "menvcfgh"
             | "mseccfgh"
+            | "henvcfgh"
+            | "mstateen0h"
+            | "vstimecmph"
             | "stimecmph"
             | "mcycleh"
             | "minstreth"

@@ -7,6 +7,19 @@
 //! automatically.  Floating-point (F/D) and vector instructions are out of
 //! scope, and ISA strings naming other extensions are rejected.
 //!
+//! The reference for encodings is LLVM's integrated assembler.  Known
+//! differences, none of which change what the assembled code computes:
+//!
+//! * `li`, and `la`/`lla` of a constant, use GNU `as`'s expansion, which
+//!   can pick different instructions than LLVM for the same value.
+//! * Conditional branches are never relaxed: a target outside the B-type
+//!   range is an error where LLVM emits an inverted branch over a `j`.  A
+//!   branch to a constant label difference is likewise a single branch.
+//! * Octal and hex escapes in character literals (`'\0'`, `'\x41'`) have
+//!   their numeric value; LLVM does not interpret them.
+//! * `%hi` of a value that RV64 `lui`/`auipc` cannot materialise is an
+//!   error even for constants, as it is for a linker.
+//!
 //! Output is always little-endian.  Labels are resolved to absolute addresses
 //! (section base plus section offset), and PC-relative instructions use those
 //! absolute addresses, so a configured `.text` base cancels out naturally.

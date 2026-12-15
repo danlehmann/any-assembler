@@ -117,9 +117,9 @@ pub enum Directive {
     /// `.option arch, +ext, -ext`: `(enable, extension)` pairs in source
     /// order.
     ///
-    /// `-c` disables compressed instructions for subsequent statements,
-    /// including switching `unimp` back to its 4-byte encoding.  LLVM keeps C
-    /// enabled for this option; this backend follows the semantic meaning.
+    /// As in LLVM, removing an extension leaves the subsets it implied
+    /// enabled: after `-c`, Zca still allows `c.*` mnemonics.  Use
+    /// `.option norvc` to turn compressed instructions off.
     OptionArchModify(Vec<(bool, Extensions)>),
     /// A full ISA string in `.option arch`, replacing the enabled extensions.
     /// It carries its address width so the layout pass can reject an ISA for

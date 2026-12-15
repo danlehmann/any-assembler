@@ -50,6 +50,10 @@ impl Extensions {
     pub const ZCA: Self = Self(1 << 8);
     /// Multiplication subset of `M` (no division or remainder).
     pub const ZMMUL: Self = Self(1 << 9);
+    /// Atomic memory operations subset of `A` (`amo*`).
+    pub const ZAAMO: Self = Self(1 << 10);
+    /// Load-reserved/store-conditional subset of `A` (`lr.*`, `sc.*`).
+    pub const ZALRSC: Self = Self(1 << 11);
 
     /// The `G` shorthand: `IMAFD_Zicsr_Zifencei`.
     pub const G: Self = Self(
@@ -83,6 +87,23 @@ impl Extensions {
         self.0 &= !other.0;
     }
 
+    /// Add the subsets each enabled extension implies: `M` implies `Zmmul`,
+    /// `C` implies `Zca`, and `A` implies `Zaamo` and `Zalrsc`.
+    #[must_use]
+    pub const fn with_implied(self) -> Self {
+        let mut bits = self.0;
+        if self.contains(Self::M) {
+            bits |= Self::ZMMUL.0;
+        }
+        if self.contains(Self::C) {
+            bits |= Self::ZCA.0;
+        }
+        if self.contains(Self::A) {
+            bits |= Self::ZAAMO.0 | Self::ZALRSC.0;
+        }
+        Self(bits)
+    }
+
     /// Whether `c.*` mnemonics are available (`C` or `Zca`).
     pub const fn has_compressed(self) -> bool {
         self.intersects(Self(Self::C.0 | Self::ZCA.0))
@@ -109,6 +130,8 @@ impl Extensions {
             "zifencei" => Some(Self::ZIFENCEI),
             "zca" => Some(Self::ZCA),
             "zmmul" => Some(Self::ZMMUL),
+            "zaamo" => Some(Self::ZAAMO),
+            "zalrsc" => Some(Self::ZALRSC),
             _ => None,
         }
     }
@@ -161,7 +184,8 @@ impl Extensions {
     }
 
     /// Parse a comma-separated extension list (`m,a,f`) or an ISA-style
-    /// string (`imafdc_zicsr`). `i` is implied and added automatically.
+    /// string (`imafdc_zicsr`). `i` is implied and added automatically, as
+    /// are the subsets of the listed extensions (see [`Self::with_implied`]).
     pub fn parse_list(s: &str) -> Result<Self, String> {
         let s = s.trim();
         if s.is_empty() {
@@ -186,7 +210,7 @@ impl Extensions {
                 extensions.insert(Self::parse_one(&lower)?);
             }
         }
-        Ok(extensions)
+        Ok(extensions.with_implied())
     }
 }
 
@@ -251,6 +275,17 @@ impl RiscVTarget {
         } else {
             return Err(format!("expected rv32 or rv64 in `{march}`"));
         };
+        // The base ISA comes first; RV32E/RV64E are not supported.
+        if !body.starts_with(['i', 'g']) {
+            if body.starts_with('e') {
+                return Err(format!(
+                    "RISC-V extension `e` is not supported by this assembler (in `{march}`)"
+                ));
+            }
+            return Err(format!(
+                "RISC-V ISA string must name the base ISA `i` or `g` first: `{march}`"
+            ));
+        }
         let extensions = Extensions::parse_list(body)?;
         Ok(Self::new(width, extensions))
     }
@@ -354,5 +389,20 @@ mod tests {
             assert!(error.contains("not supported"), "{march}: {error}");
         }
         assert!(RiscVTarget::from_march("rv32i_zca_zmmul").is_ok());
+        assert!(RiscVTarget::from_march("rv32mac").is_err());
+    }
+
+    #[test]
+    fn extensions_imply_their_subsets() {
+        let extensions = RiscVTarget::from_march("rv32imac").unwrap().extensions;
+        for subset in [
+            Extensions::ZMMUL,
+            Extensions::ZCA,
+            Extensions::ZAAMO,
+            Extensions::ZALRSC,
+        ] {
+            assert!(extensions.contains(subset));
+        }
+        assert!(!Extensions::ZCA.with_implied().contains(Extensions::C));
     }
 }
