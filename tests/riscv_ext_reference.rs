@@ -5,7 +5,7 @@
 
 mod common;
 
-use any_assembler::{AsmConfig, Extensions, RiscVTarget, assemble};
+use any_assembler::{AsmConfig, Extensions, RiscVTarget, Xlen, assemble};
 use common::{LlcTarget, llc_bytes};
 
 /// A target under test: XLEN and the extensions as ISA-string names (single
@@ -1181,4 +1181,79 @@ fn scalar_extensions_coexist_with_vector_code() {
         rv64("zca,zcmp,v,f,zbb"),
         "cm.push {ra, s0-s1}, -32\nvle8.v v1, (a1)\nclz a0, a0\ncm.popret {ra, s0-s1}, 32\n",
     );
+}
+
+#[test]
+fn option_arch_cannot_disable_required_scalar_extensions() {
+    for (enable, disable, probe) in [
+        ("zacas", "zaamo", "amocas.w a0, a1, (a2)"),
+        ("zclsd", "zilsd", "c.ld a0, 0(a2)"),
+        ("zclsd", "zca", "c.ld a0, 0(a2)"),
+        ("zcb", "zca", "lbu a0, 0(a1)"),
+        ("zcmp", "zca", "cm.push {ra}, -16"),
+        ("zce", "zcb", "nop"),
+        ("zabha", "zaamo", "nop"),
+        ("b", "zba", "nop"),
+        ("b", "zbs", "nop"),
+        ("zk", "zkt", "nop"),
+        ("zkn", "zbkb", "nop"),
+        ("zks", "zksh", "nop"),
+        ("zbc", "zbkc", "nop"),
+    ] {
+        check_error(
+            rv32(""),
+            &format!(".option arch, +{enable}\n.option arch, -{disable}\n{probe}\n"),
+            &format!("can't disable {disable} extension; {enable} extension requires {disable}"),
+        );
+    }
+    check_error(
+        rv32("zicfiss"),
+        ".option arch, -zimop\nnop\n",
+        "can't disable zimop extension; zicfiss extension requires zimop",
+    );
+    // Removing something nothing else needs is fine.
+    check(rv32(""), ".option arch, +zbb\n.option arch, -zbb\nnop\n");
+}
+
+#[test]
+fn option_arch_derives_zcd_zcf_only_from_zca_already_on() {
+    for prefix in [
+        ".option arch, +zca\n.option arch, +d\n",
+        ".option arch, +zca, +d\n",
+        ".option arch, +zcb\n.option arch, +d\n",
+    ] {
+        check(rv32(""), &format!("{prefix}fld fa0, 8(sp)\n"));
+    }
+    check(
+        rv32(""),
+        ".option arch, +zca\n.option arch, +f\nflw fa0, 8(sp)\n",
+    );
+    // The other order does not compress.
+    check(
+        rv32(""),
+        ".option arch, +d\n.option arch, +zca\nfld fa0, 8(sp)\n",
+    );
+    check_error(
+        rv32(""),
+        ".option arch, +zcmp\n.option arch, +d\ncm.push {ra}, -16\n",
+        "'zcmp' and 'zcd' extensions are incompatible",
+    );
+}
+
+#[test]
+fn api_targets_are_checked_for_xlen_and_conflicts() {
+    for name in ["zilsd", "zclsd"] {
+        let target = RiscVTarget::new(Xlen::X64, Extensions::parse_list(name).unwrap());
+        let error = assemble("nop\n", &AsmConfig::riscv(target)).unwrap_err();
+        assert!(
+            error.message.contains("only supported for 'rv32'"),
+            "{error}"
+        );
+        check_target_error(rv64(name), "only supported for 'rv32'");
+    }
+    let target = RiscVTarget::new(
+        Xlen::X32,
+        Extensions::parse_list("c,f").unwrap() | Extensions::ZCLSD,
+    );
+    assert!(assemble("nop\n", &AsmConfig::riscv(target)).is_err());
 }

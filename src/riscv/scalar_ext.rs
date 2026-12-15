@@ -157,6 +157,7 @@ impl Extensions {
                         | Extensions::ZKSH.bits(),
                 ),
             ),
+            (Extensions::ZBC, Extensions::ZBKC),
             (Extensions::ZCB, Extensions::ZCA),
             (Extensions::ZCMP, Extensions::ZCA),
             (Extensions::ZCMT, Extensions::ZCA),
@@ -194,6 +195,55 @@ impl Extensions {
             round += 1;
         }
         Self::from_bits(bits)
+    }
+
+    /// The first enabled scalar extension whose requirement was disabled, as
+    /// LLVM words it, or `None`.
+    pub(crate) fn scalar_missing_dependency(self) -> Option<String> {
+        const REQUIRES: &[(Extensions, Extensions, &str, &str)] = &[
+            (Extensions::ZBC, Extensions::ZBKC, "zbc", "zbkc"),
+            (Extensions::B, Extensions::ZBA, "b", "zba"),
+            (Extensions::B, Extensions::ZBB, "b", "zbb"),
+            (Extensions::B, Extensions::ZBS, "b", "zbs"),
+            (Extensions::ZK, Extensions::ZKN, "zk", "zkn"),
+            (Extensions::ZK, Extensions::ZKR, "zk", "zkr"),
+            (Extensions::ZK, Extensions::ZKT, "zk", "zkt"),
+            (Extensions::ZKN, Extensions::ZBKB, "zkn", "zbkb"),
+            (Extensions::ZKN, Extensions::ZBKC, "zkn", "zbkc"),
+            (Extensions::ZKN, Extensions::ZBKX, "zkn", "zbkx"),
+            (Extensions::ZKN, Extensions::ZKND, "zkn", "zknd"),
+            (Extensions::ZKN, Extensions::ZKNE, "zkn", "zkne"),
+            (Extensions::ZKN, Extensions::ZKNH, "zkn", "zknh"),
+            (Extensions::ZKS, Extensions::ZBKB, "zks", "zbkb"),
+            (Extensions::ZKS, Extensions::ZBKC, "zks", "zbkc"),
+            (Extensions::ZKS, Extensions::ZBKX, "zks", "zbkx"),
+            (Extensions::ZKS, Extensions::ZKSED, "zks", "zksed"),
+            (Extensions::ZKS, Extensions::ZKSH, "zks", "zksh"),
+            (Extensions::ZCB, Extensions::ZCA, "zcb", "zca"),
+            (Extensions::ZCMP, Extensions::ZCA, "zcmp", "zca"),
+            (Extensions::ZCMT, Extensions::ZCA, "zcmt", "zca"),
+            (Extensions::ZCMOP, Extensions::ZCA, "zcmop", "zca"),
+            (Extensions::ZCE, Extensions::ZCA, "zce", "zca"),
+            (Extensions::ZCE, Extensions::ZCB, "zce", "zcb"),
+            (Extensions::ZCE, Extensions::ZCMP, "zce", "zcmp"),
+            (Extensions::ZCE, Extensions::ZCMT, "zce", "zcmt"),
+            (Extensions::ZCLSD, Extensions::ZILSD, "zclsd", "zilsd"),
+            (Extensions::ZCLSD, Extensions::ZCA, "zclsd", "zca"),
+            (Extensions::ZACAS, Extensions::ZAAMO, "zacas", "zaamo"),
+            (Extensions::ZABHA, Extensions::ZAAMO, "zabha", "zaamo"),
+            (Extensions::ZICFISS, Extensions::ZIMOP, "zicfiss", "zimop"),
+        ];
+        REQUIRES
+            .iter()
+            .find(|(extension, required, _, _)| {
+                self.contains(*extension) && !self.contains(*required)
+            })
+            .map(|(_, _, name, required_name)| {
+                format!(
+                    "can't disable {required_name} extension; {name} extension requires \
+                     {required_name} extension"
+                )
+            })
     }
 
     /// Reject combinations of extensions the ISA forbids, worded as LLVM
