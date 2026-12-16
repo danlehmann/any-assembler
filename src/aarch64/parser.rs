@@ -619,6 +619,9 @@ impl Cursor<'_> {
                 if a2 != a {
                     return Err(self.err("mismatched vector arrangements in register list"));
                 }
+                if end == num {
+                    return Err(self.err("invalid register list: empty range"));
+                }
                 let count = (end + 32 - num) % 32 + 1;
                 if count > 4 {
                     return Err(self.err("vector register list has too many registers"));

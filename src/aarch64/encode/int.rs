@@ -630,7 +630,7 @@ fn adr(a: &Args, page: bool) -> R {
     a.exact(2)?;
     let d = a.x_zr(0)?;
     let e = a.expr(1)?;
-    let val = a.val(1)?;
+    let val = a.val_pc(1)?;
     if let Some(r) = &val.reloc {
         return Err(format!(
             "unsupported relocation specifier `:{r}:` in adr/adrp"

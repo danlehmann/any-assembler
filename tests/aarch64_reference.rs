@@ -1189,3 +1189,47 @@ fn wide_literals_wrap_to_64_bits() {
     );
     reject("movz x0, #0xffffffffffffffff", None, "range");
 }
+
+/// Immediates that depend on the load address need a relocation: LLVM rejects them, so do we.
+/// Label differences and absolute constants are fine, as are the relocation operators.
+#[test]
+fn label_dependent_immediates() {
+    let header = "start: nop\nlab: nop\n";
+    let bad = "add x0, x0, #lab\nmov x0, #lab\ntbz x0, #lab, lab\nldr x0, [x0, #lab]\n\
+               add x0, x0, #(lab + 1)\nmovz x0, #(lab - start + lab)\nsub x0, x0, #lab\n\
+               ldur x0, [x0, #lab]\nmovz x0, #lab, lsl #16\ncmp x0, #lab\nand x0, x0, #lab\n";
+    let rejected = llc_rejected_lines(&format!("{header}{bad}"), None);
+    assert_eq!(
+        rejected.len(),
+        bad.lines().count(),
+        "LLVM rejects every line: {rejected:?}"
+    );
+    for line in bad.lines() {
+        let ours = assemble(&format!("{header}{line}"), &config(None, 0));
+        assert!(
+            ours.is_err(),
+            "`{line}` must be rejected: it depends on the load address"
+        );
+    }
+    let good = "start: nop\nlab: nop\n.equ K, 3\nadd x0, x0, #(lab - start)\n\
+                add x0, x0, #K\nmov x1, #(lab - start + 8)\n\
+                ldr x0, [x0, #(lab - start + 4)]\nadd x0, x0, :lo12:lab\nmovz x0, #:abs_g0:lab\n\
+                adr x0, lab\nadrp x0, lab\nb lab\ncbz x0, lab\ntbz x0, #3, lab\nldr x0, lab\n\
+                ldr x0, =lab\nadd x0, x0, #(. - start)\n.word lab\n";
+    check_at(good, None, 0x1000, &[]);
+    check_at(good, None, 0, &[]);
+}
+
+/// A register range of one register is not a list LLVM accepts.
+#[test]
+fn degenerate_register_ranges() {
+    assert_all_rejected(
+        "ld1 {v0.16b-v0.16b}, [x0]\nld1 {v31.16b-v31.16b}, [x0]\n\
+         tbl v0.16b, {v1.16b-v1.16b}, v2.16b\nst1 {v0.s-v0.s}[1], [x0]\n",
+        None,
+    );
+    check(
+        "ld1 {v0.16b-v1.16b}, [x0]\nld1 {v31.16b-v0.16b}, [x0]\nld1 {v0.16b}, [x0]\n",
+        None,
+    );
+}

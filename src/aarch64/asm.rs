@@ -72,6 +72,8 @@ struct Asm<'a> {
     active: std::cell::RefCell<Vec<usize>>,
     /// While set, labels are invisible (used to find absolute constants).
     hide_labels: std::cell::Cell<bool>,
+    /// Added to every address while probing whether a value depends on the load address.
+    shift: std::cell::Cell<u64>,
     /// Values of resolved definitions (by statement index) and their expressions.
     memo: std::cell::RefCell<HashMap<usize, i128>>,
     def_exprs: HashMap<usize, Expr>,
@@ -108,6 +110,7 @@ pub fn assemble(
         equs: HashMap::new(),
         active: std::cell::RefCell::new(Vec::new()),
         hide_labels: std::cell::Cell::new(false),
+        shift: std::cell::Cell::new(0),
         memo: std::cell::RefCell::new(HashMap::new()),
         def_exprs: HashMap::new(),
         folded: HashMap::new(),
@@ -456,7 +459,7 @@ impl Asm<'_> {
                     .rev()
                     .find(|(i, _)| *i < idx)
                     .unwrap_or(&defs[0]);
-                if !self.hide_labels.get() {
+                if !self.hide_labels.get() && self.shift.get() == 0 {
                     if let Some(v) = self.memo.borrow().get(di) {
                         return Some(Ok(*v));
                     }
@@ -479,9 +482,9 @@ impl Asm<'_> {
             if self.hide_labels.get() {
                 return None;
             }
-            self.labels
-                .get(name)
-                .map(|(s, o)| Ok(self.secs[*s].base as i128 + *o as i128))
+            self.labels.get(name).map(|(s, o)| {
+                Ok(self.secs[*s].base as i128 + *o as i128 + self.shift.get() as i128)
+            })
         };
         let local = |n: u32, fwd: bool| -> Option<i128> {
             let list = self.locals.get(&n)?;
@@ -490,7 +493,7 @@ impl Asm<'_> {
             } else {
                 list.iter().rev().find(|(i, _)| *i < idx)
             };
-            hit.map(|(_, a)| *a as i128)
+            hit.map(|(_, a)| *a as i128 + self.shift.get() as i128)
         };
         // Values are 64-bit and wrap, as in LLVM.
         eval_with(e, dot, &sym, &local, depth).map(|v| v as i64 as i128)
@@ -528,11 +531,24 @@ impl Asm<'_> {
             return Ok(Val {
                 v,
                 reloc: Some(name.clone()),
+                addr: false,
             });
         }
+        let v = self.eval_expr(e, idx, dot)?;
+        // A value that moves with the load address needs a relocation (LLVM rejects it where
+        // an absolute value is required); differences of labels and `.equ` constants do not.
+        let mut addr = false;
+        if !e.is_constant() {
+            self.shift.set(0x1000_0000);
+            addr = self
+                .eval_expr(e, idx, dot.wrapping_add(0x1000_0000))
+                .is_ok_and(|w| w != v);
+            self.shift.set(0);
+        }
         Ok(Val {
-            v: self.eval_expr(e, idx, dot)?,
+            v,
             reloc: None,
+            addr,
         })
     }
 
@@ -1133,8 +1149,24 @@ impl Asm<'_> {
             }
             insn = &synthetic;
         }
-        let ev = |e: &Expr| self.eval_val(e, idx, pc);
-        let ctx = encode::Ctx { pc, feats, ev: &ev };
+        let ev_pc = |e: &Expr| self.eval_val(e, idx, pc);
+        let ev = |e: &Expr| {
+            let v = ev_pc(e)?;
+            if v.addr {
+                return Err(
+                    "expected an absolute expression (the value of a label depends on \
+                            the load address and needs a relocation)"
+                        .into(),
+                );
+            }
+            Ok(v)
+        };
+        let ctx = encode::Ctx {
+            pc,
+            feats,
+            ev: &ev,
+            ev_pc: &ev_pc,
+        };
         encode::encode(insn, &ctx).map_err(|m| err(s, format!("{}: {m}", insn.mnemonic)))
     }
 

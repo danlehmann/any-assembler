@@ -917,7 +917,8 @@ fn build_list(inner: &[Token]) -> Result<(String, Option<V>), String> {
         }
     }
     if ids.is_empty() {
-        return Err(bad());
+        // `zero {}`: no tiles.
+        return Ok(("{<tiles>.d}".into(), Some(V::int(0))));
     }
     if ids.len() == 1 && ids[0].0 == "zt0" {
         return Ok(("{zt<L1,1>}".into(), Some(V::int(0))));
@@ -956,6 +957,9 @@ fn build_list(inner: &[Token]) -> Result<(String, Option<V>), String> {
     }
     let (n, stride) = if range {
         if nums.len() != 2 {
+            return Err(bad());
+        }
+        if nums[1] == nums[0] {
             return Err(bad());
         }
         ((nums[1] - nums[0]).rem_euclid(32) + 1, 1)
@@ -1094,7 +1098,7 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
                 let mut found = solve(*bias, bits, n);
                 if found.is_none() && n < 0 && field.neg_ok {
                     let eb = elem_bits(shape);
-                    if eb < 64 && n >= -(1i128 << (eb - 1)) {
+                    if eb < 64 && n > -(1i128 << eb) {
                         found = solve(*bias, bits, n + (1i128 << eb));
                     }
                 }
@@ -1320,6 +1324,69 @@ fn operand_index(shape: &str, pos: usize) -> usize {
 fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
     let mut out: Vec<(String, Built)> = Vec::new();
     let m0 = mnem.to_string();
+    // `mov z0.s, #0.0` is `dup z0.s, #0` (`cpy` when predicated); `mov z0.d, #1.0` is the
+    // bitmask immediate of the double's bit pattern.
+    if mnem == "mov"
+        && let Some(stem) = built.shape.strip_suffix(", <fp>")
+        && let Some(last) = built.vals.last()
+        && !last.from_int
+    {
+        let mut vals = built.vals.clone();
+        if let Some(l) = vals.last_mut() {
+            l.hashed = true;
+        }
+        if last.f == 0.0 && !last.f.is_sign_negative() {
+            if let Some(l) = vals.last_mut() {
+                l.f = 0.0;
+                l.n = 0;
+            }
+            let to = if stem.contains('/') { "cpy" } else { "dup" };
+            out.push((
+                to.to_string(),
+                Built {
+                    shape: format!("{stem}, <imm>"),
+                    vals,
+                },
+            ));
+        } else if stem.ends_with(".d") && !stem.contains('/') {
+            if let Some(l) = vals.last_mut() {
+                l.n = i128::from(last.f.to_bits());
+                l.f = 0.0;
+            }
+            out.push((
+                "dupm".to_string(),
+                Built {
+                    shape: format!("{stem}, <imm>"),
+                    vals,
+                },
+            ));
+        }
+    }
+    // `incp z0.s, p0`: the element size of the predicate may be left out.
+    if matches!(
+        mnem,
+        "incp" | "decp" | "sqincp" | "sqdecp" | "uqincp" | "uqdecp"
+    ) && let Some(suf) = built.shape.strip_prefix("<z>.")
+        && let Some(suf) = suf.strip_suffix(", <p>")
+    {
+        out.push((
+            m0.clone(),
+            Built {
+                shape: format!("<z>.{suf}, <p>.{suf}"),
+                vals: built.vals.clone(),
+            },
+        ));
+    }
+    // `psel pn8, pn9, ...` and `pfalse pn8.b` name the same registers as `p8`.
+    if matches!(mnem, "psel" | "pfalse") && built.shape.contains("<pn>") {
+        out.push((
+            m0.clone(),
+            Built {
+                shape: built.shape.replace("<pn>", "<p>"),
+                vals: built.vals.clone(),
+            },
+        ));
+    }
     // `fmov z0.s, #0.0` is `dup z0.s, #0` (and `cpy z0.s, p0/m, #0` when predicated).
     if mnem == "fmov"
         && let Some(stem) = built
@@ -1355,12 +1422,29 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
         let sh = built.vals[built.vals.len() - 1].n;
         let mut vals = built.vals.clone();
         vals.pop();
+        // Bitmask immediates take no shift; `mov` with a shift is the `dup`/`cpy` alias.
+        let target = match mnem {
+            "and" | "orr" | "eor" | "dupm" | "bic" | "orn" | "eon" => None,
+            "mov" => Some(if stem.contains('/') { "cpy" } else { "dup" }),
+            m => Some(m),
+        };
         if (sh == 0 || sh == 8)
+            && let Some(target) = target
             && let Some(last) = vals.last_mut()
         {
             last.n <<= sh;
+            if sh == 0 && mnem == "mov" {
+                // `mov z0.d, #0xff00, lsl #0` may still be the bitmask form.
+                out.push((
+                    m0.clone(),
+                    Built {
+                        shape: stem.to_string(),
+                        vals: vals.clone(),
+                    },
+                ));
+            }
             out.push((
-                m0.clone(),
+                target.to_string(),
                 Built {
                     shape: stem.to_string(),
                     vals,
@@ -1392,6 +1476,55 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
                 },
             ));
         }
+    }
+    // Unpredicated bitwise operations take any element size and encode the `.d` form.
+    if matches!(
+        mnem,
+        "and" | "orr" | "eor" | "bic" | "eor3" | "bcax" | "bsl" | "bsl1n" | "bsl2n" | "nbsl"
+    ) {
+        for suf in ["b", "h", "s"] {
+            let one = format!("<z>.{suf}");
+            let all = vec![one.as_str(); built.vals.len()].join(", ");
+            if built.shape == all {
+                out.push((
+                    m0.clone(),
+                    Built {
+                        shape: built.shape.replace(&format!(".{suf}"), ".d"),
+                        vals: built.vals.clone(),
+                    },
+                ));
+            }
+        }
+    }
+    // `tbl z0.b, z1.b, z2.b`: the table register is a one-register list.
+    if mnem == "tbl" {
+        for suf in ["b", "h", "s", "d"] {
+            if built.shape == format!("<z>.{suf}, <z>.{suf}, <z>.{suf}") {
+                out.push((
+                    m0.clone(),
+                    Built {
+                        shape: format!("<z>.{suf}, {{z<L1,1>.{suf}}}, <z>.{suf}"),
+                        vals: built.vals.clone(),
+                    },
+                ));
+            }
+        }
+    }
+    // `za.s[w8, 0]` with a vector group: `vgx2`/`vgx4` follows from the list length.
+    if let Some(open) = built.shape.find("za")
+        && let Some(close) = built.shape[open..].find(']').map(|c| c + open)
+        && built.shape[open..close].contains("[<w>, ")
+        && !built.shape[open..close].contains("vgx")
+        && let Some(l) = built.shape.find("<L")
+        && let Some(n @ ('2' | '4')) = built.shape[l + 2..].chars().next()
+    {
+        out.push((
+            m0.clone(),
+            Built {
+                shape: format!("{}, vgx{n}{}", &built.shape[..close], &built.shape[close..]),
+                vals: built.vals.clone(),
+            },
+        ));
     }
     // Omitted trailing operands: the pattern defaults to `all` and the multiplier to 1.
     let mul = V {
@@ -1441,7 +1574,14 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
     // `sxtw`.
     for ext in ["lsl", "sxtw", "uxtw"] {
         let pat = format!(", {ext} <imm>]");
-        if let Some(pos) = built.shape.rfind(&pat) {
+        if let Some(pos) = built.shape.rfind(&pat)
+            && built.shape[..pos].rsplit_once('[').is_some_and(|(_, m)| {
+                matches!(m, "<x>, <x>" | "<x>, <z>.d" | "<x>, <z>.s")
+                    || (m.starts_with("<z>.")
+                        && m.ends_with(", <x>")
+                        && !matches!(mnem, "ld1q" | "st1q" | "ldnt1sb" | "ldnt1sh" | "ldnt1sw"))
+            })
+        {
             let idx = operand_index(&built.shape, pos + pat.len() - 6);
             if built.vals.get(idx).is_some_and(|v| v.n == 0) {
                 let mut vals = built.vals.clone();
@@ -1529,6 +1669,7 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
     if let Some(rest) = built.shape.strip_prefix("<z>.")
         && let Some((suf, tail)) = rest.split_once(',')
         && suf.len() == 1
+        && !matches!(mnem, "ld1q" | "st1q")
     {
         out.push((
             m0.clone(),

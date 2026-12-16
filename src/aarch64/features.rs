@@ -123,7 +123,13 @@ impl Features {
         Self::V8_3.0 | Self::DOTPROD.0 | Self::FLAGM.0 | Self::RCPC_IMMO.0 | Self::TRACE.0,
     );
     const V8_5: Features = Features(
-        Self::V8_4.0 | Self::SB.0 | Self::SSBS.0 | Self::PREDRES.0 | Self::BTI.0 | Self::CCDP.0,
+        Self::V8_4.0
+            | Self::SB.0
+            | Self::SSBS.0
+            | Self::PREDRES.0
+            | Self::BTI.0
+            | Self::CCDP.0
+            | Self::FRINTTS.0,
     );
     const V8_6: Features = Features(Self::V8_5.0 | Self::BF16.0 | Self::I8MM.0);
 
@@ -327,6 +333,14 @@ impl Features {
             "8.4" => Self::V8_4,
             "8.5" => Self::V8_5,
             "8.6" | "8.7" | "8.8" | "8.9" => Self::V8_6,
+            // Armv9.0-A is Armv8.5-A plus SVE2; each later Armv9 release adds its Armv8 twin.
+            "9" | "9.0" => Self::V8_5.union(Self::SVE2),
+            "9.1" | "9.2" | "9.3" => Self::V8_6.union(Self::SVE2),
+            // Armv9.4-A adds SVE2.1.
+            "9.4" => Self::V8_6.union(Self::SVE2P1),
+            // Armv9.5-A adds lookup tables, Armv9.7-A SVE2.3.
+            "9.5" | "9.6" => Self::V8_6.union(Self::SVE2P1).union(Self::LUT),
+            "9.7" => Self::V8_6.union(Self::SVE2P3).union(Self::LUT),
             _ => return Err(format!("unsupported architecture `{name}`")),
         };
         // The Armv8.3 baseline does not include FP16 (`fullfp16` is Armv8.2 optional).

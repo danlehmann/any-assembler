@@ -452,3 +452,123 @@ fn arch_extension_directives() {
         );
     }
 }
+
+/// Optional and alternate spellings LLVM accepts (and malformed ones it does not).
+#[test]
+fn alternate_spellings() {
+    let source = "\
+fmla za.s[w8, 0], {z0.s, z1.s}, z2.s
+fmla za.s[w8, 0, vgx2], {z0.s, z1.s}, z2.s
+add za.s[w8, 0], {z0.s, z1.s}
+add za.s[w8, 0], {z0.s-z3.s}
+sub za.d[w9, 7], {z4.d-z7.d}
+mova za.d[w8, 7], {z0.d-z3.d}
+sdot za.s[w8, 0], {z0.b-z3.b}, z4.b[3]
+and z0.b, z1.b, z2.b
+orr z0.h, z1.h, z2.h
+eor z0.s, z1.s, z2.s
+bic z0.b, z1.b, z2.b
+eor3 z0.b, z0.b, z1.b, z2.b
+bcax z0.s, z0.s, z1.s, z2.s
+nbsl z0.h, z0.h, z1.h, z2.h
+and z0.q, z1.q, z2.q
+and z0.b, z1.h, z2.b
+tbl z0.b, z1.b, z2.b
+tbl z0.s, z1.s, z2.s
+tbl z0.s, z1.d, z2.s
+tblq z0.s, z1.s, z2.s
+tbx z0.s, z1.s, z2.s
+ld1q {z29.q}, p4/z, [z3.d, x10]
+ld1q z29.q, p4/z, [z3.d, x10]
+st1q z29.q, p2, [z10.d, x18]
+mov z0.d, #1.0
+mov z0.h, #0.0
+mov z0.s, #0.0
+mov z0.s, #1.0
+mov z0.d, #-2.5
+mov z0.s, p0/m, #0.0
+mov z0.s, p0/m, #1.0
+incp z0.s, p0
+decp z0.h, p0
+sqincp z0.s, p0
+uqdecp z0.d, p0
+zero {}
+psel pn8, pn9, p2.b[w12, 15]
+psel p0, p1, p2.b[w12, 0]
+pfalse pn8.b
+pfalse pn8
+pfalse p0.b
+cpy z0.b, p0/m, #-129
+cpy z0.b, p0/m, #-130
+cpy z0.b, p0/m, #-256
+cpy z0.h, p0/m, #-32769
+dup z0.b, #-129
+mov z0.b, p0/m, #-129
+and z0.d, z0.d, #1, lsl #8
+orr z0.d, z0.d, #1, lsl #0
+eor z0.d, z0.d, #1, lsl #8
+dupm z0.d, #1, lsl #8
+mov z0.d, #255, lsl #8
+mov z0.d, #0xff00, lsl #0
+mov z0.s, #1, lsl #8
+add z0.s, z0.s, #1, lsl #0
+add z0.s, z0.s, #1, lsl #8
+cpy z0.s, p0/m, #1, lsl #8
+ld1w {z0.s-z0.s}, p0/z, [x0]
+ld1w {z0.s-z1.s}, pn8/z, [x0]
+ld1w {z31.s-z0.s}, pn8/z, [x0]
+umullt z17.s, z19.h, z7.h[3, lsl #0]
+ldr zt0, [x7, lsl #0]
+ld1b {z0.b}, p0/z, [x0, x1, lsl #0]
+ldnt1b {z0.d}, p0/z, [z3.d, x1, lsl #0]
+ldnt1sb {z0.d}, p0/z, [z3.d, x1, lsl #0]
+";
+    agree(source, ALL);
+    check(
+        "fmla za.s[w8, 0], {z0.s, z1.s}, z2.s\nand z0.b, z1.b, z2.b\ntbl z0.b, z1.b, z2.b\n\
+         mov z0.d, #1.0\nincp z0.s, p0\npsel pn8, pn9, p2.b[w12, 15]\npfalse pn8.b\n\
+         cpy z0.b, p0/m, #-129\nzero {}\n",
+        ALL,
+    );
+}
+
+/// `.arch armv9.x-a` enables what LLVM implies.
+#[test]
+fn arch_directive_armv9() {
+    let lines = [
+        "add z0.s, z0.s, z1.s",
+        "sqrdmlah z0.s, z1.s, z2.s",
+        "fmov h0, h1",
+        "frint32z s0, s1",
+        "sclamp z0.h, z1.h, z2.h",
+        "uzpq1 z0.s, z1.s, z2.s",
+        "luti2 z0.b, {z27.b}, z28[2]",
+        "ursqrte z11.s, p5/z, z10.s",
+        "zero {za}",
+        "ldaprb w0, [x1]",
+    ];
+    for arch in [
+        "armv8.5-a",
+        "armv9-a",
+        "armv9.1-a",
+        "armv9.3-a",
+        "armv9.4-a",
+        "armv9.6-a",
+        "armv9.7-a",
+    ] {
+        let source: String = lines
+            .iter()
+            .map(|l| format!(".arch {arch}\n{l}\n"))
+            .collect();
+        let rejected = llc_rejected(&source, "+neon");
+        for (i, line) in lines.iter().enumerate() {
+            // Each instruction sits on the line after its own `.arch`.
+            let theirs = rejected.contains(&(2 * i + 2));
+            let ours = assemble(&format!(".arch {arch}\n{line}"), &config("neon")).is_err();
+            assert_eq!(
+                theirs, ours,
+                "`.arch {arch}` then `{line}`: LLVM rejects: {theirs}"
+            );
+        }
+    }
+}

@@ -22,6 +22,8 @@ use super::parser::{Expr, Gpr, Insn, Operand};
 pub struct Val {
     pub v: i128,
     pub reloc: Option<String>,
+    /// The value is an address: it moves with the load address (no relocation specifier).
+    pub addr: bool,
 }
 
 /// Encoding context for one instruction.
@@ -29,7 +31,10 @@ pub struct Ctx<'a> {
     /// Address of the instruction.
     pub pc: u64,
     pub feats: Features,
+    /// Evaluates an absolute value; an address (a label) is an error.
     pub ev: &'a dyn Fn(&Expr) -> Result<Val, String>,
+    /// Evaluates a value that may be an address (branch, `adr`, and literal targets).
+    pub ev_pc: &'a dyn Fn(&Expr) -> Result<Val, String>,
 }
 
 pub type R = Result<u32, String>;
@@ -192,6 +197,12 @@ impl Args<'_> {
         }
     }
 
+    /// Like `val`, but the value may be an address.
+    pub fn val_pc(&self, i: usize) -> Result<Val, String> {
+        let e = self.expr(i)?;
+        (self.cx.ev_pc)(e)
+    }
+
     pub fn val(&self, i: usize) -> Result<Val, String> {
         let e = self.expr(i)?;
         (self.cx.ev)(e)
@@ -235,7 +246,7 @@ impl Args<'_> {
     /// else an address.  Checks alignment and `bits`-wide signed word range.
     pub fn branch(&self, i: usize, bits: u32) -> Result<u32, String> {
         let e = self.expr(i)?;
-        let v = (self.cx.ev)(e)?;
+        let v = (self.cx.ev_pc)(e)?;
         if v.reloc.is_some() {
             return Err("unsupported relocation specifier in branch target".into());
         }

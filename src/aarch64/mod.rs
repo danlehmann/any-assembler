@@ -42,7 +42,13 @@
 //! Labels are resolved to absolute addresses (section base plus offset) so
 //! relocation operators that resolve to absolute values (`:lo12:`,
 //! `:abs_g0:`..., and the page of `adrp`) are evaluated directly; operators
-//! that need a linker (GOT, TLS) are rejected.  Known differences from LLVM:
+//! that need a linker (GOT, TLS) are rejected.  As in LLVM, an immediate whose
+//! value depends on a label's address (`add x0, x0, #lab`, `mov x0, #lab`,
+//! `tbz x0, #lab, .`, `ldr x0, [x0, #lab]`, `add z0.s, z0.s, #lab`) is an
+//! error, since it would need a relocation and the result would depend on the
+//! base address; differences of labels (`#(lab - start)`), `.equ` constants,
+//! `ldr x0, =lab`, `adr`/`adrp`, branches, `:lo12:`/`:abs_g*:` operands and data
+//! directives are unaffected.  Known differences from LLVM:
 //! undefined (external) symbols are an error rather than a relocation;
 //! BF16, I8MM, CSSC and other Armv8.6+ additions are not implemented
 //! (except those that belong to SVE/SME);
