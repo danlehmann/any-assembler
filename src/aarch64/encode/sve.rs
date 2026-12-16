@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 
 use super::{Ctx, R, Val, logical_imm};
 use crate::aarch64::features::Features;
-use crate::aarch64::lexer::{Tok, Token};
+use crate::aarch64::lexer::{Radix, Tok, Token};
 use crate::aarch64::parser::{Cursor, Expr};
 
 const TABLE: &str = include_str!("../sve_table.txt");
@@ -496,6 +496,8 @@ struct V {
     hashed: bool,
     /// An integer literal standing for a floating point operand.
     from_int: bool,
+    /// How an integer literal was spelled (a lower-case hexadecimal one is a raw `fmov` imm8).
+    radix: Option<Radix>,
 }
 
 impl V {
@@ -506,6 +508,7 @@ impl V {
             tag: Tag::Plain,
             hashed: false,
             from_int: false,
+            radix: None,
         }
     }
 }
@@ -636,6 +639,9 @@ fn build(
                 };
                 let fi = i + usize::from(negate.is_some());
                 if let Some(Tok::Float(f)) = toks.get(fi).map(|t| &t.tok) {
+                    if negate == Some(false) {
+                        return Err(bad());
+                    }
                     let f = if negate == Some(true) { -*f } else { *f };
                     pieces.push("<fp>".into());
                     vals.push(V {
@@ -644,6 +650,7 @@ fn build(
                         tag: Tag::Plain,
                         hashed: true,
                         from_int: false,
+                        radix: None,
                     });
                     i = fi + 1;
                     continue;
@@ -653,6 +660,7 @@ fn build(
                     return Err(bad());
                 }
                 let lo = eval_expr(&toks[i..end], ev)?;
+                let radix = literal_radix(&toks[i..end], lo);
                 i = end;
                 if matches!(toks.get(i).map(|t| &t.tok), Some(Tok::Punct(':'))) {
                     let hi_end = expr_end(toks, i + 1);
@@ -665,6 +673,7 @@ fn build(
                     vals.push(V {
                         hashed: true,
                         from_int: false,
+                        radix: None,
                         ..V::int(lo)
                     });
                     i = hi_end;
@@ -674,6 +683,7 @@ fn build(
                     vals.push(V {
                         hashed: true,
                         from_int: false,
+                        radix,
                         ..V::int(lo)
                     });
                 }
@@ -684,6 +694,9 @@ fn build(
                 let Some(Tok::Float(f)) = toks.get(i + 1).map(|t| &t.tok) else {
                     return Err(bad());
                 };
+                if *sign == '+' {
+                    return Err(bad());
+                }
                 pieces.push("<fp>".into());
                 vals.push(V {
                     n: 0,
@@ -691,6 +704,7 @@ fn build(
                     tag: Tag::Plain,
                     hashed: false,
                     from_int: false,
+                    radix: None,
                 });
                 i += 2;
             }
@@ -700,6 +714,7 @@ fn build(
                     return Err(bad());
                 }
                 let lo = eval_expr(&toks[i..end], ev)?;
+                let radix = literal_radix(&toks[i..end], lo);
                 i = end;
                 if matches!(toks.get(i).map(|t| &t.tok), Some(Tok::Punct(':'))) {
                     let hi_end = expr_end(toks, i + 1);
@@ -710,7 +725,10 @@ fn build(
                 } else {
                     imm_pieces.push(pieces.len());
                     pieces.push("<imm>".into());
-                    vals.push(V::int(lo));
+                    vals.push(V {
+                        radix,
+                        ..V::int(lo)
+                    });
                 }
             }
             Tok::Float(f) => {
@@ -721,7 +739,21 @@ fn build(
                     tag: Tag::Plain,
                     hashed: false,
                     from_int: false,
+                    radix: None,
                 });
+                i += 1;
+            }
+            Tok::Punct('{')
+                if matches!(toks.get(i + 1).map(|t| &t.tok), Some(Tok::Ident(n))
+                    if is_tile_slice(n))
+                    && matches!(toks.get(i + 2).map(|t| &t.tok), Some(Tok::Punct('['))) =>
+            {
+                // `{za0h.s[w12, 0]}`: a ZA tile slice in braces (the tile is read like `mova`).
+                pieces.push("{".into());
+                i += 1;
+            }
+            Tok::Punct('}') => {
+                pieces.push("}".into());
                 i += 1;
             }
             Tok::Punct('{') => {
@@ -761,6 +793,7 @@ fn build(
                             },
                             hashed: false,
                             from_int: false,
+                            radix: None,
                         });
                         continue;
                     }
@@ -860,6 +893,7 @@ fn join_pieces(pieces: &[String]) -> String {
 fn build_list(inner: &[Token]) -> Result<(String, Option<V>), String> {
     let bad = || "invalid register list".to_string();
     let mut ids: Vec<(String, String)> = Vec::new();
+    let mut raw: Vec<Option<String>> = Vec::new();
     let mut range = false;
     for t in inner {
         match &t.tok {
@@ -869,6 +903,12 @@ fn build_list(inner: &[Token]) -> Result<(String, Option<V>), String> {
                     Some((h, s)) => (h.to_string(), s.to_string()),
                     None => (l, String::new()),
                 };
+                // LLVM compares the element suffixes of a list as written (`z0.S, z1.s` is bad).
+                let written = n.split_once('.').map(|x| x.1.to_string());
+                if !h.starts_with("za") && raw.iter().any(|r: &Option<String>| *r != written) {
+                    return Err(bad());
+                }
+                raw.push(written);
                 ids.push((h, s));
             }
             Tok::Punct('-') => range = true,
@@ -1024,7 +1064,7 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
         }
         match &field.kind {
             Kind::ConstF(c) => {
-                if v.f != *c || v.n != 0 {
+                if v.f.to_bits() != c.to_bits() || v.n != 0 {
                     return Err(format!("invalid operand: expected {c:?}"));
                 }
             }
@@ -1158,11 +1198,7 @@ fn encode_forms(
             }
         }
     }
-    if let Some(e) = gate_err.or(first_err) {
-        Some(Err(e))
-    } else {
-        None
-    }
+    gate_err.or(first_err).map(Err)
 }
 
 /// Try the exact shape, then its alias forms.
@@ -1198,6 +1234,16 @@ fn attempt(mnem: &str, shape: &str, vals: &[V], feats: Features) -> Option<Resul
 /// Encode one SVE/SME instruction from its operand tokens.  `None` means the statement is not an
 /// SVE/SME form (the caller falls back to the other encoders).
 pub fn encode(mnem: &str, toks: &[Token], cx: &Ctx) -> Option<R> {
+    encode_inner(mnem, toks, cx, false)
+}
+
+/// Like [`encode`] for a mnemonic no other A64 encoder knows: statements without an SVE/SME
+/// register (`cntb x0`, `incd x1`) are reported here as well.
+pub fn encode_forced(mnem: &str, toks: &[Token], cx: &Ctx) -> Option<R> {
+    encode_inner(mnem, toks, cx, true)
+}
+
+fn encode_inner(mnem: &str, toks: &[Token], cx: &Ctx, force: bool) -> Option<R> {
     let t = table();
     if !t.mnemonics.contains(mnem) {
         return None;
@@ -1206,7 +1252,7 @@ pub fn encode(mnem: &str, toks: &[Token], cx: &Ctx) -> Option<R> {
         Ok(b) => b,
         Err(e) => {
             // Not reducible: only report it when it looks like SVE/SME syntax.
-            return looks_sve(toks).then_some(Err(e));
+            return (force || looks_sve(toks)).then_some(Err(e));
         }
     };
     let mut result = attempt(mnem, &built.shape, &built.vals, cx.feats);
@@ -1225,7 +1271,41 @@ pub fn encode(mnem: &str, toks: &[Token], cx: &Ctx) -> Option<R> {
     }
     match result {
         Some(r) => Some(r),
-        None => looks_sve(toks).then(|| Err("invalid operand for instruction".to_string())),
+        None => {
+            (force || looks_sve(toks)).then(|| Err("invalid operand for instruction".to_string()))
+        }
+    }
+}
+
+/// `za0h.s`, `za1v.q`: a ZA tile with a slice direction.
+fn is_tile_slice(name: &str) -> bool {
+    let l = name.to_ascii_lowercase();
+    let head = l.split('.').next().unwrap_or("");
+    head.strip_prefix("za").is_some_and(|r| {
+        r.len() >= 2
+            && r.ends_with(['h', 'v'])
+            && r[..r.len() - 1].bytes().all(|b| b.is_ascii_digit())
+    })
+}
+
+/// The value of an 8-bit floating point immediate (`abcdefgh`: sign, 3-bit exponent, 4-bit
+/// fraction).
+fn imm8_to_f64(imm: u32) -> f64 {
+    let sign = if imm >> 7 & 1 != 0 { -1.0 } else { 1.0 };
+    let exp = ((!imm >> 6 & 1) << 2 | (imm >> 4 & 3)) as i32 - 3;
+    sign * (1.0 + f64::from(imm & 15) / 16.0) * 2f64.powi(exp)
+}
+
+/// The spelling of an expression that is one integer literal (`-0` counts as a spelling LLVM
+/// refuses for floating point operands).
+fn literal_radix(toks: &[Token], value: i128) -> Option<Radix> {
+    match toks {
+        [t] if matches!(t.tok, Tok::Int(_)) => t.radix,
+        [m, t] if m.tok == Tok::Punct('-') && matches!(t.tok, Tok::Int(_)) => (value == 0
+            || matches!(t.radix, Some(Radix::Hex | Radix::Other)))
+        .then_some(Radix::Other)
+        .or(t.radix),
+        _ => Some(Radix::Other),
     }
 }
 
@@ -1240,6 +1320,34 @@ fn operand_index(shape: &str, pos: usize) -> usize {
 fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
     let mut out: Vec<(String, Built)> = Vec::new();
     let m0 = mnem.to_string();
+    // `fmov z0.s, #0.0` is `dup z0.s, #0` (and `cpy z0.s, p0/m, #0` when predicated).
+    if mnem == "fmov"
+        && let Some(stem) = built
+            .shape
+            .strip_suffix(", <fp>")
+            .or_else(|| built.shape.strip_suffix(", <imm>"))
+        && let Some(last) = built.vals.last()
+        && last.n == 0
+        && last.f == 0.0
+        && matches!(last.radix, None | Some(Radix::Octal))
+        && !last.f.is_sign_negative()
+        && !stem.contains(".b")
+        && !stem.contains(".q")
+    {
+        let mut vals = built.vals.clone();
+        if let Some(l) = vals.last_mut() {
+            l.hashed = true;
+            l.from_int = false;
+        }
+        let to = if stem.contains("/m") { "cpy" } else { "dup" };
+        out.push((
+            to.to_string(),
+            Built {
+                shape: format!("{stem}, <imm>"),
+                vals,
+            },
+        ));
+    }
     // `<imm>, lsl <imm>` as the last operand: combine into one value.
     if let Some(stem) = built.shape.strip_suffix(", lsl <imm>")
         && built.vals.len() >= 2
@@ -1259,6 +1367,75 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
                 },
             ));
         }
+    }
+    // `zero {za0.h}`: the tiles of a narrower element size are tiles of `.d`.
+    for (suf, tiles) in [("b", 1u32), ("h", 2), ("s", 4)] {
+        if built.shape == format!("{{<tiles>.{suf}}}")
+            && let Some(v) = built.vals.first()
+            && (0..1i128 << tiles).contains(&v.n)
+        {
+            let mut mask = 0i128;
+            for t in 0..tiles {
+                if v.n >> t & 1 != 0 {
+                    let mut k = t;
+                    while k < 8 {
+                        mask |= 1 << k;
+                        k += tiles;
+                    }
+                }
+            }
+            out.push((
+                m0.clone(),
+                Built {
+                    shape: "{<tiles>.d}".to_string(),
+                    vals: vec![V::int(mask)],
+                },
+            ));
+        }
+    }
+    // Omitted trailing operands: the pattern defaults to `all` and the multiplier to 1.
+    let mul = V {
+        hashed: true,
+        ..V::int(1)
+    };
+    let push = |out: &mut Vec<(String, Built)>, shape: String, extra: Vec<V>, drop_last: bool| {
+        let mut vals = built.vals.clone();
+        if drop_last {
+            vals.pop();
+        }
+        vals.extend(extra);
+        out.push((m0.clone(), Built { shape, vals }));
+    };
+    if built.shape.ends_with("<pat>") {
+        push(
+            &mut out,
+            format!("{}, mul <imm>", built.shape),
+            vec![mul.clone()],
+            false,
+        );
+    } else if let Some(stem) = built.shape.strip_suffix(", <imm>") {
+        // A numeric pattern: `cntb x0, #9`.
+        push(
+            &mut out,
+            format!("{stem}, <pat>, mul <imm>"),
+            vec![mul.clone()],
+            false,
+        );
+    }
+    push(
+        &mut out,
+        format!("{}, <pat>, mul <imm>", built.shape),
+        vec![V::int(31), mul],
+        false,
+    );
+    push(
+        &mut out,
+        format!("{}, <pat>", built.shape),
+        vec![V::int(31)],
+        false,
+    );
+    if let Some(stem) = built.shape.strip_suffix(", <imm>") {
+        push(&mut out, format!("{stem}, <pat>"), vec![], false);
     }
     // A zero shift/extend amount inside an address: `lsl #0` is no shift at all, `sxtw #0` is
     // `sxtw`.
@@ -1294,8 +1471,19 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
         let pos = from + off;
         let idx = operand_index(&built.shape, pos);
         let mut vals = built.vals.clone();
-        if let Some(v) = vals.get_mut(idx) {
-            v.f = v.n as f64;
+        if let Some(v) = vals.get_mut(idx)
+            && let Some(f) = match v.radix {
+                // A lower-case hexadecimal literal is the raw 8-bit encoding.
+                Some(Radix::Hex) => (0..=255).contains(&v.n).then(|| imm8_to_f64(v.n as u32)),
+                Some(Radix::Other) => None,
+                Some(Radix::Octal) => format!("{:o}", v.n.unsigned_abs())
+                    .parse::<f64>()
+                    .ok()
+                    .map(|x| if v.n < 0 { -x } else { x }),
+                _ => Some(v.n as f64),
+            }
+        {
+            v.f = f;
             v.n = 0;
             v.from_int = true;
             out.push((
@@ -1354,7 +1542,9 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
     for (suf, to) in [(".b", ".d"), (".h", ".d"), (".s", ".d")] {
         if built.shape.contains(suf) && built.shape.contains("<imm>") {
             let shape = built.shape.replace(suf, to);
-            if !matches!(mnem, "bic" | "orn" | "eon") {
+            if matches!(mnem, "and" | "orr" | "eor" | "mov" | "dupm")
+                && built.shape.ends_with(", <imm>")
+            {
                 let eb = elem_bits(&built.shape);
                 let mask = (1u64 << eb) - 1;
                 let mut vals = built.vals.clone();

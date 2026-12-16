@@ -17,7 +17,7 @@ def main(forms_path, out_path):
             continue
         for sample in f["samples"][:2]:
             vals = [list(v) for v in sample[1]]
-            first = f["fields"][0]
+            first = f["fields"][0] if f["fields"] else {"kind": ""}
             dst = vals[0][1] if first["kind"] == "z" else 5
             text = mp.render(f, vals)
             pg = next((v[1] for v in vals if v[0] == "p"), 0) % 8

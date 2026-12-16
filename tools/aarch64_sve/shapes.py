@@ -72,6 +72,11 @@ def parse(text):
                 j += 1
             # forms: id (, id)*  or  id - id
             ids = [r for r in regs if r[0] == "id"]
+            if ids and re.match(r"za\d+[hv]\.", ids[0][1]) and len(regs) > 1 and regs[1] == ("p", "["):
+                # A ZA tile slice in braces: the braces are literal, the slice is parsed below.
+                shape.append("{")
+                i += 1
+                continue
             if len(ids) == 1 and ids[0][1] == "za":
                 shape.append("{za}")
                 i = j + 1

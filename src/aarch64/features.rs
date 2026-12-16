@@ -207,6 +207,11 @@ impl Features {
             (Self::SSVE_FP8DOT2, Self::SME2.union(Self::FP8)),
             (Self::SSVE_FP8DOT4, Self::SME2.union(Self::FP8)),
             (Self::SSVE_FP8FMA, Self::SME2.union(Self::FP8)),
+            (Self::FP8DOT2, Self::FP8),
+            (Self::FP8DOT4, Self::FP8),
+            (Self::FP8FMA, Self::FP8),
+            (Self::F8F16MM, Self::FP8),
+            (Self::F8F32MM, Self::FP8),
         ] {
             imply(&mut f, a, b);
         }

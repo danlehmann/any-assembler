@@ -35,16 +35,21 @@ def main(sweep_path, forms_path, out_path):
         n_base = len(smp[0][2])
         mapping = []
         ok = True
+        used = set()
         for k in range(n_base):
             src = None
-            for j in range(n_alias):
-                if all(a[j][1] == b[k][1] for _, a, b in smp):
-                    src = ("a", j)
-                    break
-            if src is None:
-                vals = {b[k][1] for _, _, b in smp}
-                if len(vals) == 1:
-                    src = ("c", vals.pop())
+            matches = [j for j in range(n_alias) if all(a[j][1] == b[k][1] for _, a, b in smp)]
+            vals = {b[k][1] for _, _, b in smp}
+            # An alias operand feeds one base operand; a second operand with the same (constant)
+            # value is a constant of the alias (`str za[w12, 0], [x0]` means offset 0).
+            fresh = [j for j in matches if j not in used]
+            if fresh:
+                src = ("a", fresh[0])
+                used.add(fresh[0])
+            elif len(vals) == 1:
+                src = ("c", vals.pop())
+            elif matches:
+                src = ("a", matches[0])
             if src is None:
                 ok = False
                 break

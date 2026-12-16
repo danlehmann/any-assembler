@@ -20,12 +20,42 @@ PER_SHAPE = 24
 
 SVE_RE = re.compile(r"\b(z\d+|p\d+|pn\d+|za\d*[hv]?|zt0|zad\d|zah\d|zav\d)\b|\bza\b")
 SVE_MNEMONICS = {"cntb", "cnth", "cntw", "cntd", "rdvl", "addvl", "addpl", "rdsvl", "addsvl", "addspl",
-                 "smstart", "smstop"}
+                 "smstart", "smstop", "setffr", "ctermeq", "ctermne"} | {
+    p + b for p in ("inc", "dec", "sqinc", "sqdec", "uqinc", "uqdec") for b in "bhwd"
+}
 
 
 def shape_of(text):
     """Operand text with every number replaced by `#`; the key under which samples are grouped."""
     return re.sub(r"0x[0-9a-f]+|\d+", "#", text)
+
+
+def scan(words, found):
+    """Decode `words` and add the SVE/SME ones to `found`."""
+    for i in range(0, len(words), CHUNK):
+        chunk = words[i:i + CHUNK]
+        full = llvm.disassemble(chunk)
+        hits = [(w, t) for w, t in zip(chunk, full) if t]
+        if not hits:
+            continue
+        base = llvm.disassemble([w for w, _ in hits], mattr="+neon")
+        noalias = llvm.disassemble([w for w, _ in hits], aliases=False)
+        for (w, t), b, na in zip(hits, base, noalias):
+            if b is not None and b == t:
+                continue
+            if not (SVE_RE.search(t) or t.split()[0] in SVE_MNEMONICS):
+                continue
+            # Keep samples per printed (alias) shape and per alias-free shape.
+            for tag, text in (("a", t), ("b", na)):
+                if not text:
+                    continue
+                try:
+                    key = "%s %s %s" % ((tag,) + shapes.parse(text)[:2])
+                except Exception:
+                    key = "ERR " + shape_of(text)
+                bucket = found[key]
+                if len(bucket) < PER_SHAPE:
+                    bucket.setdefault(w, t)
 
 
 def sweep(n_per_top, seed=1, top_bytes=TOPS):
@@ -41,30 +71,7 @@ def sweep(n_per_top, seed=1, top_bytes=TOPS):
                 if rng.random() < 0.4:
                     x &= ~(31 << (5 * g))
             words.append((top << 24) | x)
-        for i in range(0, len(words), CHUNK):
-            chunk = words[i:i + CHUNK]
-            full = llvm.disassemble(chunk)
-            hits = [(w, t) for w, t in zip(chunk, full) if t]
-            if not hits:
-                continue
-            base = llvm.disassemble([w for w, _ in hits], mattr="+neon")
-            noalias = llvm.disassemble([w for w, _ in hits], aliases=False)
-            for (w, t), b, na in zip(hits, base, noalias):
-                if b is not None and b == t:
-                    continue
-                if not (SVE_RE.search(t) or t.split()[0] in SVE_MNEMONICS):
-                    continue
-                # Keep samples per printed (alias) shape and per alias-free shape.
-                for tag, text in (("a", t), ("b", na)):
-                    if not text:
-                        continue
-                    try:
-                        key = "%s %s %s" % ((tag,) + shapes.parse(text)[:2])
-                    except Exception:
-                        key = "ERR " + shape_of(text)
-                    bucket = found[key]
-                    if len(bucket) < PER_SHAPE:
-                        bucket.setdefault(w, t)
+        scan(words, found)
         print("top %02x shapes %d" % (top, len(found)), file=sys.stderr, flush=True)
     return {k: [[w, t] for w, t in v.items()] for k, v in found.items()}
 

@@ -220,7 +220,7 @@ fn svcr_crm(name: &str) -> Option<u32> {
 /// `smstart`/`smstop [sm|za]`: `msr svcr{sm,za,smza}, #value`.
 fn smstart(a: &Args, value: u32) -> R {
     a.between(0, 1)?;
-    let crm = if a.len() == 0 {
+    let crm = if a.is_empty() {
         6
     } else {
         match a.name(0)?.to_ascii_lowercase().as_str() {

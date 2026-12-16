@@ -68,7 +68,11 @@ pub fn encode(insn: &Insn, cx: &Ctx) -> R {
         .or_else(|| simd::encode(m, &a));
     match r {
         Some(r) => r,
-        None => Err("unrecognized instruction mnemonic".into()),
+        None => match &insn.raw {
+            Some(raw) => sve::encode_forced(m, raw, cx)
+                .unwrap_or_else(|| Err("unrecognized instruction mnemonic".into())),
+            None => Err("unrecognized instruction mnemonic".into()),
+        },
     }
 }
 

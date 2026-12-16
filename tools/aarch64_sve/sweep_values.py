@@ -43,18 +43,30 @@ def main(forms_path, out_path, limit=None):
     for f in forms:
         if f["mnemonic"] == "movprfx":
             continue
-        base = [tuple(v) for v in f["samples"][0][1]]
         style = ["#" if fl.get("style") != "b" else "" for fl in f["fields"]]
-        for j, fld in enumerate(f["fields"]):
-            if fld["kind"] in ("tiles",):
-                continue
-            for v in values_for(fld):
-                vals = list(base)
-                vals[j] = (vals[j][0], v)
-                try:
-                    lines.append(f["mnemonic"] + " " + shapes.render(f["shape"], vals, style))
-                except Exception:
-                    pass
+        for smp in f["samples"][:3]:
+            base = [tuple(v) for v in smp[1]]
+            for j, fld in enumerate(f["fields"]):
+                if fld["kind"] in ("tiles",):
+                    continue
+                for v in values_for(fld):
+                    vals = list(base)
+                    vals[j] = (vals[j][0], v)
+                    try:
+                        lines.append(f["mnemonic"] + " " + shapes.render(f["shape"], vals, style))
+                    except Exception:
+                        pass
+            # A tied operand (same bits as an earlier one) that differs.
+            for j, fld in enumerate(f["fields"]):
+                for i in range(j):
+                    if fld.get("bits") and fld.get("bits") == f["fields"][i].get("bits"):
+                        for d in (1, -1, 5):
+                            vals = list(base)
+                            vals[j] = (vals[j][0], vals[j][1] + d)
+                            try:
+                                lines.append(f["mnemonic"] + " " + shapes.render(f["shape"], vals, style))
+                            except Exception:
+                                pass
     lines = list(dict.fromkeys(lines))
     if limit:
         lines = lines[:limit]
