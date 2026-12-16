@@ -163,6 +163,9 @@ fn well_known_encodings() {
         ("add %r16,%r17,%r18", "62ecec1001c1"),
         ("add $1,%r16,%r17", "62fcf41083c001"),
         ("{evex} add %rax,%rbx", "62f4fc0801c3"),
+        ("data16 {evex} add %rax,%rbx", "6662f4fc0801c3"),
+        ("xrelease {rex2} add %rax,(%rbx)", "f3d5080103"),
+        ("cs {disp32} add %rax,(%rbx)", "2e48018300000000"),
         ("{nf} add %rax,%rbx", "62f4fc0c01c3"),
         ("{nf} add %rax,%rbx,%rcx", "62f4f41c01c3"),
         ("{rex2} add %rax,%rbx", "d50801c3"),
@@ -274,8 +277,36 @@ fn cpu_names_enable_the_extensions_llvm_enables() {
         ("vaddph %zmm0,%zmm1,%zmm2", "sapphirerapids", true),
         ("vaddph %zmm0,%zmm1,%zmm2", "tigerlake", false),
         ("add %r16,%rax", "graniterapids", false),
+        ("{vex} vpdpbusd %xmm0,%xmm1,%xmm2", "sapphirerapids", true),
+        ("{vex} vpdpbusd %xmm0,%xmm1,%xmm2", "icelake-server", false),
+        ("clac", "x86-64", true),
+        ("mwait", "x86-64", false),
+        ("mwait", "nehalem", true),
     ];
     for (src, cpu, want) in cases {
         assert_eq!(ok(cpu, src), *want, "{src} on {cpu}");
+    }
+}
+
+/// Intel `[reg+rsp]` swaps rsp into the base, so it is a valid string operand; a scaled
+/// `%rsp` index or an AT&T `(%reg,%rsp)` is not.
+#[test]
+fn string_operands_with_rsp_follow_llvm() {
+    let intel = [
+        "lodsb byte ptr [rax+rsp]",
+        "lodsb byte ptr [r21+rsp]",
+        "lodsb byte ptr [eax+esp]",
+        "stosb byte ptr [rdi+rsp]",
+        "movsb byte ptr [rdi+rsp], byte ptr [rsi]",
+        "cmpsb byte ptr [rsi+rsp], byte ptr [rdi]",
+        "outsb dx, byte ptr [rsi+rsp]",
+        "lodsb byte ptr [r21+rsp*2]",
+        "data16 {evex} add qword ptr [rbx], rax",
+    ];
+    for l in intel {
+        let src = format!(".intel_syntax noprefix\n{l}\n");
+        let want = llc_ok(&src);
+        let got = mine(&src).ok();
+        assert_eq!(got, want, "{l}");
     }
 }

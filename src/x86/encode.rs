@@ -264,9 +264,6 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
         // LLVM does not check the registers of string operands.
         K::Xs(b) | K::Yd(b) => mem.is_some_and(|m| {
             mem_size_ok(m, b)
-                && !m
-                    .index
-                    .is_some_and(|i| i.num == 4 && matches!(i.class, RegClass::G64 | RegClass::G32))
                 && m.base.is_some_and(|r| {
                     matches!(
                         r.class,
@@ -849,6 +846,21 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                     if a32 != (r.class == RegClass::G32) {
                         continue;
                     }
+                }
+                // %rsp cannot be an index; Intel `[rax+rsp]` swaps it into the base first.
+                if f.ops.iter().zip(&opnds).any(|(k, o)| {
+                    matches!(k, K::Xs(_) | K::Yd(_) | K::Xl)
+                        && mem_of(o).is_some_and(|m| {
+                            m.index.is_some_and(|i| {
+                                i.num == 4
+                                    && matches!(i.class, RegClass::G64 | RegClass::G32)
+                                    && !(instr.intel
+                                        && !m.scaled
+                                        && m.base.is_some_and(|b| b.num != 4))
+                            })
+                        })
+                }) {
+                    continue;
                 }
                 // Both string operands must use the same index register width.
                 {

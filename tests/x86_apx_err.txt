@@ -252,3 +252,6 @@ intel: invvpid rbx, oword ptr [rax]
 intel: jmp 0x10
 intel: call 0x1000
 intel: jne 0x1000
+xlatb (%rbx,%rsp)
+xlat (%rbx,%rsp)
+xlatb (%r21,%rsp,2)

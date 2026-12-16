@@ -402,10 +402,10 @@ clts - : 0F 06
 rsm - : 0F AA
 xgetbv - : 0F 01 D0 @xsave
 xsetbv - : 0F 01 D1 @xsave
-monitor - : 0F 01 C8 @mwait
-mwait - : 0F 01 C9 @mwait
-clac - : 0F 01 CA @smap
-stac - : 0F 01 CB @smap
+monitor - : 0F 01 C8 @sse3
+mwait - : 0F 01 C9 @sse3
+clac - : 0F 01 CA
+stac - : 0F 01 CB
 serialize - : 0F 01 E8 @serialize
 rdpid Rq : pf3 0F C7 /7 @rdpid
 endbr64 - : pf3 0F 1E FA @shstk

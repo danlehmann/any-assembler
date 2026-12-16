@@ -42,6 +42,8 @@ features! {
     CLWB = 25, "clwb";
     FSGSBASE = 26, "fsgsbase";
     RTM = 27, "rtm";
+    // `mwait` and `smap` are not LLVM features (`monitor`/`mwait` need sse3, `clac`/`stac` are
+    // ungated); the names are still accepted in feature lists and have no effect.
     MWAIT = 28, "mwait";
     PREFETCHW = 29, "prfchw";
     SSE4A = 30, "sse4a";
@@ -274,8 +276,7 @@ impl X86Features {
             .union(Self::SSE41)
             .union(Self::SSE42)
             .union(Self::POPCNT)
-            .union(Self::CX16)
-            .union(Self::MWAIT);
+            .union(Self::CX16);
         let v3 = v2
             .union(Self::AVX)
             .union(Self::AVX2)
@@ -307,8 +308,7 @@ impl X86Features {
             .union(Self::CLFLUSHOPT)
             .union(Self::CLWB)
             .union(Self::ADX)
-            .union(Self::PREFETCHW)
-            .union(Self::SMAP);
+            .union(Self::PREFETCHW);
         // Ice Lake client and Rocket Lake have no `clwb` and no `wbnoinvd`.
         let icl_client = skx
             .without(Self::CLWB)
@@ -328,10 +328,12 @@ impl X86Features {
             .union(Self::CLWB)
             .union(Self::AVX512VP2INTERSECT)
             .union(Self::MOVDIRI)
-            .union(Self::MOVDIR64B);
+            .union(Self::MOVDIR64B)
+            .union(Self::CET);
         let spr = icl_server
             .union(Self::AVX512BF16)
             .union(Self::AVX512FP16)
+            .union(Self::AVX_VNNI)
             .union(Self::SERIALIZE)
             .union(Self::CLDEMOTE)
             .union(Self::MOVDIRI)
@@ -352,9 +354,30 @@ impl X86Features {
             "tigerlake" => tgl,
             "sapphirerapids" | "emeraldrapids" | "graniterapids" | "graniterapids-d"
             | "graniterapids_d" => spr,
-            "znver4" => icl_server.union(Self::AVX512BF16).union(Self::SSE4A),
+            "znver4" => icl_server
+                .union(Self::AVX512BF16)
+                .union(Self::SSE4A)
+                .union(Self::CET),
             "max" => Self::ALL,
             _ => return None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::X86Features as F;
+
+    #[test]
+    fn cpu_tables_pin_newer_extensions() {
+        let has = |cpu: &str, f: F| F::for_cpu(cpu).unwrap().contains(f);
+        assert!(has("sapphirerapids", F::AVX_VNNI));
+        assert!(has("graniterapids", F::AVX_VNNI));
+        assert!(!has("icelake-server", F::AVX_VNNI));
+        assert!(has("tigerlake", F::CET));
+        assert!(has("znver4", F::CET));
+        assert!(has("sapphirerapids", F::CET));
+        assert!(!has("icelake-server", F::CET));
+        assert!(!has("x86-64", F::SSE3));
     }
 }

@@ -93,6 +93,9 @@
 //!   instructions are mostly not implemented at all); `saveprevssp`; `lar`/`lsl` with a 16-bit
 //!   or wider extended register; the TBM `bextr` immediate form with extended registers; and
 //!   `$imm` as a rounding-control operand.
+//! * LLVM accepts `{evex} test %ah, %al`, `{evex} testb $1, %ah` and `{evex} cmpb $1, %bh`
+//!   but encodes `ah`/`bh` as `spl`/`bpl` (the EVEX form cannot name a high-byte register);
+//!   this assembler rejects them, as it does every other EVEX form with a high-byte register.
 //! * Duplicate prefixes are collapsed rather than repeated.  Prefix orders LLVM
 //!   rejects (`rep data16 movsb`, `lock xacquire ...`) are accepted.
 //! * `rex64` and the other raw REX prefixes are not supported.

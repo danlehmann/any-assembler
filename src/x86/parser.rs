@@ -1120,8 +1120,13 @@ fn parse_statement(
                 "disp32" => Pseudo::Disp32,
                 _ => return cur.err(format!("unknown pseudo prefix `{{{name}}}`")),
             };
-            if prefixes.iter().any(|q| !matches!(q, Prefix::Pseudo(_))) {
-                // Pseudo-prefixes must come first, before `lock`, `rep` and friends.
+            if prefixes.iter().any(|q| {
+                matches!(
+                    q,
+                    Prefix::Lock | Prefix::Rep | Prefix::Repne | Prefix::Notrack
+                )
+            }) {
+                // LLVM rejects a pseudo prefix after `lock`, `rep*` and `notrack` (other prefixes are fine).
                 return cur.err("unexpected token: a pseudo prefix must precede other prefixes");
             }
             cur.pos = s + len + 1;
