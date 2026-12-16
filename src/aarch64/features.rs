@@ -102,6 +102,8 @@ features! {
     (F64MM, 83, "f64mm"),
     (F8F16MM, 84, "f8f16mm"),
     (F8F32MM, 85, "f8f32mm"),
+    (TLB_RMI, 86, "tlb-rmi"),
+    (XS, 87, "xs"),
 }
 
 impl Features {
@@ -115,7 +117,8 @@ impl Features {
     /// Armv8.1-A.
     const V8_1: Features =
         Features(Self::CRC.0 | Self::LSE.0 | Self::RDM.0 | Self::PAN.0 | Self::LOR.0 | Self::VH.0);
-    const V8_2: Features = Features(Self::V8_1.0 | Self::RAS.0 | Self::PAN_RWV.0 | Self::CCPP.0);
+    const V8_2: Features =
+        Features(Self::V8_1.0 | Self::RAS.0 | Self::PAN_RWV.0 | Self::CCPP.0 | Self::UAO.0);
     const V8_3: Features = Features(
         Self::V8_2.0 | Self::PAUTH.0 | Self::JSCVT.0 | Self::FCMA.0 | Self::RCPC.0 | Self::FP16.0,
     );
@@ -125,7 +128,8 @@ impl Features {
             | Self::FLAGM.0
             | Self::RCPC_IMMO.0
             | Self::TRACE.0
-            | Self::DIT.0,
+            | Self::DIT.0
+            | Self::TLB_RMI.0,
     );
     const V8_5: Features = Features(
         Self::V8_4.0
@@ -134,9 +138,11 @@ impl Features {
             | Self::PREDRES.0
             | Self::BTI.0
             | Self::CCDP.0
-            | Self::FRINTTS.0,
+            | Self::FRINTTS.0
+            | Self::SPECRES2.0,
     );
     const V8_6: Features = Features(Self::V8_5.0 | Self::BF16.0 | Self::I8MM.0);
+    const V8_7: Features = Features(Self::V8_6.0 | Self::XS.0);
 
     pub const fn contains(self, other: Features) -> bool {
         self.0 & other.0 == other.0
@@ -337,22 +343,24 @@ impl Features {
             "8.3" => Self::V8_3,
             "8.4" => Self::V8_4,
             "8.5" => Self::V8_5,
-            // Armv8.7-A adds WFxT and XS, none of which is implemented here.
-            "8.6" | "8.7" => Self::V8_6,
+            // Armv8.7-A adds XS (and WFxT, not implemented).
+            "8.6" => Self::V8_6,
+            "8.7" => Self::V8_7,
             // Armv8.8-A adds non-maskable interrupts (and HBC and MOPS, not implemented).
-            "8.8" | "8.9" => Self::V8_6.union(Self::NMI),
+            "8.8" | "8.9" => Self::V8_7.union(Self::NMI),
             // Armv9.0-A is Armv8.5-A plus SVE2; each later Armv9 release adds its Armv8 twin.
             "9" | "9.0" => Self::V8_5.union(Self::SVE2),
-            "9.1" | "9.2" => Self::V8_6.union(Self::SVE2),
-            "9.3" => Self::V8_6.union(Self::SVE2).union(Self::NMI),
+            "9.1" => Self::V8_6.union(Self::SVE2),
+            "9.2" => Self::V8_7.union(Self::SVE2),
+            "9.3" => Self::V8_7.union(Self::SVE2).union(Self::NMI),
             // Armv9.4-A adds SVE2.1.
-            "9.4" => Self::V8_6.union(Self::SVE2P1).union(Self::NMI),
+            "9.4" => Self::V8_7.union(Self::SVE2P1).union(Self::NMI),
             // Armv9.5-A adds lookup tables, Armv9.7-A SVE2.3.
-            "9.5" | "9.6" => Self::V8_6
+            "9.5" | "9.6" => Self::V8_7
                 .union(Self::SVE2P1)
                 .union(Self::NMI)
                 .union(Self::LUT),
-            "9.7" => Self::V8_6
+            "9.7" => Self::V8_7
                 .union(Self::SVE2P3)
                 .union(Self::NMI)
                 .union(Self::LUT),

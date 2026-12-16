@@ -1046,6 +1046,10 @@ fn field_range(bias: i128, bits: &[(u8, i64)]) -> (i128, i128) {
 
 /// LLVM's reading of a `cpy`/`dup` immediate for `eb`-bit elements: the value as a signed 64-bit
 /// number (it wraps), required to be within +-2^eb, then sign-extended from `eb` bits.
+/// A zero produced by wrapping a shifted value (`#-0x8000000000000000, lsl #8`), which LLVM
+/// encodes with the shift bit set.
+const SHIFTED_ZERO: i128 = 1 << 100;
+
 fn wrap_element(n: i128, eb: u32) -> Option<i128> {
     let x = n as u64 as i64 as i128;
     if eb == 64 {
@@ -1114,7 +1118,17 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
                         return Err("invalid register operand".into());
                     }
                 }
-                let found = if field.neg_ok {
+                let found = if n == SHIFTED_ZERO {
+                    // A zero that was written with `lsl #8` keeps the shift bit.
+                    match (
+                        solve(*bias, bits, 0),
+                        solve(*bias, bits, 1),
+                        solve(*bias, bits, 256),
+                    ) {
+                        (Some(z), Some(one), Some(shifted)) => Some(z | (one ^ shifted)),
+                        _ => None,
+                    }
+                } else if field.neg_ok {
                     // `cpy`/`dup`: the (shifted) value wraps at 64 bits, must lie within the
                     // element's unsigned/signed range and is taken as an element-sized value.
                     wrap_element(n, elem_bits(shape)).and_then(|w| {
@@ -1150,7 +1164,12 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
                 } else {
                     let eb = elem_bits(shape);
                     let find = |x: i128| ints.iter().find(|(k, _)| *k == x).map(|x| x.1);
-                    if field.neg_ok {
+                    if v.n == SHIFTED_ZERO {
+                        match (find(0), find(1), find(256)) {
+                            (Some(z), Some(one), Some(shifted)) => Some(z | (one ^ shifted)),
+                            _ => None,
+                        }
+                    } else if field.neg_ok {
                         // `cpy`/`dup` immediates wrap as element-sized values.
                         wrap_element(v.n, eb)
                             .and_then(|w| find(w).or_else(|| find(w + (1i128 << eb))))
@@ -1459,7 +1478,11 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
             && let Some(last) = vals.last_mut()
             && (-(1i128 << 63)..(1i128 << 64)).contains(&last.n)
         {
+            let orig = last.n;
             last.n = i128::from((last.n << sh) as u64 as i64);
+            if sh == 8 && last.n == 0 && orig != 0 {
+                last.n = SHIFTED_ZERO;
+            }
             let mut later = Vec::new();
             if sh == 0 && mnem == "mov" {
                 // `mov z0.d, #0xff00, lsl #0` may still be the bitmask form.
@@ -1678,7 +1701,7 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
         let ok = if eb >= 64 {
             (i64::MIN as i128..=u64::MAX as i128).contains(&last.n)
         } else {
-            (-(1i128 << (eb - 1))..=mask as i128).contains(&last.n)
+            (-(mask as i128)..=mask as i128).contains(&last.n)
         };
         if ok {
             let mut vals = built.vals.clone();

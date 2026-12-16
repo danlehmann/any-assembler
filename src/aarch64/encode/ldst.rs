@@ -119,6 +119,9 @@ fn single_form(
         }
         MemOff::Imm(e) => {
             let val = (a.cx.ev_sym)(e)?;
+            if val.symref {
+                return Err(super::SYMREF_ERR.into());
+            }
             if val.sym {
                 // Resolved after layout: only the scaled unsigned-offset form can take it.
                 let size = 1i128 << scale;

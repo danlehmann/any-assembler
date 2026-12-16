@@ -709,7 +709,7 @@ fn ext(a: &Args) -> R {
     }
     let q = (ad == Arr::B16) as u32;
     // LLVM takes the low bits of any immediate (4 for 16b, 3 for 8b).
-    let idx = a.imm_sym_in(3, i128::MIN, i128::MAX)? as u32 & if q == 1 { 15 } else { 7 };
+    let idx = a.imm(3)? as u32 & if q == 1 { 15 } else { 7 };
     Ok(0x2e000000 | (q << 30) | rm(m) | (idx << 11) | rn(n) | rd(d))
 }
 

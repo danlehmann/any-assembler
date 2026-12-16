@@ -26,6 +26,8 @@ pub struct Val {
     pub addr: bool,
     /// The value is not absolute at parse time (a difference of labels or of an address).
     pub sym: bool,
+    /// `sym`, and the expression is one `.equ`/`.set` symbol: LLVM does not see through it.
+    pub symref: bool,
 }
 
 /// Encoding context for one instruction.
@@ -43,6 +45,10 @@ pub struct Ctx<'a> {
 }
 
 pub type R = Result<u32, String>;
+
+/// A symbol whose value is a difference of labels is not a constant for LLVM's `add`.
+pub const SYMREF_ERR: &str =
+    "expected a symbol or an expression, not a symbol defined as a difference of labels";
 
 /// Operand accessors for one instruction.
 pub struct Args<'a> {
@@ -214,19 +220,13 @@ impl Args<'_> {
         (self.cx.ev_sym)(e)
     }
 
-    /// Like `imm_in`, but the value may be a difference of labels.
-    pub fn imm_sym_in(&self, i: usize, lo: i128, hi: i128) -> Result<i128, String> {
+    /// Like `val_sym`, but a symbol defined as such a difference is not taken (`add`, offsets).
+    pub fn val_fixup(&self, i: usize) -> Result<Val, String> {
         let v = self.val_sym(i)?;
-        if v.reloc.is_some() {
-            return Err(format!(
-                "operand {}: relocation specifier not allowed here",
-                i + 1
-            ));
+        if v.symref {
+            return Err(SYMREF_ERR.into());
         }
-        if v.v < lo || v.v > hi {
-            return Err(range_err(lo, hi));
-        }
-        Ok(v.v)
+        Ok(v)
     }
 
     pub fn val(&self, i: usize) -> Result<Val, String> {

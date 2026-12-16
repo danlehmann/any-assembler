@@ -1284,3 +1284,50 @@ fn label_differences_need_a_fixup() {
         &[],
     );
 }
+
+/// A symbol defined as a difference of labels is no constant for `add`, `cmp` or an address
+/// offset, but `mov` takes it; `.inst` needs a constant and alignments a foldable difference.
+#[test]
+fn symbols_for_label_differences() {
+    let header = "s: nop\nnop\ne: nop\n.equ d, e - s\n.equ d2, d\n.set f, d + 8\n";
+    let bad = "add x0, x1, #d\nadd x0, x1, #d2\nadd x0, x1, #f\ncmp x0, #d\nsub sp, sp, #d\n\
+               add x0, x1, #d, lsl #12\nldr x0, [x1, #d2]\nldrb w0, [x1, #d]\n\
+               .inst (0xd503201f + (e - s) - 8)\n.inst (0xd503201f + d - 8)\n\
+               ext v0.16b, v1.16b, v2.16b, #(e - s)\nucvtf s0, w1, #(e - s)\n";
+    let rejected = llc_rejected_lines(&format!("{header}{bad}"), None);
+    // `ext` and `ucvtf` are accepted by LLVM, which encodes garbage; see the module docs.
+    assert!(rejected.len() >= bad.lines().count() - 2, "{rejected:?}");
+    for line in bad.lines() {
+        assert!(
+            assemble(&format!("{header}{line}"), &config(None, 0)).is_err(),
+            "`{line}` must be rejected"
+        );
+    }
+    check_at(
+        &format!(
+            "{header}mov x0, #d\nmov x0, #d2\nmov x0, #f\nadd x0, x1, #(d + 1)\n\
+             ldr w0, [x1, #(d2 + 4)]\n.inst 0xd503201f + 8\n.balign (e - s)\n"
+        ),
+        None,
+        0,
+        &[],
+    );
+    // After an alignment the labels belong to different fragments, and LLVM no longer folds.
+    let after = "s: nop\n.balign 4\ne: nop\n.balign (e - s)\n";
+    assert!(!llc_rejected_lines(after, None).is_empty());
+    assert!(assemble(after, &config(None, 0)).is_err());
+}
+
+/// A 32-bit logical immediate must be a sign extension of its low half; `mov w` truncates.
+#[test]
+fn logical_immediates_of_32_bit_registers() {
+    let bad = "and w0, w1, #4294967297\norr w0, w1, #0x100000001\neor w0, w1, #0x5555555555555555\n\
+               ands w0, w1, #0x1ffffffff\ntst w0, #4294967297\nbic w0, w1, #0x100000001\n\
+               orn w0, w1, #0x100000001\nmov w0, #0x5555555555555555\n";
+    assert_all_rejected(bad, None);
+    check(
+        "and w0, w1, #0xffffffff00000001\nand w0, w1, #-2\norr w0, w1, #0x55555555\n\
+         mov w0, #4294967297\nmov w0, #4294967296\nmov w0, #-4294967297\nmov w0, #0xaaaaaaaa\n",
+        None,
+    );
+}

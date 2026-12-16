@@ -49,7 +49,9 @@
 //! base address.  Differences of labels (`#(lab - start)`, also through a symbol
 //! defined as `.`) are known only after layout, so, as in LLVM, only `add`/`sub`
 //! immediates, scaled load/store offsets and `mov` of a small value take them
-//! (shift amounts, bit positions, logical immediates, ... do not).  `.equ`
+//! (shift amounts, bit positions, logical immediates, `ext`, `scvtf` ... do not; LLVM
+//! encodes garbage for the last two).  A symbol defined as such a difference is not taken by
+//! `add`/`sub`/`cmp` or load/store offsets either, but `mov` takes it.  `.equ`
 //! constants,
 //! `ldr x0, =lab`, `adr`/`adrp`, branches, `:lo12:`/`:abs_g*:` operands and data
 //! directives are unaffected.  Known differences from LLVM:

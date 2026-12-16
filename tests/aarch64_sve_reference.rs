@@ -674,3 +674,79 @@ fn arch_implied_features() {
         }
     }
 }
+
+/// `lsl #8` on a value that wraps to zero keeps the shift bit; `bic` takes the same range.
+#[test]
+fn shifted_zero_and_bic_wrap() {
+    let mut source = String::new();
+    for e in ["h", "s", "d"] {
+        for v in [
+            "-9223372036854775808",
+            "9223372036854775808",
+            "-72057594037927936",
+        ] {
+            for f in [
+                "cpy z0.E, p0/m, #V, lsl #8",
+                "cpy z0.E, p0/z, #V, lsl #8",
+                "dup z0.E, #V, lsl #8",
+                "mov z0.E, #V, lsl #8",
+                "add z0.E, z0.E, #V, lsl #8",
+            ] {
+                source.push_str(&f.replace('E', e).replace('V', v));
+                source.push('\n');
+            }
+        }
+    }
+    for (e, bits) in [("b", 8u32), ("h", 16), ("s", 32)] {
+        for m in ["bic", "orn", "eon"] {
+            let max = (1i64 << bits) - 1;
+            for v in [
+                -max - 1,
+                -max,
+                -(1i64 << (bits - 1)) - 1,
+                -129,
+                -2,
+                1,
+                max,
+                max + 1,
+            ] {
+                source.push_str(&format!("{m} z0.{e}, z0.{e}, #{v}\n"));
+            }
+        }
+    }
+    agree(&source, ALL);
+}
+
+/// Features implied by the architecture: UAO from Armv8.2, `nxs` TLBI from Armv8.7.
+#[test]
+fn arch_implied_system_features() {
+    let lines = [
+        "msr uao, #1",
+        "tlbi vmalle1nxs",
+        "tlbi rvae1is, x0",
+        "msr scxtnum_el0, x0",
+    ];
+    for arch in [
+        "armv8-a",
+        "armv8.1-a",
+        "armv8.2-a",
+        "armv8.4-a",
+        "armv8.5-a",
+        "armv8.7-a",
+        "armv9.2-a",
+    ] {
+        let source: String = lines
+            .iter()
+            .map(|l| format!(".arch {arch}\n{l}\n"))
+            .collect();
+        let rejected = llc_rejected(&source, "+neon");
+        for (i, line) in lines.iter().enumerate() {
+            let theirs = rejected.contains(&(2 * i + 2));
+            let ours = assemble(&format!(".arch {arch}\n{line}"), &config("neon")).is_err();
+            assert_eq!(
+                theirs, ours,
+                "`.arch {arch}` then `{line}`: LLVM rejects: {theirs}"
+            );
+        }
+    }
+}
