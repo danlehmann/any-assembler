@@ -118,7 +118,20 @@ fn single_form(
             Ok(Form::Unsigned(0))
         }
         MemOff::Imm(e) => {
-            let val = (a.cx.ev)(e)?;
+            let val = (a.cx.ev_sym)(e)?;
+            if val.sym {
+                // Resolved after layout: only the scaled unsigned-offset form can take it.
+                let size = 1i128 << scale;
+                if addr.pre
+                    || force_unscaled
+                    || val.v < 0
+                    || val.v % size != 0
+                    || val.v / size > 4095
+                {
+                    return Err(ERR_OPS.into());
+                }
+                return Ok(Form::Unsigned((val.v / size) as u32));
+            }
             if let Some(r) = &val.reloc {
                 if r != "lo12" || addr.pre || force_unscaled {
                     return Err(format!("unsupported relocation specifier `:{r}:` here"));

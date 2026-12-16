@@ -439,7 +439,7 @@ fn int_to_fp(a: &Args, unsigned: bool) -> R {
     let opcode = if unsigned { 3 } else { 2 };
     if a.len() == 3 {
         let max = if g.wide { 32 } else { 64 };
-        let fbits = a.imm_in(2, 1, max)? as u32;
+        let fbits = a.imm_sym_in(2, 1, max)? as u32;
         return Ok(0x1e000000
             | (sf << 31)
             | (ty << 22)

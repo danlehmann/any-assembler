@@ -120,7 +120,12 @@ impl Features {
         Self::V8_2.0 | Self::PAUTH.0 | Self::JSCVT.0 | Self::FCMA.0 | Self::RCPC.0 | Self::FP16.0,
     );
     const V8_4: Features = Features(
-        Self::V8_3.0 | Self::DOTPROD.0 | Self::FLAGM.0 | Self::RCPC_IMMO.0 | Self::TRACE.0,
+        Self::V8_3.0
+            | Self::DOTPROD.0
+            | Self::FLAGM.0
+            | Self::RCPC_IMMO.0
+            | Self::TRACE.0
+            | Self::DIT.0,
     );
     const V8_5: Features = Features(
         Self::V8_4.0
@@ -332,15 +337,25 @@ impl Features {
             "8.3" => Self::V8_3,
             "8.4" => Self::V8_4,
             "8.5" => Self::V8_5,
-            "8.6" | "8.7" | "8.8" | "8.9" => Self::V8_6,
+            // Armv8.7-A adds WFxT and XS, none of which is implemented here.
+            "8.6" | "8.7" => Self::V8_6,
+            // Armv8.8-A adds non-maskable interrupts (and HBC and MOPS, not implemented).
+            "8.8" | "8.9" => Self::V8_6.union(Self::NMI),
             // Armv9.0-A is Armv8.5-A plus SVE2; each later Armv9 release adds its Armv8 twin.
             "9" | "9.0" => Self::V8_5.union(Self::SVE2),
-            "9.1" | "9.2" | "9.3" => Self::V8_6.union(Self::SVE2),
+            "9.1" | "9.2" => Self::V8_6.union(Self::SVE2),
+            "9.3" => Self::V8_6.union(Self::SVE2).union(Self::NMI),
             // Armv9.4-A adds SVE2.1.
-            "9.4" => Self::V8_6.union(Self::SVE2P1),
+            "9.4" => Self::V8_6.union(Self::SVE2P1).union(Self::NMI),
             // Armv9.5-A adds lookup tables, Armv9.7-A SVE2.3.
-            "9.5" | "9.6" => Self::V8_6.union(Self::SVE2P1).union(Self::LUT),
-            "9.7" => Self::V8_6.union(Self::SVE2P3).union(Self::LUT),
+            "9.5" | "9.6" => Self::V8_6
+                .union(Self::SVE2P1)
+                .union(Self::NMI)
+                .union(Self::LUT),
+            "9.7" => Self::V8_6
+                .union(Self::SVE2P3)
+                .union(Self::NMI)
+                .union(Self::LUT),
             _ => return Err(format!("unsupported architecture `{name}`")),
         };
         // The Armv8.3 baseline does not include FP16 (`fullfp16` is Armv8.2 optional).

@@ -572,3 +572,105 @@ fn arch_directive_armv9() {
         }
     }
 }
+
+/// `cpy`/`dup`/`mov` immediates wrap at the element size: the (shifted) value, read as a signed
+/// 64-bit number, must lie within +-2^bits and is then taken modulo the element size.
+#[test]
+fn wrapped_immediates() {
+    let mut source = String::new();
+    for e in ["b", "h", "s", "d"] {
+        for v in [
+            0i64,
+            -65536,
+            -65535,
+            -65281,
+            -65280,
+            -33024,
+            -32769,
+            -32768,
+            -257,
+            -256,
+            -255,
+            -129,
+            -128,
+            127,
+            128,
+            255,
+            256,
+            257,
+            32512,
+            32513,
+            32767,
+            32768,
+            65280,
+            65535,
+            65536,
+            65537,
+            -4294967296,
+            -4294967295,
+            4294967295,
+            4294967296,
+        ] {
+            for f in [
+                "cpy z0.E, p0/m, #V",
+                "cpy z0.E, p0/z, #V",
+                "dup z0.E, #V",
+                "mov z0.E, #V",
+                "mov z0.E, p0/m, #V",
+                "and z0.E, z0.E, #V",
+            ] {
+                source.push_str(&f.replace('E', e).replace('V', &v.to_string()));
+                source.push('\n');
+            }
+        }
+        for sh in [0, 8] {
+            for v in [-255, -129, -128, -1, 0, 1, 127, 255, 256] {
+                for f in [
+                    "cpy z0.E, p0/m, #V, lsl #S",
+                    "dup z0.E, #V, lsl #S",
+                    "mov z0.E, #V, lsl #S",
+                ] {
+                    source.push_str(
+                        &f.replace('E', e)
+                            .replace('V', &v.to_string())
+                            .replace('S', &sh.to_string()),
+                    );
+                    source.push('\n');
+                }
+            }
+        }
+    }
+    agree(&source, ALL);
+}
+
+/// `.arch armv8.8-a` and later imply NMI; `armv8.4-a` and later DIT.
+#[test]
+fn arch_implied_features() {
+    let lines = ["msr allint, #1", "mrs x0, allint", "msr dit, #1"];
+    for arch in [
+        "armv8.3-a",
+        "armv8.4-a",
+        "armv8.7-a",
+        "armv8.8-a",
+        "armv8.9-a",
+        "armv9-a",
+        "armv9.2-a",
+        "armv9.3-a",
+        "armv9.4-a",
+        "armv9.7-a",
+    ] {
+        let source: String = lines
+            .iter()
+            .map(|l| format!(".arch {arch}\n{l}\n"))
+            .collect();
+        let rejected = llc_rejected(&source, "+neon");
+        for (i, line) in lines.iter().enumerate() {
+            let theirs = rejected.contains(&(2 * i + 2));
+            let ours = assemble(&format!(".arch {arch}\n{line}"), &config("neon")).is_err();
+            assert_eq!(
+                theirs, ours,
+                "`.arch {arch}` then `{line}`: LLVM rejects: {theirs}"
+            );
+        }
+    }
+}

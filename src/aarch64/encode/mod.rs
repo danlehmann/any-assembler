@@ -24,6 +24,8 @@ pub struct Val {
     pub reloc: Option<String>,
     /// The value is an address: it moves with the load address (no relocation specifier).
     pub addr: bool,
+    /// The value is not absolute at parse time (a difference of labels or of an address).
+    pub sym: bool,
 }
 
 /// Encoding context for one instruction.
@@ -31,8 +33,11 @@ pub struct Ctx<'a> {
     /// Address of the instruction.
     pub pc: u64,
     pub feats: Features,
-    /// Evaluates an absolute value; an address (a label) is an error.
+    /// Evaluates an absolute value; an address or a label difference is an error.
     pub ev: &'a dyn Fn(&Expr) -> Result<Val, String>,
+    /// Evaluates a value that may be a label difference (`add`, `mov` and scaled address
+    /// offsets, which LLVM resolves after layout) but not an address.
+    pub ev_sym: &'a dyn Fn(&Expr) -> Result<Val, String>,
     /// Evaluates a value that may be an address (branch, `adr`, and literal targets).
     pub ev_pc: &'a dyn Fn(&Expr) -> Result<Val, String>,
 }
@@ -201,6 +206,27 @@ impl Args<'_> {
     pub fn val_pc(&self, i: usize) -> Result<Val, String> {
         let e = self.expr(i)?;
         (self.cx.ev_pc)(e)
+    }
+
+    /// Like `val`, but the value may be a difference of labels.
+    pub fn val_sym(&self, i: usize) -> Result<Val, String> {
+        let e = self.expr(i)?;
+        (self.cx.ev_sym)(e)
+    }
+
+    /// Like `imm_in`, but the value may be a difference of labels.
+    pub fn imm_sym_in(&self, i: usize, lo: i128, hi: i128) -> Result<i128, String> {
+        let v = self.val_sym(i)?;
+        if v.reloc.is_some() {
+            return Err(format!(
+                "operand {}: relocation specifier not allowed here",
+                i + 1
+            ));
+        }
+        if v.v < lo || v.v > hi {
+            return Err(range_err(lo, hi));
+        }
+        Ok(v.v)
     }
 
     pub fn val(&self, i: usize) -> Result<Val, String> {

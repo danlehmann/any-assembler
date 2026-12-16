@@ -1233,3 +1233,54 @@ fn degenerate_register_ranges() {
         None,
     );
 }
+
+/// Symbols defined as `.` or as label differences are addresses, not absolute values.
+#[test]
+fn symbols_defined_from_dot() {
+    let good = [
+        "msg: .ascii \"hello\"\n.equ len, . - msg\n.p2align 2\nmov x0, #len\n",
+        "start: nop\nhere = .\nadd x0, x0, #(here - start)\n",
+        "start: nop\n.equ e, .\n.equ sz, e - start\nmov x0, #sz\n",
+        "msg: .ascii \"hello world!\"\n.set n, (. - msg) / 4\nmov x1, #n\n",
+        "start: nop\n.equ here, .\nmov x0, #(start - here)\n",
+    ];
+    for src in good {
+        check_at(src, None, 0x1000, &[]);
+        check_at(src, None, 0, &[]);
+    }
+    let bad = "s: nop\n.equ h, .\nmov x0, #h\n";
+    assert!(assemble(bad, &config(None, 0)).is_err());
+    assert!(!llc_rejected_lines(bad, None).is_empty());
+}
+
+/// Label differences are only known after layout: LLVM takes them where a fixup can carry them
+/// (`add`, scaled offsets, `mov` of a small value) and rejects them as shift amounts, bit
+/// positions, logical immediates and the like.
+#[test]
+fn label_differences_need_a_fixup() {
+    let header = "s0: nop\nl0: nop\n";
+    let bad = "lsl x1, x1, #(l0 - s0)\nlsr x1, x1, #(l0 - s0)\nasr x1, x1, #(l0 - s0)\n\
+               ror x1, x1, #(l0 - s0)\nubfx x1, x1, #(l0 - s0), #1\nsbfiz x1, x1, #1, #(l0 - s0)\n\
+               and x0, x0, #(l0 - s0 + 3)\ntst x0, #(l0 - s0 + 3)\ntbz x0, #(l0 - s0), s0\n\
+               movi v0.4s, #(l0 - s0)\nsvc #(l0 - s0)\nldur x0, [x0, #(l0 - s0)]\n\
+               add x0, x0, #(l0 - s0 + 4092)\nmov x0, #(l0 - s0 + 65532)\nsub x0, x0, #(l0 - s0 - 8)\n\
+               movz x0, #(l0 - s0)\nldp x0, x1, [x0, #(l0 - s0)]\nfcvtzs x0, d0, #(l0 - s0)\n";
+    let rejected = llc_rejected_lines(&format!("{header}{bad}"), None);
+    assert_eq!(rejected.len(), bad.lines().count(), "{rejected:?}");
+    for line in bad.lines() {
+        assert!(
+            assemble(&format!("{header}{line}"), &config(None, 0)).is_err(),
+            "`{line}` must be rejected"
+        );
+    }
+    check_at(
+        &format!(
+            "{header}add x0, x0, #(l0 - s0)\nmov x1, #(l0 - s0 + 8)\nmov x1, #(l0 - s0 - 5)\n\
+             ldr x0, [x0, #(l0 - s0 + 4)]\nstrb w0, [x0, #(l0 - s0)]\ncmp x0, #(l0 - s0)\n\
+             sub x0, x0, #(l0 - s0), lsl #12\n"
+        ),
+        None,
+        0x1000,
+        &[],
+    );
+}

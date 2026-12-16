@@ -12,6 +12,8 @@ pub enum Expr {
     /// `.`: the address of the current statement.
     Dot,
     Symbol(String),
+    /// A `.` captured by a symbol definition: an address that moves with the load address.
+    Addr(u64),
     Local(u32, bool),
     Unary(char, Box<Expr>),
     Binary(Bin, Box<Expr>, Box<Expr>),
@@ -47,7 +49,7 @@ impl Expr {
     pub fn is_constant(&self) -> bool {
         match self {
             Expr::Const(_) | Expr::Lit(..) => true,
-            Expr::Dot | Expr::Symbol(_) | Expr::Local(..) => false,
+            Expr::Dot | Expr::Symbol(_) | Expr::Addr(_) | Expr::Local(..) => false,
             Expr::Unary(_, e) | Expr::Reloc(_, e) => e.is_constant(),
             Expr::Binary(_, a, b) => a.is_constant() && b.is_constant(),
         }

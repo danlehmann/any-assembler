@@ -579,6 +579,7 @@ fn parse_reg(head: &str) -> Option<(String, i128)> {
     None
 }
 
+#[derive(Clone)]
 struct Built {
     shape: String,
     vals: Vec<V>,
@@ -1043,6 +1044,24 @@ fn field_range(bias: i128, bits: &[(u8, i64)]) -> (i128, i128) {
     (lo, hi)
 }
 
+/// LLVM's reading of a `cpy`/`dup` immediate for `eb`-bit elements: the value as a signed 64-bit
+/// number (it wraps), required to be within +-2^eb, then sign-extended from `eb` bits.
+fn wrap_element(n: i128, eb: u32) -> Option<i128> {
+    let x = n as u64 as i64 as i128;
+    if eb == 64 {
+        return Some(x);
+    }
+    if !(-(1i128 << eb) < x && x < (1i128 << eb)) {
+        return None;
+    }
+    let t = x & ((1i128 << eb) - 1);
+    Some(if t >> (eb - 1) != 0 {
+        t - (1i128 << eb)
+    } else {
+        t
+    })
+}
+
 fn elem_bits(shape: &str) -> u32 {
     for (suf, b) in [(".b", 8), (".h", 16), (".s", 32), (".d", 64)] {
         if shape.contains(suf) {
@@ -1095,13 +1114,16 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
                         return Err("invalid register operand".into());
                     }
                 }
-                let mut found = solve(*bias, bits, n);
-                if found.is_none() && n < 0 && field.neg_ok {
-                    let eb = elem_bits(shape);
-                    if eb < 64 && n > -(1i128 << eb) {
-                        found = solve(*bias, bits, n + (1i128 << eb));
-                    }
-                }
+                let found = if field.neg_ok {
+                    // `cpy`/`dup`: the (shifted) value wraps at 64 bits, must lie within the
+                    // element's unsigned/signed range and is taken as an element-sized value.
+                    wrap_element(n, elem_bits(shape)).and_then(|w| {
+                        solve(*bias, bits, w)
+                            .or_else(|| solve(*bias, bits, w + (1i128 << elem_bits(shape))))
+                    })
+                } else {
+                    solve(*bias, bits, n)
+                };
                 let Some(b) = found else {
                     let (lo, hi) = field_range(*bias, bits);
                     return Err(match kind.as_str() {
@@ -1127,16 +1149,14 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
                     floats.iter().find(|(k, _)| *k == v.f).map(|x| x.1)
                 } else {
                     let eb = elem_bits(shape);
-                    let direct = ints.iter().find(|(k, _)| *k == v.n).map(|x| x.1);
-                    direct.or_else(|| {
-                        // Negative values are the element-sized two's complement.
-                        let wrapped = if field.neg_ok && v.n < 0 && v.n >= -(1i128 << (eb - 1)) {
-                            v.n + (1i128 << eb)
-                        } else {
-                            return None;
-                        };
-                        ints.iter().find(|(k, _)| *k == wrapped).map(|x| x.1)
-                    })
+                    let find = |x: i128| ints.iter().find(|(k, _)| *k == x).map(|x| x.1);
+                    if field.neg_ok {
+                        // `cpy`/`dup` immediates wrap as element-sized values.
+                        wrap_element(v.n, eb)
+                            .and_then(|w| find(w).or_else(|| find(w + (1i128 << eb))))
+                    } else {
+                        find(v.n)
+                    }
                 };
                 match found {
                     Some(b) => word |= b,
@@ -1154,8 +1174,13 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
                 let mask = if eb == 64 { u64::MAX } else { (1u64 << eb) - 1 };
                 let v = v.n;
                 // The value must fit the element (or be a sign-extended negative of it).
-                let fits =
-                    (0..=(mask as i128)).contains(&v) || (v < 0 && v >= -((mask >> 1) as i128) - 1);
+                let fits = (0..=(mask as i128)).contains(&v)
+                    || (v < 0
+                        && v >= if eb == 64 {
+                            -(1i128 << 63)
+                        } else {
+                            -(mask as i128)
+                        });
                 if !fits {
                     return Err("immediate out of range for the element size".into());
                 }
@@ -1428,20 +1453,22 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
             "mov" => Some(if stem.contains('/') { "cpy" } else { "dup" }),
             m => Some(m),
         };
-        if (sh == 0 || sh == 8)
+        // Byte elements take no shift at all; the shifted value wraps at 64 bits.
+        if (sh == 0 || (sh == 8 && !stem.starts_with("<z>.b")))
             && let Some(target) = target
             && let Some(last) = vals.last_mut()
+            && (-(1i128 << 63)..(1i128 << 64)).contains(&last.n)
         {
-            last.n <<= sh;
+            last.n = i128::from((last.n << sh) as u64 as i64);
+            let mut later = Vec::new();
             if sh == 0 && mnem == "mov" {
                 // `mov z0.d, #0xff00, lsl #0` may still be the bitmask form.
-                out.push((
-                    m0.clone(),
-                    Built {
-                        shape: stem.to_string(),
-                        vals: vals.clone(),
-                    },
-                ));
+                let plain = Built {
+                    shape: stem.to_string(),
+                    vals: vals.clone(),
+                };
+                later.push((m0.clone(), plain.clone()));
+                later.extend(variants(mnem, &plain));
             }
             out.push((
                 target.to_string(),
@@ -1450,6 +1477,7 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
                     vals,
                 },
             ));
+            out.extend(later);
         }
     }
     // `zero {za0.h}`: the tiles of a narrower element size are tiles of `.d`.
@@ -1691,7 +1719,7 @@ fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
                 let mut vals = built.vals.clone();
                 if let Some(imm) = vals.last_mut() {
                     let ok = (0..=(mask as i128)).contains(&imm.n)
-                        || (imm.n < 0 && imm.n >= -((mask >> 1) as i128) - 1);
+                        || (imm.n < 0 && imm.n >= -(mask as i128));
                     if ok {
                         let mut x = (imm.n as u64) & mask;
                         let mut s = eb;

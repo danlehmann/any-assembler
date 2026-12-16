@@ -46,7 +46,11 @@
 //! value depends on a label's address (`add x0, x0, #lab`, `mov x0, #lab`,
 //! `tbz x0, #lab, .`, `ldr x0, [x0, #lab]`, `add z0.s, z0.s, #lab`) is an
 //! error, since it would need a relocation and the result would depend on the
-//! base address; differences of labels (`#(lab - start)`), `.equ` constants,
+//! base address.  Differences of labels (`#(lab - start)`, also through a symbol
+//! defined as `.`) are known only after layout, so, as in LLVM, only `add`/`sub`
+//! immediates, scaled load/store offsets and `mov` of a small value take them
+//! (shift amounts, bit positions, logical immediates, ... do not).  `.equ`
+//! constants,
 //! `ldr x0, =lab`, `adr`/`adrp`, branches, `:lo12:`/`:abs_g*:` operands and data
 //! directives are unaffected.  Known differences from LLVM:
 //! undefined (external) symbols are an error rather than a relocation;

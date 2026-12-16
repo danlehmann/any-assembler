@@ -190,7 +190,12 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
             }
             _ => return Err("expected 'lsl' with immediate #0 or #12".into()),
         };
-        let val = a.val(op2)?;
+        let val = a.val_sym(op2)?;
+        if val.sym && (val.v < 0 || (!explicit && val.v > 0xfff)) {
+            return Err(
+                "expected an absolute expression (a difference of labels must fit 12 bits)".into(),
+            );
+        }
         let mut imm = val.v;
         if let Some(r) = &val.reloc {
             if r != "lo12" || explicit || sub != 0 || s {
@@ -479,9 +484,14 @@ fn mov(a: &Args) -> R {
     }
     if matches!(a.ops.get(1), Some(Operand::Expr(_))) {
         let d = a.gpr(0)?;
-        let val = a.val(1)?;
+        let val = a.val_sym(1)?;
         if val.reloc.is_some() {
             return Err("relocation specifiers are not allowed in `mov`".into());
+        }
+        if val.sym && (d.sp || !(-0xffff..=0xffff).contains(&val.v)) {
+            return Err(
+                "expected an absolute expression (a label difference must fit 16 bits)".into(),
+            );
         }
         return mov_imm(d, val.v);
     }

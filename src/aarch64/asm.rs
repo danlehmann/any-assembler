@@ -195,26 +195,29 @@ fn const_eval(e: &Expr) -> Option<i128> {
         return None;
     }
     let none = |_: &str| None;
-    eval_with(e, 0, &none, &|_, _| None, 0).ok()
+    eval_with(e, 0, &none, &|_, _| None, &|_| None, 0).ok()
 }
 
 type SymLookup<'a> = &'a dyn Fn(&str) -> Option<Result<i128, String>>;
 type LocalLookup<'a> = &'a dyn Fn(u32, bool) -> Option<i128>;
+type AddrLookup<'a> = &'a dyn Fn(u64) -> Option<i128>;
 
 fn eval_with(
     e: &Expr,
     dot: u64,
     sym: SymLookup,
     local: LocalLookup,
+    addr: AddrLookup,
     depth: u32,
 ) -> Result<i128, String> {
     if depth > 2500 {
         return Err("expression nesting too deep".into());
     }
-    let ev = |x: &Expr| eval_with(x, dot, sym, local, depth + 1);
+    let ev = |x: &Expr| eval_with(x, dot, sym, local, addr, depth + 1);
     Ok(match e {
         Expr::Const(v) | Expr::Lit(v, _) => *v,
         Expr::Dot => dot as i128,
+        Expr::Addr(a) => addr(*a).ok_or("an address is not an absolute value here")?,
         Expr::Symbol(s) => match sym(s) {
             Some(r) => r?,
             None => return Err(format!("undefined symbol `{s}`")),
@@ -312,7 +315,7 @@ fn mentions(e: &Expr, name: &str) -> bool {
 
 fn bind_dot(e: &Expr, addr: u64) -> Expr {
     match e {
-        Expr::Dot => Expr::Const(addr as i128),
+        Expr::Dot => Expr::Addr(addr),
         Expr::Unary(c, x) => Expr::Unary(*c, Box::new(bind_dot(x, addr))),
         Expr::Reloc(n, x) => Expr::Reloc(n.clone(), Box::new(bind_dot(x, addr))),
         Expr::Binary(o, a, b) => {
@@ -487,6 +490,9 @@ impl Asm<'_> {
             })
         };
         let local = |n: u32, fwd: bool| -> Option<i128> {
+            if self.hide_labels.get() {
+                return None;
+            }
             let list = self.locals.get(&n)?;
             let hit = if fwd {
                 list.iter().find(|(i, _)| *i > idx)
@@ -496,7 +502,10 @@ impl Asm<'_> {
             hit.map(|(_, a)| *a as i128 + self.shift.get() as i128)
         };
         // Values are 64-bit and wrap, as in LLVM.
-        eval_with(e, dot, &sym, &local, depth).map(|v| v as i64 as i128)
+        let addr = |a: u64| -> Option<i128> {
+            (!self.hide_labels.get()).then(|| a as i128 + self.shift.get() as i128)
+        };
+        eval_with(e, dot, &sym, &local, &addr, depth).map(|v| v as i64 as i128)
     }
 
     /// The value of `e` if it is an absolute constant at statement `idx`:
@@ -504,7 +513,7 @@ impl Asm<'_> {
     fn abs_value(&self, e: &Expr, idx: usize) -> Option<i128> {
         fn relocatable(e: &Expr) -> bool {
             match e {
-                Expr::Dot | Expr::Local(..) | Expr::Reloc(..) => true,
+                Expr::Dot | Expr::Addr(_) | Expr::Local(..) | Expr::Reloc(..) => true,
                 Expr::Unary(_, x) => relocatable(x),
                 Expr::Binary(_, a, b) => relocatable(a) || relocatable(b),
                 _ => false,
@@ -532,6 +541,7 @@ impl Asm<'_> {
                 v,
                 reloc: Some(name.clone()),
                 addr: false,
+                sym: false,
             });
         }
         let v = self.eval_expr(e, idx, dot)?;
@@ -545,10 +555,12 @@ impl Asm<'_> {
                 .is_ok_and(|w| w != v);
             self.shift.set(0);
         }
+        let sym = !e.is_constant() && self.abs_value(e, idx).is_none();
         Ok(Val {
             v,
             reloc: None,
             addr,
+            sym,
         })
     }
 
@@ -1150,7 +1162,7 @@ impl Asm<'_> {
             insn = &synthetic;
         }
         let ev_pc = |e: &Expr| self.eval_val(e, idx, pc);
-        let ev = |e: &Expr| {
+        let ev_sym = |e: &Expr| {
             let v = ev_pc(e)?;
             if v.addr {
                 return Err(
@@ -1161,10 +1173,22 @@ impl Asm<'_> {
             }
             Ok(v)
         };
+        let ev = |e: &Expr| {
+            let v = ev_sym(e)?;
+            if v.sym {
+                return Err(
+                    "expected an absolute expression (a difference of labels is not \
+                            known when the operand is parsed)"
+                        .into(),
+                );
+            }
+            Ok(v)
+        };
         let ctx = encode::Ctx {
             pc,
             feats,
             ev: &ev,
+            ev_sym: &ev_sym,
             ev_pc: &ev_pc,
         };
         encode::encode(insn, &ctx).map_err(|m| err(s, format!("{}: {m}", insn.mnemonic)))
