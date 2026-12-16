@@ -689,6 +689,9 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             if f.ops.len() != opnds.len() {
                 continue;
             }
+            if f.att_only && instr.intel {
+                continue;
+            }
             match &f.evex {
                 None if needs_evex || (f.vexp && !force_vex) => continue,
                 Some(_) if force_vex => continue,

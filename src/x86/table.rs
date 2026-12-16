@@ -22,7 +22,7 @@
 //! `n=N` (disp8*N scale), `b=N` (broadcast element bytes) with `bn=N` (the one `{1toN}` count
 //! a suffixed AT&T alias accepts), `k` `z` (masking, zeroing), `er` `sae` with `rcp=N` (position
 //! of the `{rn-sae}` pseudo operand), `kreq` (mask required: gathers), `kpair` (vp2intersect),
-//! `vexp` (VEX form that is only selected under `{vex}`) and `noamb`.
+//! `vexp` (VEX form that is only selected under `{vex}`) `attonly` (AT&T syntax only) and `noamb`.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -195,6 +195,8 @@ pub struct Form {
     pub evex: Option<Evex>,
     /// A VEX form that duplicates an EVEX one and is only chosen with the `{vex}` prefix.
     pub vexp: bool,
+    /// Only spelled in AT&T syntax (LLVM alias mnemonics such as `vcvtpd2psx`).
+    pub att_only: bool,
     pub feat: X86Features,
     /// Operands 1 and 2 may be exchanged to reach a 2-byte VEX prefix.
     pub comm: bool,
@@ -355,6 +357,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
         vex: None,
         evex: None,
         vexp: false,
+        att_only: false,
         feat: X86Features::NONE,
         comm: false,
         commcmp: false,
@@ -418,6 +421,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
             "kreq" => ev.maskreq = true,
             "kpair" => ev.kpair = true,
             "vexp" => form.vexp = true,
+            "attonly" => form.att_only = true,
             "k" => ev.mask = true,
             "z" => ev.zero = true,
             "er" => ev.er = true,

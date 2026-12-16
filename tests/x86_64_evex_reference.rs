@@ -780,6 +780,45 @@ fn vsib_size_keywords_and_ambiguity_in_intel_syntax() {
     check_lines(&ok, true);
 }
 
+/// LLVM maps these spellings in AT&T syntax only.
+#[test]
+fn att_only_aliases_are_rejected_in_intel_syntax() {
+    let intel = ".intel_syntax noprefix\n";
+    for src in [
+        "vpand zmm3, zmm2, zmmword ptr [rax]",
+        "vpand xmm17, xmm2, xmmword ptr [rax]",
+        "vpand ymm3 {k1}, ymm2, [rax]",
+        "vpor ymm3, ymm18, ymmword ptr [rax]",
+        "vpandn xmm3, xmm2, [rax]{1to2}",
+        "vpxor zmm3, zmm2, zmmword ptr [rax]",
+        "vcvtss2usil eax, xmm1",
+        "vcvtsd2usiq rax, qword ptr [rax]",
+        "vcvttsh2usil eax, xmm1",
+        "vcvtdq2phx xmm1, xmmword ptr [rax]",
+        "vcvtsi2ssl xmm1, xmm17, dword ptr [rax]",
+    ] {
+        rejected(&format!("{intel}{src}\n"), "invalid");
+    }
+    // The AT&T spellings and the Intel ones that LLVM does accept.
+    check_lines(
+        &[
+            "vpand (%rax),%zmm2,%zmm3".to_string(),
+            "vcvtss2usil %xmm1,%eax".to_string(),
+            "vpclmullqlqdq %zmm1,%zmm2,%zmm3".to_string(),
+        ],
+        false,
+    );
+    check_lines(
+        &[
+            "vpclmullqlqdq zmm3, zmm2, zmm1".to_string(),
+            "vcvtneps2bf16x xmm1, xmmword ptr [rax]".to_string(),
+            "vcvtneps2bf16y xmm1, ymmword ptr [rax]".to_string(),
+            "vpandq zmm3, zmm2, zmmword ptr [rax]".to_string(),
+        ],
+        true,
+    );
+}
+
 #[test]
 fn avx10_2_forms_are_clear_errors() {
     unsupported("vmovd %xmm1,%xmm2\n", "AVX10.2");

@@ -44,7 +44,8 @@ def extra_lines(out):
         if name in ("vpandq", "vpandnq", "vporq", "vpxorq"):
             # LLVM maps vpand/vpandn/vpor/vpxor with a memory operand to the *q forms
             mem = rest.replace("WX:128", "M128").replace("WY:256", "M256").replace("WZ:512", "M512")
-            extra.append(name[:-1] + " " + mem)
+            head, feat = mem.rsplit(" @", 1)
+            extra.append(name[:-1] + " " + head + " attonly @" + feat)
         if name == "vmovq" and (rest.startswith("VX,Rq") or rest.startswith("Rq,VX")):
             extra.append("vmovd " + rest)
         if name == "vpextrb" and rest.startswith("Rd,"):
@@ -54,7 +55,7 @@ def extra_lines(out):
     return out + extra
 
 
-def line(f, mnem, ops, feats, imm=None, bn=None, noamb=False):
+def line(f, mnem, ops, feats, imm=None, bn=None, noamb=False, attonly=False):
     t = [mnem + " " + ",".join(ops) if ops else mnem, ":", "ev%d" % f["ll"]]
     if f["w"]:
         t.append("evw1")
@@ -83,6 +84,8 @@ def line(f, mnem, ops, feats, imm=None, bn=None, noamb=False):
         t.append("sae")
     if f["er"] or f["sae"]:
         t.append("rcp=%d" % f["rcp"])
+    if attonly:
+        t.append("attonly")  # LLVM maps this spelling in AT&T syntax only
     if noamb:
         t.append("dflt32")  # unsized memory is `l` in AT&T but ambiguous in Intel syntax
     t.append("@" + "+".join(feats))
@@ -130,7 +133,7 @@ def main():
             f["mnem"].startswith(("vcvtsi2", "vcvtusi2")) and f["ops"][-1].startswith("E"))))
         if f["mnem"] in USI:
             out.append(line(f, f["mnem"] + ("l" if f["ops"][0] == "Gd" else "q"), f["ops"],
-                            feats))
+                            feats, attonly=True))
         for name, imm in aliases(f):
             out.append(line(f, name, f["ops"][:-1], feats, imm))
         # AT&T spellings with an operand-size suffix take memory only
@@ -156,7 +159,8 @@ def main():
                 if len(acc) != 1:
                     raise SystemExit("ambiguous broadcast counts for %s: %s" % (att, acc))
                 bn = next(iter(acc))
-        out[pos] = line(g, att, ops, feats, None, bn)
+        out[pos] = line(g, att, ops, feats, None, bn,
+                        attonly=not att.startswith("vcvtneps2bf16"))
     out = extra_lines(out)
     with open(sys.argv[2], "w") as fh:
         fh.write("//! EVEX (AVX-512) instruction table.\n//!\n")
