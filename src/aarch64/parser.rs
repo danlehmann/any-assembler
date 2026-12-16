@@ -226,6 +226,10 @@ pub enum Operand {
 pub struct Insn {
     pub mnemonic: String,
     pub ops: Vec<Operand>,
+    /// The operand tokens, kept for mnemonics that also have SVE/SME forms.
+    pub raw: Option<Vec<Token>>,
+    /// Why the operands did not parse in the classic syntax (only set with `raw`).
+    pub bad_ops: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -774,20 +778,34 @@ fn parse_statement(toks: &[Token], line: usize, out: &mut Vec<Stmt>) -> Result<(
     }
     let mut cur = Cursor::new(&rest[1..], line);
     let mut ops = Vec::new();
+    let mnemonic = name.to_ascii_lowercase();
+    let sve = crate::aarch64::encode::sve::mnemonic_known(&mnemonic);
+    let mut bad_ops = None;
     if !cur.at_end() {
-        loop {
-            ops.push(cur.parse_operand()?);
-            if cur.eat(',') {
-                continue;
+        let parsed: Result<(), AsmError> = (|| {
+            loop {
+                ops.push(cur.parse_operand()?);
+                if cur.eat(',') {
+                    continue;
+                }
+                break;
             }
-            break;
+            cur.expect_end()
+        })();
+        if let Err(e) = parsed {
+            if !sve {
+                return Err(e);
+            }
+            ops.clear();
+            bad_ops = Some(e.message);
         }
-        cur.expect_end()?;
     }
     out.push(Stmt {
         kind: Kind::Insn(Insn {
-            mnemonic: name.to_ascii_lowercase(),
+            mnemonic,
             ops,
+            raw: sve.then(|| rest[1..].to_vec()),
+            bad_ops,
         }),
         line,
         col: first.col,

@@ -11,6 +11,7 @@ mod ldst;
 mod mte;
 mod simd;
 mod simd2;
+pub mod sve;
 mod system;
 
 use super::features::Features;
@@ -46,6 +47,14 @@ pub fn encode(insn: &Insn, cx: &Ctx) -> R {
         ops: &insn.ops,
         cx,
     };
+    if let Some(raw) = &insn.raw
+        && let Some(r) = sve::encode(&insn.mnemonic, raw, cx)
+    {
+        return r;
+    }
+    if let Some(e) = &insn.bad_ops {
+        return Err(e.clone());
+    }
     for op in a.ops {
         if let Operand::Sve(r) = op {
             return Err(format!("SVE/SME register `{r}` is not supported"));

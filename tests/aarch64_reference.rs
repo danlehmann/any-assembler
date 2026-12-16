@@ -447,7 +447,7 @@ fn errors() {
     check_error("tbz x0, #3, .+0x10000", None, "out of range");
     check_error("adr x0, .+0x200000", None, "out of range");
     check_error("b undefined_symbol", None, "undefined symbol");
-    check_error("ptrue p0.b", None, "SVE");
+    check_error("ptrue p0.b", None, "requires: sve or sme");
     check_error("ldadd w0, w1, [x2]", None, "requires: lse");
     check_error("crc32b w0, w1, w2", None, "requires: crc");
     check_error("fadd h0, h1, h2", None, "requires: fullfp16");
@@ -459,7 +459,7 @@ fn errors() {
     check_error("x: nop\nx: nop", None, "already defined");
     check_error(".rept 2\nnop", None, ".endr");
     check_error("sym = 4\nmovz x0, #:got:sym", None, "relocation");
-    assert!(AArch64Target::with_extensions("sve").is_err());
+    assert!(AArch64Target::with_extensions("sve").is_ok());
     assert!(AArch64Target::with_extensions("nonsense").is_err());
     assert!(AArch64Target::from_cli("arm", None, None, None).is_err());
 }
@@ -492,7 +492,8 @@ fn from_cli_and_features() {
     assert!(AArch64Target::from_cli("riscv64", None, None, None).is_err());
     assert!(AArch64Target::from_cli("aarch64", None, Some("nonexistent"), None).is_err());
     assert!(AArch64Target::from_cli("aarch64", None, None, Some("bogus")).is_err());
-    assert!(AArch64Target::from_cli("aarch64", None, None, Some("sve2")).is_err());
+    let t = AArch64Target::from_cli("aarch64", None, None, Some("sve2")).unwrap();
+    assert!(t.features.contains(AArch64Features::SVE));
     assert!(AArch64Target::from_cli("aarch64", Some("armv7-a"), None, None).is_err());
 }
 

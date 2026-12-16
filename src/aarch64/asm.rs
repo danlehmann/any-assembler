@@ -1106,6 +1106,8 @@ impl Asm<'_> {
                 synthetic = Insn {
                     mnemonic: "movz".into(),
                     ops,
+                    raw: None,
+                    bad_ops: None,
                 };
             } else {
                 let (sec, off) = self.lit_off[&idx];
@@ -1116,6 +1118,8 @@ impl Asm<'_> {
                         Operand::Gpr(*rt),
                         Operand::Expr(Expr::Const(addr.wrapping_sub(pc) as i64 as i128)),
                     ],
+                    raw: None,
+                    bad_ops: None,
                 };
             }
             insn = &synthetic;

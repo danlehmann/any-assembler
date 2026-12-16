@@ -4,7 +4,7 @@
 ///
 /// The names match LLVM's `-mattr` feature names (`lse`, `crc`, `fullfp16`, ...).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Features(u64);
+pub struct Features(u128);
 
 macro_rules! features {
     ($(($konst:ident, $bit:expr, $name:expr)),* $(,)?) => {
@@ -58,6 +58,50 @@ features! {
     (EL3, 39, "el3"),
     (EL2VMSA, 40, "el2vmsa"),
     (TRACE, 41, "tracev8.4"),
+    (SVE, 42, "sve"),
+    (SVE2, 43, "sve2"),
+    (SVE2P1, 44, "sve2p1"),
+    (SVE2P2, 45, "sve2p2"),
+    (SVE2P3, 46, "sve2p3"),
+    (SVE_AES, 47, "sve-aes"),
+    (SVE_AES2, 48, "sve-aes2"),
+    (SVE_SHA3, 49, "sve-sha3"),
+    (SVE_SM4, 50, "sve-sm4"),
+    (SVE_BITPERM, 51, "sve-bitperm"),
+    (SVE_B16B16, 52, "sve-b16b16"),
+    (SVE_B16MM, 53, "sve-b16mm"),
+    (SVE_BFSCALE, 54, "sve-bfscale"),
+    (SVE_F16F32MM, 55, "sve-f16f32mm"),
+    (SME, 56, "sme"),
+    (SME2, 57, "sme2"),
+    (SME2P1, 58, "sme2p1"),
+    (SME2P2, 59, "sme2p2"),
+    (SME2P3, 60, "sme2p3"),
+    (SME_F64F64, 61, "sme-f64f64"),
+    (SME_I16I64, 62, "sme-i16i64"),
+    (SME_F16F16, 63, "sme-f16f16"),
+    (SME_B16B16, 64, "sme-b16b16"),
+    (SME_F8F16, 65, "sme-f8f16"),
+    (SME_F8F32, 66, "sme-f8f32"),
+    (SME_FA64, 67, "sme-fa64"),
+    (SME_LUTV2, 68, "sme-lutv2"),
+    (SME_MOP4, 69, "sme-mop4"),
+    (SME_TMOP, 70, "sme-tmop"),
+    (SSVE_AES, 71, "ssve-aes"),
+    (SSVE_BITPERM, 72, "ssve-bitperm"),
+    (SSVE_FEXPA, 73, "ssve-fexpa"),
+    (SSVE_FP8DOT2, 74, "ssve-fp8dot2"),
+    (SSVE_FP8DOT4, 75, "ssve-fp8dot4"),
+    (SSVE_FP8FMA, 76, "ssve-fp8fma"),
+    (FP8, 77, "fp8"),
+    (FP8DOT2, 78, "fp8dot2"),
+    (FP8DOT4, 79, "fp8dot4"),
+    (FP8FMA, 80, "fp8fma"),
+    (LUT, 81, "lut"),
+    (F32MM, 82, "f32mm"),
+    (F64MM, 83, "f64mm"),
+    (F8F16MM, 84, "f8f16mm"),
+    (F8F32MM, 85, "f8f32mm"),
 }
 
 impl Features {
@@ -98,6 +142,17 @@ impl Features {
     /// Features implied by `self` being enabled (`fullfp16` implies `fp-armv8`, ...).
     fn implied(self) -> Features {
         let mut f = self;
+        loop {
+            let g = f.implied_once();
+            if g == f {
+                return f;
+            }
+            f = g;
+        }
+    }
+
+    fn implied_once(self) -> Features {
+        let mut f = self;
         let imply = |f: &mut Features, a: Features, b: Features| {
             if f.contains(a) {
                 *f = f.union(b);
@@ -121,6 +176,41 @@ impl Features {
             imply(&mut f, n, Self::NEON);
         }
         imply(&mut f, Self::NEON, Self::FP);
+        // SVE and SME (probed against LLVM, see tools/aarch64_sve).
+        for (a, b) in [
+            (Self::SVE2, Self::SVE),
+            (Self::SVE2P1, Self::SVE2),
+            (Self::SVE2P2, Self::SVE2P1),
+            (Self::SVE2P3, Self::SVE2P2),
+            (Self::SVE_B16MM, Self::SVE),
+            (Self::SVE_F16F32MM, Self::SVE),
+            (Self::F32MM, Self::SVE),
+            (Self::F64MM, Self::SVE),
+            (Self::SME, Self::BF16),
+            (Self::SME2, Self::SME),
+            (Self::SME2P1, Self::SME2),
+            (Self::SME2P2, Self::SME2P1),
+            (Self::SME2P3, Self::SME2P2),
+            (Self::SME_F64F64, Self::SME),
+            (Self::SME_I16I64, Self::SME),
+            (Self::SME_F16F16, Self::SME2),
+            (Self::SME_B16B16, Self::SME2.union(Self::SVE_B16B16)),
+            (Self::SME_F8F16, Self::SME2.union(Self::FP8)),
+            (Self::SME_F8F32, Self::SME2.union(Self::FP8)),
+            (Self::SME_FA64, Self::SME.union(Self::SVE2)),
+            (Self::SME_LUTV2, Self::SME2),
+            (Self::SME_MOP4, Self::SME2),
+            (Self::SME_TMOP, Self::SME2),
+            (Self::SSVE_AES, Self::SME2.union(Self::SVE_AES)),
+            (Self::SSVE_BITPERM, Self::SME2.union(Self::SVE_BITPERM)),
+            (Self::SSVE_FEXPA, Self::SME2),
+            (Self::SSVE_FP8DOT2, Self::SME2.union(Self::FP8)),
+            (Self::SSVE_FP8DOT4, Self::SME2.union(Self::FP8)),
+            (Self::SSVE_FP8FMA, Self::SME2.union(Self::FP8)),
+        ] {
+            imply(&mut f, a, b);
+        }
+
         imply(&mut f, Self::JSCVT, Self::FP);
         f
     }
@@ -164,12 +254,13 @@ impl Features {
             "rcpc" => Self::RCPC,
             "ssbs" => Self::SSBS,
             "rng" | "rand" => Self::RAND,
-            "sve" | "sve2" | "sme" | "sve2-aes" | "sve2-bitperm" | "sve2-sha3" | "sve2-sm4"
-            | "sme2" | "sve-f64mm" | "sve-i8mm" => {
-                return Err(format!(
-                    "extension `{n}` (SVE/SME) is not supported by this assembler"
-                ));
-            }
+            // LLVM's shorthands.
+            "sve2-aes" => Self::SVE2.union(Self::SVE_AES),
+            "sve2-bitperm" => Self::SVE2.union(Self::SVE_BITPERM),
+            "sve2-sha3" => Self::SVE2.union(Self::SVE_SHA3),
+            "sve2-sm4" => Self::SVE2.union(Self::SVE_SM4),
+            "sve-f64mm" => Self::F64MM,
+            "sve-i8mm" => Self::I8MM,
             _ => {
                 return NAMES
                     .iter()
