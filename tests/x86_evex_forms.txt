@@ -1268,7 +1268,6 @@ vmovd dword ptr [rax], xmm1	m	n=4
 vmovd edx, xmm1	r
 vmovd xmm1, dword ptr [rax]	m	n=4
 vmovd xmm1, edx	r
-vmovd xmm1, xmm2	r
 vmovddup xmm1, qword ptr [rax]	m	n=8	k	z
 vmovddup xmm1, xmm2	r	k	z
 vmovddup ymm1, ymm2	r	k	z
@@ -1401,7 +1400,6 @@ vmovw word ptr [rax], xmm1	m	n=2
 vmovw xmm1, edx	r
 vmovw xmm1, rdx	r
 vmovw xmm1, word ptr [rax]	m	n=2
-vmovw xmm1, xmm2	r
 vmulpd xmm1, xmm3, xmm2	r	k	z
 vmulpd xmm1, xmm3, xmmword ptr [rax]	m	n=16	k	z	b=8	bc=2
 vmulpd ymm1, ymm3, ymm2	r	k	z

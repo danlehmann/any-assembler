@@ -11,7 +11,7 @@ decorations and displacement boundaries and compare the result with llc.
 import json
 import sys
 
-from classify import is_out
+from classify import is_form_out, is_out
 from gen import alias_bcst_counts, clean
 from parse import parse_text
 
@@ -21,7 +21,7 @@ def main():
     items = []
     jobs = []
     for f in forms:
-        if is_out(f["mnem"]):
+        if is_out(f["mnem"]) or is_form_out(f):
             continue
         kinds = {"rm": "rm", "r": "r", "m": "m"}[f["rm"]]
         if len(f["texts"]) != len(kinds):

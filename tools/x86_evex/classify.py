@@ -24,6 +24,12 @@ vpdpwsud vpdpwsuds vpdpwusd vpdpwusds vpdpwuud vpdpwuuds vmpsadbw vsm4key4 vsm4r
 vcvttpd2dqs""".split())
 
 
+def is_form_out(f):
+    """Forms of otherwise in-scope mnemonics that only exist in AVX10.2: the zero-extending
+    register-to-register `vmovd`/`vmovw` (opcode 0F 7E / map5 6E with the F3 prefix)."""
+    return f["mnem"] in ("vmovd", "vmovw") and f["ops"] == ["VX", "UX"]
+
+
 def is_out(m):
     if m.startswith("cmp") and m.endswith("xadd"):
         return True

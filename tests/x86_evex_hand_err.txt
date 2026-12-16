@@ -38,3 +38,13 @@ vpsllq (%rax){1to8},%zmm2,%zmm3
 vfpclassps $1,(%rax),%k1
 vmovmskps %xmm17,%eax
 vpmovmskb %xmm17,%eax
+vcompressps %zmm1, (%rax){%k1}{z}
+vpmovqd %zmm1,(%rax){%k1}{z}
+vextracti64x4 $1,%zmm1,(%rax){%k1}{z}
+vcvtps2ph $1,%zmm1,(%rax){%k1}{z}
+vpand %zmm1,%zmm2,%zmm3
+vpand %xmm17,%xmm2,%xmm3
+{evex} vpxor %xmm1,%xmm2,%xmm3
+{evex} vpor %ymm1,%ymm2,%ymm3
+vpandn %ymm1,%ymm2,%ymm19
+vpor (%rax){1to16},%zmm1,%zmm2

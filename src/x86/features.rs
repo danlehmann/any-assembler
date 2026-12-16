@@ -76,6 +76,7 @@ features! {
     AVX10_1 = 59, "avx10.1";
     AVX_VNNI = 60, "avxvnni";
     AVX_IFMA = 61, "avxifma";
+    AVX_NE_CONVERT = 62, "avxneconvert";
 }
 
 impl X86Features {
@@ -86,7 +87,7 @@ impl X86Features {
         X86Features(Self::X87.0 | Self::MMX.0 | Self::SSE.0 | Self::SSE2.0);
 
     /// Every feature this assembler knows about.
-    pub const ALL: X86Features = X86Features((1 << 62) - 1);
+    pub const ALL: X86Features = X86Features((1 << 63) - 1);
 
     pub const fn bits(self) -> u64 {
         self.0
@@ -158,6 +159,7 @@ impl X86Features {
             (Self::VPCLMULQDQ, Self::AVX),
             (Self::AVX_VNNI, Self::AVX2),
             (Self::AVX_IFMA, Self::AVX2),
+            (Self::AVX_NE_CONVERT, Self::AVX2),
             (Self::AES, Self::SSE2),
             (Self::PCLMUL, Self::SSE2),
             (Self::SHA, Self::SSE2),

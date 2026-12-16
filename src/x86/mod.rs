@@ -56,6 +56,11 @@
 //! * Some Intel operand forms that LLVM accepts are rejected: `fword ptr`
 //!   operands, adjacent brackets (`[rbx][rax*2]`) and bit operators inside
 //!   brackets (`[rax+3&1]`).
+//! * Accepted by LLVM but rejected here with a clear error: the AVX10.2 instructions and the
+//!   AVX10.2-only forms of `vmovd`/`vmovw` (register to register) and `vmpsadbw`, the
+//!   x/y/z-suffixed register conversions (`vcvtpd2psx %xmm1, ...`), `.s` mnemonics,
+//!   `$imm` rounding operands, BMM, VNNI-INT8/INT16, SHA512/SM3/SM4 and XOP.  Of the VEX
+//!   AVX-NE-CONVERT instructions only `{vex} vcvtneps2bf16` is implemented.
 //! * AVX-VNNI and AVX-IFMA instructions (`vpdpbusd`, `vpmadd52luq`, ...) always select
 //!   EVEX unless `{vex}` is written, as LLVM does; the VEX forms need `avxvnni`/`avxifma`.
 //! * `--cpu` gating makes this assembler stricter than `llc`, which does not

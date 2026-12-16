@@ -723,6 +723,69 @@ fn decoration_errors() {
     rejected("vaddps {rn-sae},(%rax),%zmm2,%zmm3\n", "invalid operand");
     rejected("vaddps %zmm1,%zmm2,%zmm3{%k1}{%k2}\n", "duplicate");
     rejected("vmovups %zmm1,(%rax){%k1}{z}\n", "invalid operand");
+    // Zeroing a memory destination is invalid for every store-like form.
+    for src in [
+        "vcompressps %zmm1, (%rax){%k1}{z}",
+        "vpcompressd %zmm1, (%rax){%k1}{z}",
+        "vpmovqd %zmm1,(%rax){%k1}{z}",
+        "vextracti64x4 $1,%zmm1,(%rax){%k1}{z}",
+        "vcvtps2ph $1,%zmm1,(%rax){%k1}{z}",
+    ] {
+        rejected(&format!("{src}\n"), "invalid operand");
+        rejected(
+            &format!("{src}\n").replace("{%k1}{z}", "{%k1}{z}"),
+            "invalid operand",
+        );
+    }
+    rejected(
+        ".intel_syntax noprefix\nvcompressps zmmword ptr [rax]{k1}{z}, zmm1\n",
+        "invalid operand",
+    );
+    // Without a mask `{z}` is ignored, as in LLVM.
+    assert_eq!(
+        mine("vcompressps %zmm1, (%rax){z}\n").unwrap(),
+        mine("vcompressps %zmm1, (%rax)\n").unwrap()
+    );
+}
+
+#[test]
+fn vsib_size_keywords_and_ambiguity_in_intel_syntax() {
+    let intel = ".intel_syntax noprefix\n";
+    for src in [
+        "vpgatherdd zmm1 {k1}, zmmword ptr [rax+zmm2*4]",
+        "vpgatherdd zmm1 {k1}, byte ptr [rax+zmm2*4]",
+        "vpgatherdd zmm1 {k1}, qword ptr [rax+zmm2*4]",
+        "vgatherdpd zmm1 {k1}, dword ptr [rax+ymm2*8]",
+        "vpscatterdd zmmword ptr [rax+zmm2*4] {k1}, zmm1",
+        "vpgatherdd ymm1, qword ptr [rax+ymm2*4], ymm3",
+        "vcvtusi2sd xmm1, xmm2, [rax]",
+        "vcvtusi2ss xmm1, xmm2, [rax]",
+        "vcvtusi2sh xmm1, xmm2, [rax]",
+        "vcvtsi2ss xmm1, xmm17, [rax]",
+    ] {
+        rejected(&format!("{intel}{src}\n"), "");
+    }
+    let ok: Vec<String> = [
+        "vpgatherdd zmm1 {k1}, dword ptr [rax+zmm2*4]",
+        "vpgatherqq zmm1 {k1}, qword ptr [rax+zmm2*8]",
+        "vgatherdpd zmm1 {k1}, qword ptr [rax+ymm2*8]",
+        "vpscatterdd dword ptr [rax+zmm2*4] {k1}, zmm1",
+        "vgatherdps ymm1, dword ptr [rax+ymm2*4], ymm3",
+        "vcvtusi2sd xmm1, xmm2, dword ptr [rax]",
+        "vcvtusi2sd xmm1, xmm2, qword ptr [rax]",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    check_lines(&ok, true);
+}
+
+#[test]
+fn avx10_2_forms_are_clear_errors() {
+    unsupported("vmovd %xmm1,%xmm2\n", "AVX10.2");
+    unsupported("vmovw %xmm1,%xmm2\n", "AVX10.2");
+    unsupported("{evex} vmpsadbw $1,%xmm1,%xmm2,%xmm3\n", "AVX10.2");
+    unsupported("vminmaxps $1,%xmm1,%xmm2,%xmm3\n", "AVX10.2");
 }
 
 /// LLVM accepts these, we report a clear error for the unsupported family.

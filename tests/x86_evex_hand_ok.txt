@@ -261,3 +261,58 @@ vpermilps $1,(%rax){1to16},%zmm2
 vpermilps %zmm1,%zmm2,%zmm3
 vpermq %zmm1,%zmm2,%zmm3
 vpermq (%rax){1to8},%zmm2,%zmm3
+vaddps %zmm1,%zmm2,%zmm3
+vcvtps2ph $1,%zmm1,(%rax){%k1}
+vmpsadbw $1,%xmm1,%xmm2,%xmm3
+notrack vaddps %zmm1,%zmm2,%zmm3
+notrack vaddps %xmm1,%xmm2,%xmm3
+vpand (%rax){1to8},%zmm2,%zmm3
+vpxor (%rax),%zmm2,%zmm3
+vpand %xmm1,%xmm2,%xmm3
+vpclmullqlqdq %zmm1,%zmm2,%zmm3
+vpclmulhqlqdq %ymm17,%ymm2,%ymm3
+vpclmullqhqdq (%rax),%zmm2,%zmm3
+{evex} vpclmulhqhqdq %ymm1,%ymm2,%ymm3
+vcvtss2usil %xmm1,%eax
+vcvtss2usiq %xmm1,%rax
+vcvtsd2usil (%rax),%eax
+vcvtsd2usiq (%rax),%rax
+vcvttss2usil (%rax),%eax
+vcvttsd2usiq %xmm1,%rax
+vcvtsh2usil %xmm1,%eax
+vcvtsh2usiq (%rax),%rax
+vcvttsh2usil (%rax),%eax
+vcvtss2sil (%rax),%eax
+vcvtss2siq %xmm17,%rax
+vcvtsd2sil (%rax),%eax
+vcvtsh2siq (%rax),%rax
+vcvttss2siq (%rax),%rax
+vcvtsi2ss (%rax),%xmm1,%xmm2
+vcvtsi2ss (%rax),%xmm17,%xmm2
+vcvtsi2sd (%rax),%xmm1,%xmm18
+vcvtsi2sh (%rax),%xmm1,%xmm2
+{evex} vcvtsi2ss (%rax),%xmm1,%xmm2
+vcvtsi2ssl (%rax),%xmm17,%xmm2
+vcvtsi2sdq (%rax),%xmm17,%xmm2
+vcvtusi2ss (%rax),%xmm1,%xmm2
+vcvtusi2sh (%rax),%xmm1,%xmm2
+vmovd %rdx,%xmm16
+vmovd %edx,%xmm16
+vmovq %rdx,%xmm16
+vpextrb $1,%xmm31,%r9
+vpextrw $1,%xmm31,%r9
+vpextrb $1,%xmm31,%r9d
+vpextrw $1,%xmm31,%eax
+vpextrb $1,%xmm1,%r9
+vpextrw $1,%xmm1,%r9
+{vex} vcvtneps2bf16 %xmm1,%xmm2
+{vex} vcvtneps2bf16 %ymm1,%xmm2
+{vex} vcvtneps2bf16x (%rax),%xmm2
+{vex} vcvtneps2bf16y (%rax),%xmm2
+vpand (%rax),%xmm17,%xmm2
+vpand (%rax),%ymm1,%ymm2
+{evex} vpxor (%rax),%xmm1,%xmm2
+vpandn (%rax){1to4},%ymm1,%ymm2{%k1}
+vpor (%rax){1to2},%xmm1,%xmm2
+vpxor (%rax),%xmm1,%xmm2
+vpand 64(%rax),%zmm1,%zmm2{%k1}{z}

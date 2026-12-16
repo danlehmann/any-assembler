@@ -288,8 +288,28 @@ fn bcst_matches(ev: &Evex, k: K, o: &Opnd, env: &dyn Env) -> bool {
 }
 
 /// Whether all operands of `f` accept `opnds` (including embedded broadcast).
+fn is_vec_class(c: RegClass) -> bool {
+    matches!(c, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm)
+}
+
+/// The element size in bits of a gather/scatter, from its mnemonic (`vgatherdps`, `vpscatterqq`).
+fn vsib_elem_bits(mnem: &str) -> u16 {
+    if mnem.ends_with("ps") || mnem.ends_with("dd") || mnem.ends_with("qd") {
+        32
+    } else {
+        64
+    }
+}
+
 fn match_ops(f: &Form, opnds: &[Opnd], env: &dyn Env) -> bool {
     f.ops.iter().zip(opnds).all(|(k, o)| {
+        // LLVM accepts a size keyword on a VSIB operand only if it is the element size.
+        if matches!(k, K::Vsib(_))
+            && let Some(sz) = mem_of(o).and_then(|m| m.size)
+            && sz as u32 * 8 != vsib_elem_bits(&f.mnem) as u32
+        {
+            return false;
+        }
         if o.op.decor.bcst.is_some() {
             f.evex.is_some_and(|ev| bcst_matches(&ev, *k, o, env))
         } else {
@@ -314,6 +334,10 @@ fn decor_ok(ev: &Evex, opnds: &[Opnd], rc: Option<(u8, usize)>) -> bool {
             return false;
         }
         if first.op.decor.mask.is_some() && first.op.decor.zero && !ev.zero {
+            return false;
+        }
+        // Zeroing a memory destination is invalid (EVEX.z with a store raises #UD).
+        if first.op.decor.mask.is_some() && first.op.decor.zero && mem_of(first).is_some() {
             return false;
         }
     }
@@ -757,6 +781,17 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     let Some(form) = chosen else {
         if ambiguous {
             return err("ambiguous operand size for instruction");
+        }
+        if matches!(mnem, "vmovd" | "vmovw" | "vmpsadbw")
+            && opnds.iter().all(|o| {
+                matches!(o.op.kind, OpKind::Imm(_))
+                    || reg_of(o).is_some_and(|r| is_vec_class(r.class))
+            })
+        {
+            return err(format!(
+                "AVX10.2 instruction form of '{}' is not supported",
+                instr.mnemonic
+            ));
         }
         if force_evex
             && cands
@@ -1209,7 +1244,8 @@ impl<'a> Emitter<'a> {
         if self.has(Prefix::Lock) && f.vex.is_none() && f.evex.is_none() {
             bytes.push(0xf0);
         }
-        if self.has(Prefix::Notrack) {
+        // LLVM drops `notrack` on VEX/EVEX instructions.
+        if self.has(Prefix::Notrack) && f.vex.is_none() && f.evex.is_none() {
             bytes.push(0x3e);
         }
 

@@ -158,6 +158,10 @@ vpdpwssd VX,HX,WX:128 : vexp v128 p66 0F 38 52 @avxvnni
 vpdpwssd VY,HY,WY:256 : vexp v256 p66 0F 38 52 @avxvnni
 vpdpwssds VX,HX,WX:128 : vexp v128 p66 0F 38 53 @avxvnni
 vpdpwssds VY,HY,WY:256 : vexp v256 p66 0F 38 53 @avxvnni
+vcvtneps2bf16 VX,WX:128 : vexp v128 pf3 0F 38 72 @avxneconvert
+vcvtneps2bf16 VX,WY:256 : vexp v256 pf3 0F 38 72 @avxneconvert
+vcvtneps2bf16x VX,M128 : vexp v128 pf3 0F 38 72 @avxneconvert
+vcvtneps2bf16y VX,M256 : vexp v256 pf3 0F 38 72 @avxneconvert
 vpmadd52luq VX,HX,WX:128 : vexp v128 p66 vw1 0F 38 B4 @avxifma
 vpmadd52luq VY,HY,WY:256 : vexp v256 p66 vw1 0F 38 B4 @avxifma
 vpmadd52huq VX,HX,WX:128 : vexp v128 p66 vw1 0F 38 B5 @avxifma
