@@ -232,8 +232,6 @@ struct Cur<'a> {
     wide: bool,
     /// Parsing a directive: expressions follow GNU rules even in Intel mode.
     directive: bool,
-    /// An APX extended register (`r16`-`r31`) was seen: errors say so.
-    apx_reg: bool,
 }
 
 impl<'a> Cur<'a> {
@@ -248,18 +246,10 @@ impl<'a> Cur<'a> {
             ops: 0,
             wide: false,
             directive: false,
-            apx_reg: false,
         }
     }
 
     fn err<T>(&self, msg: impl Into<String>) -> Result<T> {
-        if self.apx_reg {
-            return Err(AsmError::at(
-                self.line,
-                self.col + self.pos,
-                "extended general-purpose registers r16-r31 (APX) are not supported",
-            ));
-        }
         Err(AsmError::at(self.line, self.col + self.pos, msg))
     }
 
@@ -582,9 +572,6 @@ impl<'a> Cur<'a> {
         }
         let name = self.s[start..self.pos].to_ascii_lowercase();
         let mut reg = parse_reg(&name);
-        if reg.is_none() && is_apx_gpr(&name) {
-            self.apx_reg = true;
-        }
         if let Some(r) = &mut reg
             && r.class == RegClass::St
             && self.peek() == Some(b'(')
@@ -763,7 +750,7 @@ impl<'a> Cur<'a> {
                 "qword" => Some(8),
                 "tbyte" => Some(10),
                 "fword" => Some(6),
-                "oword" | "xmmword" => Some(16),
+                "xmmword" => Some(16),
                 "ymmword" => Some(32),
                 "zmmword" => Some(64),
                 _ => None,
@@ -949,17 +936,6 @@ impl<'a> Cur<'a> {
     }
 }
 
-/// `r16`..`r31` with an optional `d`/`w`/`b` suffix.
-fn is_apx_gpr(name: &str) -> bool {
-    let digits = name
-        .strip_prefix('r')
-        .map(|r| r.trim_end_matches(['d', 'w', 'b']));
-    digits
-        .and_then(|d| d.parse::<u8>().ok())
-        .is_some_and(|n| (16..32).contains(&n))
-        && name.len() <= 4
-}
-
 fn apply_decor(d: &mut Decor, text: &str, _state: &State) -> std::result::Result<(), String> {
     let dup = match text {
         "z" => d.zero,
@@ -1138,10 +1114,21 @@ fn parse_statement(
                 "vex2" => Pseudo::Vex2,
                 "vex3" => Pseudo::Vex3,
                 "evex" => Pseudo::Evex,
+                "rex2" => Pseudo::Rex2,
+                "nf" => Pseudo::Nf,
                 "disp8" => Pseudo::Disp8,
                 "disp32" => Pseudo::Disp32,
                 _ => return cur.err(format!("unknown pseudo prefix `{{{name}}}`")),
             };
+            if prefixes.iter().any(|q| {
+                matches!(
+                    q,
+                    Prefix::Lock | Prefix::Rep | Prefix::Repne | Prefix::Notrack
+                )
+            }) {
+                // LLVM rejects a pseudo prefix after `lock`, `rep*` and `notrack` (other prefixes are fine).
+                return cur.err("unexpected token: a pseudo prefix must precede other prefixes");
+            }
             cur.pos = s + len + 1;
             prefixes.push(Prefix::Pseudo(p));
             continue;
@@ -1162,6 +1149,38 @@ fn parse_statement(
         let _ = save;
         mnemonic = w;
         break;
+    }
+    // APX conditional compares take `{dfv=of,sf,zf,cf}` as their first operand.
+    let mut dfv = None;
+    cur.ws();
+    if cur.peek() == Some(b'{') {
+        let s = cur.pos + 1;
+        if let Some(len) = text[s..].find('}') {
+            let body: String = text[s..s + len]
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+                .to_ascii_lowercase();
+            if let Some(list) = body.strip_prefix("dfv=") {
+                let mut v = 0u8;
+                for name in list.split(',').filter(|n| !n.is_empty()) {
+                    let bit = match name {
+                        "of" => 8,
+                        "sf" => 4,
+                        "zf" => 2,
+                        "cf" => 1,
+                        _ => return cur.err("invalid conditional flags"),
+                    };
+                    if v & bit != 0 {
+                        return cur.err("duplicated conditional flag");
+                    }
+                    v |= bit;
+                }
+                dfv = Some(v);
+                cur.pos = s + len + 1;
+                cur.ws();
+            }
+        }
     }
     let mut ops = Vec::new();
     if !cur.at_end() {
@@ -1189,6 +1208,7 @@ fn parse_statement(
             mnemonic,
             ops,
             intel: state.intel,
+            dfv,
         }),
         line,
         column,
