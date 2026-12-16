@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use arbitrary_int::prelude::*;
 use bitbybit::bitfield;
 
-use crate::ast::*;
+use crate::arm::ast::*;
 use crate::error::AsmError;
 
 use super::EncodedInst;

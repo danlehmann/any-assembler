@@ -1,21 +1,65 @@
 use std::collections::HashMap;
 use std::process;
 
-use any_assembler::{
-    AArch64Target, ArmTarget, AsmConfig, Cpu, Extensions, Isa, MipsTarget, PowerPcTarget,
-    RiscVTarget, Target, X86Target, Xlen, assemble,
-};
+#[cfg(feature = "aarch64")]
+use any_assembler::AArch64Target;
+#[cfg(feature = "mips")]
+use any_assembler::MipsTarget;
+#[cfg(feature = "powerpc")]
+use any_assembler::PowerPcTarget;
+#[cfg(feature = "x86")]
+use any_assembler::X86Target;
+#[cfg(feature = "arm")]
+use any_assembler::{ArmTarget, Cpu, Isa};
+use any_assembler::{AsmConfig, Target, assemble};
+#[cfg(feature = "riscv")]
+use any_assembler::{Extensions, RiscVTarget, Xlen};
+
+/// Every `--target` name, with the cargo feature that provides it and whether
+/// that feature is compiled in.
+const TARGETS: &[(&str, &str, bool)] = &[
+    ("arm", "arm", cfg!(feature = "arm")),
+    ("riscv32", "riscv", cfg!(feature = "riscv")),
+    ("riscv64", "riscv", cfg!(feature = "riscv")),
+    ("aarch64", "aarch64", cfg!(feature = "aarch64")),
+    ("x86_64", "x86", cfg!(feature = "x86")),
+    ("mips", "mips", cfg!(feature = "mips")),
+    ("mipsel", "mips", cfg!(feature = "mips")),
+    ("mips64", "mips", cfg!(feature = "mips")),
+    ("mips64el", "mips", cfg!(feature = "mips")),
+    ("powerpc", "powerpc", cfg!(feature = "powerpc")),
+    ("powerpc64", "powerpc", cfg!(feature = "powerpc")),
+    ("powerpc64le", "powerpc", cfg!(feature = "powerpc")),
+];
+
+/// The `--target` names compiled into this build.
+fn enabled_targets() -> Vec<&'static str> {
+    TARGETS
+        .iter()
+        .filter(|(_, _, enabled)| *enabled)
+        .map(|(name, _, _)| *name)
+        .collect()
+}
+
+fn not_enabled(what: &str, feature: &str) -> String {
+    format!("{what} is not enabled in this build (cargo feature `{feature}`)")
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 3 {
+        let targets = enabled_targets();
+        let targets = if targets.is_empty() {
+            "(none: no architecture feature is enabled in this build)".to_string()
+        } else {
+            targets.join(", ")
+        };
         eprintln!(
             "Usage: {} <input.s> -o <output.bin> [--target TARGET] \
              [--isa thumb|a32] [--cpu CPU] [--march rvXX...] [--extensions LIST] \
              [--base ADDR] [--section-base NAME=ADDR]\n\
-             TARGET: arm, riscv32, riscv64, aarch64, x86_64, mips, mipsel, mips64, \
-             mips64el, powerpc, powerpc64, powerpc64le",
+             TARGET: {targets}",
             args[0]
         );
         process::exit(1);
@@ -132,57 +176,89 @@ fn select_target(
     isa: Option<&str>,
     source: &str,
 ) -> Target {
-    if let Some(name) = target
-        && let Some(target) = select_other_target(name, march, cpu, isa, extensions)
-    {
-        return target;
+    if let Some(name) = target {
+        match TARGETS.iter().find(|(known, _, _)| *known == name) {
+            Some((_, feature, false)) => fail(not_enabled(&format!("target `{name}`"), feature)),
+            Some(_) => {}
+            None => {
+                let enabled = enabled_targets();
+                let hint = if enabled.is_empty() {
+                    "no architecture feature is enabled in this build".to_string()
+                } else {
+                    format!("expected {}", enabled.join(", "))
+                };
+                fail(format!("Unknown target `{name}` ({hint})"))
+            }
+        }
+        if let Some(target) = select_other_target(name, march, cpu, isa, extensions) {
+            return target;
+        }
     }
 
-    let riscv_from_target = match target {
-        Some("arm") => None,
-        Some("riscv32") => Some(Xlen::X32),
-        Some("riscv64") => Some(Xlen::X64),
-        Some(other) => fail(format!(
-            "Unknown target `{other}` (expected arm, riscv32, riscv64, aarch64, x86_64, \
-             mips, mipsel, mips64, mips64el, powerpc, powerpc64, powerpc64le)"
-        )),
-        None => None,
+    let riscv_xlen = match target {
+        Some("riscv32") => Some(32),
+        Some("riscv64") => Some(64),
+        _ => None,
     };
-
-    if march.is_some() || riscv_from_target.is_some() {
+    if march.is_some() || riscv_xlen.is_some() {
         if target == Some("arm") {
             fail("--march is only valid for RISC-V targets");
         }
         if isa.is_some() || cpu.is_some() {
             fail("--isa and --cpu are only valid for ARM targets");
         }
-
-        let parsed_march = march.map(|march| {
-            RiscVTarget::from_march(march).unwrap_or_else(|error| fail(format!("--march: {error}")))
-        });
-        let xlen = match (riscv_from_target, parsed_march) {
-            (Some(requested), Some(parsed)) if requested != parsed.xlen => fail(format!(
-                "--target and --march disagree about XLEN ({requested:?} vs {:?})",
-                parsed.xlen
-            )),
-            (Some(requested), _) => requested,
-            (None, Some(parsed)) => parsed.xlen,
-            (None, None) => fail("internal error: no RISC-V target selected"),
-        };
-        let extensions = match (extensions, parsed_march) {
-            (Some(_), Some(_)) => fail("use either --march or --extensions, not both"),
-            (Some(list), None) => Extensions::parse_list(list)
-                .unwrap_or_else(|error| fail(format!("--extensions: {error}"))),
-            (None, Some(parsed)) => parsed.extensions,
-            (None, None) => Extensions::I,
-        };
-        return Target::RiscV(RiscVTarget::new(xlen, extensions));
+        return select_riscv(riscv_xlen, march, extensions);
     }
 
     if extensions.is_some() {
         fail("--extensions is only valid for RISC-V targets");
     }
+    if target.is_none() && !cfg!(feature = "arm") {
+        let enabled = enabled_targets();
+        if enabled.is_empty() {
+            fail("no architecture is enabled in this build (enable a cargo feature such as `arm`)");
+        }
+        fail(format!(
+            "--target is required in this build, which has no default `arm` target \
+             (expected {})",
+            enabled.join(", ")
+        ));
+    }
+    select_arm(isa, cpu, source)
+}
 
+#[cfg(feature = "riscv")]
+fn select_riscv(xlen: Option<u8>, march: Option<&str>, extensions: Option<&str>) -> Target {
+    let riscv_from_target = xlen.map(|bits| if bits == 32 { Xlen::X32 } else { Xlen::X64 });
+    let parsed_march = march.map(|march| {
+        RiscVTarget::from_march(march).unwrap_or_else(|error| fail(format!("--march: {error}")))
+    });
+    let xlen = match (riscv_from_target, parsed_march) {
+        (Some(requested), Some(parsed)) if requested != parsed.xlen => fail(format!(
+            "--target and --march disagree about XLEN ({requested:?} vs {:?})",
+            parsed.xlen
+        )),
+        (Some(requested), _) => requested,
+        (None, Some(parsed)) => parsed.xlen,
+        (None, None) => fail("internal error: no RISC-V target selected"),
+    };
+    let extensions = match (extensions, parsed_march) {
+        (Some(_), Some(_)) => fail("use either --march or --extensions, not both"),
+        (Some(list), None) => Extensions::parse_list(list)
+            .unwrap_or_else(|error| fail(format!("--extensions: {error}"))),
+        (None, Some(parsed)) => parsed.extensions,
+        (None, None) => Extensions::I,
+    };
+    Target::RiscV(RiscVTarget::new(xlen, extensions))
+}
+
+#[cfg(not(feature = "riscv"))]
+fn select_riscv(_: Option<u8>, _: Option<&str>, _: Option<&str>) -> Target {
+    fail(not_enabled("RISC-V (selected by --march)", "riscv"))
+}
+
+#[cfg(feature = "arm")]
+fn select_arm(isa: Option<&str>, cpu: Option<&str>, source: &str) -> Target {
     let isa = match isa {
         Some("thumb") => Isa::Thumb,
         Some("a32") | Some("arm") => Isa::A32,
@@ -207,7 +283,21 @@ fn select_target(
     Target::Arm(ArmTarget::new(cpu, isa))
 }
 
+#[cfg(not(feature = "arm"))]
+fn select_arm(_: Option<&str>, _: Option<&str>, _: &str) -> Target {
+    fail(not_enabled("target `arm`", "arm"))
+}
+
 /// Targets other than ARM and RISC-V: each backend parses its own options.
+///
+/// Returns `None` for names handled elsewhere.  Names whose feature is
+/// disabled never reach this function.
+#[cfg(any(
+    feature = "aarch64",
+    feature = "x86",
+    feature = "mips",
+    feature = "powerpc"
+))]
 fn select_other_target(
     name: &str,
     march: Option<&str>,
@@ -216,11 +306,15 @@ fn select_other_target(
     extensions: Option<&str>,
 ) -> Option<Target> {
     let target = match name {
+        #[cfg(feature = "aarch64")]
         "aarch64" => AArch64Target::from_cli(name, march, cpu, extensions).map(Target::AArch64),
+        #[cfg(feature = "x86")]
         "x86_64" => X86Target::from_cli(name, march, cpu, extensions).map(Target::X86_64),
+        #[cfg(feature = "mips")]
         "mips" | "mipsel" | "mips64" | "mips64el" => {
             MipsTarget::from_cli(name, march, cpu, extensions).map(Target::Mips)
         }
+        #[cfg(feature = "powerpc")]
         "powerpc" | "powerpc64" | "powerpc64le" => {
             PowerPcTarget::from_cli(name, march, cpu, extensions).map(Target::PowerPc)
         }
@@ -230,6 +324,23 @@ fn select_other_target(
         fail(format!("--isa is only valid for ARM targets, not `{name}`"));
     }
     Some(target.unwrap_or_else(|error| fail(format!("--target {name}: {error}"))))
+}
+
+/// Only ARM and/or RISC-V are enabled: there are no other targets.
+#[cfg(not(any(
+    feature = "aarch64",
+    feature = "x86",
+    feature = "mips",
+    feature = "powerpc"
+)))]
+fn select_other_target(
+    _name: &str,
+    _march: Option<&str>,
+    _cpu: Option<&str>,
+    _isa: Option<&str>,
+    _extensions: Option<&str>,
+) -> Option<Target> {
+    None
 }
 
 fn fail(message: impl std::fmt::Display) -> ! {

@@ -90,9 +90,11 @@ mod encode;
 mod fp;
 mod parser;
 mod scalar_ext;
+mod target;
 mod vector;
 
-use crate::target::{Extensions, RiscVTarget, Xlen};
+pub use self::target::{Extensions, RiscVTarget};
+use crate::target::Xlen;
 use crate::{AsmConfig, AsmError, AsmOutput};
 
 /// Assemble RISC-V source code.

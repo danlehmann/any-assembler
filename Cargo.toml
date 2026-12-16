@@ -4,9 +4,59 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
+[features]
+default = ["arm", "riscv", "aarch64", "x86", "mips", "powerpc"]
+# One feature per architecture backend.  Disable the ones you do not need to
+# cut compile time and binary size.
+arm = ["dep:bitbybit", "dep:arbitrary-int"]
+riscv = []
+aarch64 = []
+x86 = []
+mips = []
+powerpc = []
+
 [dependencies]
-bitbybit = "2.0"
-arbitrary-int = "2.1"
+bitbybit = { version = "2.0", optional = true }
+arbitrary-int = { version = "2.1", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
+
+# Each reference test needs the backend it exercises.  tests/llc_oracle.rs only
+# smoke-tests the llc helper and needs no backend.
+
+[[test]]
+name = "aarch64_reference"
+required-features = ["aarch64"]
+
+[[test]]
+name = "mips_reference"
+required-features = ["mips"]
+
+[[test]]
+name = "powerpc_reference"
+required-features = ["powerpc"]
+
+[[test]]
+name = "reference"
+required-features = ["arm"]
+
+[[test]]
+name = "riscv_ext_reference"
+required-features = ["riscv"]
+
+[[test]]
+name = "riscv_fp_reference"
+required-features = ["riscv"]
+
+[[test]]
+name = "riscv_reference"
+required-features = ["riscv"]
+
+[[test]]
+name = "riscv_vector_reference"
+required-features = ["riscv"]
+
+[[test]]
+name = "x86_64_reference"
+required-features = ["x86"]
