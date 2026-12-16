@@ -1331,3 +1331,37 @@ fn logical_immediates_of_32_bit_registers() {
         None,
     );
 }
+
+/// An alignment argument folds a difference of labels of one fragment, wherever the directive
+/// is; only an alignment or a literal-pool flush between the labels splits them.
+#[test]
+fn alignment_with_label_differences() {
+    let good = [
+        "1: nop\nnop\n2:\n.balign (2b - 1b)\n",
+        "1: nop\nnop\n2:\n.p2align (2b - 1b)/4\n",
+        "1: nop\nnop\n2: .balign 4*(2b - 1b)\n",
+        "s: nop\nnop\ne:\n.set d1, e - s\nd2 = d1\n.balign d2\n",
+        "s: nop\nnop\ne:\n.equ d, e - s\n.balign d\n",
+        "s: nop\nnop\ne:\n.equ d, e - s\n.equ d2, d\n.p2align d2/4\n",
+        "s: nop\n.skip 4\ne:\n.p2align (e-s)/4\n",
+        "s: nop\n.fill 1,4,7\ne:\n.balign (e-s)\n",
+        "s: nop\nnop\ne:\n.skip 4\n.balign (e - s)\n",
+        "s: nop\nnop\ne:\n.space 4,1\n.p2align (e-s)/4\n",
+        "s: nop\nnop\ne:\nnop\n.balign 8\n.balign (e - s)\n",
+        "s: nop\nnop\ne:\n.balign (e - s)\n.balign (e - s)\n",
+        "s: nop\nnop\ne:\n.ltorg\n.balign (e - s)\n",
+    ];
+    for src in good {
+        check_at(src, None, 0, &[]);
+    }
+    let bad = [
+        "s: nop\n.balign 4\ne: nop\n.balign (e - s)\n",
+        "s: nop\nnop\ne:\n.balign e\n",
+        "s: nop\nnop\ne:\n.balign (e + s)\n",
+        "s: nop\nnop\ne:\n.inst (0xd503201f + e - s - 8)\n",
+    ];
+    for src in bad {
+        assert!(assemble(src, &config(None, 0)).is_err(), "{src}");
+        assert!(!llc_rejected_lines(src, None).is_empty(), "{src}");
+    }
+}

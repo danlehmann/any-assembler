@@ -1348,6 +1348,8 @@ fn imm8_to_f64(imm: u32) -> f64 {
 /// refuses for floating point operands).
 fn literal_radix(toks: &[Token], value: i128) -> Option<Radix> {
     match toks {
+        // A literal above the signed 64-bit range is no value for a floating point operand.
+        [t] if matches!(t.tok, Tok::Int(v) if v > i128::from(i64::MAX)) => Some(Radix::Other),
         [t] if matches!(t.tok, Tok::Int(_)) => t.radix,
         [m, t] if m.tok == Tok::Punct('-') && matches!(t.tok, Tok::Int(_)) => (value == 0
             || matches!(t.radix, Some(Radix::Hex | Radix::Other)))

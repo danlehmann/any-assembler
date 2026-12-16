@@ -68,6 +68,8 @@ struct Asm<'a> {
     /// labels at parse time only within one fragment.
     label_frag: HashMap<String, (usize, u32)>,
     frag: u32,
+    /// The fragment of each numeric label definition (by statement index).
+    local_frag: HashMap<usize, (usize, u32)>,
     label_order: Vec<String>,
     /// Symbol assignments (`.set`/`.equ`/`=`) with the statement index of each
     /// definition; a use sees the latest earlier one (or the first, for a forward use).
@@ -112,6 +114,7 @@ pub fn assemble(
         labels: HashMap::new(),
         label_frag: HashMap::new(),
         frag: 0,
+        local_frag: HashMap::new(),
         label_order: Vec::new(),
         equs: HashMap::new(),
         active: std::cell::RefCell::new(Vec::new()),
@@ -308,20 +311,6 @@ fn apply_bin(op: Bin, x: i128, y: i128) -> Result<i128, String> {
         Bin::LOr => (x != 0 || y != 0) as i64,
     };
     Ok(r as i128)
-}
-
-/// The symbols of `e`; false when it holds `.`, a local label or a relocation.
-fn label_names(e: &Expr, out: &mut Vec<String>) -> bool {
-    match e {
-        Expr::Const(_) | Expr::Lit(..) => true,
-        Expr::Symbol(n) => {
-            out.push(n.clone());
-            true
-        }
-        Expr::Unary(_, x) => label_names(x, out),
-        Expr::Binary(_, a, b) => label_names(a, out) && label_names(b, out),
-        _ => false,
-    }
 }
 
 fn mentions(e: &Expr, name: &str) -> bool {
@@ -593,21 +582,76 @@ impl Asm<'_> {
             .map_err(|m| err(s, format!("{m} (a value known at this point is required)")))
     }
 
+    /// The fragments of the labels `e` refers to (through `.equ` symbols and numeric labels
+    /// too); false when it holds anything else that depends on an address.
+    fn fragments_of(&self, e: &Expr, idx: usize, out: &mut Vec<(usize, u32)>, depth: u32) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        match e {
+            Expr::Const(_) | Expr::Lit(..) => true,
+            Expr::Symbol(n) => {
+                if let Some(defs) = self.equs.get(n) {
+                    let (di, eq) = defs
+                        .iter()
+                        .rev()
+                        .find(|(i, _)| *i < idx)
+                        .unwrap_or(&defs[0]);
+                    return self.fragments_of(eq, *di, out, depth + 1);
+                }
+                match self.label_frag.get(n) {
+                    Some(f) => {
+                        out.push(*f);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Expr::Local(n, fwd) => {
+                let Some(list) = self.locals.get(n) else {
+                    return false;
+                };
+                let hit = if *fwd {
+                    list.iter().find(|(i, _)| *i > idx)
+                } else {
+                    list.iter().rev().find(|(i, _)| *i < idx)
+                };
+                match hit.and_then(|(i, _)| self.local_frag.get(i)) {
+                    Some(f) => {
+                        out.push(*f);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Expr::Unary(_, x) => self.fragments_of(x, idx, out, depth + 1),
+            Expr::Binary(_, a, b) => {
+                self.fragments_of(a, idx, out, depth + 1)
+                    && self.fragments_of(b, idx, out, depth + 1)
+            }
+            _ => false,
+        }
+    }
+
     /// Like `const_arg`, but the value must not depend on label addresses (alignments).
     fn abs_arg(&self, cur: &mut Cursor, s: &Stmt, idx: usize) -> Result<i128, AsmError> {
         let e = cur.parse_expr()?;
         if let Some(v) = self.abs_value(&e, idx) {
             return Ok(v);
         }
-        // A difference of labels of the current fragment is folded as it is parsed.
-        let mut names = Vec::new();
-        if label_names(&e, &mut names)
-            && names
-                .iter()
-                .all(|n| self.label_frag.get(n) == Some(&(self.cur, self.frag)))
+        // A difference of labels of one fragment is folded as it is parsed.
+        let mut frags = Vec::new();
+        if self.fragments_of(&e, idx, &mut frags, 0)
+            && frags.windows(2).all(|w| w[0] == w[1])
             && let Ok(v) = self.eval_expr(&e, idx, self.dot())
         {
-            return Ok(v);
+            // Only a difference folds: the value must not move with the load address.
+            self.shift.set(0x1000_0000);
+            let moved = self.eval_expr(&e, idx, self.dot().wrapping_add(0x1000_0000));
+            self.shift.set(0);
+            if moved.is_ok_and(|w| w == v) {
+                return Ok(v);
+            }
         }
         Err(err(s, "expected absolute expression"))
     }
@@ -632,6 +676,7 @@ impl Asm<'_> {
                 Kind::LocalLabel(n) => {
                     let a = self.dot();
                     self.locals.entry(*n).or_default().push((idx, a));
+                    self.local_frag.insert(idx, (self.cur, self.frag));
                 }
                 Kind::Insn(insn) => {
                     if insn.mnemonic == "ldr"
@@ -655,8 +700,7 @@ impl Asm<'_> {
                             | ".p2alignl"
                             | ".balignw"
                             | ".balignl"
-                    ) || (matches!(name.as_str(), ".space" | ".skip" | ".zero" | ".fill")
-                        && size != 0)
+                    ) || (matches!(name.as_str(), ".ltorg" | ".pool") && size != 0)
                     {
                         self.frag += 1;
                     }

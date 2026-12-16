@@ -750,3 +750,52 @@ fn arch_implied_system_features() {
         }
     }
 }
+
+/// Integer literals above the signed 64-bit range are no floating point values.
+#[test]
+fn large_integers_for_fp_immediates() {
+    let mut source = String::new();
+    for e in ["h", "s", "d"] {
+        for v in [
+            "1",
+            "-2",
+            "9223372036854775807",
+            "9223372036854775808",
+            "18446744073709551614",
+            "18446744073709551615",
+            "18446744073709551616",
+        ] {
+            for f in [
+                "fdup z0.E, #V",
+                "fmov z0.E, #V",
+                "fmov z0.E, p0/m, #V",
+                "fcpy z0.E, p0/m, #V",
+            ] {
+                source.push_str(&f.replace('E', e).replace('V', v));
+                source.push('\n');
+            }
+        }
+    }
+    agree(&source, ALL);
+}
+
+/// `msr pan, x0` needs only `pan` (Armv8.1), `at s1e1rp` needs `pan-rwv` (Armv8.2).
+#[test]
+fn pan_register_gating() {
+    let lines = ["msr pan, x0", "mrs x0, pan", "msr pan, #1", "at s1e1rp, x0"];
+    for arch in ["armv8-a", "armv8.1-a", "armv8.2-a"] {
+        let source: String = lines
+            .iter()
+            .map(|l| format!(".arch {arch}\n{l}\n"))
+            .collect();
+        let rejected = llc_rejected(&source, "+neon");
+        for (i, line) in lines.iter().enumerate() {
+            let theirs = rejected.contains(&(2 * i + 2));
+            let ours = assemble(&format!(".arch {arch}\n{line}"), &config("neon")).is_err();
+            assert_eq!(
+                theirs, ours,
+                "`.arch {arch}` then `{line}`: LLVM rejects: {theirs}"
+            );
+        }
+    }
+}
