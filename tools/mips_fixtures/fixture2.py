@@ -174,7 +174,7 @@ for l in keep:
         if why is None: unclassified.append(('selfdis: '+r,l))
         else: sd['reasoned']+=1; sd_quirks.append((why,l))
 os.makedirs(outdir,exist_ok=True)
-open(f'{outdir}/selfdis_{tag}.txt','w').write(''.join(f'{r}\t{l}\n' for r,l in sd_quirks))
+if sd_quirks: open(f'{outdir}/selfdis_{tag}.txt','w').write(''.join(f'{r}\t{l}\n' for r,l in sd_quirks))
 open(f'{outdir}/insns_{tag}.s','w').write('\n'.join(keep)+'\n')
 step=max(1,len(rejected_ok)//150)
 open(f'{outdir}/rejects_{tag}.s','w').write('\n'.join(rejected_ok[::step])+'\n')
