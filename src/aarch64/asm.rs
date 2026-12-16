@@ -67,7 +67,8 @@ struct Asm<'a> {
     /// The fragment (section and counter) each label was defined in: LLVM folds a difference of
     /// labels at parse time only within one fragment.
     label_frag: HashMap<String, (usize, u32)>,
-    frag: u32,
+    /// Fragment counter of each section: alignments and pool flushes start a new one.
+    frag: HashMap<usize, u32>,
     /// The fragment of each numeric label definition (by statement index).
     local_frag: HashMap<usize, (usize, u32)>,
     label_order: Vec<String>,
@@ -113,7 +114,7 @@ pub fn assemble(
         prev: None,
         labels: HashMap::new(),
         label_frag: HashMap::new(),
-        frag: 0,
+        frag: HashMap::new(),
         local_frag: HashMap::new(),
         label_order: Vec::new(),
         equs: HashMap::new(),
@@ -670,13 +671,19 @@ impl Asm<'_> {
                     }
                     self.labels
                         .insert(name.clone(), (self.cur, self.secs[self.cur].size));
-                    self.label_frag.insert(name.clone(), (self.cur, self.frag));
+                    self.label_frag.insert(
+                        name.clone(),
+                        (self.cur, self.frag.get(&self.cur).copied().unwrap_or(0)),
+                    );
                     self.label_order.push(name.clone());
                 }
                 Kind::LocalLabel(n) => {
                     let a = self.dot();
                     self.locals.entry(*n).or_default().push((idx, a));
-                    self.local_frag.insert(idx, (self.cur, self.frag));
+                    self.local_frag.insert(
+                        idx,
+                        (self.cur, self.frag.get(&self.cur).copied().unwrap_or(0)),
+                    );
                 }
                 Kind::Insn(insn) => {
                     if insn.mnemonic == "ldr"
@@ -702,7 +709,7 @@ impl Asm<'_> {
                             | ".balignl"
                     ) || (matches!(name.as_str(), ".ltorg" | ".pool") && size != 0)
                     {
-                        self.frag += 1;
+                        *self.frag.entry(self.cur).or_insert(0) += 1;
                     }
                 }
             }

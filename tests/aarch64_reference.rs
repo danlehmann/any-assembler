@@ -1365,3 +1365,19 @@ fn alignment_with_label_differences() {
         assert!(!llc_rejected_lines(src, None).is_empty(), "{src}");
     }
 }
+
+/// Only an alignment or pool flush in the labels' own section splits their fragment.
+#[test]
+fn alignment_in_another_section() {
+    let good = [
+        "s: nop\n.section .o2,\"ax\"\n.balign 8\n.text\nnop\ne:\n.balign (e - s)\n",
+        "s: nop\n.pushsection .o2,\"ax\"\n.balign 8\n.popsection\nnop\ne:\n.balign (e - s)\n",
+        "s: nop\n.section .o2,\"ax\"\nldr x0, =0x1234567890\n.ltorg\n.text\nnop\ne:\n.balign (e - s)\n",
+    ];
+    for src in good {
+        check_at(src, None, 0, &[(".o2", 0x1000)]);
+    }
+    let bad = "s: nop\n.balign 8\nnop\ne:\n.balign (e - s)\n";
+    assert!(assemble(bad, &config(None, 0)).is_err());
+    assert!(!llc_rejected_lines(bad, None).is_empty());
+}
