@@ -1,0 +1,221 @@
+# Lines LLVM rejects (AT&T).
+aadd %rax,%rbx
+aaddl %rax,128(%rsp)
+bt %r18, (%r16), %r17
+ccmppew {dfv=zf} $5,(%r16)
+ctestpl {dfv=sf} $5,8(%r17,%r18,2)
+faddq (%r24,%r25,2)
+fdivrq 127(%rdi,%r20,1)
+fdivsl 127(%rdi,%r20,1)
+fidivrw (%rdi)
+fisubrll (%r24,%r25,2)
+fisubrsw 127(%rdi,%r20,1)
+lcallw 128(%r16,%r29,4)
+ldmxcsrl 8(%r17)
+mov $0x12345, %r19d, %r30d
+movabs $0x123456789a, %rbx, %r17
+movzx %r18w, %rbx, %rdx
+nop %r18w, %r17w
+pop 127(%rdi,%r20,1), %r30w
+rdgsbase %r16d, %r17d
+setle -128(%rsp,%r19,1), %r30b
+setng -128(%rsp,%r19,1), %r24b
+sha1msg1 (%r16),%xmm0
+str %r23d, %r17d
+test $0x12345, 127(%rdi,%r20,1), %r30
+vcvtdq2phx (%r16){1to4}, %xmm1{%k1}
+wrfsbase %ebx, %edx
+wrssd %rax,(%rax)
+xsaves64 128(%r16,%r29,4)
+{evex} bsf -129(%r12,%r28,2), %ebx
+{evex} cdq
+{evex} cmovnc 127(%rdi,%r20,1), %r24d
+{evex} cmovpe (%r24,%r25,2), %r23d
+{evex} cmpsb 
+{evex} enqcmd 1(%r16d),%r16
+{evex} enqcmds (%r16),%r17d
+{evex} faddq -129(%r12,%r28,2)
+{evex} ficompll (%r16)
+{evex} ficompsw 127(%rdi,%r20,1)
+{evex} fisttpqq 8(%r17)
+{evex} fisttpw (%r24,%r25,2)
+{evex} fldl 128(%r16,%r29,4)
+{evex} fxrstor64 1000(%r31,%r16,8)
+{evex} int $5
+{evex} invd 
+{evex} invpcid 1(%r16d),%eax
+{evex} jmp *%r16
+{evex} leave 
+{evex} ljmpl 1000(%r31,%r16,8)
+{evex} lldtw (%r16)
+{evex} lodsb 
+{evex} mov %rax,%rbx
+{evex} movsbl %al,%ebx
+{evex} movsxd (%r24,%r25,2), %rbx
+{evex} nopq -129(%r12,%r28,2)
+{evex} out %ax, %dx
+{evex} push %r23w
+{evex} rdpid %r19
+{evex} rdseed %r23
+{evex} ret
+{evex} rsm 
+{evex} stosw 
+{evex} sysenter 
+{evex} verw %bx
+{evex} xsavec64 (%r24,%r25,2)
+{evex} {disp32} lea 1(%rax),%rbx
+{evex} {disp32} nopl (%rax)
+{evex} {evex} jmp *%r16
+{evex} {nf} clflush (%r16)
+{evex} {nf} cmp $256,%r8
+{evex} {nf} cmpl $5,(%rax)
+{evex} {nf} imulzu $5,%rax,%rbx
+{evex} {nf} jmp *%r16
+{evex} {nf} setzue %al
+{evex} {nf} testq $5,-128(%r31)
+{evex} {rex2} andn %r16,%rbx,%rcx
+{evex} {rex2} imulzu $5,%rax,%rbx
+{nf} adcw $5, (%r24,%r25,2)
+{nf} axor %r16d,-128(%r31)
+{nf} bsf %rax,%rbx
+{nf} bt $5, 8(%r17), %r24d
+{nf} cmovg (%r16), %r18w, %dx
+{nf} cmovle -128(%rsp,%r19,1), %rbx, %r30
+{nf} cmovnge (%rbp,%r18,4), %r16
+{nf} cmpbxadd %rax,%r8,128(%rsp)
+{nf} cmpnsxadd %r31d,%eax,1(%r16d)
+{nf} cmpsl 
+{nf} cpuid 
+{nf} enqcmds -128(%r31),%eax
+{nf} f2xm1 
+{nf} fcomq (%r24,%r25,2)
+{nf} ficomsw 1000(%r31,%r16,8)
+{nf} fidivrsw -129(%r12,%r28,2)
+{nf} fimulsw 128(%r16,%r29,4)
+{nf} fisubrl -128(%rsp,%r19,1)
+{nf} fldl (%r24,%r25,2)
+{nf} fmulp 
+{nf} fninit 
+{nf} fprem 
+{nf} frndint 
+{nf} fstq 8(%r17)
+{nf} fsubq (%rbp,%r18,4)
+{nf} fsubrlq (%rbp,%r18,4)
+{nf} fxtract 
+{nf} hlt 
+{nf} insb 
+{nf} lodsd 
+{nf} movbe (%rax),%rbx
+{nf} movzwq (%r16), %r24, %r17
+{nf} notq (%r16)
+{nf} prefetchwt1b -128(%rsp,%r19,1)
+{nf} pushf 
+{nf} rdmsr 
+{nf} ret
+{nf} retf 
+{nf} setbe %bl
+{nf} setc %r17b
+{nf} setle -128(%rsp,%r19,1), %r17b
+{nf} setleb (%r24,%r25,2)
+{nf} setnae (%rdi), %r17b
+{nf} setns %bl, %dl
+{nf} setpeb 127(%rdi,%r20,1)
+{nf} setzunge %r11b
+{nf} stosd 
+{nf} stosw 
+{nf} sysret 
+{nf} testw $0x1234, 128(%r16,%r29,4)
+{nf} xlatb 
+{nf} xsave64 1000(%r31,%r16,8)
+{nf} {disp32} movnti %rax,(%r16)
+{nf} {evex} adcx 1000(%r31,%r16,8), %r24
+{nf} {evex} bswap %r30d
+{nf} {evex} btcl $5, -129(%r12,%r28,2)
+{nf} {evex} cmovno -129(%r12,%r28,2), %rbx
+{nf} {evex} cmovo (%r16), %r24
+{nf} {evex} cmovp (%rdi), %rbx
+{nf} {evex} cmpb $5, (%rbp,%r18,4)
+{nf} {evex} cmpl $0x12345, 8(%r17)
+{nf} {evex} fcomlq (%r24,%r25,2)
+{nf} {evex} fcomplq 8(%r17)
+{nf} {evex} finit 
+{nf} {evex} fisttpll 1000(%r31,%r16,8)
+{nf} {evex} fistw 127(%rdi,%r20,1)
+{nf} {evex} fisubl 128(%r16,%r29,4)
+{nf} {evex} fsincos 
+{nf} {evex} fstlq (%r16)
+{nf} {evex} fstp (%rdi)
+{nf} {evex} fsublq -129(%r12,%r28,2)
+{nf} {evex} fucomi 
+{nf} {evex} fxtract 
+{nf} {evex} imulzu $5,%rax,%rbx
+{nf} {evex} in %dx, %eax
+{nf} {evex} insb 
+{nf} {evex} invd 
+{nf} {evex} iretw 
+{nf} {evex} mfence 
+{nf} {evex} movbe (%r16),%rbx
+{nf} {evex} movbe (%rbp,%r18,4), %r17
+{nf} {evex} movsw 1000(%r31,%r16,8), %ebx
+{nf} {evex} movzbw 128(%r16,%r29,4), %bx
+{nf} {evex} outsd 
+{nf} {evex} popq -129(%r12,%r28,2)
+{nf} {evex} prefetcht2b (%rdi)
+{nf} {evex} prefetchwt1b 1000(%r31,%r16,8)
+{nf} {evex} push %r18w
+{nf} {evex} pushfq 
+{nf} {evex} rdpid %r16
+{nf} {evex} sbbw $5, -129(%r12,%r28,2)
+{nf} {evex} setcb 127(%rdi,%r20,1)
+{nf} {evex} setg %bl
+{nf} {evex} setlb 8(%r17)
+{nf} {evex} setleb 8(%r17)
+{nf} {evex} setna %r24b
+{nf} {evex} setnbb -128(%rsp,%r19,1)
+{nf} {evex} setne %r18b
+{nf} {evex} setpeb (%r24,%r25,2)
+{nf} {evex} sgdt (%rbp,%r18,4)
+{nf} {evex} sidt (%r24,%r25,2)
+{nf} {evex} testq $0x12345, -129(%r12,%r28,2)
+{nf} {evex} xrstors64 128(%r16,%r29,4)
+{nf} {evex} xsave (%rax)
+{nf} {evex} xsaves64 -128(%rsp,%r19,1)
+{nf} {rex2} add %rax,%rbx,%rcx
+{nf} {rex2} push2 %rax,%rbx
+{rex2} aaddl %r9d,0x1000(,%r20,4)
+{rex2} axorl %r31,128(%rsp)
+{rex2} cmpaxadd %r16,%r17,-128(%r31)
+{rex2} cmpnexadd %r16,%r17,128(%rsp)
+{rex2} cmpnpxadd %r16,%r17,8(%r17,%r18,2)
+{rex2} fcomq -128(%rsp,%r19,1)
+{rex2} fdivlq -128(%rsp,%r19,1)
+{rex2} fdivq 8(%r17)
+{rex2} ficomll (%r16)
+{rex2} fidivsw (%rbp,%r18,4)
+{rex2} fildsw 8(%r17)
+{rex2} fisubrsw 127(%rdi,%r20,1)
+{rex2} fstp (%rbp,%r18,4)
+{rex2} nopqq (%r16)
+{rex2} {disp32} add %rax,%rbx,%rcx
+{rex2} {disp32} andn %rax,%rbx,%rcx
+{rex2} {evex} clflush (%r16)
+{rex2} {evex} cmpxchg16b (%r16)
+{rex2} {evex} cpuid
+{rex2} {evex} pshufb (%r16),%xmm1
+{rex2} {evex} push %rax
+{rex2} {evex} xsave (%rax)
+{rex2} {nf} add %rax,%rbx
+{rex2} {nf} nopl (%rax)
+{rex2} {nf} xsave (%rax)
+{rex2} {rex2} cfcmove %rax,%rbx
+{rex2} {vex} cmpxchg16b (%r16)
+{rex2} {vex} mov %rax,%rbx
+{vex3} fxsave (%rax)
+{vex3} jmp *%r16
+{vex3} movq %xmm0,%rax
+{vex3} nop
+{vex3} push2 %rax,%rbx
+{vex} cmpnoxadd %eax,%r9d,(%r16)
+{vex} cmppxadd %r31d,%eax,(%rbp,%r9,8)
+{vex} imulzu $5,%rax,%rbx
+{vex} rdseed %rax

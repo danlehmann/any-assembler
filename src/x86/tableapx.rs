@@ -1106,8 +1106,8 @@ sbb Gd,Ed : o32 ev0 map4 1B @egpr
 sbb Gq,Eq : o64 ev0 evw1 map4 1B @egpr
 sbb Gw,Ew : o16 ev0 p66 map4 1B @egpr
 seta/setnbe Eb : ev0 pf2 map4 47 /0 n=16 @egpr
-setae/setnb/setnc Eb : ev0 pf2 map4 43 /0 n=16 @egpr
-setb/setc/setnae Eb : ev0 pf2 map4 42 /0 n=16 @egpr
+setae/setnb/setnbb/setnc Eb : ev0 pf2 map4 43 /0 n=16 @egpr
+setb/setbb/setc/setnae Eb : ev0 pf2 map4 42 /0 n=16 @egpr
 setbe/setna Eb : ev0 pf2 map4 46 /0 n=16 @egpr
 sete/setz Eb : ev0 pf2 map4 44 /0 n=16 @egpr
 setg/setnle Eb : ev0 pf2 map4 4F /0 n=16 @egpr
@@ -1238,7 +1238,7 @@ test Gw,Ew : o16 ev0 p66 map4 85 scc=10 evonly @ccmp
 tzcnt Gd,Ed : o32 ev0 map4 F4 nf @bmi+egpr
 tzcnt Gq,Eq : o64 ev0 evw1 map4 F4 nf @bmi+egpr
 tzcnt Gw,Ew : o16 ev0 p66 map4 F4 nf @bmi+egpr
-wrss M,Gq : o64 ev0 evw1 map4 66 @shstk+egpr
+wrss M,Gq : o64 ev0 evw1 map4 66 attonly @shstk+egpr
 wrssd M,Gd : o32 ev0  map4 66 @shstk+egpr
 wrssq M,Gq : o64 ev0  evw1 map4 66 @shstk+egpr
 wrussd M,Gd : o32 ev0 p66 map4 65 @shstk+egpr

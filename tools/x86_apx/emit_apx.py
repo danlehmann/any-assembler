@@ -146,7 +146,7 @@ def special():
         l = name[-1]
         w, extra = ("o32", "") if l == "d" else ("o64", " evw1")
         out.append("%s M,G%s : %s ev0 %s%s map4 %s @shstk+egpr" % (name, l, w, pp, extra, op))
-    out.append("wrss M,Gq : o64 ev0 evw1 map4 66 @shstk+egpr")
+    out.append("wrss M,Gq : o64 ev0 evw1 map4 66 attonly @shstk+egpr")
     out.append("pushp Oq : o64 w rex2 50 +r @ppx")
     out.append("popp Oq : o64 w rex2 58 +r @ppx")
     out.append("jmpabs Iq : o64 rex2 A1 @jmpabs")
@@ -168,6 +168,10 @@ for (ops, tail), names in groups.items():
     if ops == "Bb,Eb" and any(n in SHIFTS for n in names):
         # Only a memory source: `shl %bl,%dl` would be ambiguous with `shl %cl,%dl`.
         ops = "Bb,M8"
+    if "setb" in names:
+        names = names + ["setbb"]  # LLVM also spells these with a `b` suffix
+    if "setae" in names:
+        names = names + ["setnbb"]
     if all(n.startswith("set") for n in names):
         # LLVM compresses the displacement of promoted setcc by 16 (quirk of its tables).
         tail = tail.replace(" @", " n=16 @")

@@ -587,7 +587,27 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
         mnem = "int3";
         ops.clear();
     }
-    if !instr.intel && matches!(mnem, "call" | "jmp") {
+    if !instr.intel
+        && matches!(
+            mnem,
+            "call"
+                | "callq"
+                | "calll"
+                | "callw"
+                | "jmp"
+                | "jmpq"
+                | "jmpl"
+                | "jmpw"
+                | "lcall"
+                | "lcalll"
+                | "lcallq"
+                | "lcallw"
+                | "ljmp"
+                | "ljmpl"
+                | "ljmpq"
+                | "ljmpw"
+        )
+    {
         for o in &ops {
             let needs_star = match &o.kind {
                 OpKind::Mem(m) => !m.bare,
@@ -887,7 +907,13 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 if !match_ops(f, &opnds, ctx.env) {
                     continue;
                 }
-                if !ctx.features.contains(f.feat) {
+                // `{nf}` forms need `nf` (and `ndd` for three operands), not `egpr`.
+                let need = if nf_pseudo && f.evex.is_some_and(|e| e.nf) {
+                    f.feat.without(X86Features::EGPR)
+                } else {
+                    f.feat
+                };
+                if !ctx.features.contains(need) {
                     feature_miss = true;
                     continue;
                 }

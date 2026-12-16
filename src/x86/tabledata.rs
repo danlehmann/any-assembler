@@ -460,6 +460,9 @@ str Rv : 0F 00 /1
 verr Ew : 0F 00 /4
 verw Ew : 0F 00 /5
 lmsw Ew : 0F 01 /6
+lmsww Ew : 0F 01 /6
+setbb Eb : 0F 92 /0
+setnbb Eb : 0F 93 /0
 smsw M16 : 0F 01 /4
 smsw Rv : 0F 01 /4
 lar Gv,Ew : 0F 02
@@ -479,7 +482,7 @@ enqcmds Gd,M : pf3 0F 38 F8 @enqcmd
 movdiri M,Gy : 0F 38 F9 @movdiri
 wrssd M,Gd : 0F 38 F6 @shstk
 wrssq M,Gq : w 0F 38 F6 @shstk
-wrss M,Gq : w 0F 38 F6 @shstk
+wrss M,Gq : w 0F 38 F6 attonly @shstk
 wrussd M,Gd : p66 0F 38 F5 @shstk
 wrussq M,Gq : p66 w 0F 38 F5 @shstk
 aadd M,Gy : 0F 38 FC @raoint
