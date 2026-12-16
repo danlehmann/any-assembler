@@ -5,6 +5,34 @@ use std::fmt::Write;
 pub fn all(t: &mut String) {
     t.push_str(VEX);
     t.push_str(GATHER);
+    // CMPccXADD: `cmp<cc>xadd` with the condition in the low opcode nibble.
+    const CC: [&[&str]; 16] = [
+        &["o"],
+        &["no"],
+        &["b", "c", "nae"],
+        &["ae", "nb", "nc"],
+        &["e", "z"],
+        &["ne", "nz"],
+        &["be", "na"],
+        &["a", "nbe"],
+        &["s"],
+        &["ns"],
+        &["p", "pe"],
+        &["np", "po"],
+        &["l", "nge"],
+        &["ge", "nl"],
+        &["le", "ng"],
+        &["g", "nle"],
+    ];
+    for (i, names) in CC.iter().enumerate() {
+        let list: Vec<String> = names.iter().map(|n| format!("cmp{n}xadd")).collect();
+        let _ = writeln!(
+            t,
+            "{} M,Gy,By : v0 p66 0F 38 {:02X} @cmpccxadd",
+            list.join("/"),
+            0xE0 + i
+        );
+    }
     // FMA: opcode = base + 0x10 * (order index); scalar forms are one higher.
     for (name, base) in [
         ("fmadd", 0x98u8),

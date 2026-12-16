@@ -838,10 +838,6 @@ fn unsupported(src: &str, needle: &str) {
 
 #[test]
 fn unsupported_families_are_clear_errors() {
-    unsupported("add %r16,%rax\n", "APX");
-    unsupported("vaddps (%r16),%zmm1,%zmm2\n", "APX");
-    unsupported("vaddps (%rax,%r17),%zmm1,%zmm2\n", "APX");
-    unsupported("{evex} add %eax,%ebx\n", "APX");
     unsupported("v4fmaddps (%rax),%zmm4,%zmm1\n", "Xeon Phi");
     unsupported("vexp2ps %zmm1,%zmm2\n", "Xeon Phi");
     unsupported("vrcp28ps %zmm1,%zmm2\n", "Xeon Phi");

@@ -447,7 +447,7 @@ fn errors() {
     check_error("tbz x0, #3, .+0x10000", None, "out of range");
     check_error("adr x0, .+0x200000", None, "out of range");
     check_error("b undefined_symbol", None, "undefined symbol");
-    check_error("ptrue p0.b", None, "SVE");
+    check_error("ptrue p0.b", None, "requires: sve or sme");
     check_error("ldadd w0, w1, [x2]", None, "requires: lse");
     check_error("crc32b w0, w1, w2", None, "requires: crc");
     check_error("fadd h0, h1, h2", None, "requires: fullfp16");
@@ -459,7 +459,7 @@ fn errors() {
     check_error("x: nop\nx: nop", None, "already defined");
     check_error(".rept 2\nnop", None, ".endr");
     check_error("sym = 4\nmovz x0, #:got:sym", None, "relocation");
-    assert!(AArch64Target::with_extensions("sve").is_err());
+    assert!(AArch64Target::with_extensions("sve").is_ok());
     assert!(AArch64Target::with_extensions("nonsense").is_err());
     assert!(AArch64Target::from_cli("arm", None, None, None).is_err());
 }
@@ -492,7 +492,8 @@ fn from_cli_and_features() {
     assert!(AArch64Target::from_cli("riscv64", None, None, None).is_err());
     assert!(AArch64Target::from_cli("aarch64", None, Some("nonexistent"), None).is_err());
     assert!(AArch64Target::from_cli("aarch64", None, None, Some("bogus")).is_err());
-    assert!(AArch64Target::from_cli("aarch64", None, None, Some("sve2")).is_err());
+    let t = AArch64Target::from_cli("aarch64", None, None, Some("sve2")).unwrap();
+    assert!(t.features.contains(AArch64Features::SVE));
     assert!(AArch64Target::from_cli("aarch64", Some("armv7-a"), None, None).is_err());
 }
 
@@ -1187,4 +1188,196 @@ fn wide_literals_wrap_to_64_bits() {
         None,
     );
     reject("movz x0, #0xffffffffffffffff", None, "range");
+}
+
+/// Immediates that depend on the load address need a relocation: LLVM rejects them, so do we.
+/// Label differences and absolute constants are fine, as are the relocation operators.
+#[test]
+fn label_dependent_immediates() {
+    let header = "start: nop\nlab: nop\n";
+    let bad = "add x0, x0, #lab\nmov x0, #lab\ntbz x0, #lab, lab\nldr x0, [x0, #lab]\n\
+               add x0, x0, #(lab + 1)\nmovz x0, #(lab - start + lab)\nsub x0, x0, #lab\n\
+               ldur x0, [x0, #lab]\nmovz x0, #lab, lsl #16\ncmp x0, #lab\nand x0, x0, #lab\n";
+    let rejected = llc_rejected_lines(&format!("{header}{bad}"), None);
+    assert_eq!(
+        rejected.len(),
+        bad.lines().count(),
+        "LLVM rejects every line: {rejected:?}"
+    );
+    for line in bad.lines() {
+        let ours = assemble(&format!("{header}{line}"), &config(None, 0));
+        assert!(
+            ours.is_err(),
+            "`{line}` must be rejected: it depends on the load address"
+        );
+    }
+    let good = "start: nop\nlab: nop\n.equ K, 3\nadd x0, x0, #(lab - start)\n\
+                add x0, x0, #K\nmov x1, #(lab - start + 8)\n\
+                ldr x0, [x0, #(lab - start + 4)]\nadd x0, x0, :lo12:lab\nmovz x0, #:abs_g0:lab\n\
+                adr x0, lab\nadrp x0, lab\nb lab\ncbz x0, lab\ntbz x0, #3, lab\nldr x0, lab\n\
+                ldr x0, =lab\nadd x0, x0, #(. - start)\n.word lab\n";
+    check_at(good, None, 0x1000, &[]);
+    check_at(good, None, 0, &[]);
+}
+
+/// A register range of one register is not a list LLVM accepts.
+#[test]
+fn degenerate_register_ranges() {
+    assert_all_rejected(
+        "ld1 {v0.16b-v0.16b}, [x0]\nld1 {v31.16b-v31.16b}, [x0]\n\
+         tbl v0.16b, {v1.16b-v1.16b}, v2.16b\nst1 {v0.s-v0.s}[1], [x0]\n",
+        None,
+    );
+    check(
+        "ld1 {v0.16b-v1.16b}, [x0]\nld1 {v31.16b-v0.16b}, [x0]\nld1 {v0.16b}, [x0]\n",
+        None,
+    );
+}
+
+/// Symbols defined as `.` or as label differences are addresses, not absolute values.
+#[test]
+fn symbols_defined_from_dot() {
+    let good = [
+        "msg: .ascii \"hello\"\n.equ len, . - msg\n.p2align 2\nmov x0, #len\n",
+        "start: nop\nhere = .\nadd x0, x0, #(here - start)\n",
+        "start: nop\n.equ e, .\n.equ sz, e - start\nmov x0, #sz\n",
+        "msg: .ascii \"hello world!\"\n.set n, (. - msg) / 4\nmov x1, #n\n",
+        "start: nop\n.equ here, .\nmov x0, #(start - here)\n",
+    ];
+    for src in good {
+        check_at(src, None, 0x1000, &[]);
+        check_at(src, None, 0, &[]);
+    }
+    let bad = "s: nop\n.equ h, .\nmov x0, #h\n";
+    assert!(assemble(bad, &config(None, 0)).is_err());
+    assert!(!llc_rejected_lines(bad, None).is_empty());
+}
+
+/// Label differences are only known after layout: LLVM takes them where a fixup can carry them
+/// (`add`, scaled offsets, `mov` of a small value) and rejects them as shift amounts, bit
+/// positions, logical immediates and the like.
+#[test]
+fn label_differences_need_a_fixup() {
+    let header = "s0: nop\nl0: nop\n";
+    let bad = "lsl x1, x1, #(l0 - s0)\nlsr x1, x1, #(l0 - s0)\nasr x1, x1, #(l0 - s0)\n\
+               ror x1, x1, #(l0 - s0)\nubfx x1, x1, #(l0 - s0), #1\nsbfiz x1, x1, #1, #(l0 - s0)\n\
+               and x0, x0, #(l0 - s0 + 3)\ntst x0, #(l0 - s0 + 3)\ntbz x0, #(l0 - s0), s0\n\
+               movi v0.4s, #(l0 - s0)\nsvc #(l0 - s0)\nldur x0, [x0, #(l0 - s0)]\n\
+               add x0, x0, #(l0 - s0 + 4092)\nmov x0, #(l0 - s0 + 65532)\nsub x0, x0, #(l0 - s0 - 8)\n\
+               movz x0, #(l0 - s0)\nldp x0, x1, [x0, #(l0 - s0)]\nfcvtzs x0, d0, #(l0 - s0)\n";
+    let rejected = llc_rejected_lines(&format!("{header}{bad}"), None);
+    assert_eq!(rejected.len(), bad.lines().count(), "{rejected:?}");
+    for line in bad.lines() {
+        assert!(
+            assemble(&format!("{header}{line}"), &config(None, 0)).is_err(),
+            "`{line}` must be rejected"
+        );
+    }
+    check_at(
+        &format!(
+            "{header}add x0, x0, #(l0 - s0)\nmov x1, #(l0 - s0 + 8)\nmov x1, #(l0 - s0 - 5)\n\
+             ldr x0, [x0, #(l0 - s0 + 4)]\nstrb w0, [x0, #(l0 - s0)]\ncmp x0, #(l0 - s0)\n\
+             sub x0, x0, #(l0 - s0), lsl #12\n"
+        ),
+        None,
+        0x1000,
+        &[],
+    );
+}
+
+/// A symbol defined as a difference of labels is no constant for `add`, `cmp` or an address
+/// offset, but `mov` takes it; `.inst` needs a constant and alignments a foldable difference.
+#[test]
+fn symbols_for_label_differences() {
+    let header = "s: nop\nnop\ne: nop\n.equ d, e - s\n.equ d2, d\n.set f, d + 8\n";
+    let bad = "add x0, x1, #d\nadd x0, x1, #d2\nadd x0, x1, #f\ncmp x0, #d\nsub sp, sp, #d\n\
+               add x0, x1, #d, lsl #12\nldr x0, [x1, #d2]\nldrb w0, [x1, #d]\n\
+               .inst (0xd503201f + (e - s) - 8)\n.inst (0xd503201f + d - 8)\n\
+               ext v0.16b, v1.16b, v2.16b, #(e - s)\nucvtf s0, w1, #(e - s)\n";
+    let rejected = llc_rejected_lines(&format!("{header}{bad}"), None);
+    // `ext` and `ucvtf` are accepted by LLVM, which encodes garbage; see the module docs.
+    assert!(rejected.len() >= bad.lines().count() - 2, "{rejected:?}");
+    for line in bad.lines() {
+        assert!(
+            assemble(&format!("{header}{line}"), &config(None, 0)).is_err(),
+            "`{line}` must be rejected"
+        );
+    }
+    check_at(
+        &format!(
+            "{header}mov x0, #d\nmov x0, #d2\nmov x0, #f\nadd x0, x1, #(d + 1)\n\
+             ldr w0, [x1, #(d2 + 4)]\n.inst 0xd503201f + 8\n.balign (e - s)\n"
+        ),
+        None,
+        0,
+        &[],
+    );
+    // After an alignment the labels belong to different fragments, and LLVM no longer folds.
+    let after = "s: nop\n.balign 4\ne: nop\n.balign (e - s)\n";
+    assert!(!llc_rejected_lines(after, None).is_empty());
+    assert!(assemble(after, &config(None, 0)).is_err());
+}
+
+/// A 32-bit logical immediate must be a sign extension of its low half; `mov w` truncates.
+#[test]
+fn logical_immediates_of_32_bit_registers() {
+    let bad = "and w0, w1, #4294967297\norr w0, w1, #0x100000001\neor w0, w1, #0x5555555555555555\n\
+               ands w0, w1, #0x1ffffffff\ntst w0, #4294967297\nbic w0, w1, #0x100000001\n\
+               orn w0, w1, #0x100000001\nmov w0, #0x5555555555555555\n";
+    assert_all_rejected(bad, None);
+    check(
+        "and w0, w1, #0xffffffff00000001\nand w0, w1, #-2\norr w0, w1, #0x55555555\n\
+         mov w0, #4294967297\nmov w0, #4294967296\nmov w0, #-4294967297\nmov w0, #0xaaaaaaaa\n",
+        None,
+    );
+}
+
+/// An alignment argument folds a difference of labels of one fragment, wherever the directive
+/// is; only an alignment or a literal-pool flush between the labels splits them.
+#[test]
+fn alignment_with_label_differences() {
+    let good = [
+        "1: nop\nnop\n2:\n.balign (2b - 1b)\n",
+        "1: nop\nnop\n2:\n.p2align (2b - 1b)/4\n",
+        "1: nop\nnop\n2: .balign 4*(2b - 1b)\n",
+        "s: nop\nnop\ne:\n.set d1, e - s\nd2 = d1\n.balign d2\n",
+        "s: nop\nnop\ne:\n.equ d, e - s\n.balign d\n",
+        "s: nop\nnop\ne:\n.equ d, e - s\n.equ d2, d\n.p2align d2/4\n",
+        "s: nop\n.skip 4\ne:\n.p2align (e-s)/4\n",
+        "s: nop\n.fill 1,4,7\ne:\n.balign (e-s)\n",
+        "s: nop\nnop\ne:\n.skip 4\n.balign (e - s)\n",
+        "s: nop\nnop\ne:\n.space 4,1\n.p2align (e-s)/4\n",
+        "s: nop\nnop\ne:\nnop\n.balign 8\n.balign (e - s)\n",
+        "s: nop\nnop\ne:\n.balign (e - s)\n.balign (e - s)\n",
+        "s: nop\nnop\ne:\n.ltorg\n.balign (e - s)\n",
+    ];
+    for src in good {
+        check_at(src, None, 0, &[]);
+    }
+    let bad = [
+        "s: nop\n.balign 4\ne: nop\n.balign (e - s)\n",
+        "s: nop\nnop\ne:\n.balign e\n",
+        "s: nop\nnop\ne:\n.balign (e + s)\n",
+        "s: nop\nnop\ne:\n.inst (0xd503201f + e - s - 8)\n",
+    ];
+    for src in bad {
+        assert!(assemble(src, &config(None, 0)).is_err(), "{src}");
+        assert!(!llc_rejected_lines(src, None).is_empty(), "{src}");
+    }
+}
+
+/// Only an alignment or pool flush in the labels' own section splits their fragment.
+#[test]
+fn alignment_in_another_section() {
+    let good = [
+        "s: nop\n.section .o2,\"ax\"\n.balign 8\n.text\nnop\ne:\n.balign (e - s)\n",
+        "s: nop\n.pushsection .o2,\"ax\"\n.balign 8\n.popsection\nnop\ne:\n.balign (e - s)\n",
+        "s: nop\n.section .o2,\"ax\"\nldr x0, =0x1234567890\n.ltorg\n.text\nnop\ne:\n.balign (e - s)\n",
+    ];
+    for src in good {
+        check_at(src, None, 0, &[(".o2", 0x1000)]);
+    }
+    let bad = "s: nop\n.balign 8\nnop\ne:\n.balign (e - s)\n";
+    assert!(assemble(bad, &config(None, 0)).is_err());
+    assert!(!llc_rejected_lines(bad, None).is_empty());
 }

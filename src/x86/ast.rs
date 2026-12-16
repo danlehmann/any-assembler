@@ -177,6 +177,10 @@ pub enum Pseudo {
     Vex2,
     Vex3,
     Evex,
+    /// `{rex2}`: use the REX2 prefix (APX).
+    Rex2,
+    /// `{nf}`: suppress status flag updates (APX).
+    Nf,
     Disp8,
     Disp32,
 }
@@ -188,6 +192,8 @@ pub struct Instr {
     pub ops: Vec<Operand>,
     /// Parsed in Intel syntax (no size suffixes).
     pub intel: bool,
+    /// The `{dfv=...}` operand of a conditional compare, as the EVEX.vvvv bits (OF, SF, ZF, CF).
+    pub dfv: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

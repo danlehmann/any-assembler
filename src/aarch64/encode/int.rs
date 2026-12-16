@@ -190,7 +190,12 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
             }
             _ => return Err("expected 'lsl' with immediate #0 or #12".into()),
         };
-        let val = a.val(op2)?;
+        let val = a.val_fixup(op2)?;
+        if val.sym && (val.v < 0 || (!explicit && val.v > 0xfff)) {
+            return Err(
+                "expected an absolute expression (a difference of labels must fit 12 bits)".into(),
+            );
+        }
         let mut imm = val.v;
         if let Some(r) = &val.reloc {
             if r != "lo12" || explicit || sub != 0 || s {
@@ -369,7 +374,7 @@ fn logical_core(a: &Args, opc: u32, invert: bool, rd_g: Gpr, rn_g: Gpr, op2: usi
         same_width(rd_g, rn_g)?;
         let v = a.imm(op2)?;
         let size = if rn_g.wide { 32 } else { 64 };
-        if !(-(1i128 << 63)..(1i128 << 64)).contains(&v) {
+        if !(-(1i128 << 63)..(1i128 << 64)).contains(&v) || (size == 32 && !fits_w(v)) {
             return Err("immediate out of range".into());
         }
         let mut val = v as u64;
@@ -435,7 +440,7 @@ fn tst(a: &Args) -> R {
         // Immediate form: the destination is the zero register.
         let v = a.imm(1)?;
         let size = if rn_g.wide { 32 } else { 64 };
-        if !(-(1i128 << 63)..(1i128 << 64)).contains(&v) {
+        if !(-(1i128 << 63)..(1i128 << 64)).contains(&v) || (size == 32 && !fits_w(v)) {
             return Err("immediate out of range".into());
         }
         let (n, immr, imms) = logical_imm(v as u64, size).ok_or("invalid logical immediate")?;
@@ -479,14 +484,25 @@ fn mov(a: &Args) -> R {
     }
     if matches!(a.ops.get(1), Some(Operand::Expr(_))) {
         let d = a.gpr(0)?;
-        let val = a.val(1)?;
+        let val = a.val_sym(1)?;
         if val.reloc.is_some() {
             return Err("relocation specifiers are not allowed in `mov`".into());
+        }
+        if val.sym && (d.sp || !(-0xffff..=0xffff).contains(&val.v)) {
+            return Err(
+                "expected an absolute expression (a label difference must fit 16 bits)".into(),
+            );
         }
         return mov_imm(d, val.v);
     }
     // Vector/FP forms are handled by the SIMD encoders.
     Err(ERR_OPS.into())
+}
+
+/// A 32-bit register takes a value whose upper half is all zeros or all ones.
+fn fits_w(v: i128) -> bool {
+    let top = (v as u64) >> 32;
+    top == 0 || top == 0xffff_ffff
 }
 
 /// `mov Rd, #imm`: movz, movn or orr (bitmask immediate), in that order.
@@ -518,7 +534,9 @@ pub fn mov_imm(d: Gpr, v: i128) -> R {
             return Ok(0x12800000 | sfb | (hw << 21) | (imm << 5) | d.num as u32);
         }
     }
-    if let Some((n, immr, imms)) = logical_imm(value, size) {
+    if (size == 64 || fits_w(v))
+        && let Some((n, immr, imms)) = logical_imm(value, size)
+    {
         return Ok(0x32000000
             | sfb
             | (n << 22)
@@ -630,7 +648,7 @@ fn adr(a: &Args, page: bool) -> R {
     a.exact(2)?;
     let d = a.x_zr(0)?;
     let e = a.expr(1)?;
-    let val = a.val(1)?;
+    let val = a.val_pc(1)?;
     if let Some(r) = &val.reloc {
         return Err(format!(
             "unsupported relocation specifier `:{r}:` in adr/adrp"

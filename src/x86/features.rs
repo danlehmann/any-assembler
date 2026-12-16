@@ -2,12 +2,12 @@
 
 /// A set of enabled x86-64 instruction-set extensions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct X86Features(u64);
+pub struct X86Features(u128);
 
 macro_rules! features {
     ($($name:ident = $bit:expr, $text:expr;)*) => {
         impl X86Features {
-            $(pub const $name: X86Features = X86Features(1 << $bit);)*
+            $(pub const $name: X86Features = X86Features(1u128 << $bit);)*
             const NAMES: &'static [(&'static str, X86Features)] = &[$(($text, X86Features::$name),)*];
         }
     };
@@ -42,6 +42,8 @@ features! {
     CLWB = 25, "clwb";
     FSGSBASE = 26, "fsgsbase";
     RTM = 27, "rtm";
+    // `mwait` and `smap` are not LLVM features (`monitor`/`mwait` need sse3, `clac`/`stac` are
+    // ungated); the names are still accepted in feature lists and have no effect.
     MWAIT = 28, "mwait";
     PREFETCHW = 29, "prfchw";
     SSE4A = 30, "sse4a";
@@ -77,6 +79,20 @@ features! {
     AVX_VNNI = 60, "avxvnni";
     AVX_IFMA = 61, "avxifma";
     AVX_NE_CONVERT = 62, "avxneconvert";
+    EGPR = 63, "egpr";
+    NDD = 64, "ndd";
+    NF = 65, "nf";
+    PPX = 66, "ppx";
+    PUSH2POP2 = 67, "push2pop2";
+    CCMP = 68, "ccmp";
+    CF = 69, "cf";
+    ZU = 70, "zu";
+    JMPABS = 71, "jmpabs";
+    MOVDIRI = 72, "movdiri";
+    MOVDIR64B = 73, "movdir64b";
+    ENQCMD = 74, "enqcmd";
+    RAOINT = 75, "raoint";
+    CMPCCXADD = 76, "cmpccxadd";
 }
 
 impl X86Features {
@@ -86,14 +102,26 @@ impl X86Features {
     pub const BASELINE: X86Features =
         X86Features(Self::X87.0 | Self::MMX.0 | Self::SSE.0 | Self::SSE2.0);
 
-    /// Every feature this assembler knows about.
-    pub const ALL: X86Features = X86Features((1 << 63) - 1);
+    /// LLVM's `apxf`: every APX feature except `jmpabs`.
+    pub const APXF: X86Features = X86Features(
+        Self::EGPR.0
+            | Self::NDD.0
+            | Self::NF.0
+            | Self::PPX.0
+            | Self::PUSH2POP2.0
+            | Self::CCMP.0
+            | Self::CF.0
+            | Self::ZU.0,
+    );
 
-    pub const fn bits(self) -> u64 {
+    /// Every feature this assembler knows about.
+    pub const ALL: X86Features = X86Features((1u128 << 77) - 1);
+
+    pub const fn bits(self) -> u128 {
         self.0
     }
 
-    pub const fn from_bits(bits: u64) -> Self {
+    pub const fn from_bits(bits: u128) -> Self {
         X86Features(bits)
     }
 
@@ -207,6 +235,9 @@ impl X86Features {
             "avx10.1-512" => "avx10.1",
             other => other,
         };
+        if name == "apxf" {
+            return Some(Self::APXF);
+        }
         Self::NAMES
             .iter()
             .find(|(n, _)| *n == name)
@@ -237,6 +268,8 @@ impl X86Features {
 
     /// Features of a named CPU or CPU level.
     pub fn for_cpu(cpu: &str) -> Option<Self> {
+        // The sets were derived from LLVM's own CPU definitions (by compiling one probe per
+        // feature with `llc -mcpu=...`), restricted to the extensions this assembler gates.
         let v2 = Self::BASELINE
             .union(Self::SSE3)
             .union(Self::SSSE3)
@@ -254,15 +287,33 @@ impl X86Features {
             .union(Self::LZCNT)
             .union(Self::MOVBE)
             .union(Self::XSAVE);
-        let skx = v3
-            .union(Self::AES)
-            .union(Self::PCLMUL)
-            .union(Self::AVX512F)
+        let avx512 = Self::AVX512F
             .union(Self::AVX512BW)
             .union(Self::AVX512DQ)
             .union(Self::AVX512VL)
             .union(Self::AVX512CD);
-        let icl = skx
+        let v4 = v3.union(avx512);
+        let hsw = v3
+            .union(Self::PCLMUL)
+            .union(Self::RDRND)
+            .union(Self::XSAVEOPT)
+            .union(Self::FSGSBASE)
+            .union(Self::INVPCID);
+        let skx = hsw
+            .union(avx512)
+            .union(Self::AES)
+            .union(Self::RDSEED)
+            .union(Self::XSAVEC)
+            .union(Self::XSAVES)
+            .union(Self::CLFLUSHOPT)
+            .union(Self::CLWB)
+            .union(Self::ADX)
+            .union(Self::PREFETCHW);
+        // Ice Lake client and Rocket Lake have no `clwb` and no `wbnoinvd`.
+        let icl_client = skx
+            .without(Self::CLWB)
+            .union(Self::SHA)
+            .union(Self::RDPID)
             .union(Self::AVX512VNNI)
             .union(Self::AVX512IFMA)
             .union(Self::AVX512VBMI)
@@ -272,28 +323,61 @@ impl X86Features {
             .union(Self::GFNI)
             .union(Self::VAES)
             .union(Self::VPCLMULQDQ);
-        let spr = icl.union(Self::AVX512BF16).union(Self::AVX512FP16);
-        let v4 = v3
-            .union(Self::AVX512F)
-            .union(Self::AVX512BW)
-            .union(Self::AVX512DQ)
-            .union(Self::AVX512VL)
-            .union(Self::AVX512CD);
+        let icl_server = icl_client.union(Self::CLWB).union(Self::WBNOINVD);
+        let tgl = icl_client
+            .union(Self::CLWB)
+            .union(Self::AVX512VP2INTERSECT)
+            .union(Self::MOVDIRI)
+            .union(Self::MOVDIR64B)
+            .union(Self::CET);
+        let spr = icl_server
+            .union(Self::AVX512BF16)
+            .union(Self::AVX512FP16)
+            .union(Self::AVX_VNNI)
+            .union(Self::SERIALIZE)
+            .union(Self::CLDEMOTE)
+            .union(Self::MOVDIRI)
+            .union(Self::MOVDIR64B)
+            .union(Self::ENQCMD)
+            .union(Self::CET);
         Some(match cpu {
             "x86-64" | "generic" => Self::BASELINE,
             "x86-64-v2" | "nehalem" => v2,
-            "x86-64-v3" | "haswell" => v3.union(Self::AES).union(Self::PCLMUL),
-            "x86-64-v4" | "skylake-avx512" | "skx" => v4.union(Self::AES).union(Self::PCLMUL),
+            "x86-64-v3" => v3,
+            "haswell" => hsw,
+            "x86-64-v4" => v4,
+            "skylake-avx512" | "skx" => skx,
             "cascadelake" => skx.union(Self::AVX512VNNI),
             "cooperlake" => skx.union(Self::AVX512VNNI).union(Self::AVX512BF16),
-            "icelake-client" | "icelake-server" | "icelake_client" | "icelake_server"
-            | "rocketlake" => icl,
-            "tigerlake" => icl.union(Self::AVX512VP2INTERSECT),
+            "icelake-client" | "icelake_client" | "rocketlake" => icl_client,
+            "icelake-server" | "icelake_server" => icl_server,
+            "tigerlake" => tgl,
             "sapphirerapids" | "emeraldrapids" | "graniterapids" | "graniterapids-d"
             | "graniterapids_d" => spr,
-            "znver4" => icl.union(Self::AVX512BF16),
+            "znver4" => icl_server
+                .union(Self::AVX512BF16)
+                .union(Self::SSE4A)
+                .union(Self::CET),
             "max" => Self::ALL,
             _ => return None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::X86Features as F;
+
+    #[test]
+    fn cpu_tables_pin_newer_extensions() {
+        let has = |cpu: &str, f: F| F::for_cpu(cpu).unwrap().contains(f);
+        assert!(has("sapphirerapids", F::AVX_VNNI));
+        assert!(has("graniterapids", F::AVX_VNNI));
+        assert!(!has("icelake-server", F::AVX_VNNI));
+        assert!(has("tigerlake", F::CET));
+        assert!(has("znver4", F::CET));
+        assert!(has("sapphirerapids", F::CET));
+        assert!(!has("icelake-server", F::CET));
+        assert!(!has("x86-64", F::SSE3));
     }
 }

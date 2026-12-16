@@ -402,10 +402,10 @@ clts - : 0F 06
 rsm - : 0F AA
 xgetbv - : 0F 01 D0 @xsave
 xsetbv - : 0F 01 D1 @xsave
-monitor - : 0F 01 C8 @mwait
-mwait - : 0F 01 C9 @mwait
-clac - : 0F 01 CA @smap
-stac - : 0F 01 CB @smap
+monitor - : 0F 01 C8 @sse3
+mwait - : 0F 01 C9 @sse3
+clac - : 0F 01 CA
+stac - : 0F 01 CB
 serialize - : 0F 01 E8 @serialize
 rdpid Rq : pf3 0F C7 /7 @rdpid
 endbr64 - : pf3 0F 1E FA @shstk
@@ -460,6 +460,9 @@ str Rv : 0F 00 /1
 verr Ew : 0F 00 /4
 verw Ew : 0F 00 /5
 lmsw Ew : 0F 01 /6
+lmsww Ew : 0F 01 /6
+setbb Eb : 0F 92 /0
+setnbb Eb : 0F 93 /0
 smsw M16 : 0F 01 /4
 smsw Rv : 0F 01 /4
 lar Gv,Ew : 0F 02
@@ -468,6 +471,24 @@ lsl Gv,Ew : 0F 03
 lsl Gv,Rv : 0F 03
 movnti M,Gy : 0F C3
 invpcid Gq,M : p66 0F 38 82 @invpcid
+invept Gq,M : p66 0F 38 80
+invvpid Gq,M : p66 0F 38 81
+movdir64b Gq,M : p66 0F 38 F8 @movdir64b
+movdir64b Gd,M : p66 0F 38 F8 @movdir64b
+enqcmd Gq,M : pf2 0F 38 F8 @enqcmd
+enqcmd Gd,M : pf2 0F 38 F8 @enqcmd
+enqcmds Gq,M : pf3 0F 38 F8 @enqcmd
+enqcmds Gd,M : pf3 0F 38 F8 @enqcmd
+movdiri M,Gy : 0F 38 F9 @movdiri
+wrssd M,Gd : 0F 38 F6 @shstk
+wrssq M,Gq : w 0F 38 F6 @shstk
+wrss M,Gq : w 0F 38 F6 attonly @shstk
+wrussd M,Gd : p66 0F 38 F5 @shstk
+wrussq M,Gq : p66 w 0F 38 F5 @shstk
+aadd M,Gy : 0F 38 FC @raoint
+aand M,Gy : p66 0F 38 FC @raoint
+aor M,Gy : pf2 0F 38 FC @raoint
+axor M,Gy : pf3 0F 38 FC @raoint
 adcx Gy,Ey : p66 0F 38 F6 @adx
 adox Gy,Ey : pf3 0F 38 F6 @adx
 "#;

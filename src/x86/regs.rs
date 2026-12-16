@@ -97,14 +97,14 @@ pub fn parse_reg(name: &str) -> Option<Reg> {
     if let Some(i) = SEGS.iter().position(|&n| n == name) {
         return Some(Reg::new(Seg, i as u8));
     }
-    if let Some(n) = numbered(name, "r", 16)
+    if let Some(n) = numbered(name, "r", 32)
         && n >= 8
     {
         return Some(Reg::new(G64, n));
     }
     for (suffix, class) in [("d", G32), ("w", G16), ("b", G8)] {
         if let Some(base) = name.strip_suffix(suffix)
-            && let Some(n) = numbered(base, "r", 16)
+            && let Some(n) = numbered(base, "r", 32)
             && n >= 8
         {
             return Some(Reg::new(class, n));

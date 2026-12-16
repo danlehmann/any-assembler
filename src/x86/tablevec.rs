@@ -198,6 +198,7 @@ vmovmsk{ps,pd} Gq,UX : v128 {,p66} 0F 50 @avx +y
 movnt{ps,pd} M128,VX : {,p66} 0F 2B @{sse,sse2}
 vmovnt{ps,pd} M128,VX : v128 {,p66} 0F 2B @avx +y
 movntdq M128,VX : p66 0F E7 @sse2
+movntq M64,VQ : 0F E7 @mmx
 vmovntdq M128,VX : v128 p66 0F E7 @avx +y
 movntdqa VX,M128 : p66 0F 38 2A @sse41
 vmovntdqa VX,M128 : v128 p66 0F 38 2A @avx +y2

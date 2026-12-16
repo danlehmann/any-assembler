@@ -1,0 +1,30 @@
+# Hand-written operand-swapping aliases that the disassembler never prints.
+# A alias-mnemonic<TAB>alias-shape<TAB>base-mnemonic<TAB>base-shape<TAB>map (aN = alias operand N)
+A	cmple	<p>.b, <p>/z, <z>.b, <z>.b	cmpge	<p>.b, <p>/z, <z>.b, <z>.b	a0,a1,a3,a2
+A	cmple	<p>.h, <p>/z, <z>.h, <z>.h	cmpge	<p>.h, <p>/z, <z>.h, <z>.h	a0,a1,a3,a2
+A	cmple	<p>.s, <p>/z, <z>.s, <z>.s	cmpge	<p>.s, <p>/z, <z>.s, <z>.s	a0,a1,a3,a2
+A	cmple	<p>.d, <p>/z, <z>.d, <z>.d	cmpge	<p>.d, <p>/z, <z>.d, <z>.d	a0,a1,a3,a2
+A	cmplo	<p>.b, <p>/z, <z>.b, <z>.b	cmphi	<p>.b, <p>/z, <z>.b, <z>.b	a0,a1,a3,a2
+A	cmplo	<p>.h, <p>/z, <z>.h, <z>.h	cmphi	<p>.h, <p>/z, <z>.h, <z>.h	a0,a1,a3,a2
+A	cmplo	<p>.s, <p>/z, <z>.s, <z>.s	cmphi	<p>.s, <p>/z, <z>.s, <z>.s	a0,a1,a3,a2
+A	cmplo	<p>.d, <p>/z, <z>.d, <z>.d	cmphi	<p>.d, <p>/z, <z>.d, <z>.d	a0,a1,a3,a2
+A	cmpls	<p>.b, <p>/z, <z>.b, <z>.b	cmphs	<p>.b, <p>/z, <z>.b, <z>.b	a0,a1,a3,a2
+A	cmpls	<p>.h, <p>/z, <z>.h, <z>.h	cmphs	<p>.h, <p>/z, <z>.h, <z>.h	a0,a1,a3,a2
+A	cmpls	<p>.s, <p>/z, <z>.s, <z>.s	cmphs	<p>.s, <p>/z, <z>.s, <z>.s	a0,a1,a3,a2
+A	cmpls	<p>.d, <p>/z, <z>.d, <z>.d	cmphs	<p>.d, <p>/z, <z>.d, <z>.d	a0,a1,a3,a2
+A	cmplt	<p>.b, <p>/z, <z>.b, <z>.b	cmpgt	<p>.b, <p>/z, <z>.b, <z>.b	a0,a1,a3,a2
+A	cmplt	<p>.h, <p>/z, <z>.h, <z>.h	cmpgt	<p>.h, <p>/z, <z>.h, <z>.h	a0,a1,a3,a2
+A	cmplt	<p>.s, <p>/z, <z>.s, <z>.s	cmpgt	<p>.s, <p>/z, <z>.s, <z>.s	a0,a1,a3,a2
+A	cmplt	<p>.d, <p>/z, <z>.d, <z>.d	cmpgt	<p>.d, <p>/z, <z>.d, <z>.d	a0,a1,a3,a2
+A	facle	<p>.h, <p>/z, <z>.h, <z>.h	facge	<p>.h, <p>/z, <z>.h, <z>.h	a0,a1,a3,a2
+A	facle	<p>.s, <p>/z, <z>.s, <z>.s	facge	<p>.s, <p>/z, <z>.s, <z>.s	a0,a1,a3,a2
+A	facle	<p>.d, <p>/z, <z>.d, <z>.d	facge	<p>.d, <p>/z, <z>.d, <z>.d	a0,a1,a3,a2
+A	faclt	<p>.h, <p>/z, <z>.h, <z>.h	facgt	<p>.h, <p>/z, <z>.h, <z>.h	a0,a1,a3,a2
+A	faclt	<p>.s, <p>/z, <z>.s, <z>.s	facgt	<p>.s, <p>/z, <z>.s, <z>.s	a0,a1,a3,a2
+A	faclt	<p>.d, <p>/z, <z>.d, <z>.d	facgt	<p>.d, <p>/z, <z>.d, <z>.d	a0,a1,a3,a2
+A	fcmle	<p>.h, <p>/z, <z>.h, <z>.h	fcmge	<p>.h, <p>/z, <z>.h, <z>.h	a0,a1,a3,a2
+A	fcmle	<p>.s, <p>/z, <z>.s, <z>.s	fcmge	<p>.s, <p>/z, <z>.s, <z>.s	a0,a1,a3,a2
+A	fcmle	<p>.d, <p>/z, <z>.d, <z>.d	fcmge	<p>.d, <p>/z, <z>.d, <z>.d	a0,a1,a3,a2
+A	fcmlt	<p>.h, <p>/z, <z>.h, <z>.h	fcmgt	<p>.h, <p>/z, <z>.h, <z>.h	a0,a1,a3,a2
+A	fcmlt	<p>.s, <p>/z, <z>.s, <z>.s	fcmgt	<p>.s, <p>/z, <z>.s, <z>.s	a0,a1,a3,a2
+A	fcmlt	<p>.d, <p>/z, <z>.d, <z>.d	fcmgt	<p>.d, <p>/z, <z>.d, <z>.d	a0,a1,a3,a2
