@@ -55,8 +55,9 @@
 //!   PC-relative loads
 //!   (`lwpc`, `lapc`, `addiupc`, `lsa`, ...) and the DSP, MT, virtualization, EVA, CRC
 //!   and GINV extensions inside microMIPS code are covered; like in LLVM, `mips32` with
-//!   microMIPS also accepts the release 2 instructions.  MSA instructions in microMIPS
-//!   mode use their ordinary 32-bit words, as in LLVM.
+//!   microMIPS also accepts the release 2 instructions.  The MT and MSA extensions have no
+//!   microMIPS encoding here: LLVM assembles them with the base-ISA words, which decode as
+//!   other instructions, so they are errors in microMIPS code.
 //!
 //! # Not supported (rejected with an error)
 //!
@@ -73,6 +74,20 @@
 //! # Known differences from LLVM
 //!
 //! * Warnings are not produced.
+//! * Where LLVM emits bytes that its own disassembler (or the architecture) reads as another
+//!   instruction, this assembler emits the correct encoding or reports an error, and the
+//!   fixtures list the line with a byte-checked reason (`tools/mips_fixtures/reasons.py`,
+//!   `selfdis.py`).  The cases: release 6 microMIPS `beqc`/`bnec` with the registers in the
+//!   wrong order (LLVM yields `bovc`/`bnvc`; the operands are sorted); compact-branch labels
+//!   and constants counted in words or rounded (the offsets count halfwords here, as the
+//!   architecture says); microMIPS `jalr.hb`/`jr.hb` (the POOL32A `jalr.hb` word is used;
+//!   LLVM emits the base word); release 6 microMIPS `bal`/`nal`, `lwxs` on release 6,
+//!   `dmfc2`/`dmtc2`/`dmfc0`/`dmtc0` on 32-bit CPUs, MT and MSA in microMIPS (errors);
+//!   `lw` through `$gp` with a negative offset (the 32-bit form); `lwm16`/`swm16` with an
+//!   offset that is not a multiple of 4; `sll16`/`srl16` with a shift outside 1..8; the
+//!   microMIPS `lwl`/`lwr`/`swl`/`swr`, EVA `lbe`/`lbue` and `rddsp` operands that LLVM
+//!   truncates, and `sdbbp` codes above 1023; release 6 microMIPS `add` with a constant
+//!   (expanded through a temporary); constants beyond 32 bits that LLVM wraps.
 //! * Linker-resolved fixups are applied directly: a branch or jump whose target
 //!   is out of range or in another 256 MiB region is an error.
 //! * Where LLVM silently emits garbage (a zero immediate for `li $4, symbol`, a

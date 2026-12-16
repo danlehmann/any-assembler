@@ -1,0 +1,1 @@
+reject	[stricter] microMIPS operand beyond its field (shift amount, trap code, offset): LLVM silently truncates it (its bytes decode with another constant)	rddsp $4, 1023

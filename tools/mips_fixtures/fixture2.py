@@ -124,7 +124,9 @@ def micro_state():
         elif h.strip()=='.set nomicromips': micro=False
     return micro
 MICRO=micro_state()
-DEXT=','.join([e for e in ext.split(',') if e]+(['micromips'] if MICRO and 'micromips' not in ext.split(',') else []))
+HDR_EXT=[h.split()[1] for h in HEADER if h.startswith('.set ') and h.split()[1] in
+         ('dsp','dspr2','dspr3','mt','msa','virt','eva','crc','ginv','fp64')]
+DEXT=','.join([e for e in ext.split(',') if e]+HDR_EXT+(['micromips'] if MICRO and 'micromips' not in ext.split(',') else []))
 def facts_for(lines,want_llc,want_ours):
     """llc/our bytes and their disassembly for each line, from chunks with marker words."""
     mark_hex=(0xdeadbeef.to_bytes(4,'little' if variant.startswith('le') else 'big')).hex()
@@ -144,6 +146,10 @@ def facts_for(lines,want_llc,want_ours):
     for i in range(0,len(items),CH):
         part=items[i:i+CH]
         for h,d in zip(part,mdis.disassemble(variant,cpu,DEXT,MICRO,part)): dis[h]=d
+    # A segment that decodes to nothing (an odd-sized neighbour shifted the alignment) is
+    # decoded on its own.
+    for h in [h for h in items if h and not dis.get(h)]:
+        dis[h]=mdis.disassemble(variant,cpu,DEXT,MICRO,[h])[0]
     return {l:Facts(l,v[0],v[1],dis.get(v[0]) if v[0] else None,dis.get(v[1]) if v[1] else None,
                     cpu,ext,MICRO,variant,bool(HEADER)) for l,v in res.items()}
 allow=[]; unclassified=[]
@@ -153,12 +159,27 @@ for kind,ls,wl,wo in (('reject',we_reject,True,False),('differ',diff,True,True),
         r=reason(kind,F[l])
         if r is None: unclassified.append((kind,l))
         else: allow.append((kind,r,l))
+# Self-disassembly: our own bytes for every kept line must decode as that line.
+import selfdis, collections
+sd=collections.Counter(); sd_quirks=[]
+FK=facts_for(keep,False,True) if keep else {}
+for l in keep:
+    F=FK[l]
+    r=selfdis.check(l,F.odis,F.ours,variant.startswith('le'),MICRO,variant.endswith('64'))
+    if r is None: sd['ok']+=1
+    elif r=='macro': sd['macro']+=1
+    elif r.startswith('quirk:'): sd['quirk']+=1; sd_quirks.append((r[6:],l))
+    else:
+        why=reason('selfdis',F)
+        if why is None: unclassified.append(('selfdis: '+r,l))
+        else: sd['reasoned']+=1; sd_quirks.append((why,l))
 os.makedirs(outdir,exist_ok=True)
+open(f'{outdir}/selfdis_{tag}.txt','w').write(''.join(f'{r}\t{l}\n' for r,l in sd_quirks))
 open(f'{outdir}/insns_{tag}.s','w').write('\n'.join(keep)+'\n')
 step=max(1,len(rejected_ok)//150)
 open(f'{outdir}/rejects_{tag}.s','w').write('\n'.join(rejected_ok[::step])+'\n')
 open(f'{outdir}/allow_{tag}.txt','w').write(''.join(f'{k}\t{r}\t{l}\n' for k,r,l in allow))
-print(f'{variant} {tag}: kept={len(keep)} llvm-rejected={len(rejected)} (sampled {len(rejected_ok[::step])}) allow={len(allow)} unclassified={len(unclassified)}')
+print(f'{variant} {tag}: kept={len(keep)} llvm-rejected={len(rejected)} (sampled {len(rejected_ok[::step])}) allow={len(allow)} selfdis={dict(sd)} unclassified={len(unclassified)}')
 for k,l in unclassified: print('  UNCLASSIFIED',k,l)
 shutil.rmtree(tmp,ignore_errors=True)
 sys.exit(1 if unclassified else 0)

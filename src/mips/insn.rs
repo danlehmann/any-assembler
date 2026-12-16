@@ -117,8 +117,10 @@ pub fn allowed(arch: MipsArch, fp: FpMode, ext: MipsExt, caps: u32) -> bool {
         (DSP, ext.contains(MipsExt::DSP)),
         (DSPR2, ext.contains(MipsExt::DSPR2)),
         (DSPR3, ext.contains(MipsExt::DSPR3)),
-        (MSA, ext.contains(MipsExt::MSA)),
-        (MT, ext.contains(MipsExt::MT)),
+        // LLVM encodes MSA and MT instructions in microMIPS code with the base-ISA words,
+        // which decode as other instructions; neither extension has a microMIPS encoding here.
+        (MSA, ext.contains(MipsExt::MSA) && !micro),
+        (MT, ext.contains(MipsExt::MT) && !micro),
         (
             VIRT,
             ext.contains(MipsExt::VIRT) && (matches!(arch, Mips32r5 | Mips64r5) || arch.is_r6()),
@@ -403,9 +405,9 @@ mfc0 t,C,e 40000000 32
 mtc0 t,C 40800000 -
 mtc0 t,C,E 40800000 -
 mtc0 t,C,e 40800000 32
-dmfc0 t,C 40200000 2
+dmfc0 t,C 40200000 3
 dmfc0 t,C,e 40200000 3
-dmtc0 t,C 40a00000 2
+dmtc0 t,C 40a00000 3
 dmtc0 t,C,e 40a00000 3
 mfc2 t,C 48000000 -
 mfc2 t,C,E 48000000 -
@@ -413,8 +415,8 @@ mfc2 t,C,e 48000000 32
 mtc2 t,C 48800000 -
 mtc2 t,C,E 48800000 -
 mtc2 t,C,e 48800000 32
-dmfc2 t,C 48200000 2
-dmtc2 t,C 48a00000 2
+dmfc2 t,C 48200000 3
+dmtc2 t,C 48a00000 3
 tlbr - 42000001 -
 tlbwi - 42000002 -
 tlbwr - 42000006 -

@@ -23,23 +23,18 @@ reject	[llvm-bug] LLVM encodes a symbol or relocation in `li` as zero	li $5, foo
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f2, 2147483647
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f2, 4294967295
 reject	[llvm-bug] li.s/li.d: the floating-point constant LLVM loads is not the one in the source	li.s $f2, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.s $f2, 9223372036854775808
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f2, -1
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f2, -2
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f2, -256
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f4, 2147483647
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f4, 4294967295
 reject	[llvm-bug] li.s/li.d: the floating-point constant LLVM loads is not the one in the source	li.s $f4, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.s $f4, 9223372036854775808
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f4, -1
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f4, -2
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.s $f4, -256
 reject	[llvm-bug] li.s/li.d: the floating-point constant LLVM loads is not the one in the source	li.s $4, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.s $4, 9223372036854775808
 reject	[llvm-bug] li.s/li.d: the floating-point constant LLVM loads is not the one in the source	li.s $5, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.s $5, 9223372036854775808
 reject	[llvm-bug] li.s/li.d: the floating-point constant LLVM loads is not the one in the source	li.s $31, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.s $31, 9223372036854775808
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f2, 255
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f2, 0xff
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f2, 65535
@@ -47,7 +42,6 @@ reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f2, 2147483647
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f2, 4294967295
 reject	[llvm-bug] li.s/li.d: the floating-point constant LLVM loads is not the one in the source	li.d $f2, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.d $f2, 9223372036854775808
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f2, -2
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f2, -256
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f4, 255
@@ -57,28 +51,24 @@ reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f4, 2147483647
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f4, 4294967295
 reject	[llvm-bug] li.s/li.d: the floating-point constant LLVM loads is not the one in the source	li.d $f4, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.d $f4, 9223372036854775808
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f4, -1
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f4, -2
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $f4, -256
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $4, 2147483647
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $4, 4294967295
 reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.d $4, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.d $4, 9223372036854775808
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $4, -1
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $4, -2
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $4, -256
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $5, 2147483647
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $5, 4294967295
 reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.d $5, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.d $5, 9223372036854775808
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $5, -1
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $5, -2
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $5, -256
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $31, 2147483647
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $31, 4294967295
 reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.d $31, 9007199254740992
-reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li.d $31, 9223372036854775808
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $31, -1
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $31, -2
 reject	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool	li.d $31, -256
@@ -168,6 +158,14 @@ reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other 
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $0, 4294967295
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $1, $5, 4294967295
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $1, 4294967295
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $4, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $0, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $0, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $1, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $1, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $0, $0, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, 4294967296
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $5, 4294967296
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $0, $5, 4294967296
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $0, 4294967296
@@ -178,6 +176,28 @@ reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other 
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $0, 4294967296
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $1, $5, 4294967296
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $1, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $4, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $0, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $0, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $1, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $1, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $0, $0, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $4, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $0, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $0, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $1, $5, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $1, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $0, $0, 4294967296
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $4, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $0, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $0, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $1, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $1, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $0, $0, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, 4886718345
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $5, 4886718345
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $0, $5, 4886718345
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $0, 4886718345
@@ -188,6 +208,20 @@ reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other 
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $0, 4886718345
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $1, $5, 4886718345
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $1, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $4, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $0, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $0, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $1, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $1, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $0, $0, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $4, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $0, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $0, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $1, $5, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $1, 4886718345
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $0, $0, 4886718345
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $5, -32769
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $0, $5, -32769
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $0, -32769
@@ -208,6 +242,14 @@ reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other 
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $0, -2147483648
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $1, $5, -2147483648
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $1, -2147483648
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $4, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $0, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $0, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $1, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, $1, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $0, $0, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	addu $4, -2147483649
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $5, -2147483649
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $0, $5, -2147483649
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $0, -2147483649
@@ -218,6 +260,20 @@ reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other 
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $0, -2147483649
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $1, $5, -2147483649
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	sltu $4, $1, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $4, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $0, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $0, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $1, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $4, $1, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	seq $0, $0, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $4, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $0, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $0, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $1, $5, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $4, $1, -2147483649
+reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	sne $0, $0, -2147483649
 reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li $4, -2147483649
 reject	[stricter] an immediate outside 32 bits: LLVM wraps it around silently	li $0, -2147483649
 reject	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)	slt $4, $5, 9223372036854775807
@@ -554,9 +610,3 @@ accept	[lenient] an unsigned 32-bit immediate (2^31 up to 2^32) that LLVM reject
 accept	[lenient] an unsigned 32-bit immediate (2^31 up to 2^32) that LLVM rejects	sne $4, 4294967294
 accept	[lenient] an unsigned 32-bit immediate (2^31 up to 2^32) that LLVM rejects	seq $4, 4294967295
 accept	[lenient] an unsigned 32-bit immediate (2^31 up to 2^32) that LLVM rejects	sne $4, 4294967295
-accept	[lenient] two-operand seq/sne with a constant outside 32 bits: LLVM rejects it (the three-operand form wraps the constant), this assembler accepts both	seq $4, 4294967296
-accept	[lenient] two-operand seq/sne with a constant outside 32 bits: LLVM rejects it (the three-operand form wraps the constant), this assembler accepts both	sne $4, 4294967296
-accept	[lenient] two-operand seq/sne with a constant outside 32 bits: LLVM rejects it (the three-operand form wraps the constant), this assembler accepts both	seq $4, 4886718345
-accept	[lenient] two-operand seq/sne with a constant outside 32 bits: LLVM rejects it (the three-operand form wraps the constant), this assembler accepts both	sne $4, 4886718345
-accept	[lenient] two-operand seq/sne with a constant outside 32 bits: LLVM rejects it (the three-operand form wraps the constant), this assembler accepts both	seq $4, -2147483649
-accept	[lenient] two-operand seq/sne with a constant outside 32 bits: LLVM rejects it (the three-operand form wraps the constant), this assembler accepts both	sne $4, -2147483649

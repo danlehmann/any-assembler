@@ -20,6 +20,7 @@ instruction written in the source, so no correct encoding hides behind such a re
 """
 import json, os, re, struct
 from mdis import norm, mnemonic, operands
+import selfdis
 
 
 class Facts:
@@ -83,12 +84,12 @@ def signed64(v):
 
 
 WRITERS = {'lui', 'ori', 'or', 'addiu', 'daddiu', 'addi', 'daddi', 'addu', 'daddu', 'aui', 'daui',
-           'sll', 'dsll', 'dsll32', 'dsrl', 'srl', 'slt', 'sltu', 'slti', 'sltiu', 'xori', 'xor',
+           'sll', 'dsll', 'dsll32', 'dsrl', 'dsrl32', 'srl', 'slt', 'sltu', 'slti', 'sltiu', 'xori', 'xor',
            'and', 'andi', 'subu', 'dsubu', 'lw', 'ld', 'lb', 'lbu', 'lh', 'lhu', 'lwu', 'mfc1', 'dmfc1',
            'mfhi', 'mflo', 'move', 'li', 'nor', 'lwpc', 'lapc', 'aluipc', 'auipc', 'addiupc'}
 
 
-def simulate(dis, bits64=False):
+def simulate(dis, bits64=False, zero_writes=False):
     """Registers after straight-line constant loads; `None`-free (unknown registers are absent),
     except that additions of an unknown register keep the constant part (the base register)."""
     regs = {0: 0}
@@ -99,7 +100,7 @@ def simulate(dis, bits64=False):
         if not ops or m not in WRITERS:
             continue
         d = regnum(ops[0]) if ops[0].startswith('$') else None
-        if d is None or d == 0:
+        if d is None or (d == 0 and not zero_writes):
             continue
         v = [regs.get(regnum(o)) if o.startswith('$') else int(o) for o in ops[1:]]
         if m in ('addu', 'daddu', 'or') and len(ops) == 3:
@@ -120,6 +121,8 @@ def simulate(dis, bits64=False):
             regs[d] = wrap(v[0] + (v[1] << 16 if m == 'daui' else v[1]))
         elif m in ('sll', 'dsll'):
             regs[d] = wrap(v[0] << v[1])
+        elif m in ('dsrl32', 'dsrl'):
+            regs[d] = wrap((v[0] & ((1 << 64) - 1)) >> (v[1] + (32 if m == 'dsrl32' else 0)))
         elif m == 'dsll32':
             regs[d] = signed64(v[0] << (v[1] + 32))
         elif m in ('move', 'li') and len(v) == 1:
@@ -325,9 +328,13 @@ def _wrap(F):
     v = num(F.args[-1]) if F.args else None
     if v is None or -(1 << 31) <= v < (1 << 32):
         return False
+    # LLVM accepted a constant that does not fit 32 bits: whatever it emitted can only hold
+    # the low 32 bits (or folds the comparison away entirely).
     regs = simulate(F.ldis, F.bits64)
     vals = {x & 0xffffffff for k, x in regs.items() if isinstance(k, int) and x is not None}
-    return (v & 0xffffffff) in vals or any(mnemonic(t) in ('lui', 'ori', 'addiu') for t in F.ldis)
+    low = v & 0xffffffff
+    return low in vals or not any(abs(int(n)) >= (1 << 32) for t in F.ldis for n in operands(t)
+                                  if re.fullmatch(r'-?\d+', n))
 
 
 @rule('lenient', 'an unsigned 32-bit immediate (2^31 up to 2^32) that LLVM rejects', kinds=('accept',))
@@ -422,7 +429,7 @@ def _oddfp_differ(F):
 @rule('stricter', 'microMIPS ll/sc/pref/cache/lwm32/swm32 offset beyond 12 bits: LLVM keeps only the low 12 bits '
       '(its bytes decode with a different offset)', kinds=('reject',))
 def _micro12(F):
-    if not F.micro or F.m not in ('ll', 'sc', 'pref', 'cache', 'lwm32', 'swm32', 'lwm', 'swm') or not F.ldis or len(F.ldis) != 1:
+    if not F.micro or not F.ldis or len(F.ldis) != 1 or mnemonic(F.ldis[0]) not in (F.m, F.m + '16', F.m + '32'):
         return False
     mem = re.search(r'(-?\w+)\s*\(\s*\$\w+\s*\)', F.line)
     got = re.search(r'(-?\d+)\(\$', F.ldis[0])
@@ -435,6 +442,38 @@ def _micro12(F):
 COMPACT = {'bovc', 'bnvc', 'beqc', 'bnec', 'bgec', 'bltc', 'bgeuc', 'bltuc', 'beqzc', 'bnezc', 'bgezc',
            'bgtzc', 'blezc', 'bltzc', 'bgezalc', 'bgtzalc', 'blezalc', 'bltzalc', 'beqzalc', 'bnezalc',
            'bc', 'balc', 'jalx', 'jal', 'bal'}
+
+
+def _word32(hx, little):
+    b = bytes.fromhex(hx[:8]) if hx else b''
+    if len(b) < 4:
+        return None
+    hw = [int.from_bytes(b[i:i + 2], 'little' if little else 'big') for i in (0, 2)]
+    return hw[0] << 16 | hw[1]
+
+
+@rule('llvm-bug', 'release 6 microMIPS compact branch to a label: LLVM stores the distance in words '
+      '(or rounded) where the architecture counts halfwords, so its branch lands elsewhere '
+      '(only the 16-bit offset field differs from ours)', kinds=('differ',))
+def _compact_scale(F):
+    if not (F.micro and F.r6) or F.m not in COMPACT or not F.llc or not F.ours:
+        return False
+    a, b = _word32(F.llc, F.le), _word32(F.ours, F.le)
+    if a is None or b is None or a >> 16 != b >> 16 or a == b:
+        return False
+    fo, fl = b & 0xffff, a & 0xffff
+    return fl in (fo >> 1, (fo + 1) >> 1) and len(F.llc) == len(F.ours)
+
+
+@rule('llvm-bug', 'microMIPS lw through $gp with a negative offset: LLVM picks the 16-bit form whose '
+      'offset its own disassembler reads back as a different value (508 for -4); the 32-bit form '
+      'is used here', kinds=('differ',))
+def _lwgp(F):
+    if not F.micro or F.m != 'lw' or '($28)' not in F.line.replace(' ', '').replace('$gp', '$28') or not F.ldis:
+        return False
+    m = re.search(r'(-?\d+)\(\$28\)', F.ldis[0])
+    src = re.search(r'(-?\d+)\s*\(', F.line)
+    return bool(m and src) and len(F.llc or '') == 4 and int(m.group(1)) != int(src.group(1))
 
 
 @rule('llvm-bug', 'little-endian microMIPS: LLVM\'s own object file already holds the wrong halfword or '
@@ -488,9 +527,12 @@ def _seq2(F):
 
 
 @rule('lenient', 'LLVM rejects the form, this assembler accepts it (its bytes decode as the '
-      'instruction written)', kinds=('accept',))
+      'instruction written, or as a correct expansion of it)', kinds=('accept',))
 def _accept_ok(F):
-    return bool(F.odis) and (F.m in mnemonics(F.odis) or F.m in ('s.d', 'li.d', 'li.s', 'l.d', 's.s', 'l.s'))
+    if not F.odis:
+        return False
+    r = selfdis.check(F.line, F.odis, F.ours, F.le, F.micro, F.bits64)
+    return r is None or r == 'macro' or r.startswith('quirk:')
 
 
 @rule('llvm-bug', 'release 6 microMIPS: LLVM emits release 2 words that decode as another '
@@ -526,6 +568,43 @@ def _sym_field(F):
         return True
     got = re.findall(r'\$\w+', final[-1])
     return [norm(x) for x in src_regs] != got and len(got) == len(src_regs)
+
+
+@rule('llvm-bug', 'microMIPS MT/MSA/doubleword-coprocessor instruction: LLVM emits the base-ISA word, which decodes as another '
+      'instruction or none (there is no microMIPS encoding); an error here', kinds=('reject',))
+def _micro_base_word(F):
+    return F.micro and bool(F.ldis) and F.m not in mnemonics(F.ldis) and (
+        'mt' in F.ext or 'msa' in F.ext or F.m in ('dmfc2', 'dmtc2', 'dmfc0', 'dmtc0'))
+
+
+@rule('llvm-bug', 'microMIPS jalr.hb/jr.hb: LLVM emits the base-ISA word, which decodes as unrelated '
+      'instructions; the microMIPS POOL32A word is used here', kinds=('differ',))
+def _micro_hb(F):
+    return F.micro and F.m in ('jalr.hb', 'jr.hb') and bool(F.ldis) and F.m not in mnemonics(F.ldis)
+
+
+def numbers(text):
+    body = text.split(None, 1)[1] if ' ' in text.strip() else ''
+    body = re.sub(r'\$\w+', ' ', body)
+    return [int(x, 0) for x in re.findall(r'-?(?:0x[0-9a-fA-F]+|\d+)', body)]
+
+
+@rule('stricter', 'microMIPS operand beyond its field (shift amount, trap code, offset): LLVM '
+      'silently truncates it (its bytes decode with another constant)', kinds=('reject',))
+def _micro_trunc(F):
+    if not F.micro or not F.ldis or len(F.ldis) != 1:
+        return False
+    if mnemonic(F.ldis[0]) not in (F.m, F.m + '16', F.m + '32', F.m.rstrip('0123456789')):
+        return False
+    a, b = numbers(F.line), numbers(F.ldis[0])
+    return bool(a) and len(a) == len(b) and a != b
+
+
+@rule('llvm-bug', 'microMIPS: LLVM emits the base-ISA word for an instruction that has a different '
+      'microMIPS encoding or none; the word decodes as unrelated instructions', kinds=('reject',))
+def _micro_garbage(F):
+    return F.micro and bool(F.ldis) and (F.m not in selfdis.MACROS or F.m == 'bal') and not any(
+        selfdis.fam(m) == selfdis.fam(F.m) for m in mnemonics(F.ldis))
 
 
 def reason(kind, F):

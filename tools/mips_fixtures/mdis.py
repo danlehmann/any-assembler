@@ -94,10 +94,16 @@ def disassemble(variant, cpu, ext, micro, segments):
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     insns = []
+    cur = None
     for l in out.splitlines():
         m = re.match(r'\s*([0-9a-f]+):\s+(.*)$', l)
         if m:
-            insns.append((int(m.group(1), 16), norm(m.group(2))))
+            cur = int(m.group(1), 16)
+            if not m.group(2).lstrip().startswith('.'):
+                insns.append((cur, norm(m.group(2))))
+        elif cur is not None and l.strip() and not l.strip().startswith(('.', '0', '<')) and ':' not in l:
+            # An instruction printed inside `.set push` / `.set pop` lines shares the address.
+            insns.append((cur, norm(l)))
     result, offset = [], 0
     for hx in segments:
         end = offset + len(hx) // 2

@@ -1068,13 +1068,12 @@ fn narrow_immediates_on_32bit_registers() {
         [
             "addu $4, $5, 0xffffffff",
             "add $4, $5, 0xffffffff",
-            "add $4, $5, 0x100000000",
             "slt $4, $4, 0xffffffff",
             "sltu $4, $4, 0xffffffff",
             "seq $4, $5, 0xffffffff",
-            "sne $4, $5, 0x100000000",
+            "sne $4, $5, 0x7fffffff",
             "rem $4, $5, 0xffffffff",
-            "remu $4, $5, 0x100000000",
+            "remu $4, $5, 0xfffffffe",
             "div $4, $5, $0",
             "rem $0, $5, $6",
             "remu $0, $5, $6",
@@ -1107,6 +1106,20 @@ fn narrow_immediates_on_32bit_registers() {
     for v in BE_LE_32 {
         check(source, v, "mips1");
         check(source, v, "mips32");
+    }
+}
+
+#[test]
+fn constants_beyond_32_bits_are_errors() {
+    // LLVM drops the upper bits of these (up to 2^33); here they are errors.
+    for v in BE_LE_32 {
+        for line in [
+            "add $4, $5, 0x100000000",
+            "sne $4, $5, 0x100000000",
+            "remu $4, $5, 0x100000000",
+        ] {
+            check_stricter_than_llvm(line, v, "mips32r2", "32-bit");
+        }
     }
 }
 

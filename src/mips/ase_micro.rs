@@ -164,7 +164,7 @@ subu_s.qb @G11,@G16,@G21 000006cd dsp
 subuh.qb @G11,@G16,@G21 0000034d dspr2
 subuh_r.qb @G11,@G16,@G21 0000074d dspr2
 wrdsp @G21 0007d67c dsp
-rddsp @G21,@n14:7:10 0000067c dsp
+rddsp @G21,@U14:7 0000067c dsp
 wrdsp @G21,@U14:7 0000167c dsp
 ";
 
@@ -210,8 +210,8 @@ tlbgwr - 0000317c virt
 
 const EVA: &str = "
 cachee @U21:5,@M16/0:9:0 6000a600 eva
-lbe @G21,@Q16/0:9:1 60006800 eva
-lbue @G21,@Q16/0:9:1 60006000 eva
+lbe @G21,@Q16/0:9:9 60006800 eva
+lbue @G21,@Q16/0:9:9 60006000 eva
 lhe @G21,@M16/0:9:0 60006a00 eva
 lhue @G21,@M16/0:9:0 60006200 eva
 lle @G21,@M16/0:9:0 60006c00 eva

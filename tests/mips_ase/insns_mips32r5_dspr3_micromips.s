@@ -3423,7 +3423,6 @@ rddsp $at, 1
 rddsp $zero, 1
 rddsp $ra, 1
 rddsp $4, 0
-rddsp $4, 1023
 wrdsp $4
 wrdsp $0
 wrdsp $1

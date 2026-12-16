@@ -518,15 +518,53 @@ fn llsc_pref_cache_offsets_are_12_bits() {
 
 #[test]
 fn beqzc_numeric_targets_are_range_checked() {
+    // LLVM counts the constant in words (a different target); the architecture counts
+    // halfwords, which is what is encoded here.
     for v in [BE32, LE32] {
-        check(
-            "beqzc $4, 0x3ffffc\nbnezc $4, -0x400000\nbeqzc $4, 8",
-            v,
-            R6_MM,
+        assert_eq!(
+            words(&text("beqzc $4, 8\nbnezc $4, -8", v, R6_MM), v),
+            [0x8080_0004, 0xa09f_fffc]
         );
-        check_error("beqzc $4, 0x400000", v, R6_MM, "out of range");
-        check_error("bnezc $4, -0x400004", v, R6_MM, "out of range");
+        assert_eq!(
+            words(&text("beqzc $4, 0xffffe\nbnezc $4, -0x100000", v, R6_MM), v),
+            [0x8087_ffff, 0xa098_0000]
+        );
+        check_error_ours("beqzc $4, 0x200000", v, R6_MM, "out of range");
+        check_error_ours("bnezc $4, -0x200002", v, R6_MM, "out of range");
+        check_error_ours("beqzc $4, 3", v, R6_MM, "not aligned");
     }
+}
+
+/// This assembler rejects `source` with `needle` in the message (LLVM is not consulted).
+fn check_error_ours(source: &str, v: Variant, c: Cfg, needle: &str) {
+    let e = assemble(&format!("{source}{FOOTER}"), &config(v, c)).unwrap_err();
+    assert!(e.to_string().contains(needle), "{e}");
+}
+
+/// The bytes of `source` (plus the footer), no comparison with LLVM.
+fn text(source: &str, v: Variant, c: Cfg) -> Vec<u8> {
+    let source = format!("{source}{FOOTER}");
+    assemble(&source, &config(v, c))
+        .unwrap_or_else(|e| panic!("{} {}: {e}\n{source}", v.name, c.cpu))
+        .text_bytes()
+        .to_vec()
+}
+
+/// The 32-bit instruction words (halfwords in instruction order) of a text, microMIPS style.
+fn words(bytes: &[u8], v: Variant) -> Vec<u32> {
+    let le = v.name.ends_with("el");
+    let hw = |i: usize| {
+        let b = [bytes[i], bytes[i + 1]];
+        u32::from(if le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
+    };
+    // The footer is two data words; the test sources use only 32-bit instructions before it.
+    (0..bytes.len().saturating_sub(8) / 4)
+        .map(|k| hw(4 * k) << 16 | hw(4 * k + 2))
+        .collect()
 }
 
 #[test]
@@ -550,13 +588,15 @@ fn register_list_and_other_forms_missed_before() {
         "swm32 $16, $17, 8($sp)\nswm32 $16-$23, $30, $ra, -0x800($sp)\nswm32 $ra, 0($4)\n\
          lwm $16, $17, 8($sp)\nswm $16, $17, 8($4)",
         "lwm16 $16, $17, $ra, 8($sp)\nlwm16 $16, $ra, 0($sp)\nswm16 $16-$19, $ra, 60($sp)\n\
-         swm16 $16, $17, $ra, 62($sp)\nlwm $16, $17, $ra, 8($sp)\nswm $16, $17, $18, $ra, 0($sp)\n\
+         swm16 $16, $17, $ra, 60($sp)\nlwm $16, $17, $ra, 8($sp)\nswm $16, $17, $18, $ra, 0($sp)\n\
          lwm $16, $17, $ra, 64($sp)\nswm $16, $17, $ra, 8($4)",
         "movep $4, $5, $2, $3\nmovep $5, $6, $17, $18\nmovep $4, $21, $16, $17\nmovep $4, $22, $0, $20\n\
          movep $6, $7, $3, $2\nmovep $5, $7, $0, $0\nmovep $4, $6, $19, $18",
-        "lwxs $4, $5($6)\nlwxs $0, $3($4)\nlwxs $4, $0($4)",
     ];
     for v in [BE32, LE32] {
+        for c in [R2_MM, R5_MM] {
+            check("lwxs $4, $5($6)\nlwxs $0, $3($4)\nlwxs $4, $0($4)", v, c);
+        }
         for c in [R2_MM, R5_MM, R6_MM] {
             for source in forms {
                 check(source, v, c);
@@ -664,6 +704,218 @@ fn jic_and_jialc_accept_unsigned_offsets() {
             );
             check_stricter("jic $4, 0x10000", v, c, "immediate");
             check_stricter("jialc $4, -0x8001", v, c, "immediate");
+        }
+    }
+}
+
+#[test]
+fn r6_compact_branches_pick_beqc_by_register_order() {
+    // The register in bits 25:21 must be the larger one for beqc/bnec; the other order is bovc.
+    for v in [BE32, LE32] {
+        let a = words(&text("beqc $5, $4, foo\nbnec $5, $4, foo", v, R6_MM), v);
+        let b = words(&text("beqc $4, $5, foo\nbnec $4, $5, foo", v, R6_MM), v);
+        assert_eq!(a[0] >> 16, 0x74a4, "{a:x?}");
+        assert_eq!(a[1] >> 16, 0x7ca4, "{a:x?}");
+        assert_eq!(a[0] & 0xffff0000, b[0] & 0xffff0000);
+        check(
+            "bgec $5, $4, 0\nbltc $4, $5, 0\nbgeuc $5, $4, 0\nbltuc $4, $5, 0",
+            v,
+            R6_MM,
+        );
+        check(
+            "beqzalc $4, 0\nbnezalc $5, 0\nbgezc $4, 0\nbltzc $5, 0\nbovc $5, $4, 0\nbnvc $4, $5, 0",
+            v,
+            R6_MM,
+        );
+    }
+}
+
+#[test]
+fn r6_compact_branch_labels_count_halfwords() {
+    // LLVM scales the label distance of beqc & co by 4 (and bovc by something in between);
+    // the offset of a microMIPS branch counts halfwords.
+    for v in [BE32, LE32] {
+        let pad = ".hword 0\n.hword 0\nL: nop";
+        let w = words(
+            &text(&format!("bovc $4, $5, L\nbnvc $4, $5, L\n{pad}"), v, R6_MM),
+            v,
+        );
+        // 12 and 8 bytes from the end of the branches to L: 6 and 4 halfwords... counted from
+        // the end of each branch.
+        assert_eq!([w[0] & 0xffff, w[1] & 0xffff], [4, 2], "{w:x?}");
+        let w2 = words(&text(&format!("beqc $4, $5, L\n{pad}"), v, R6_MM), v);
+        assert_eq!(w2[0] & 0xffff, 2);
+        let n = words(
+            &text("beqc $4, $5, 8\nbovc $4, $5, 8\nbgezc $4, 6", v, R6_MM),
+            v,
+        );
+        assert_eq!([n[0] & 0xffff, n[1] & 0xffff, n[2] & 0xffff], [4, 4, 3]);
+    }
+}
+
+#[test]
+fn micro_hazard_barrier_jumps() {
+    // The base words LLVM emits for `jalr.hb`/`jr.hb` decode as other instructions in microMIPS.
+    for v in [BE32, LE32] {
+        for c in [R2_MM, R5_MM] {
+            let w = words(&text("jalr.hb $4, $6\njr.hb $5\njalr.hb $ra, $6", v, c), v);
+            assert_eq!(w[..2], [0x0086_1f3c, 0,]);
+        }
+        let w = words(&text("jalrc.hb $4, $6\njalrc.hb $6", v, R6_MM), v);
+        assert_eq!(w, [0x0086_1f3c, 0x03e6_1f3c]);
+        check("jalrc.hb $4, $6\njalrc.hb $6\njalrc.hb $ra, $6", v, R6_MM);
+        check_stricter("jalr.hb $4, $6", v, R6_MM, "requires");
+        check_stricter("jr.hb $5", v, R6_MM, "requires");
+    }
+}
+
+#[test]
+fn r6_micro_has_no_bal_nal_and_no_lwxs() {
+    for v in [BE32, LE32] {
+        check_stricter("bal foo", v, R6_MM, "requires");
+        check_stricter("nal", v, R6_MM, "requires");
+        check_stricter("lwxs $4, $5($6)", v, R6_MM, "requires");
+        check("lwxs $4, $5($6)", v, R2_MM);
+    }
+}
+
+#[test]
+fn double_word_cop_moves_need_a_64_bit_cpu() {
+    for v in [BE32, LE32] {
+        for c in [R2_MM, R6_MM, R2, R6] {
+            check_stricter("dmfc2 $4, $5", v, c, "");
+            check_stricter("dmtc2 $4, $5", v, c, "");
+        }
+        check_stricter("dmfc0 $4, $5", v, R2, "");
+    }
+    let r6_64 = Cfg {
+        cpu: "mips64r6",
+        ext: "",
+        mattr: "",
+    };
+    check("dmfc2 $4, $5\ndmtc0 $4, $5", BE64, r6_64);
+}
+
+#[test]
+fn offset_expansions_without_an_instruction_are_errors() {
+    for v in [BE32, LE32] {
+        for src in ["sdr $4, 0x9000($5)", "lld $4, foo", "scd $4, 0x9000($5)"] {
+            let e = assemble(&format!("{src}{FOOTER}"), &config(v, R6_MM)).unwrap_err();
+            assert!(!e.to_string().contains("internal"), "{e}");
+        }
+    }
+}
+
+#[test]
+fn r6_micro_add_with_a_constant() {
+    for v in [BE32, LE32] {
+        // Every constant goes through a temporary, as LLVM does for 0x8000..0xffff.
+        let w = words(
+            &text(
+                "add $4, $5, 7\nadd $4, $4, -5\nadd $4, $5, 0x8000",
+                v,
+                R6_MM,
+            ),
+            v,
+        );
+        assert_eq!(
+            w,
+            [
+                0x3080_0007,
+                0x00a4_2110,
+                0x3020_fffb,
+                0x0024_2110,
+                0x5080_8000,
+                0x00a4_2110
+            ]
+        );
+        check("add $4, $5, 0x8000\nadd $4, $4, 0xffff", v, R6_MM);
+    }
+}
+
+#[test]
+fn li_s_of_two_to_the_63() {
+    for v in [BE32, LE32] {
+        for c in [R2_MM, R5_MM, R2, R6] {
+            check(
+                "li.s $4, 9223372036854775808\nli.s $f2, 9223372036854775808",
+                v,
+                c,
+            );
+        }
+    }
+}
+
+#[test]
+fn r6_micro_mfhc2_and_jal_with_two_registers() {
+    for v in [BE32, LE32] {
+        check(
+            "mfhc2 $4, $5\nmthc2 $4, $5\njal $4, $5\njal $31, $5",
+            v,
+            R6_MM,
+        );
+    }
+}
+
+#[test]
+fn micro_offsets_that_llvm_truncates_are_errors() {
+    for v in [BE32, LE32] {
+        for src in [
+            "lwl $6, 0x7ffc($6)",
+            "swr $9, -0x801($7)",
+            "sll16 $4, $5, 9",
+            "sll16 $4, $5, 0",
+            "lwm16 $16, $ra, 2($sp)",
+            "lwm16 $16, $ra, 64($sp)",
+        ] {
+            let c = R2_MM;
+            assert!(
+                assemble(&format!("{src}{FOOTER}"), &config(v, c)).is_err(),
+                "{src}"
+            );
+        }
+        for src in [
+            "sdbbp 1024",
+            "sll16 $4, $5, 9",
+            "sll16 $4, $5, 0",
+            "srl16 $4, $5, 0",
+        ] {
+            assert!(
+                assemble(&format!("{src}{FOOTER}"), &config(v, R6_MM)).is_err(),
+                "{src}"
+            );
+        }
+        check(
+            "lwl $6, 2047($6)\nswr $9, -0x800($7)\nsll16 $4, $5, 8\nsll16 $4, $5, 1",
+            v,
+            R2_MM,
+        );
+        // The 16-bit gp-relative load is only used where both readings of its offset agree.
+        let b = text("lw $4, -4($gp)\nlw $4, 252($gp)\nlw $4, 256($gp)", v, R2_MM);
+        assert_eq!(b.len(), 4 + 2 + 4 + 8, "{b:x?}");
+    }
+}
+
+#[test]
+fn micro_mt_and_msa_have_no_encoding() {
+    let mt = Cfg {
+        cpu: "mips32r2",
+        ext: "mt,micromips",
+        mattr: "+mt,+micromips",
+    };
+    let msa = Cfg {
+        cpu: "mips32r5",
+        ext: "msa,fp64,micromips",
+        mattr: "+msa,+fp64,+micromips",
+    };
+    for v in [BE32, LE32] {
+        for (src, c) in [
+            ("mftr $4, $5, 0, 0, 0", mt),
+            ("dmt", mt),
+            ("add_a.b $w1, $w2, $w3", msa),
+        ] {
+            let e = assemble(&format!("{src}{FOOTER}"), &config(v, c));
+            assert!(e.is_err(), "{src}");
         }
     }
 }

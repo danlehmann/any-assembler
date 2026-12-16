@@ -432,21 +432,18 @@ impl Asm<'_> {
                 let mode = nums.get(4).copied().unwrap_or(0);
                 match self.const_value(expr) {
                     Ok(Some(v)) if mode == 5 => {
-                        // `beqzc`/`bnezc`: LLVM counts constants in words (and range-checks the
-                        // word count), labels in halfwords.
-                        if v & 3 != 0 {
+                        // `beqzc`/`bnezc`: the offset counts halfwords, as the architecture
+                        // says (LLVM counts constants in words, which lands on another target).
+                        if v & 1 != 0 {
                             return Err(range("branch offset is not aligned".into()));
                         }
                         let limit = 1i128 << (width - 1);
-                        if !(-limit..limit).contains(&(v >> 2)) {
+                        if !(-limit..limit).contains(&(v >> 1)) {
                             return Err(range("branch offset is out of range".into()));
                         }
-                        *word |= (((v >> 2) as u32) & ((1u32 << width) - 1)) << shift;
+                        *word |= (((v >> 1) as u32) & ((1u32 << width) - 1)) << shift;
                     }
                     Ok(Some(v)) => {
-                        // Mode 6 (`bovc`, `bnvc`): LLVM counts constants in halfwords, as the
-                        // architecture does, but labels in words.
-                        let unit = if mode == 6 { 1 } else { unit };
                         let units = v >> unit;
                         let limit = 1i128 << (width - 1);
                         if mode != 1 && !(-limit..limit).contains(&units) {

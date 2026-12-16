@@ -1,8 +1,8 @@
 bposge32 @B0:16:1 43600000 dsp
 bposge32c @B0:16:1 43200000 dspr3
-rddsp @G21,@n14:7:10 0000067c dsp
-# EVA lbe/lbue: LLVM keeps the low 9 bits of a 16-bit offset.
+rddsp @G21,@U14:7 0000067c dsp
+# EVA lbe/lbue: LLVM keeps the low 9 bits of a 16-bit offset; an error here.
 !lbe @G21,@M16/0:16:0 60006800 eva
-lbe @G21,@Q16/0:9:1 60006800 eva
+lbe @G21,@Q16/0:9:9 60006800 eva
 !lbue @G21,@M16/0:16:0 60006000 eva
-lbue @G21,@Q16/0:9:1 60006000 eva
+lbue @G21,@Q16/0:9:9 60006000 eva

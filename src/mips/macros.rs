@@ -180,7 +180,11 @@ impl Asm<'_> {
         if result? {
             Ok(())
         } else {
-            self.err(format!("internal error: cannot encode `{name}` here"))
+            // The expansion needs an instruction this CPU or mode does not have (`lld` and
+            // `sdr` with an offset that needs an address computation in microMIPS, ...).
+            self.err(format!(
+                "instruction requires a CPU feature not currently enabled (`{name}` in the expansion)"
+            ))
         }
     }
 
@@ -237,11 +241,7 @@ impl Asm<'_> {
                 // The same opcode encodes two branches, told apart by the
                 // register order; LLVM sorts the operands to pick one.
                 let (lo, hi) = if a <= b { (*a, *b) } else { (*b, *a) };
-                if self.is_micro() {
-                    self.op(m, vec![g(*a), g(*b), target.clone()])?;
-                } else {
-                    self.op(m, vec![g(lo), g(hi), target.clone()])?;
-                }
+                self.op(m, vec![g(lo), g(hi), target.clone()])?;
             }
             ("bovc" | "bnvc", [Gpr(a), Gpr(b), target]) if self.opts.arch.is_r6() => {
                 let (lo, hi) = if a <= b { (*a, *b) } else { (*b, *a) };
@@ -327,6 +327,11 @@ impl Asm<'_> {
                 self.op(name, vec![g(*s)])?
             }
             ("jal", [Gpr(s)]) => self.op("jalr", vec![g(*s)])?,
+            ("jal", [Gpr(d), Gpr(s)]) if self.is_micro() && self.opts.arch.is_r6() => {
+                // `jalrc` has no delay slot; LLVM still appends the `nop`.
+                self.op("jalrc", vec![g(*d), g(*s)])?;
+                self.emit(0, None)?;
+            }
             ("jal", [Gpr(d), Gpr(s)]) => self.op("jalr", vec![g(*d), g(*s)])?,
             ("beq" | "bne" | "beql" | "bnel", [Gpr(s), Expr(imm), Expr(_)]) => {
                 let target = ops[2].clone();
@@ -494,7 +499,8 @@ impl Asm<'_> {
     /// The immediate of an operation that LLVM expands with a 32-bit load.
     fn require_imm32(&self, e: &Expr, what: &str) -> Result<i128, AsmError> {
         let v = self.require_const(e, what)?;
-        if !(-(1i128 << 32)..(1i128 << 33)).contains(&v) {
+        // LLVM also accepts -2^32..2^33 and silently drops the upper bits; that is an error here.
+        if !(-(1i128 << 31)..(1i128 << 32)).contains(&v) {
             return self.err("expected 32-bit immediate");
         }
         Ok(i128::from(v as u32 as i32))
@@ -852,13 +858,17 @@ impl Asm<'_> {
             "dadd" => "daddi",
             _ => "daddiu",
         };
-        if fits_i16(v) {
+        // Release 6 has no `addi`: microMIPS release 6 expands `add` with a constant through a
+        // temporary (LLVM emits a release 2 word that means `aui` here, except for the
+        // 0x8000..0xffff range where it does the same).
+        let r6_micro_add = self.is_micro() && self.opts.arch.is_r6() && m == "add";
+        if fits_i16(v) && !r6_micro_add {
             self.op(imm_name, vec![g(d), g(s), c(v)])?;
             return Ok(true);
         }
         // LLVM's release 6 microMIPS expands `add` with an `ori` when the constant fits 16
         // unsigned bits (a correct sequence); larger ones come out with base-ISA words.
-        let micro_ori = self.is_micro() && (0x8000..=0xffff).contains(&v);
+        let micro_ori = r6_micro_add;
         if self.opts.arch.is_r6() && matches!(m, "add" | "dadd") && !micro_ori {
             return self.err("instruction requires a CPU feature not currently enabled");
         }
@@ -1575,6 +1585,9 @@ impl Asm<'_> {
             None => match self.const_value(e)? {
                 // LLVM misreads integers from 2^52 up as raw bits.
                 Some(v) if (0..1 << 52).contains(&v) => v as f64,
+                // 2^63 (read as -2^63 by the parser) is the one large integer LLVM converts to a float instead of reading
+                // it as raw bits.
+                Some(v) if v == -(1 << 63) => 2f64.powi(63),
                 // For a general register LLVM reinterprets the 64 bits of a negative integer
                 // as a double and narrows that to a float.
                 Some(v) if m == "li.s" && to_gpr && (-(1 << 62)..0).contains(&v) => {
