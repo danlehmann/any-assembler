@@ -3,7 +3,7 @@
 use crate::AsmError;
 
 use super::asm::{Asm, Fix, FixKind};
-use super::ast::{Expr, Operand, RelocKind};
+use super::ast::{Expr, Lane, Operand, RelocKind};
 use super::insn::{self, Insn};
 
 /// An immediate operand: a constant or a value patched in the second pass.
@@ -64,7 +64,7 @@ impl Asm<'_> {
         let mut range_error: Option<String> = None;
         let mut unavailable = false;
         for entry in entries {
-            if !insn::allowed(self.opts.arch, self.opts.fp, entry.caps) {
+            if !insn::allowed(self.opts.arch, self.opts.fp, self.opts.ext, entry.caps) {
                 unavailable = true;
                 continue;
             }
@@ -90,7 +90,7 @@ impl Asm<'_> {
             if shape_ok
                 || entries
                     .iter()
-                    .all(|e| !insn::allowed(self.opts.arch, self.opts.fp, e.caps))
+                    .all(|e| !insn::allowed(self.opts.arch, self.opts.fp, self.opts.ext, e.caps))
             {
                 return self.err("instruction requires a CPU feature not currently enabled");
             }
@@ -123,21 +123,184 @@ impl Asm<'_> {
         }
         let mut word = entry.word;
         let mut fix = None;
-        for (letter, op) in letters.iter().zip(ops) {
-            self.place(letter.as_bytes()[0], op, name, &mut word, &mut fix)?;
+        for (idx, (letter, op)) in letters.iter().zip(ops).enumerate() {
+            let numeric = idx >= 32 || self.numeric >> idx & 1 == 1;
+            if let Some(spec) = letter.strip_prefix('@') {
+                self.place_field(spec, op, numeric, &mut word, &mut fix)?;
+            } else {
+                self.place(letter.as_bytes()[0], op, numeric, name, &mut word, &mut fix)?;
+            }
         }
         Ok((word, fix))
+    }
+
+    /// Place an operand described by a generic field token (`@G11`, `@U6:5`, ...).
+    /// `G`/`F`/`W`/`A`: a GPR, FPR, MSA register or DSP accumulator at a bit position;
+    /// `U`/`S`: an unsigned or signed immediate of a given width at a position (`@U6:5`);
+    /// `M`: `offset(base)` as `@M<base shift>/<offset shift>:<width>:<scale>`;
+    /// `X`: `index(base)` as `@X<index shift>/<base shift>`.
+    fn place_field(
+        &self,
+        spec: &str,
+        op: &Operand,
+        numeric: bool,
+        word: &mut u32,
+        fix: &mut Option<Fix>,
+    ) -> Result<(), Mismatch> {
+        let kind = spec.as_bytes()[0];
+        let nums: Vec<u32> = spec[1..]
+            .split(['/', ':'])
+            .filter(|n| !n.is_empty())
+            .map(|n| n.parse().expect("bad field token in the MIPS table"))
+            .collect();
+        let range = |message: String| Mismatch::Range(message);
+        match kind {
+            b'G' | b'C' | b'F' | b'W' | b'A' | b'K' => {
+                let value = match (kind, op) {
+                    (b'G', Operand::Gpr(r)) => *r,
+                    (b'C', Operand::Gpr(r)) if numeric => *r,
+                    (b'F', Operand::Fpr(r)) => *r,
+                    (b'F', Operand::Gpr(r)) if numeric => *r,
+                    (b'W', Operand::Wreg(r)) => *r,
+                    (b'W', Operand::Gpr(r)) if numeric => *r,
+                    (b'K', Operand::Msac(r)) => *r,
+                    (b'K', Operand::Gpr(r)) if numeric => *r,
+                    (b'A', Operand::Acc(r)) => *r,
+                    _ => return Err(Mismatch::Shape),
+                };
+                if kind == b'K' && value >= 8 {
+                    return Err(range("invalid MSA control register".into()));
+                }
+                *word |= u32::from(value) << nums[0];
+            }
+            b'U' | b'S' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                let (shift, width) = (nums[0], nums[1]);
+                let v = match self.imm_of(expr) {
+                    Ok(Imm::Const(v)) => v,
+                    Ok(Imm::Fix(..)) => {
+                        return Err(range(format!("expected {width}-bit immediate")));
+                    }
+                    Err(message) => return Err(Mismatch::Range(message)),
+                };
+                let ok = if kind == b'U' {
+                    (0..1i128 << width).contains(&v)
+                } else {
+                    (-(1i128 << (width - 1))..1i128 << (width - 1)).contains(&v)
+                };
+                if !ok {
+                    return Err(range(format!(
+                        "expected {width}-bit {} immediate",
+                        if kind == b'U' { "unsigned" } else { "signed" }
+                    )));
+                }
+                *word |= ((v as u32) & ((1u32 << width) - 1)) << shift;
+            }
+            b'M' => {
+                let (offset, base) = match op {
+                    Operand::Mem { offset, base } => (offset, *base),
+                    Operand::Expr(offset) => (offset, 0),
+                    _ => return Err(Mismatch::Shape),
+                };
+                let (base_shift, shift, width, scale) = (nums[0], nums[1], nums[2], nums[3]);
+                match self.imm_of(offset) {
+                    Ok(Imm::Const(v)) => {
+                        let units = v >> scale;
+                        let limit = 1i128 << (width - 1);
+                        if v & ((1i128 << scale) - 1) != 0 || !(-limit..limit).contains(&units) {
+                            return Err(range(format!(
+                                "expected memory with {width}-bit signed offset"
+                            )));
+                        }
+                        *word |= u32::from(base) << base_shift;
+                        *word |= ((units as u32) & ((1u32 << width) - 1)) << shift;
+                    }
+                    Ok(Imm::Fix(..)) => {
+                        return Err(range(format!(
+                            "expected memory with {width}-bit signed offset"
+                        )));
+                    }
+                    Err(message) => return Err(Mismatch::Range(message)),
+                }
+            }
+            b'X' => match op {
+                Operand::Index { index, base } => {
+                    *word |= (u32::from(*index) << nums[0]) | (u32::from(*base) << nums[1]);
+                }
+                _ => return Err(Mismatch::Shape),
+            },
+            // `$w1[3]`: register at <reg shift>, unsigned lane index of <width> bits at <index shift>.
+            b'L' => match op {
+                Operand::Wlane {
+                    reg,
+                    lane: Lane::Imm(expr),
+                } => {
+                    let width = nums[2];
+                    match self.imm_of(expr) {
+                        Ok(Imm::Const(v)) if (0..1i128 << width).contains(&v) => {
+                            *word |= (u32::from(*reg) << nums[0]) | ((v as u32) << nums[1]);
+                        }
+                        Ok(_) => {
+                            return Err(range(format!("expected {width}-bit unsigned immediate")));
+                        }
+                        Err(message) => return Err(Mismatch::Range(message)),
+                    }
+                }
+                _ => return Err(Mismatch::Shape),
+            },
+            // `$w1[$4]`: register at <reg shift>, general register index at <gpr shift>.
+            b'R' => match op {
+                Operand::Wlane {
+                    reg,
+                    lane: Lane::Reg(gpr),
+                } => {
+                    *word |= (u32::from(*reg) << nums[0]) | (u32::from(*gpr) << nums[1]);
+                }
+                _ => return Err(Mismatch::Shape),
+            },
+            // MSA branches: a constant target is a raw byte displacement that LLVM shifts
+            // and truncates without any range or alignment check.
+            b'J' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                match self.const_value(expr) {
+                    Ok(Some(v)) => *word |= ((v >> 2) as u32) & 0xffff,
+                    Ok(None) => {
+                        *fix = Some(Fix {
+                            kind: FixKind::Branch16,
+                            expr: self.target_of(expr),
+                        })
+                    }
+                    Err(e) => return Err(Mismatch::Range(e.message)),
+                }
+            }
+            // A register that must equal the one already placed at this position.
+            b'E' => match op {
+                Operand::Gpr(r) if u32::from(*r) == (*word >> nums[0]) & 0x1f => {}
+                Operand::Gpr(_) => return Err(range("source and destination must match".into())),
+                _ => return Err(Mismatch::Shape),
+            },
+            other => panic!("bad field token `{}` in the MIPS table", other as char),
+        }
+        Ok(())
     }
 
     fn place(
         &self,
         letter: u8,
         op: &Operand,
+        numeric: bool,
         name: &str,
         word: &mut u32,
         fix: &mut Option<Fix>,
     ) -> Result<(), Mismatch> {
         let range = |message: &str| Mismatch::Range(message.to_string());
+        if letter == b'@' {
+            return Err(Mismatch::Shape);
+        }
         let gpr = |shift: u32, word: &mut u32| match op {
             Operand::Gpr(r) => {
                 *word |= u32::from(*r) << shift;
@@ -146,6 +309,7 @@ impl Asm<'_> {
             _ => Err(Mismatch::Shape),
         };
         let fpr = |shift: u32, letter: u8, word: &mut u32| match op {
+            Operand::Gpr(_) if !numeric => Err(Mismatch::Shape),
             Operand::Fpr(r) | Operand::Gpr(r) => {
                 let r = *r;
                 // Without 64-bit FPRs a double lives in an even/odd pair named
@@ -179,13 +343,16 @@ impl Asm<'_> {
             b'd' => gpr(11, word)?,
             b's' => gpr(21, word)?,
             b't' => gpr(16, word)?,
-            b'h' => gpr(11, word)?,
+            b'h' | b'C' if !numeric => return Err(Mismatch::Shape),
+            b'K' if !numeric => return Err(Mismatch::Shape),
+            b'h' | b'C' => gpr(11, word)?,
+            b'K' => gpr(16, word)?,
             b'D' => fpr(6, letter, word)?,
             b'S' => fpr(11, letter, word)?,
             b'T' => fpr(16, letter, word)?,
             b'R' => fpr(21, letter, word)?,
             b'y' => match op {
-                Operand::Gpr(r) => *word |= u32::from(*r) << 11,
+                Operand::Gpr(r) if numeric => *word |= u32::from(*r) << 11,
                 _ => return Err(Mismatch::Shape),
             },
             b'i' | b'j' | b'u' => {
@@ -450,6 +617,17 @@ pub fn has_delay_slot(name: &str) -> bool {
             | "bc2tl"
             | "bc1eqz"
             | "bc1nez"
+            | "bposge32"
+            | "bz.b"
+            | "bz.h"
+            | "bz.w"
+            | "bz.d"
+            | "bz.v"
+            | "bnz.b"
+            | "bnz.h"
+            | "bnz.w"
+            | "bnz.d"
+            | "bnz.v"
             | "bc2eqz"
             | "bc2nez"
             | "nal"

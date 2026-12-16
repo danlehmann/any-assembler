@@ -28,42 +28,62 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use super::MipsArch;
 use super::ast::FpMode;
+use super::{MipsArch, MipsExt};
 
-pub const M2: u16 = 1;
-pub const M3: u16 = 2;
-pub const M4: u16 = 4;
-pub const M32: u16 = 8;
-pub const M64: u16 = 16;
-pub const R2: u16 = 32;
-pub const R6: u16 = 64;
-pub const NOR6: u16 = 128;
-pub const IDX: u16 = 256;
+pub const M2: u32 = 1;
+pub const M3: u32 = 2;
+pub const M4: u32 = 4;
+pub const M32: u32 = 8;
+pub const M64: u32 = 16;
+pub const R2: u32 = 32;
+pub const R6: u32 = 64;
+pub const NOR6: u32 = 128;
+pub const IDX: u32 = 256;
 /// Floating-point <-> 64-bit integer conversions: 64-bit ISAs and release 2.
-pub const FPL: u16 = 512;
+pub const FPL: u32 = 512;
 /// MIPS III and later, including MIPS32/MIPS64.
-pub const GE3: u16 = 1024;
+pub const GE3: u32 = 1024;
 /// Paired-single instructions need 64-bit floating-point registers.
-pub const PS: u16 = 4096;
+pub const PS: u32 = 4096;
 /// Needs 64-bit floating-point registers (`.l` conversions to or from FP).
-pub const F64: u16 = 8192;
+pub const F64: u32 = 8192;
 /// `recip`/`rsqrt`: like `IDX`, but release 6 keeps them.
-pub const RCP: u16 = 16384;
+pub const RCP: u32 = 16384;
 /// Release 5 and later.
-pub const R5: u16 = 32768;
+pub const R5: u32 = 32768;
 /// Unaligned indexed FP accesses: not on MIPS IV/V.
-pub const LUX: u16 = 2048;
+pub const LUX: u32 = 2048;
+/// The DSP ASE.
+pub const DSP: u32 = 1 << 16;
+/// The DSP ASE revision 2.
+pub const DSPR2: u32 = 1 << 17;
+/// The DSP ASE revision 3.
+pub const DSPR3: u32 = 1 << 18;
+/// The MSA (SIMD) ASE.
+pub const MSA: u32 = 1 << 19;
+/// The multi-threading ASE.
+pub const MT: u32 = 1 << 20;
+/// The virtualization ASE (release 5 or later).
+pub const VIRT: u32 = 1 << 21;
+/// Enhanced virtual addressing.
+pub const EVA: u32 = 1 << 22;
+/// The release 6 CRC ASE.
+pub const CRC: u32 = 1 << 23;
+/// The release 6 global-invalidate ASE.
+pub const GINV: u32 = 1 << 24;
+/// Only outside microMIPS mode.
+pub const NOMM: u32 = 1 << 25;
 
 #[derive(Debug, Clone)]
 pub struct Insn {
     pub fmt: String,
     pub word: u32,
-    pub caps: u16,
+    pub caps: u32,
 }
 
 /// Whether an instruction with `caps` exists on `arch`.
-pub fn allowed(arch: MipsArch, fp: FpMode, caps: u16) -> bool {
+pub fn allowed(arch: MipsArch, fp: FpMode, ext: MipsExt, caps: u32) -> bool {
     use MipsArch::*;
     let idx = matches!(arch, Mips4 | Mips5 | Mips32r2 | Mips32r3 | Mips32r5) || arch >= Mips64;
     let checks = [
@@ -83,6 +103,19 @@ pub fn allowed(arch: MipsArch, fp: FpMode, caps: u16) -> bool {
         (IDX, !arch.is_r6() && idx),
         (RCP, idx || arch.is_r6()),
         (R5, matches!(arch, Mips32r5 | Mips64r5) || arch.is_r6()),
+        (DSP, ext.contains(MipsExt::DSP)),
+        (DSPR2, ext.contains(MipsExt::DSPR2)),
+        (DSPR3, ext.contains(MipsExt::DSPR3)),
+        (MSA, ext.contains(MipsExt::MSA)),
+        (MT, ext.contains(MipsExt::MT)),
+        (
+            VIRT,
+            ext.contains(MipsExt::VIRT) && (matches!(arch, Mips32r5 | Mips64r5) || arch.is_r6()),
+        ),
+        (EVA, ext.contains(MipsExt::EVA)),
+        (CRC, ext.contains(MipsExt::CRC) && arch.is_r6()),
+        (GINV, ext.contains(MipsExt::GINV) && arch.is_r6()),
+        (NOMM, !ext.contains(MipsExt::MICROMIPS)),
     ];
     checks.iter().all(|(cap, ok)| caps & cap == 0 || *ok)
 }
@@ -94,7 +127,7 @@ pub fn table() -> &'static Table {
     TABLE.get_or_init(build)
 }
 
-fn parse_caps(spec: &str) -> u16 {
+fn parse_caps(spec: &str) -> u32 {
     let mut caps = 0;
     for part in spec.split('+') {
         caps |= match part {
@@ -115,6 +148,16 @@ fn parse_caps(spec: &str) -> u16 {
             "f64" => F64,
             "rcp" => RCP,
             "r5" => R5,
+            "dsp" => DSP,
+            "dspr2" => DSPR2,
+            "dspr3" => DSPR3,
+            "msa" => MSA,
+            "mt" => MT,
+            "virt" => VIRT,
+            "eva" => EVA,
+            "crc" => CRC,
+            "ginv" => GINV,
+            "nomm" => NOMM,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -275,37 +318,37 @@ swr t,m b8000000 !6
 cache o,m bc000000 ge3+!6
 ll t,m c0000000 2+!6
 lwc1 T,m c4000000 -
-lwc2 t,m c8000000 !6
+lwc2 K,m c8000000 !6
 pref o,m cc000000 ge3+!6
 lld t,m d0000000 3+!6
 ldc1 T,m d4000000 2
-ldc2 t,m d8000000 2+!6
+ldc2 K,m d8000000 2+!6
 ld t,m dc000000 3
 sc t,m e0000000 2+!6
 swc1 T,m e4000000 -
-swc2 t,m e8000000 !6
+swc2 K,m e8000000 !6
 scd t,m f0000000 3+!6
 sdc1 T,m f4000000 2
-sdc2 t,m f8000000 2+!6
+sdc2 K,m f8000000 2+!6
 sd t,m fc000000 3
-mfc0 t,d 40000000 -
-mfc0 t,d,E 40000000 -
-mfc0 t,d,e 40000000 32
-mtc0 t,d 40800000 -
-mtc0 t,d,E 40800000 -
-mtc0 t,d,e 40800000 32
-dmfc0 t,d 40200000 2
-dmfc0 t,d,e 40200000 3
-dmtc0 t,d 40a00000 2
-dmtc0 t,d,e 40a00000 3
-mfc2 t,d 48000000 -
-mfc2 t,d,E 48000000 -
-mfc2 t,d,e 48000000 32
-mtc2 t,d 48800000 -
-mtc2 t,d,E 48800000 -
-mtc2 t,d,e 48800000 32
-dmfc2 t,d 48200000 2
-dmtc2 t,d 48a00000 2
+mfc0 t,C 40000000 -
+mfc0 t,C,E 40000000 -
+mfc0 t,C,e 40000000 32
+mtc0 t,C 40800000 -
+mtc0 t,C,E 40800000 -
+mtc0 t,C,e 40800000 32
+dmfc0 t,C 40200000 2
+dmfc0 t,C,e 40200000 3
+dmtc0 t,C 40a00000 2
+dmtc0 t,C,e 40a00000 3
+mfc2 t,C 48000000 -
+mfc2 t,C,E 48000000 -
+mfc2 t,C,e 48000000 32
+mtc2 t,C 48800000 -
+mtc2 t,C,E 48800000 -
+mtc2 t,C,e 48800000 32
+dmfc2 t,C 48200000 2
+dmtc2 t,C 48a00000 2
 tlbr - 42000001 -
 tlbwi - 42000002 -
 tlbwr - 42000006 -
@@ -431,10 +474,10 @@ bal b 04110000 -
 jr.hb s 00000409 r6
 jalr.hb s 0000fc09 r6
 jalr.hb d,s 00000409 r6
-lwc2 t,M 49400000 r6
-swc2 t,M 49600000 r6
-ldc2 t,M 49c00000 r6
-sdc2 t,M 49e00000 r6
+lwc2 K,M 49400000 r6
+swc2 K,M 49600000 r6
+ldc2 K,M 49c00000 r6
+sdc2 K,M 49e00000 r6
 ";
 
 const FORMATS: [(&str, u32); 5] = [("s", 16), ("d", 17), ("w", 20), ("l", 21), ("ps", 22)];
@@ -459,14 +502,18 @@ fn fmt_of(name: &str) -> u32 {
 
 fn build() -> Table {
     let mut table = Table::new();
-    let mut add = |name: &str, fmt: &str, word: u32, caps: u16| {
+    let mut add = |name: &str, fmt: &str, word: u32, caps: u32| {
         table.entry(name.to_string()).or_default().push(Insn {
             fmt: fmt.to_string(),
             word,
             caps,
         });
     };
-    for line in INTEGER.lines().chain(R6_ONLY.lines()) {
+    for line in INTEGER
+        .lines()
+        .chain(R6_ONLY.lines())
+        .chain(super::ase::TABLES.iter().flat_map(|t| t.lines()))
+    {
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.is_empty() {
             continue;

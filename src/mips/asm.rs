@@ -86,6 +86,8 @@ struct Sec {
 pub struct Opts {
     pub arch: MipsArch,
     pub fp: FpMode,
+    /// Enabled extensions.
+    pub ext: super::MipsExt,
     pub reorder: bool,
     pub macros: bool,
     /// The register macros may use as a temporary (`$at` by default).
@@ -96,6 +98,8 @@ pub struct Asm<'a> {
     pub target: MipsTarget,
     config: &'a AsmConfig,
     pub opts: Opts,
+    /// Operands of the current source instruction written as `$N` (see `Instruction`).
+    pub numeric: u32,
     stack: Vec<Opts>,
     sections: Vec<Sec>,
     cur: usize,
@@ -231,9 +235,11 @@ impl<'a> Asm<'a> {
         let mut asm = Asm {
             target,
             config,
+            numeric: !0,
             opts: Opts {
                 arch: target.arch,
                 fp: target.fp,
+                ext: target.ext,
                 reorder: true,
                 macros: true,
                 at: Some(1),
@@ -479,7 +485,10 @@ impl<'a> Asm<'a> {
                 "instruction at address {address:#x} is not word aligned"
             ));
         }
-        self.assemble_instruction(&insn.mnemonic, &insn.operands)
+        self.numeric = insn.numeric;
+        let result = self.assemble_instruction(&insn.mnemonic, &insn.operands);
+        self.numeric = !0;
+        result
     }
 
     fn directive(&mut self, directive: &Directive) -> Result<(), AsmError> {
@@ -660,6 +669,7 @@ impl<'a> Asm<'a> {
             SetOption::ResetArch => {
                 self.opts.arch = self.target.arch;
                 self.opts.fp = self.target.fp;
+                self.opts.ext = self.target.ext;
             }
             SetOption::Arch(arch) => {
                 if self.target.xlen == Xlen::X64 && !arch.is_64bit() {
@@ -676,6 +686,13 @@ impl<'a> Asm<'a> {
                     return self.err("the N64 ABI requires 64-bit floating-point registers");
                 }
                 self.opts.fp = *mode
+            }
+            SetOption::Ext { on, ext } => {
+                self.opts.ext = if *on {
+                    self.opts.ext.with(*ext)
+                } else {
+                    self.opts.ext.without(*ext)
+                };
             }
             SetOption::Push => self.stack.push(self.opts),
             SetOption::Pop => match self.stack.pop() {

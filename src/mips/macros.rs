@@ -48,6 +48,9 @@ const TWO_OPERAND: &[&str] = &[
 
 impl Asm<'_> {
     pub fn assemble_instruction(&mut self, m: &str, ops: &[Operand]) -> Result<(), AsmError> {
+        if self.opts.ext.contains(super::MipsExt::MICROMIPS) {
+            return self.err("microMIPS instructions are not supported yet");
+        }
         if self.forbidden_slot {
             self.forbidden_slot = false;
             if ends_basic_block(m) {
@@ -127,7 +130,11 @@ impl Asm<'_> {
 
     /// Emit a table instruction that must exist.
     pub fn op(&mut self, name: &str, ops: Vec<Operand>) -> Result<(), AsmError> {
-        if self.emit_table(name, &ops)? {
+        // Operands built by a macro have no source spelling.
+        let numeric = std::mem::replace(&mut self.numeric, !0);
+        let result = self.emit_table(name, &ops);
+        self.numeric = numeric;
+        if result? {
             Ok(())
         } else {
             self.err(format!("internal error: cannot encode `{name}` here"))

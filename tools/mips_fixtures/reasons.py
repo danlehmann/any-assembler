@@ -5,6 +5,10 @@ def reason(kind,l):
     if m=='li' and re.search(r'[a-z%]',ops.split(',',1)[-1].replace('0x','')): return 'li of a symbol or relocation: LLVM silently encodes 0, error here'
     if '%lo(%hi' in l or '%hi(%lo' in l: return 'nested relocation operators are an error here'
     if m in('beqzalc','bnezalc','blezalc','bgezalc','bgtzalc','bltzalc','beqzc','bnezc','blezc','bgezc','bgtzc','bltzc') and '$0' in l: return 'compact branch on $zero would encode as a different instruction: error here'
+    if m in ('lbe','lbue','lhe','lhue','lle','lwe','lwle','lwre','sbe','sce','she','swe','swle','swre','cachee','prefe') and re.search(r'foo|bar|%',l):
+        return 'EVA access with a symbolic offset: LLVM patches a 16-bit relocation into the 9-bit field (garbage bytes), error here'
+    if re.match(r'(ld|st)\.[bhwd]$',m) and re.search(r'foo|bar|%',l):
+        return 'MSA memory access with a symbolic offset: LLVM patches a 16-bit relocation into the 10-bit field (garbage bytes), error here'
     if m in('slt','sltu'): return 'slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)'
     if m in('dsub','dsubu'): return 'dsub/dsubu with a constant over 16 bits: LLVM truncates the immediate (miscompile)'
     if m.startswith('li.'):

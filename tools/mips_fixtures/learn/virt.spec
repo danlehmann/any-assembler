@@ -1,0 +1,16 @@
+hypcall -
+hypcall u10
+mfgc0 g,c
+mfgc0 g,c,u3
+mtgc0 g,c
+mtgc0 g,c,u3
+mfhgc0 g,c
+mfhgc0 g,c,u3
+mthgc0 g,c
+mthgc0 g,c,u3
+tlbgp -
+tlbgr -
+tlbgwi -
+tlbgwr -
+tlbginv -
+tlbginvf -

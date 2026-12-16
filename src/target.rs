@@ -5,7 +5,7 @@ pub use crate::aarch64::{AArch64Target, Features as AArch64Features};
 #[cfg(feature = "arm")]
 pub use crate::arm::ArmTarget;
 #[cfg(feature = "mips")]
-pub use crate::mips::{MipsArch, MipsTarget};
+pub use crate::mips::{MipsArch, MipsExt, MipsTarget};
 #[cfg(feature = "powerpc")]
 pub use crate::powerpc::{PowerPcCpu, PowerPcTarget};
 #[cfg(feature = "riscv")]

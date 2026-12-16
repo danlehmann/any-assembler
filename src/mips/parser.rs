@@ -5,8 +5,9 @@
 //! register names and `%hi`/`%lo`/`%higher`/`%highest` operators.
 
 use super::MipsArch;
+use super::MipsExt;
 use super::ast::{
-    BinaryOp, Directive, Expr, FpMode, Instruction, Label, Operand, RelocKind, SetOption,
+    BinaryOp, Directive, Expr, FpMode, Instruction, Label, Lane, Operand, RelocKind, SetOption,
     Statement, StatementKind, UnaryOp,
 };
 use crate::AsmError;
@@ -939,12 +940,28 @@ impl Parser {
                     }
                 }
             }
-            "nomips16" | "nomicromips" | "nodsp" | "nodspr2" | "nodspr3" | "nomsa" | "nomt"
-            | "nomips3d" | "nomxu" | "noginv" | "nocrc" | "novirt" | "noxpa" | "nosmartmips"
-            | "hardfloat" | "oddspreg" | "doublefloat" => SetOption::Ignored,
-            "mips16" | "micromips" | "dsp" | "dspr2" | "dspr3" | "msa" | "mt" | "mips3d"
-            | "mxu" | "ginv" | "crc" | "virt" | "xpa" | "smartmips" | "eva" | "cnmips"
-            | "softfloat" | "singlefloat" | "nooddspreg" | "gp32" | "gp64" | "nogp64" => {
+            "dsp" | "dspr2" | "msa" | "mt" | "virt" | "ginv" | "crc" | "micromips" | "nodsp"
+            | "nomsa" | "nomt" | "novirt" | "noginv" | "nocrc" | "nomicromips" => {
+                let on = !word.starts_with("no");
+                let name = word.trim_start_matches("no");
+                let ext = match name {
+                    "dsp" if on => MipsExt::DSP,
+                    // Disabling `dsp` also disables the later revisions.
+                    "dsp" => MipsExt::DSP.with(MipsExt::DSPR2).with(MipsExt::DSPR3),
+                    "dspr2" => MipsExt::DSP.with(MipsExt::DSPR2),
+                    "msa" => MipsExt::MSA,
+                    "mt" => MipsExt::MT,
+                    "virt" => MipsExt::VIRT,
+                    "ginv" => MipsExt::GINV,
+                    "crc" => MipsExt::CRC,
+                    _ => MipsExt::MICROMIPS,
+                };
+                SetOption::Ext { on, ext }
+            }
+            "mips3d" | "nomips3d" | "nomips16" | "hardfloat" | "oddspreg" | "nooddspreg" => {
+                SetOption::Ignored
+            }
+            "mips16" | "softfloat" => {
                 return unsupported("(unimplemented ISA extension) option");
             }
             "mips0" => SetOption::ResetArch,
@@ -1012,8 +1029,17 @@ impl Parser {
     fn parse_instruction(&mut self, mnemonic: String) -> Result<Instruction, AsmError> {
         self.advance();
         let mut operands = Vec::new();
+        let mut numeric = 0u32;
         if !self.at_end_of_statement() {
             loop {
+                if let TokenKind::Ident(name) = &self.cur().kind
+                    && name.len() > 1
+                    && name.starts_with('$')
+                    && name[1..].chars().all(|c| c.is_ascii_digit())
+                    && operands.len() < 32
+                {
+                    numeric |= 1 << operands.len();
+                }
                 operands.push(self.parse_operand()?);
                 if !self.eat_comma() {
                     break;
@@ -1023,6 +1049,7 @@ impl Parser {
         Ok(Instruction {
             mnemonic: mnemonic.to_ascii_lowercase(),
             operands,
+            numeric,
         })
     }
 
@@ -1030,7 +1057,35 @@ impl Parser {
         if let TokenKind::Ident(name) = &self.cur().kind
             && let Some(operand) = parse_register(name, self.n64)
         {
+            let numeric_reg = match (&operand, self.cur().kind.clone()) {
+                (Operand::Gpr(n), TokenKind::Ident(text))
+                    if text.len() > 1 && text[1..].chars().all(|c| c.is_ascii_digit()) =>
+                {
+                    Some(*n)
+                }
+                _ => None,
+            };
             self.advance();
+            // `$4[1]` is another spelling of `$w4[1]`.
+            let operand = match (operand, numeric_reg) {
+                (Operand::Gpr(_), Some(n)) if self.cur().kind == TokenKind::LBracket => {
+                    Operand::Wreg(n)
+                }
+                (other, _) => other,
+            };
+            if let Operand::Wreg(reg) = operand
+                && self.cur().kind == TokenKind::LBracket
+            {
+                self.advance();
+                let lane = match &self.cur().kind {
+                    TokenKind::Ident(name) if parse_gpr(name, self.n64).is_some() => {
+                        Lane::Reg(self.parse_register_operand()?)
+                    }
+                    _ => Lane::Imm(self.parse_expr()?),
+                };
+                self.expect_kind(&TokenKind::RBracket)?;
+                return Ok(Operand::Wlane { reg, lane });
+            }
             if let Operand::Gpr(index) = operand
                 && self.is_parenthesized_register()
             {
@@ -1457,6 +1512,24 @@ pub fn parse_register(name: &str, n64: bool) -> Option<Operand> {
     }
     if let Some(n) = numbered("ac", 4) {
         return Some(Operand::Acc(n));
+    }
+    if let Some(n) = numbered("w", 32) {
+        return Some(Operand::Wreg(n));
+    }
+    if let Some(n) = [
+        "msair",
+        "msacsr",
+        "msaaccess",
+        "msasave",
+        "msamodify",
+        "msarequest",
+        "msamap",
+        "msaunmap",
+    ]
+    .iter()
+    .position(|c| *c == lower)
+    {
+        return Some(Operand::Msac(n as u8));
     }
     numbered("f", 32).map(Operand::Fpr)
 }

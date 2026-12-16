@@ -91,6 +91,7 @@
 //!   (as LLVM does); `lwc1`-style instructions take only 16-bit offsets or
 //!   symbols.
 
+mod ase;
 mod asm;
 mod ast;
 mod insn;
@@ -189,6 +190,78 @@ impl MipsArch {
     }
 }
 
+/// Application-specific extensions (and microMIPS) enabled for the target or by `.set`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MipsExt(u16);
+
+impl MipsExt {
+    /// No extension.
+    pub const NONE: Self = Self(0);
+    /// The DSP ASE (revision 1).
+    pub const DSP: Self = Self(1);
+    /// The DSP ASE revision 2 (implies [`Self::DSP`]).
+    pub const DSPR2: Self = Self(2);
+    /// The DSP ASE revision 3 (only through the command line).
+    pub const DSPR3: Self = Self(4);
+    /// The SIMD architecture (MSA).
+    pub const MSA: Self = Self(8);
+    /// The multi-threading ASE.
+    pub const MT: Self = Self(16);
+    /// The virtualization ASE (needs release 5 or later).
+    pub const VIRT: Self = Self(32);
+    /// Enhanced virtual addressing (only through the command line).
+    pub const EVA: Self = Self(64);
+    /// microMIPS encodings (32-bit targets only).
+    pub const MICROMIPS: Self = Self(128);
+    /// The release 6 CRC ASE.
+    pub const CRC: Self = Self(256);
+    /// The release 6 global-invalidate ASE.
+    pub const GINV: Self = Self(512);
+
+    /// Whether every extension in `other` is enabled.
+    pub fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// The union of both sets.
+    pub fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// `self` without the extensions in `other`.
+    pub fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
+    }
+
+    /// Whether no extension is enabled.
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Parse a comma-separated list such as `dsp,dspr2,msa` (an optional `+` before
+    /// each name is accepted).  `dspr2` and `dspr3` imply the earlier DSP revisions.
+    pub fn parse_list(list: &str) -> Result<Self, String> {
+        let mut ext = Self::NONE;
+        for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            ext = ext.with(match name.trim_start_matches('+') {
+                "dsp" => Self::DSP,
+                "dspr2" => Self::DSP.with(Self::DSPR2),
+                "dspr3" => Self::DSP.with(Self::DSPR2).with(Self::DSPR3),
+                "msa" => Self::MSA,
+                "mt" => Self::MT,
+                "virt" => Self::VIRT,
+                "eva" => Self::EVA,
+                "micromips" => Self::MICROMIPS,
+                "crc" => Self::CRC,
+                "ginv" => Self::GINV,
+                "fp64" | "mips3d" => Self::NONE,
+                other => return Err(format!("unknown MIPS extension `{other}`")),
+            });
+        }
+        Ok(ext)
+    }
+}
+
 /// MIPS target details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -200,6 +273,8 @@ pub struct MipsTarget {
     pub arch: MipsArch,
     /// Floating-point register model.
     pub fp: FpMode,
+    /// Enabled extensions.
+    pub ext: MipsExt,
 }
 
 impl Default for MipsTarget {
@@ -226,7 +301,14 @@ impl MipsTarget {
             endian,
             arch,
             fp: arch.default_fp(),
+            ext: MipsExt::NONE,
         }
+    }
+
+    /// The same target with the extensions `ext` enabled.
+    pub fn with_ext(mut self, ext: MipsExt) -> Self {
+        self.ext = ext;
+        self
     }
 
     /// Build a target from the command-line options: `target` is the
@@ -238,9 +320,6 @@ impl MipsTarget {
         cpu: Option<&str>,
         extensions: Option<&str>,
     ) -> Result<Self, String> {
-        if extensions.is_some() {
-            return Err(format!("--extensions is not supported for `{target}`"));
-        }
         let (xlen, endian) = match target {
             "mips" => (Xlen::X32, Endian::Big),
             "mipsel" => (Xlen::X32, Endian::Little),
@@ -255,20 +334,44 @@ impl MipsTarget {
             (Some(name), _) | (None, Some(name)) => Some(name),
             (None, None) => None,
         };
-        let Some(name) = name else {
-            return Ok(Self::new(xlen, endian));
+        let mut target = match name {
+            None => Self::new(xlen, endian),
+            Some(name) => {
+                let arch = MipsArch::parse(name).ok_or_else(|| {
+                    format!(
+                        "unknown MIPS revision `{name}` (expected mips1..mips5, mips32[rN], \
+                         mips64[rN])"
+                    )
+                })?;
+                Self::with_arch(xlen, endian, arch)
+            }
         };
-        let arch = MipsArch::parse(name).ok_or_else(|| {
-            format!(
-                "unknown MIPS revision `{name}` (expected mips1..mips5, mips32[rN], mips64[rN])"
-            )
-        })?;
-        let target = Self::with_arch(xlen, endian, arch);
+        if let Some(list) = extensions {
+            target.ext = MipsExt::parse_list(list)?;
+            if list
+                .split(',')
+                .any(|n| n.trim().trim_start_matches('+') == "fp64")
+            {
+                target.fp = FpMode::Fp64;
+            }
+        }
         target.validate()?;
         Ok(target)
     }
 
     fn validate(&self) -> Result<(), String> {
+        if self.arch.is_r6() && self.ext.contains(MipsExt::DSP) {
+            return Err("MIPS32r6 is not compatible with the DSP ASE".to_string());
+        }
+        if self.ext.contains(MipsExt::MSA) && self.fp != FpMode::Fp64 {
+            return Err(
+                "MSA requires a 64-bit FPU register file (FR=1 mode); add the `fp64` extension"
+                    .to_string(),
+            );
+        }
+        if self.ext.contains(MipsExt::MICROMIPS) && self.xlen == Xlen::X64 {
+            return Err("microMIPS 64-bit is not supported".to_string());
+        }
         if self.xlen == Xlen::X64 && !self.arch.is_64bit() {
             return Err(
                 "the 64-bit (N64) ABI needs a 64-bit revision such as mips64r2".to_string(),

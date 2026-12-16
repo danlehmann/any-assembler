@@ -934,11 +934,7 @@ fn rejects_instructions_missing_on_the_isa() {
 #[test]
 fn rejects_unsupported_extensions_and_relocations() {
     check_stricter_all(".set mips16", "unsupported");
-    check_stricter_all(".set micromips", "unsupported");
-    check_stricter_all(".set dsp", "unsupported");
-    check_stricter_all(".set dspr2", "unsupported");
-    check_stricter_all(".set msa", "unsupported");
-    check_stricter_all(".set virt", "unsupported");
+    check_stricter_all(".set micromips\nnop", "microMIPS");
     check_error_all(".set eva", "unsupported");
     check_stricter_all(".cpload $25", "unsupported");
     check_stricter_all(".cprestore 16", "unsupported");
@@ -1007,7 +1003,8 @@ fn from_cli_names() {
             .map(|t| t == MipsTarget::default())
             .unwrap()
     );
-    assert!(MipsTarget::from_cli("mips", None, None, Some("dsp")).is_err());
+    assert!(MipsTarget::from_cli("mips", None, None, Some("dsp")).is_ok());
+    assert!(MipsTarget::from_cli("mips", None, None, Some("bogus")).is_err());
     assert!(MipsTarget::from_cli("sparc", None, None, None).is_err());
 }
 
@@ -1275,5 +1272,38 @@ fn negative_subtrahends_and_rotate_amounts_match_llvm() {
         );
         check_error("drol $4, $5, -1", v, "mips64r2", "rotate");
         check_error("drol $4, $5, -33", v, "mips64r2", "rotate");
+    }
+}
+
+#[test]
+fn coprocessor_registers_must_be_written_as_numbers() {
+    // Coprocessor, FPU-control and hardware registers are plain `$N` numbers in LLVM; the
+    // names of general registers are not accepted there.
+    for v in ALL {
+        let cpu = default_cpu(v);
+        check(
+            "mfc0 $4, $5\nmtc0 $at, $5, 1\nmfc2 $4, $5\ncfc1 $4, $31\nctc1 $4, $31\n\
+             rdhwr $4, $29\nmfc1 $4, $5\nmtc1 $4, $31\nmfhc1 $4, $6\nswc1 $5, 0($4)\n\
+             lwc2 $5, 0($4)\nsdc2 $5, 0($4)",
+            v,
+            cpu,
+        );
+        for source in [
+            "mfc0 $4, $at",
+            "mtc0 $4, $ra",
+            "mfc0 $4, 5",
+            "mfc2 $4, $at",
+            "cfc1 $4, $at",
+            "cfc1 $4, $f5",
+            "rdhwr $4, $at",
+            "rdhwr $4, 29",
+            "mfc1 $4, $at",
+            "mtc1 $4, $ra",
+            "mfhc1 $4, $at",
+            "swc2 $at, 0($4)",
+            "lwc2 $at, 0($4)",
+        ] {
+            check_error(source, v, cpu, "");
+        }
     }
 }

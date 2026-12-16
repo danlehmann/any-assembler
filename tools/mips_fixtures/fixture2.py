@@ -11,17 +11,27 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 REPO=os.path.abspath(os.path.join(HERE,'..','..'))
 # Assembler under test; override with MIPS_FIXTURE_BIN.
 BIN=os.environ.get('MIPS_FIXTURE_BIN',os.path.join(REPO,'target','debug','any-assembler'))
-variant, cpu, outdir = sys.argv[1:4]
+variant, cpucfg, outdir = sys.argv[1:4]
+# `cpu` or `cpu:ext,ext` (extensions as in --extensions; llc gets them as -mattr=+ext,...);
+# HEADER_LINES (env, `;;`-separated) are placed before the candidate lines; TAG_SUFFIX (env)
+# is appended to the output file names.
+cpu, _, ext = cpucfg.partition(':')
+tag = cpu + ('_' + ext.replace(',', '_') if ext else '') + os.environ.get('TAG_SUFFIX', '')
+attr = ','.join('+' + e for e in ext.split(',')) if ext else ''
+HEADER = [l for l in os.environ.get('HEADER_LINES', '').split(';;') if l]
 T={'be32':'mips','le32':'mipsel','be64':'mips64','le64':'mips64el'}[variant]
 FOOT=["foo:", ".word 0x7f7f7f7f", "bar:", ".word 0x7e7e7e7e"]
 tmp=tempfile.mkdtemp(prefix='mips_fx_')
 atexit.register(shutil.rmtree,tmp,True)
 def ref(ls):
-    p=os.path.join(tmp,'r.s'); open(p,'w').write('\n'.join(ls+FOOT)+'\n')
-    return subprocess.run([os.path.join(HERE,'llc_link.sh'),variant,cpu,p],capture_output=True,text=True)
+    p=os.path.join(tmp,'r.s'); open(p,'w').write('\n'.join(HEADER+ls+FOOT)+'\n')
+    env=dict(os.environ)
+    if attr: env['MIPS_FIXTURE_ATTR']=attr
+    else: env.pop('MIPS_FIXTURE_ATTR',None)
+    return subprocess.run([os.path.join(HERE,'llc_link.sh'),variant,cpu,p],capture_output=True,text=True,env=env)
 def mine(ls):
-    p=os.path.join(tmp,'m.s'); open(p,'w').write('\n'.join(ls+FOOT)+'\n')
-    r=subprocess.run([BIN,p,'-o',tmp+'/m.bin','--target',T,'--cpu',cpu,'--base','0x1000'],capture_output=True,text=True)
+    p=os.path.join(tmp,'m.s'); open(p,'w').write('\n'.join(HEADER+ls+FOOT)+'\n')
+    r=subprocess.run([BIN,p,'-o',tmp+'/m.bin','--target',T,'--cpu',cpu,'--base','0x1000']+(['--extensions',ext] if ext else []),capture_output=True,text=True)
     if r.returncode!=0: return None
     return open(tmp+'/m.bin','rb').read().hex()
 def find_bad(ls):
@@ -45,7 +55,7 @@ def classify(lines):
         if r.returncode==0: break
         errs=sorted({int(m) for m in re.findall(r'<inline asm>:(\d+):\d+: error',r.stderr)})
         # module asm line numbers are relative to the asm blob (1-based)
-        bad_idx={e-2 for e in errs}
+        bad_idx={e-2-len(HEADER) for e in errs}
         if not errs or not any(0<=i<len(cur) for i in bad_idx):
             bad=find_bad(cur)
             if not bad: print('ref failed and no culprit found'); sys.exit(2)
@@ -107,11 +117,11 @@ for kind,ls in (('reject',we_reject),('differ',diff),('accept',we_accept)):
         if r is None: unclassified.append((kind,l))
         else: allow.append((kind,r,l))
 os.makedirs(outdir,exist_ok=True)
-open(f'{outdir}/insns_{cpu}.s','w').write('\n'.join(keep)+'\n')
+open(f'{outdir}/insns_{tag}.s','w').write('\n'.join(keep)+'\n')
 step=max(1,len(rejected_ok)//150)
-open(f'{outdir}/rejects_{cpu}.s','w').write('\n'.join(rejected_ok[::step])+'\n')
-open(f'{outdir}/allow_{cpu}.txt','w').write(''.join(f'{k}\t{r}\t{l}\n' for k,r,l in allow))
-print(f'{variant} {cpu}: kept={len(keep)} llvm-rejected={len(rejected)} (sampled {len(rejected_ok[::step])}) allow={len(allow)} unclassified={len(unclassified)}')
+open(f'{outdir}/rejects_{tag}.s','w').write('\n'.join(rejected_ok[::step])+'\n')
+open(f'{outdir}/allow_{tag}.txt','w').write(''.join(f'{k}\t{r}\t{l}\n' for k,r,l in allow))
+print(f'{variant} {tag}: kept={len(keep)} llvm-rejected={len(rejected)} (sampled {len(rejected_ok[::step])}) allow={len(allow)} unclassified={len(unclassified)}')
 for k,l in unclassified: print('  UNCLASSIFIED',k,l)
 shutil.rmtree(tmp,ignore_errors=True)
 sys.exit(1 if unclassified else 0)
