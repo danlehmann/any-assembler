@@ -60,3 +60,7 @@ required-features = ["riscv"]
 [[test]]
 name = "x86_64_reference"
 required-features = ["x86"]
+
+[[test]]
+name = "x86_64_evex_reference"
+required-features = ["x86"]
