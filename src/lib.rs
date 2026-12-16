@@ -1,10 +1,7 @@
 mod aarch64;
-mod ast;
-mod encode;
+mod arm;
 mod error;
-mod lexer;
 mod mips;
-mod parser;
 mod powerpc;
 mod riscv;
 mod target;
@@ -12,7 +9,7 @@ mod x86;
 
 use std::collections::HashMap;
 
-pub use ast::{Cpu, Isa};
+pub use arm::{Cpu, Isa};
 pub use error::AsmError;
 pub use target::{
     AArch64Features, AArch64Target, ArmTarget, Endian, Extensions, MipsArch, MipsTarget,
@@ -155,11 +152,7 @@ pub fn assemble(code: &str, config: &AsmConfig) -> Result<AsmOutput, AsmError> {
         validate_addresses(config)?;
     }
     match config.target {
-        Target::Arm(arm) => {
-            let tokens = lexer::tokenize(code)?;
-            let statements = parser::parse(&tokens)?;
-            encode::assemble(&statements, arm, config)
-        }
+        Target::Arm(target) => arm::assemble(code, target, config),
         Target::RiscV(target) => riscv::assemble(code, target, config),
         Target::AArch64(target) => aarch64::assemble(code, target, config),
         Target::X86_64(target) => x86::assemble(code, target, config),

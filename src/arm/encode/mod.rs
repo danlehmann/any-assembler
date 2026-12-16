@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use arbitrary_int::prelude::*;
 
-use crate::ast::*;
+use crate::arm::ast::*;
 use crate::error::AsmError;
 
 enum EncodedInst {
@@ -29,7 +29,7 @@ impl EncodedInst {
         }
     }
 }
-use crate::target::ArmTarget;
+use crate::arm::ArmTarget;
 use crate::{AsmConfig, AsmOutput, Section, Symbol};
 
 struct AsmState {

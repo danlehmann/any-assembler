@@ -1,7 +1,7 @@
 //! Architecture/target selection shared by every backend.
 
 pub use crate::aarch64::{AArch64Target, Features as AArch64Features};
-use crate::ast::{Cpu, Isa};
+pub use crate::arm::ArmTarget;
 pub use crate::mips::{MipsArch, MipsTarget};
 pub use crate::powerpc::{PowerPcCpu, PowerPcTarget};
 pub use crate::x86::X86Target;
@@ -776,27 +776,6 @@ impl std::ops::BitOr for Extensions {
 impl std::ops::BitOrAssign for Extensions {
     fn bitor_assign(&mut self, rhs: Self) {
         self.0 |= rhs.0;
-    }
-}
-
-/// ARM target details.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ArmTarget {
-    pub cpu: Cpu,
-    pub isa: Isa,
-}
-
-impl ArmTarget {
-    pub fn new(cpu: Cpu, isa: Isa) -> Self {
-        Self { cpu, isa }
-    }
-
-    /// Use the CPU's default ISA.
-    pub fn for_cpu(cpu: Cpu) -> Self {
-        Self {
-            cpu,
-            isa: cpu.default_isa(),
-        }
     }
 }
 
