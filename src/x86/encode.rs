@@ -257,13 +257,16 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
             _ => false,
         },
         K::Jb | K::Jz => match &o.op.kind {
+            // A bare symbol or (AT&T) address; a numeric immediate target is invalid in LLVM.
             OpKind::Mem(m) => m.bare,
-            OpKind::Imm(_) => true,
             _ => false,
         },
         // LLVM does not check the registers of string operands.
         K::Xs(b) | K::Yd(b) => mem.is_some_and(|m| {
             mem_size_ok(m, b)
+                && !m
+                    .index
+                    .is_some_and(|i| i.num == 4 && matches!(i.class, RegClass::G64 | RegClass::G32))
                 && m.base.is_some_and(|r| {
                     matches!(
                         r.class,
@@ -1643,6 +1646,16 @@ impl<'a> Emitter<'a> {
         imm_ops: &[(K, &Opnd)],
     ) -> R<Encoded> {
         let f = self.form;
+        // ah/bh/ch/dh have no EVEX encoding (the same bits would name spl/bpl/sil/dil).
+        if self
+            .ops
+            .iter()
+            .any(|o| matches!(reg_of(o), Some(r) if r.class == RegClass::G8High))
+        {
+            return err(
+                "can't encode a high-byte register in an instruction requiring EVEX prefix",
+            );
+        }
         let mut fixups = Vec::new();
         let reg_num = match (f.digit, reg_op) {
             (Some(d), _) => d,

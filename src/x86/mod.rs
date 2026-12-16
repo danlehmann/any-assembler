@@ -65,8 +65,7 @@
 //!   bytes are the natural encoding): `movsxd` and `ud0` with operands, AT&T
 //!   `insd`/`outsd`/`cmpsd` and `retf` spellings, Intel `xlat`/`lret`, Intel
 //!   `jmp near ptr`, AT&T-only spellings such as `movsbl`, `fadds` and
-//!   `cvtsi2sdl` in Intel syntax, `rep` after a segment prefix, `[2*rax*2]` and a numeric
-//!   `jmp 0x1000` in Intel syntax.
+//!   `cvtsi2sdl` in Intel syntax, `rep` after a segment prefix and `[2*rax*2]`.
 //! * Some Intel operand forms that LLVM accepts are rejected: `fword ptr`
 //!   operands, adjacent brackets (`[rbx][rax*2]`) and bit operators inside
 //!   brackets (`[rax+3&1]`).
@@ -87,6 +86,13 @@
 //!   symbol).  LLVM accepts a vector register as the index of an ordinary (non-VSIB) memory
 //!   operand and encodes its number as a general index register (`vaddps (%rax,%xmm1), ...`
 //!   is `(%rax,%rcx)`); that is rejected here.
+//! * APX coverage holes, all rejected with an error although LLVM accepts them: the `{rex}`
+//!   pseudo prefix and prefix-only lines (`{evex}` or `rep` alone on a line); `rex64 jmpabs`;
+//!   the EVEX-promoted `movbe` with two register operands; extended registers in the memory
+//!   operands of AMX, CET, Processor Trace, WAITPKG, UINTR and PREFETCHI instructions (these
+//!   instructions are mostly not implemented at all); `saveprevssp`; `lar`/`lsl` with a 16-bit
+//!   or wider extended register; the TBM `bextr` immediate form with extended registers; and
+//!   `$imm` as a rounding-control operand.
 //! * Duplicate prefixes are collapsed rather than repeated.  Prefix orders LLVM
 //!   rejects (`rep data16 movsb`, `lock xacquire ...`) are accepted.
 //! * `rex64` and the other raw REX prefixes are not supported.

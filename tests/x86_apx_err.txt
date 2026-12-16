@@ -219,3 +219,36 @@ xsaves64 128(%r16,%r29,4)
 {vex} cmppxadd %r31d,%eax,(%rbp,%r9,8)
 {vex} imulzu $5,%rax,%rbx
 {vex} rdseed %rax
+# High-byte registers have no EVEX encoding.
+add %ah, %al, %bl
+add %bl, %ah, %al
+{nf} add %ah, %al
+{evex} inc %ah
+{evex} sete %ah
+setzue %ah
+crc32b %ah, %r19d
+{evex} add %al, %bh
+{evex} neg %ch
+{nf} shl $1, %dh
+{evex} movb %ah, %al
+andn %ah, %eax, %ebx
+# Pseudo prefixes must come first.
+lock {evex} add %rax,(%rbx)
+lock {nf} add %rax,(%rbx)
+rep {rex2} movsb
+# String operands cannot use %rsp as the index.
+lodsb (%r21,%rsp,2)
+movsb (%rsi,%rsp,1),(%rdi)
+# Intel syntax: lines prefixed with `intel:`.
+intel: add bl, ah, al
+intel: add ah, al, bl
+intel: {nf} add ah, al
+intel: setzue ah
+intel: crc32 r19d, ah
+intel: {evex} inc ah
+intel: lock {evex} add qword ptr [rbx], rax
+intel: lodsb byte ptr [r21+rsp*2]
+intel: invvpid rbx, oword ptr [rax]
+intel: jmp 0x10
+intel: call 0x1000
+intel: jne 0x1000

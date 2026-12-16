@@ -750,7 +750,7 @@ impl<'a> Cur<'a> {
                 "qword" => Some(8),
                 "tbyte" => Some(10),
                 "fword" => Some(6),
-                "oword" | "xmmword" => Some(16),
+                "xmmword" => Some(16),
                 "ymmword" => Some(32),
                 "zmmword" => Some(64),
                 _ => None,
@@ -1120,6 +1120,10 @@ fn parse_statement(
                 "disp32" => Pseudo::Disp32,
                 _ => return cur.err(format!("unknown pseudo prefix `{{{name}}}`")),
             };
+            if prefixes.iter().any(|q| !matches!(q, Prefix::Pseudo(_))) {
+                // Pseudo-prefixes must come first, before `lock`, `rep` and friends.
+                return cur.err("unexpected token: a pseudo prefix must precede other prefixes");
+            }
             cur.pos = s + len + 1;
             prefixes.push(Prefix::Pseudo(p));
             continue;

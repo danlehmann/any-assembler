@@ -266,13 +266,16 @@ impl X86Features {
 
     /// Features of a named CPU or CPU level.
     pub fn for_cpu(cpu: &str) -> Option<Self> {
+        // The sets were derived from LLVM's own CPU definitions (by compiling one probe per
+        // feature with `llc -mcpu=...`), restricted to the extensions this assembler gates.
         let v2 = Self::BASELINE
             .union(Self::SSE3)
             .union(Self::SSSE3)
             .union(Self::SSE41)
             .union(Self::SSE42)
             .union(Self::POPCNT)
-            .union(Self::CX16);
+            .union(Self::CX16)
+            .union(Self::MWAIT);
         let v3 = v2
             .union(Self::AVX)
             .union(Self::AVX2)
@@ -283,15 +286,34 @@ impl X86Features {
             .union(Self::LZCNT)
             .union(Self::MOVBE)
             .union(Self::XSAVE);
-        let skx = v3
-            .union(Self::AES)
-            .union(Self::PCLMUL)
-            .union(Self::AVX512F)
+        let avx512 = Self::AVX512F
             .union(Self::AVX512BW)
             .union(Self::AVX512DQ)
             .union(Self::AVX512VL)
             .union(Self::AVX512CD);
-        let icl = skx
+        let v4 = v3.union(avx512);
+        let hsw = v3
+            .union(Self::PCLMUL)
+            .union(Self::RDRND)
+            .union(Self::XSAVEOPT)
+            .union(Self::FSGSBASE)
+            .union(Self::INVPCID);
+        let skx = hsw
+            .union(avx512)
+            .union(Self::AES)
+            .union(Self::RDSEED)
+            .union(Self::XSAVEC)
+            .union(Self::XSAVES)
+            .union(Self::CLFLUSHOPT)
+            .union(Self::CLWB)
+            .union(Self::ADX)
+            .union(Self::PREFETCHW)
+            .union(Self::SMAP);
+        // Ice Lake client and Rocket Lake have no `clwb` and no `wbnoinvd`.
+        let icl_client = skx
+            .without(Self::CLWB)
+            .union(Self::SHA)
+            .union(Self::RDPID)
             .union(Self::AVX512VNNI)
             .union(Self::AVX512IFMA)
             .union(Self::AVX512VBMI)
@@ -301,26 +323,36 @@ impl X86Features {
             .union(Self::GFNI)
             .union(Self::VAES)
             .union(Self::VPCLMULQDQ);
-        let spr = icl.union(Self::AVX512BF16).union(Self::AVX512FP16);
-        let v4 = v3
-            .union(Self::AVX512F)
-            .union(Self::AVX512BW)
-            .union(Self::AVX512DQ)
-            .union(Self::AVX512VL)
-            .union(Self::AVX512CD);
+        let icl_server = icl_client.union(Self::CLWB).union(Self::WBNOINVD);
+        let tgl = icl_client
+            .union(Self::CLWB)
+            .union(Self::AVX512VP2INTERSECT)
+            .union(Self::MOVDIRI)
+            .union(Self::MOVDIR64B);
+        let spr = icl_server
+            .union(Self::AVX512BF16)
+            .union(Self::AVX512FP16)
+            .union(Self::SERIALIZE)
+            .union(Self::CLDEMOTE)
+            .union(Self::MOVDIRI)
+            .union(Self::MOVDIR64B)
+            .union(Self::ENQCMD)
+            .union(Self::CET);
         Some(match cpu {
             "x86-64" | "generic" => Self::BASELINE,
             "x86-64-v2" | "nehalem" => v2,
-            "x86-64-v3" | "haswell" => v3.union(Self::AES).union(Self::PCLMUL),
-            "x86-64-v4" | "skylake-avx512" | "skx" => v4.union(Self::AES).union(Self::PCLMUL),
+            "x86-64-v3" => v3,
+            "haswell" => hsw,
+            "x86-64-v4" => v4,
+            "skylake-avx512" | "skx" => skx,
             "cascadelake" => skx.union(Self::AVX512VNNI),
             "cooperlake" => skx.union(Self::AVX512VNNI).union(Self::AVX512BF16),
-            "icelake-client" | "icelake-server" | "icelake_client" | "icelake_server"
-            | "rocketlake" => icl,
-            "tigerlake" => icl.union(Self::AVX512VP2INTERSECT),
+            "icelake-client" | "icelake_client" | "rocketlake" => icl_client,
+            "icelake-server" | "icelake_server" => icl_server,
+            "tigerlake" => tgl,
             "sapphirerapids" | "emeraldrapids" | "graniterapids" | "graniterapids-d"
             | "graniterapids_d" => spr,
-            "znver4" => icl.union(Self::AVX512BF16),
+            "znver4" => icl_server.union(Self::AVX512BF16).union(Self::SSE4A),
             "max" => Self::ALL,
             _ => return None,
         })

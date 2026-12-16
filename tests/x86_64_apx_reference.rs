@@ -131,13 +131,19 @@ fn rejected_lines_are_rejected() {
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
         .collect();
     assert!(lines.len() > 50);
+    assert!(lines.iter().any(|l| l.starts_with("intel: ")));
     let mut bad = Vec::new();
     for l in &lines {
+        // Lines tagged `intel:` are in Intel syntax.
+        let (l, src) = match l.strip_prefix("intel: ") {
+            Some(rest) => (*l, format!(".intel_syntax noprefix\n{rest}\n")),
+            None => (*l, format!("{l}\n")),
+        };
         // Every line must be rejected by LLVM (checked here so the list cannot rot) and by us.
-        if llc_ok(&format!("{l}\n")).is_some() {
+        if llc_ok(&src).is_some() {
             bad.push(format!("llc accepts: {l}"));
         }
-        if let Ok(b) = mine(&format!("{l}\n")) {
+        if let Ok(b) = mine(&src) {
             bad.push(format!("we accept: {l} -> {b:02x?}"));
         }
     }
@@ -241,4 +247,35 @@ fn features_gate_apx_forms() {
         assert!(with_features(&format!("{src}\n"), "apxf").is_ok(), "{src}");
     }
     assert!(with_features("jmpabs $5\n", "apxf").is_err());
+}
+
+/// `--cpu` feature sets, as derived from LLVM's CPU definitions with one codegen probe per
+/// feature (`llc -mcpu=...`).
+#[test]
+fn cpu_names_enable_the_extensions_llvm_enables() {
+    let ok = |cpu: &str, src: &str| mine_with(&format!("{src}\n"), Some(cpu), None).is_ok();
+    let cases: &[(&str, &str, bool)] = &[
+        ("movdiri %eax,(%rbx)", "tigerlake", true),
+        ("movdir64b (%rax),%rax", "tigerlake", true),
+        ("enqcmd (%rax),%rax", "tigerlake", false),
+        ("movdiri %eax,(%rbx)", "sapphirerapids", true),
+        ("movdir64b (%rax),%rax", "sapphirerapids", true),
+        ("enqcmd (%rax),%rax", "sapphirerapids", true),
+        ("movdiri %eax,(%rbx)", "graniterapids", true),
+        ("movdir64b (%rax),%rax", "graniterapids", true),
+        ("enqcmd (%rax),%rax", "graniterapids", true),
+        ("movdiri %eax,(%rbx)", "icelake-server", false),
+        ("movdiri %eax,(%rbx)", "skylake-avx512", false),
+        ("rdrand %eax", "haswell", true),
+        ("aesenc %xmm0,%xmm1", "x86-64-v3", false),
+        ("aesenc %xmm0,%xmm1", "haswell", false),
+        ("clwb (%rax)", "icelake-client", false),
+        ("clwb (%rax)", "icelake-server", true),
+        ("vaddph %zmm0,%zmm1,%zmm2", "sapphirerapids", true),
+        ("vaddph %zmm0,%zmm1,%zmm2", "tigerlake", false),
+        ("add %r16,%rax", "graniterapids", false),
+    ];
+    for (src, cpu, want) in cases {
+        assert_eq!(ok(cpu, src), *want, "{src} on {cpu}");
+    }
 }
