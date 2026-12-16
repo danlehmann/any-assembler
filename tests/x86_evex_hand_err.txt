@@ -1,0 +1,40 @@
+vgatherdps (%rax,%zmm1,4),%zmm2
+vgatherdps (%rax,%zmm1,4),%zmm3{%k1}{z}
+vscatterdps %zmm3,(%rax,%zmm1,4)
+kmovq %eax,%k1
+kmovw %k1,%rax
+vaddps %zmm1,%zmm2,%zmm3{%k0}
+vaddps %zmm1,%zmm2{%k1},%zmm3
+vaddps %zmm1{%k1},%zmm2,%zmm3
+vaddps {sae},%zmm1,%zmm2,%zmm3
+vmaxps {rn-sae},%zmm1,%zmm2,%zmm3
+vaddps {rn-sae},%ymm1,%ymm2,%ymm3
+vaddps {rn-sae},(%rax),%zmm2,%zmm3
+vaddps (%rax){1to8},%zmm2,%zmm3
+vaddps (%rax){1to16},%ymm2,%ymm3
+vaddps %zmm1,%zmm2,%zmm3{%k1}{rn-sae}
+vaddps %zmm1,%zmm2,{rn-sae},%zmm3
+vaddps (%rax){%k1},%zmm2,%zmm3
+vmovups %zmm1,(%rax){%k1}{z}
+vpcmpeqb %zmm1,%zmm2,%k1{%k2}{z}
+vcvtsi2ss {rn-sae},%eax,%xmm1,%xmm2
+vcvtsi2ss %eax,%xmm1,{rn-sae},%xmm2
+vcvtss2si {sae},%xmm1,%eax
+vcvttss2si {rn-sae},%xmm1,%eax
+vaddps %zmm1,%zmm2,%zmm3{%k8}
+vaddps %zmm1,%zmm2,%zmm3{%k1}{%k2}
+vaddps %zmm1,%zmm2,%zmm3{z}{z}
+vaddps %zmm1,%zmm2,%zmm3{rn-sae}
+{vex} vaddps %zmm1,%zmm2,%zmm3
+{vex} vaddps %xmm1,%xmm2,%xmm3{%k1}
+{vex} vaddps %xmm1,%xmm2,%xmm17
+{evex} addps %xmm1,%xmm2
+addps %xmm16,%xmm2
+add %rax,%r16d
+vaddps %zmm1,%zmm2,%zmm3,%zmm4
+vaddps %zmm32,%zmm2,%zmm3
+vcvtsi2sd %eax,{rd-sae},%xmm1,%xmm2
+vpsllq (%rax){1to8},%zmm2,%zmm3
+vfpclassps $1,(%rax),%k1
+vmovmskps %xmm17,%eax
+vpmovmskb %xmm17,%eax

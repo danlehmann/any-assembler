@@ -975,7 +975,7 @@ fn error_cases() {
     check_error("l: nop\nl: nop", "already defined");
     check_error(".align 3", "power of 2");
     check_error("mov $1", "instruction");
-    check_unsupported("vaddps %zmm0, %zmm1, %zmm2", "invalid", None);
+    check_unsupported("vaddps %zmm0, %zmm1, %zmm2", "feature", None);
     check_unsupported("vaddps %xmm16, %xmm1, %xmm2", "feature", None);
 }
 
@@ -1104,21 +1104,24 @@ fn size_suffix_only_selects_forms_of_that_size() {
 }
 
 #[test]
-fn evex_and_decorations_are_errors() {
+fn evex_and_decorations() {
+    // EVEX forms are covered by `x86_64_evex_reference.rs`; here only the gating and the
+    // interplay with `{vex}`.
     let avx512 = Some("+avx512f,+avx512vl");
     for src in [
         "vaddps %xmm0,%xmm1,%xmm2{%k1}",
         "vaddps %xmm0,%xmm1,%xmm2{%k1}{z}",
-        "vaddps %xmm0,%xmm1,%xmm2{%k0}",
         "vaddps (%rax){1to4},%xmm1,%xmm2",
         "{evex} vaddps %xmm0,%xmm1,%xmm2",
     ] {
-        check_unsupported(src, "EVEX", avx512);
+        check_with(src, avx512, 0);
+        check_unsupported(src, "feature", Some("+avx2"));
     }
-    check_unsupported(
+    check_error_with("vaddps %xmm0,%xmm1,%xmm2{%k0}", "k0", avx512);
+    check_with(
         ".intel_syntax noprefix\nvaddps xmm2{k1}, xmm1, xmm0",
-        "EVEX",
         avx512,
+        0,
     );
     check_error_with("{vex} movl %eax,%ebx", "{vex}", Some(ALL_FEATURES));
     check_error_with("{vex3} movl %eax,%ebx", "{vex}", Some(ALL_FEATURES));
