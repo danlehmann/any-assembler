@@ -36,3 +36,22 @@ jobs:
       # llvm-tools the reference tests need (they compare against rustc's LLVM).
       - run: rustup toolchain install
       - run: cargo test
+
+  # Every backend is an optional cargo feature: check that the crate builds
+  # without warnings with no backends and with each backend on its own.
+  features:
+    name: Clippy (${{ matrix.features || 'no features' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ["", arm, riscv, aarch64, x86, mips, powerpc]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - name: Clippy without default features
+        run: cargo clippy --no-default-features -- -D warnings
+        if: matrix.features == ''
+      - name: Clippy with a single feature
+        run: cargo clippy --no-default-features --features ${{ matrix.features }} --all-targets -- -D warnings
+        if: matrix.features != ''

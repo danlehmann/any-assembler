@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use arbitrary_int::prelude::*;
 
-use crate::ast::*;
+use crate::arm::ast::*;
+use crate::arm::lexer::{Token, TokenKind};
 use crate::error::AsmError;
-use crate::lexer::{Token, TokenKind};
 
 /// Upper bound on the statements `.rept` may expand to, so that a huge
 /// repeat count is an error rather than exhausting memory.
@@ -1671,7 +1671,7 @@ fn is_vfp_mnemonic(m: Mnemonic) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lexer::tokenize;
+    use crate::arm::lexer::tokenize;
 
     fn parse_one(src: &str) -> Instruction {
         let tokens = tokenize(src).unwrap();
