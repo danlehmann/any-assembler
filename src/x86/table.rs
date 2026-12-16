@@ -16,6 +16,13 @@
 //! Encoding tokens: `p66 pf2 pf3` mandatory prefix, `w` REX.W, `o16 o64`
 //! operand size, `d64` default-64 operand size, `a32` address-size prefix,
 //! hex bytes, `/r`, `/0`..`/7`, `+r`, `dup`, `v128 v256 v0` (VEX), `vw1`.
+//!
+//! EVEX forms (`tableevex.rs`, generated) add the operand kinds `VK HK UK WK:n` (opmask
+//! register), `VSZ` and the encoding tokens `ev0 ev1 ev2` (vector length), `evw1`, `map5 map6`,
+//! `n=N` (disp8*N scale), `b=N` (broadcast element bytes) with `bn=N` (the one `{1toN}` count
+//! a suffixed AT&T alias accepts), `k` `z` (masking, zeroing), `er` `sae` with `rcp=N` (position
+//! of the `{rn-sae}` pseudo operand), `kreq` (mask required: gathers), `kpair` (vp2intersect),
+//! `vexp` (VEX form that is only selected under `{vex}`) and `noamb`.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -28,6 +35,8 @@ pub enum Vc {
     Y,
     Z,
     Q,
+    /// AVX-512 mask register.
+    K,
 }
 
 /// Operand kind of an expanded form.
@@ -132,6 +141,37 @@ pub struct Vex {
     pub map: u8,
 }
 
+/// EVEX-specific properties of a form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Evex {
+    /// Vector length field L'L: 0 = 128 / scalar, 1 = 256, 2 = 512.
+    pub l: u8,
+    pub w: bool,
+    /// Opcode map: 1 = 0F, 2 = 0F38, 3 = 0F3A, 5 = MAP5, 6 = MAP6.
+    pub map: u8,
+    /// Scale of a compressed 8-bit displacement (`disp8*N`).
+    pub n: u8,
+    /// Element size in bytes for `{1toN}` embedded broadcast (0 = not supported).
+    pub bcst: u8,
+    /// Writemask `{%kN}` allowed.
+    pub mask: bool,
+    /// Zeroing `{z}` allowed.
+    pub zero: bool,
+    /// Embedded rounding `{rn-sae}`.. allowed.
+    pub er: bool,
+    /// Suppress-all-exceptions `{sae}` allowed.
+    pub sae: bool,
+    /// Position of the `{rn-sae}` / `{sae}` pseudo-operand among the (Intel order) operands.
+    pub rcp: u8,
+    /// The only `{1toN}` count accepted, when it is not the natural one (LLVM quirk of the
+    /// suffixed `vcvtdq2phx` spellings); 0 = natural.
+    pub bn: u8,
+    /// A write mask is required (gathers, scatters).
+    pub maskreq: bool,
+    /// The ModRM.reg mask register names a pair (`vp2intersect`): bit 0 is ignored.
+    pub kpair: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct Form {
     pub mnem: String,
@@ -152,6 +192,9 @@ pub struct Form {
     /// Implicit trailing immediate byte.
     pub imm_fixed: Option<u8>,
     pub vex: Option<Vex>,
+    pub evex: Option<Evex>,
+    /// A VEX form that duplicates an EVEX one and is only chosen with the `{vex}` prefix.
+    pub vexp: bool,
     pub feat: X86Features,
     /// Operands 1 and 2 may be exchanged to reach a 2-byte VEX prefix.
     pub comm: bool,
@@ -185,6 +228,7 @@ fn kind(tok: &str, osz: u16) -> Result<K, String> {
         'Y' => Some(Vc::Y),
         'Z' => Some(Vc::Z),
         'Q' => Some(Vc::Q),
+        'K' => Some(Vc::K),
         _ => None,
     };
     let k = match tok {
@@ -219,6 +263,7 @@ fn kind(tok: &str, osz: u16) -> Result<K, String> {
         "M" => K::M(0),
         "VSX" => K::Vsib(Vc::X),
         "VSY" => K::Vsib(Vc::Y),
+        "VSZ" => K::Vsib(Vc::Z),
         _ => {
             let c: Vec<char> = tok.chars().collect();
             if let Some(n) = tok.strip_prefix('M')
@@ -308,6 +353,8 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
         dup: false,
         imm_fixed: None,
         vex: None,
+        evex: None,
+        vexp: false,
         feat: X86Features::NONE,
         comm: false,
         commcmp: false,
@@ -319,7 +366,25 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
     let mut fixed_osz = 0u16;
     let mut d64 = false;
     let mut dflt32 = false;
+    let mut noamb = false;
     let (mut vl, mut vw, mut is_vex) = (0u8, false, false);
+    let mut ev = Evex {
+        l: 0,
+        w: false,
+        map: 0,
+        n: 0,
+        bcst: 0,
+        mask: false,
+        zero: false,
+        er: false,
+        sae: false,
+        rcp: 0,
+        bn: 0,
+        maskreq: false,
+        kpair: false,
+    };
+    let mut is_evex = false;
+    let mut ev_map = 0u8;
     let mut explicit_w = false;
     for tok in rhs.split_whitespace() {
         match tok {
@@ -332,6 +397,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
             "o64" => fixed_osz = 64,
             "d64" => d64 = true,
             "dflt32" => dflt32 = true,
+            "noamb" => noamb = true,
             "a32" => form.a32 = true,
             "/r" => form.modrm = true,
             "+r" => form.plus_r = true,
@@ -344,6 +410,32 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
                 vl = 1;
             }
             "vw1" => vw = true,
+            "ev0" | "ev1" | "ev2" => {
+                is_evex = true;
+                ev.l = tok.as_bytes()[2] - b'0';
+            }
+            "evw1" => ev.w = true,
+            "kreq" => ev.maskreq = true,
+            "kpair" => ev.kpair = true,
+            "vexp" => form.vexp = true,
+            "k" => ev.mask = true,
+            "z" => ev.zero = true,
+            "er" => ev.er = true,
+            "sae" => ev.sae = true,
+            "map5" => ev_map = 5,
+            "map6" => ev_map = 6,
+            t if t.starts_with("n=") => {
+                ev.n = t[2..].parse::<u8>().map_err(|e| e.to_string())?;
+            }
+            t if t.starts_with("rcp=") => {
+                ev.rcp = t[4..].parse::<u8>().map_err(|e| e.to_string())?;
+            }
+            t if t.starts_with("bn=") => {
+                ev.bn = t[3..].parse::<u8>().map_err(|e| e.to_string())?;
+            }
+            t if t.starts_with("b=") => {
+                ev.bcst = t[2..].parse::<u8>().map_err(|e| e.to_string())?;
+            }
             t if t.starts_with("imm=") => {
                 form.imm_fixed = Some(u8::from_str_radix(&t[4..], 16).map_err(|e| e.to_string())?)
             }
@@ -403,6 +495,23 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
         }
         form.vex = Some(Vex { l: vl, w: vw, map });
     }
+    if is_evex {
+        ev.map = if ev_map != 0 {
+            ev_map
+        } else if form.opcode.len() >= 2 && form.opcode[0] == 0x0f && form.opcode[1] == 0x38 {
+            form.opcode.drain(..2);
+            2
+        } else if form.opcode.len() >= 2 && form.opcode[0] == 0x0f && form.opcode[1] == 0x3a {
+            form.opcode.drain(..2);
+            3
+        } else if form.opcode.first() == Some(&0x0f) {
+            form.opcode.remove(0);
+            1
+        } else {
+            return Err(format!("EVEX form without an opcode map in `{line}`"));
+        };
+        form.evex = Some(ev);
+    }
     for name in names.split('/') {
         for &osz in &sizes {
             let mut f = form.clone();
@@ -412,7 +521,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
                 .iter()
                 .map(|t| kind(t, osz))
                 .collect::<Result<Vec<_>, _>>()?;
-            f.p66 = osz == 16 && f.vex.is_none();
+            f.p66 = osz == 16 && f.vex.is_none() && f.evex.is_none();
             f.w = explicit_w || (osz == 64 && fixed_osz == 0 && !d64);
             // Operand-size-dependent forms use the explicit `o..` size when given.
             let gpr_size = f.ops.iter().find_map(|k| match k {
@@ -420,7 +529,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
                 _ => None,
             });
             f.size = if osz != 0 { Some(osz) } else { gpr_size };
-            f.amb_exempt = if d64 {
+            f.amb_exempt = if d64 || noamb {
                 1
             } else if dflt32 {
                 2
@@ -429,6 +538,9 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
             };
             if let Some(v) = &mut f.vex {
                 v.w = vw || f.w;
+            }
+            if let Some(e) = &mut f.evex {
+                e.w = e.w || f.w;
             }
             f.modrm = f.modrm || f.dup || f.ops.iter().any(|k| k.role() == Role::Rm);
             out.push(f);
@@ -449,6 +561,9 @@ pub fn table() -> &'static Table {
         let mut vec_text = String::new();
         super::tablevec::all(&mut vec_text);
         text.push_str(&super::tablevec::expand(&vec_text));
+        super::tableevexhand::append_vex(&mut text);
+        text.push_str(super::tableevex::EVEX);
+        super::tableevexhand::append(&mut text);
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {

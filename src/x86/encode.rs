@@ -3,7 +3,7 @@
 use super::ast::*;
 use super::features::X86Features;
 use super::regs::{Reg, RegClass};
-use super::table::{Form, K, Role, Vc, table};
+use super::table::{Evex, Form, K, Role, Vc, table};
 
 /// Symbol and expression services provided by the layout driver.
 pub trait Env {
@@ -115,6 +115,7 @@ fn vclass(c: Vc) -> RegClass {
         Vc::Y => RegClass::Ymm,
         Vc::Z => RegClass::Zmm,
         Vc::Q => RegClass::Mmx,
+        Vc::K => RegClass::K,
     }
 }
 
@@ -250,6 +251,73 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
         | K::Iq
         | K::Iv(_) => imm_matches(k, o),
     }
+}
+
+/// Whether an operand is a vector register above `xmm15` (EVEX only).
+fn is_high_vec(o: &Operand) -> bool {
+    let hi =
+        |r: &Reg| r.num >= 16 && matches!(r.class, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm);
+    match &o.kind {
+        OpKind::Reg(r) => hi(r),
+        OpKind::Mem(m) => m.index.as_ref().is_some_and(hi),
+        OpKind::Imm(_) => false,
+    }
+}
+
+/// Whether `o` is an acceptable embedded-broadcast memory operand for operand kind `k` of an
+/// EVEX form: the element count `{1toN}` must fill the memory operand of the form.
+fn bcst_matches(ev: &Evex, k: K, o: &Opnd, env: &dyn Env) -> bool {
+    let (Some(m), Some(n)) = (mem_of(o), o.op.decor.bcst) else {
+        return false;
+    };
+    let bits = match k {
+        K::W(_, b) | K::M(b) | K::E(b) => b,
+        _ => 0,
+    };
+    let count = if ev.bn != 0 {
+        ev.bn as u16
+    } else {
+        bits / (8 * ev.bcst.max(1) as u16)
+    };
+    ev.bcst != 0
+        && bits != 0
+        && count == n as u16
+        && bits % (8 * ev.bcst as u16) == 0
+        && m.size.is_none_or(|s| s as u32 == ev.bcst as u32)
+        && mem_encodable(m, env)
+}
+
+/// Whether all operands of `f` accept `opnds` (including embedded broadcast).
+fn match_ops(f: &Form, opnds: &[Opnd], env: &dyn Env) -> bool {
+    f.ops.iter().zip(opnds).all(|(k, o)| {
+        if o.op.decor.bcst.is_some() {
+            f.evex.is_some_and(|ev| bcst_matches(&ev, *k, o, env))
+        } else {
+            operand_matches(*k, o, env)
+        }
+    })
+}
+
+/// Whether the AVX-512 decorations are supported by EVEX form `f`.
+fn decor_ok(ev: &Evex, opnds: &[Opnd], rc: Option<(u8, usize)>) -> bool {
+    if let Some((c, pos)) = rc {
+        let ok = pos == ev.rcp as usize && if c < 4 { ev.er } else { ev.sae };
+        if !ok || opnds.iter().any(|o| mem_of(o).is_some()) {
+            return false;
+        }
+    }
+    if let Some(first) = opnds.first() {
+        if ev.maskreq && first.op.decor.mask.is_none() {
+            return false;
+        }
+        if first.op.decor.mask.is_some() && !ev.mask {
+            return false;
+        }
+        if first.op.decor.mask.is_some() && first.op.decor.zero && !ev.zero {
+            return false;
+        }
+    }
+    true
 }
 
 /// Whether a size suffix may select form `f`: the form must have that
@@ -472,6 +540,43 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             }
         }
     }
+    // AVX-512 operand decorations.  A standalone `{rn-sae}` / `{sae}` is a pseudo-operand whose
+    // position LLVM checks; `{z}` without a write mask is accepted and ignored.
+    let mut rc: Option<(u8, usize)> = None;
+    {
+        let mut real: Vec<Operand> = Vec::with_capacity(ops.len());
+        for o in ops.drain(..) {
+            if o.deco_only {
+                match (o.decor.rc, rc) {
+                    (Some(c), None) if o.decor.mask.is_none() && !o.decor.zero => {
+                        rc = Some((c, real.len()));
+                    }
+                    _ => return err("invalid operand for instruction"),
+                }
+            } else {
+                real.push(o);
+            }
+        }
+        ops = real;
+        for (i, o) in ops.iter_mut().enumerate() {
+            let d = &mut o.decor;
+            if d.rc.is_some() {
+                return err("invalid operand for instruction");
+            }
+            if d.mask == Some(0) {
+                return err("Register k0 can't be used as write mask");
+            }
+            if d.bcst.is_some() && !matches!(o.kind, OpKind::Mem(_)) {
+                return err("invalid operand for instruction");
+            }
+            if i != 0 && (d.mask.is_some() || d.zero) {
+                return err("invalid operand for instruction");
+            }
+            if d.mask.is_none() {
+                d.zero = false;
+            }
+        }
+    }
     let opnds: Vec<Opnd> = ops
         .iter()
         .map(|op| Opnd {
@@ -506,24 +611,30 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
         }
     }
     if cands.is_empty() {
+        if let Some(family) = super::tableevex::unsupported_family(mnem) {
+            return err(format!(
+                "{family} instruction '{}' is not supported",
+                instr.mnemonic
+            ));
+        }
         return err(format!("invalid instruction mnemonic '{}'", instr.mnemonic));
     }
-    if instr
-        .prefixes
-        .iter()
-        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Evex)))
-        || instr.ops.iter().any(|o| o.decor != Decor::default())
-    {
-        return err("EVEX encodings and AVX-512 operand decorations are not supported");
-    }
-    let force_vex = instr
-        .prefixes
-        .iter()
-        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3)));
-    let force_vex3 = instr
-        .prefixes
-        .iter()
-        .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Vex3)));
+    // The last of `{vex}`, `{vex2}`, `{vex3}`, `{evex}` wins.
+    let encoding_pseudo = instr.prefixes.iter().rev().find_map(|p| match p {
+        Prefix::Pseudo(q @ (Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3 | Pseudo::Evex)) => Some(*q),
+        _ => None,
+    });
+    let force_evex = encoding_pseudo == Some(Pseudo::Evex);
+    let force_vex = matches!(
+        encoding_pseudo,
+        Some(Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3)
+    );
+    let force_vex3 = encoding_pseudo == Some(Pseudo::Vex3);
+    let needs_evex = force_evex
+        || rc.is_some()
+        || ops
+            .iter()
+            .any(|o| o.decor.mask.is_some() || o.decor.bcst.is_some() || is_high_vec(o));
     let mut matched: Vec<&Form> = Vec::new();
     let mut feature_miss = false;
     let mut ambiguous = false;
@@ -553,6 +664,12 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             }
             if f.ops.len() != opnds.len() {
                 continue;
+            }
+            match &f.evex {
+                None if needs_evex || (f.vexp && !force_vex) => continue,
+                Some(_) if force_vex => continue,
+                Some(ev) if !decor_ok(ev, &opnds, rc) => continue,
+                _ => {}
             }
             if let Some(s) = sfx
                 && !suffix_fits(f, *s)
@@ -615,12 +732,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             if target_long && has_near && f.ops.contains(&K::Jb) {
                 continue;
             }
-            if !f
-                .ops
-                .iter()
-                .zip(&opnds)
-                .all(|(k, o)| operand_matches(*k, o, ctx.env))
-            {
+            if !match_ops(f, &opnds, ctx.env) {
                 continue;
             }
             if !ctx.features.contains(f.feat) {
@@ -646,6 +758,16 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
         if ambiguous {
             return err("ambiguous operand size for instruction");
         }
+        if force_evex
+            && cands
+                .iter()
+                .all(|(k, _)| table()[k.as_str()].iter().all(|f| f.evex.is_none()))
+        {
+            return err(format!(
+                "{{evex}} is only supported on AVX-512 instructions; the APX promotion of `{}` is not supported",
+                instr.mnemonic
+            ));
+        }
         if feature_miss {
             return err(format!(
                 "instruction `{}` requires a feature that is not enabled",
@@ -657,7 +779,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             instr.mnemonic
         ));
     };
-    Emitter::new(form, instr, &opnds, ctx, force_vex3).emit()
+    Emitter::new(form, instr, &opnds, ctx, force_vex3, rc).emit()
 }
 
 /// The memory size a form demands of operand `k`, if it is a sized memory
@@ -676,7 +798,7 @@ fn is_ambiguous(f: &Form, forms: &[Form], opnds: &[Opnd], ctx: &Ctx, intel: bool
         return false;
     }
     for (i, o) in opnds.iter().enumerate() {
-        if !mem_of(o).is_some_and(|m| m.size.is_none() && !m.bare) {
+        if !mem_of(o).is_some_and(|m| m.size.is_none() && !m.bare) || o.op.decor.bcst.is_some() {
             continue;
         }
         let Some(mine) = mem_demand(f.ops[i]) else {
@@ -686,11 +808,8 @@ fn is_ambiguous(f: &Form, forms: &[Form], opnds: &[Opnd], ctx: &Ctx, intel: bool
             if g.ops.len() != f.ops.len()
                 || g.amb_exempt == 1
                 || !ctx.features.contains(g.feat)
-                || !g
-                    .ops
-                    .iter()
-                    .zip(opnds)
-                    .all(|(k, o)| operand_matches(*k, o, ctx.env))
+                || (g.evex.is_none() && opnds.iter().any(|o| is_high_vec(o.op)))
+                || !match_ops(g, opnds, ctx.env)
             {
                 continue;
             }
@@ -720,6 +839,8 @@ struct Emitter<'a> {
     ops: &'a [Opnd<'a>],
     ctx: &'a Ctx<'a>,
     vex3: bool,
+    /// `{rn-sae}` .. `{rz-sae}` (0..=3) or `{sae}` (4) pseudo-operand and its position.
+    rc: Option<(u8, usize)>,
 }
 
 #[derive(Default)]
@@ -730,6 +851,8 @@ struct MemEnc {
     disp: Option<(u8, i128, bool, bool, bool)>, // size, value, pcrel, signed-ext, exact
     rex_x: bool,
     rex_b: bool,
+    /// Bit 4 of a vector index register (EVEX.V').
+    index_hi: bool,
     addr32: bool,
     seg: Option<u8>,
 }
@@ -741,6 +864,7 @@ impl<'a> Emitter<'a> {
         ops: &'a [Opnd<'a>],
         ctx: &'a Ctx<'a>,
         vex3: bool,
+        rc: Option<(u8, usize)>,
     ) -> Self {
         Self {
             form,
@@ -748,6 +872,7 @@ impl<'a> Emitter<'a> {
             ops,
             ctx,
             vex3,
+            rc,
         }
     }
 
@@ -759,7 +884,7 @@ impl<'a> Emitter<'a> {
         self.has(Prefix::Pseudo(p))
     }
 
-    fn encode_mem(&self, m: &Mem) -> R<MemEnc> {
+    fn encode_mem(&self, m: &Mem, scale_n: u8) -> R<MemEnc> {
         let env = self.ctx.env;
         let mut e = MemEnc {
             seg: m.seg,
@@ -843,9 +968,15 @@ impl<'a> Emitter<'a> {
             if i.num == 4 && !has_vec_index(m) {
                 return err("the stack pointer cannot be an index register");
             }
-            e.rex_x = i.num >= 8;
+            e.rex_x = i.num & 8 != 0;
+            e.index_hi = i.num & 16 != 0;
         }
-        let d8 = !sym_disp && fits_signed(value, 8) && !self.pseudo(Pseudo::Disp32);
+        // EVEX compresses an 8-bit displacement by the tuple size N.
+        let n = scale_n.max(1) as i128;
+        let d8 = !sym_disp
+            && value % n == 0
+            && fits_signed(value / n, 8)
+            && !self.pseudo(Pseudo::Disp32);
         let scale_bits = match m.scale {
             1 => 0,
             2 => 1,
@@ -882,7 +1013,7 @@ impl<'a> Emitter<'a> {
                 {
                     (0, None)
                 } else if d8 || (value == 0 && !sym_disp && self.pseudo(Pseudo::Disp8)) {
-                    (1, Some((1, value, false, true, true)))
+                    (1, Some((1, value / n, false, true, true)))
                 } else {
                     (2, Some((4, value, false, true, !sym_disp)))
                 };
@@ -926,7 +1057,14 @@ impl<'a> Emitter<'a> {
                 Role::Reg => reg_op = reg_of(o),
                 Role::Rm => match &o.op.kind {
                     OpKind::Reg(r) => rm_reg = Some(r),
-                    OpKind::Mem(m) => rm_mem = Some(self.encode_mem(m)?),
+                    OpKind::Mem(m) => {
+                        let n = match &f.evex {
+                            Some(ev) if o.op.decor.bcst.is_some() => ev.bcst,
+                            Some(ev) => ev.n,
+                            None => 1,
+                        };
+                        rm_mem = Some(self.encode_mem(m, n)?);
+                    }
                     _ => {}
                 },
                 Role::Opc => opc_reg = reg_of(o),
@@ -959,20 +1097,6 @@ impl<'a> Emitter<'a> {
             (None, Some(r)) => r.num,
             (None, None) => 0,
         };
-
-        // Vector register numbers above 15 need EVEX.
-        for r in [reg_op, rm_reg, vvvv, is4].into_iter().flatten() {
-            if r.num >= 16 && matches!(r.class, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm) {
-                return err("registers above 15 require AVX-512 (EVEX), which is not supported");
-            }
-        }
-        if matches!(rm_reg, Some(r) if r.class == RegClass::Zmm)
-            || f.ops
-                .iter()
-                .any(|k| matches!(k, K::V(Vc::Z) | K::W(Vc::Z, _)))
-        {
-            return err("zmm registers require AVX-512, which is not supported");
-        }
 
         // REX bits.
         let mut rex_w = f.w;
@@ -1082,13 +1206,16 @@ impl<'a> Emitter<'a> {
         if f.p66 {
             bytes.push(0x66);
         }
-        if self.has(Prefix::Lock) && f.vex.is_none() {
+        if self.has(Prefix::Lock) && f.vex.is_none() && f.evex.is_none() {
             bytes.push(0xf0);
         }
         if self.has(Prefix::Notrack) {
             bytes.push(0x3e);
         }
 
+        if let Some(ev) = f.evex {
+            return self.emit_evex(ev, bytes, reg_op, rm_reg, rm_mem, vvvv, &imm_ops);
+        }
         if let Some(vex) = f.vex {
             return self.emit_vex(
                 vex, bytes, reg_op, rm_reg, rm_mem, vvvv, is4, &imm_ops, rex_w,
@@ -1227,6 +1354,74 @@ impl<'a> Emitter<'a> {
             bytes.extend(std::iter::repeat_n(0, size as usize));
         }
         Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_evex(
+        &self,
+        ev: Evex,
+        mut bytes: Vec<u8>,
+        reg_op: Option<&Reg>,
+        rm_reg: Option<&Reg>,
+        rm_mem: Option<MemEnc>,
+        vvvv: Option<&Reg>,
+        imm_ops: &[(K, &Opnd)],
+    ) -> R<Encoded> {
+        let f = self.form;
+        let mut fixups = Vec::new();
+        let reg_num = match (f.digit, reg_op) {
+            (Some(d), _) => d,
+            (None, Some(r)) if ev.kpair => r.num & !1,
+            (None, Some(r)) => r.num,
+            _ => 0,
+        };
+        let (x, b, idx_hi) = match (&rm_mem, rm_reg) {
+            (Some(m), _) => (m.rex_x, m.rex_b, m.index_hi),
+            (None, Some(r)) => (r.num & 16 != 0, r.num & 8 != 0, false),
+            _ => (false, false, false),
+        };
+        let vnum = vvvv.map_or(0, |r| r.num);
+        let v_hi = if rm_mem.is_some() && idx_hi {
+            true
+        } else {
+            vvvv.is_some() && vnum & 16 != 0
+        };
+        let first = self.ops.first().map(|o| o.op.decor);
+        let mask = first.and_then(|d| d.mask).unwrap_or(0);
+        let zero = first.is_some_and(|d| d.zero);
+        let bcst = self.ops.iter().any(|o| o.op.decor.bcst.is_some());
+        let (ll, bbit) = match self.rc {
+            Some((c, _)) if c < 4 => (c, true),
+            Some(_) => (0, true),
+            None => (ev.l, bcst),
+        };
+        let digit = f.digit.is_some();
+        let p0 = ((!(reg_num & 8 != 0 && !digit) as u8) << 7)
+            | ((!x as u8) << 6)
+            | ((!b as u8) << 5)
+            | ((!(reg_num & 16 != 0 && !digit) as u8) << 4)
+            | ev.map;
+        let p1 = ((ev.w as u8) << 7) | ((!vnum & 0xf) << 3) | 4 | f.pp;
+        let p2 =
+            ((zero as u8) << 7) | (ll << 5) | ((bbit as u8) << 4) | ((!v_hi as u8) << 3) | mask;
+        bytes.extend_from_slice(&[0x62, p0, p1, p2]);
+        bytes.extend_from_slice(&f.opcode);
+        let rm_reg_ref = rm_reg;
+        self.emit_modrm(
+            &mut bytes,
+            &mut fixups,
+            reg_num,
+            rm_reg_ref,
+            rm_mem.as_ref(),
+        );
+        self.emit_imms(&mut bytes, &mut fixups, imm_ops, None)?;
+        if let Some(b) = f.imm_fixed {
+            bytes.push(b);
+        }
+        self.finish(bytes, fixups, false).map(|b| Encoded {
+            bytes: b.0,
+            relaxable: b.1,
+        })
     }
 
     #[allow(clippy::too_many_arguments)]

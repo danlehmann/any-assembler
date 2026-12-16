@@ -138,6 +138,8 @@ pub struct Operand {
     pub decor: Decor,
     /// AT&T `*` (indirect branch operand).
     pub indirect: bool,
+    /// A standalone `{rn-sae}` / `{sae}` pseudo-operand (not a real operand).
+    pub deco_only: bool,
 }
 
 impl Operand {
@@ -146,6 +148,7 @@ impl Operand {
             kind,
             decor: Decor::default(),
             indirect: false,
+            deco_only: false,
         }
     }
 }
