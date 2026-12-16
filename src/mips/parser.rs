@@ -1040,10 +1040,40 @@ impl Parser {
                 {
                     numeric |= 1 << operands.len();
                 }
-                operands.push(self.parse_operand()?);
+                let operand = self.parse_operand()?;
+                // `$16-$18` in a register list stands for `$16, $17, $18`.
+                if is_register_list_insn(&mnemonic)
+                    && let Operand::Gpr(first) = operand
+                    && self.cur().kind == TokenKind::Minus
+                {
+                    self.advance();
+                    let last = self.parse_register_operand()?;
+                    if first <= last {
+                        operands.extend((first..=last).map(Operand::Gpr));
+                    } else {
+                        operands.extend([Operand::Gpr(first), Operand::Gpr(last)]);
+                    }
+                } else {
+                    operands.push(operand);
+                }
                 if !self.eat_comma() {
                     break;
                 }
+            }
+        }
+        // The registers before the memory operand of `lwm32` & co form one list.
+        if is_register_list_insn(&mnemonic) && operands.len() >= 2 {
+            let split = operands.len() - 1;
+            if operands[..split].iter().all(|o| matches!(o, Operand::Gpr(_))) {
+                let regs = operands[..split]
+                    .iter()
+                    .map(|o| match o {
+                        Operand::Gpr(r) => *r,
+                        _ => 0,
+                    })
+                    .collect();
+                operands.splice(..split, [Operand::RegList(regs)]);
+                numeric = 0;
             }
         }
         Ok(Instruction {
@@ -1495,6 +1525,14 @@ pub fn parse_gpr(name: &str, n64: bool) -> Option<u8> {
 
 /// Map a register operand name to an operand: GPR, FPR (`$f0`), condition
 /// code (`$fcc0`) or DSP accumulator (`$ac0`).
+/// The load and store multiple instructions of microMIPS, which take a register list.
+fn is_register_list_insn(mnemonic: &str) -> bool {
+    matches!(
+        mnemonic.to_ascii_lowercase().as_str(),
+        "lwm32" | "swm32" | "lwm16" | "swm16" | "lwm" | "swm"
+    )
+}
+
 pub fn parse_register(name: &str, n64: bool) -> Option<Operand> {
     if let Some(reg) = parse_gpr(name, n64) {
         return Some(Operand::Gpr(reg));

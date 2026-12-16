@@ -845,6 +845,13 @@ impl<'a> Asm<'a> {
     /// Like `eval_final`; `isa` says whether labels defined in microMIPS mode carry the
     /// mode bit (they do as values, but not as branch and jump targets).
     fn eval_isa(&self, expr: &Expr, loc: &Loc, pc: u64, isa: bool) -> Result<i128, AsmError> {
+        let folded;
+        let expr = if isa && !self.micro_labels.is_empty() {
+            folded = self.fold_label_differences(expr, loc, pc);
+            &folded
+        } else {
+            expr
+        };
         let mut resolve = |sym: Sym| -> Result<Option<i128>, String> {
             match sym {
                 Sym::Dot => Ok(Some(pc as i128)),
@@ -858,6 +865,49 @@ impl<'a> Asm<'a> {
             Ok(Some(v)) => Ok(v),
             Ok(None) => Err(loc.err("expression could not be evaluated")),
             Err(message) => Err(loc.err(message)),
+        }
+    }
+
+    /// Replace each difference of two label expressions by its value without the ISA bit: like
+    /// LLVM, `.word micro_label - base_label` is plain distance (the mode bit only belongs to
+    /// the address of a label).
+    fn fold_label_differences(&self, expr: &Expr, loc: &Loc, pc: u64) -> Expr {
+        fn has_label(expr: &Expr) -> bool {
+            match expr {
+                Expr::Symbol(_) | Expr::Local { .. } | Expr::CurrentLocation => true,
+                Expr::Unary { value, .. } | Expr::Reloc { value, .. } => has_label(value),
+                Expr::Binary { lhs, rhs, .. } => has_label(lhs) || has_label(rhs),
+                _ => false,
+            }
+        }
+        match expr {
+            Expr::Binary {
+                op: BinaryOp::Sub,
+                lhs,
+                rhs,
+            } if has_label(lhs) && has_label(rhs) => {
+                match (
+                    self.eval_isa(lhs, loc, pc, false),
+                    self.eval_isa(rhs, loc, pc, false),
+                ) {
+                    (Ok(l), Ok(r)) => Expr::Const(l - r),
+                    _ => expr.clone(),
+                }
+            }
+            Expr::Binary { op, lhs, rhs } => Expr::Binary {
+                op: *op,
+                lhs: Box::new(self.fold_label_differences(lhs, loc, pc)),
+                rhs: Box::new(self.fold_label_differences(rhs, loc, pc)),
+            },
+            Expr::Unary { op, value } => Expr::Unary {
+                op: *op,
+                value: Box::new(self.fold_label_differences(value, loc, pc)),
+            },
+            Expr::Reloc { kind, value } => Expr::Reloc {
+                kind: *kind,
+                value: Box::new(self.fold_label_differences(value, loc, pc)),
+            },
+            _ => expr.clone(),
         }
     }
 

@@ -498,8 +498,8 @@ bc A c8000000 r6
 balc A e8000000 r6
 beqzc W,a d8000000 r6
 bnezc W,a f8000000 r6
-jic t,j d8000000 r6
-jialc t,j f8000000 r6
+jic t,i d8000000 r6
+jialc t,i f8000000 r6
 jrc t d8000000 r6
 jalrc t f8000000 r6
 blezalc Z,b 18000000 r6

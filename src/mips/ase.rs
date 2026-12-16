@@ -452,6 +452,8 @@ fceq.d @W6,@W11,@W16 78a0001a msa
 fceq.w @W6,@W11,@W16 7880001a msa
 fclass.d @W6,@W11 7b21001e msa
 fclass.w @W6,@W11 7b20001e msa
+fcaf.d @W6,@W11,@W16 7820001a msa
+fcaf.w @W6,@W11,@W16 7800001a msa
 fcle.d @W6,@W11,@W16 79a0001a msa
 fcle.w @W6,@W11,@W16 7980001a msa
 fclt.d @W6,@W11,@W16 7920001a msa

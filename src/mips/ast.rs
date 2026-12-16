@@ -115,6 +115,9 @@ pub enum Operand {
         index: u8,
         base: u8,
     },
+    /// The register list of `lwm32`, `swm32`, `lwm16` and `swm16` (`$16, $17, $ra` or
+    /// `$16-$17, $ra`).
+    RegList(Vec<u8>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

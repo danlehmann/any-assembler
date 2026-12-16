@@ -261,6 +261,36 @@ impl Asm<'_> {
                 }
                 _ => return Err(Mismatch::Shape),
             },
+            // A register list (`lwm32` & co): `@r<shift>:<mode>`.  Mode 0 is the 32-bit form:
+            // `$16`..`$23`, then `$30`, then `$ra`, or `$ra` alone; the field is the register
+            // count plus 16 for `$ra`.  Mode 1 is the 16-bit form: one to four registers from
+            // `$16` and a mandatory `$ra`; the field is the count minus one.
+            b'r' => {
+                let Operand::RegList(regs) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                let bad = || range("invalid register list".into());
+                let ra = regs.last() == Some(&31);
+                let body = &regs[..regs.len() - usize::from(ra)];
+                let fp = body.last() == Some(&30);
+                let saved = &body[..body.len() - usize::from(fp)];
+                let consecutive = saved
+                    .iter()
+                    .enumerate()
+                    .all(|(i, r)| usize::from(*r) == 16 + i);
+                let value = if nums[1] == 0 {
+                    if regs.is_empty() || !consecutive || saved.len() > 8 {
+                        return Err(bad());
+                    }
+                    (u32::from(ra) << 4) | (saved.len() + usize::from(fp)) as u32
+                } else {
+                    if !ra || fp || !consecutive || !(1..=4).contains(&saved.len()) {
+                        return Err(bad());
+                    }
+                    saved.len() as u32 - 1
+                };
+                *word |= value << nums[0];
+            }
             // `$w1[3]`: register at <reg shift>, unsigned lane index of <width> bits at <index shift>.
             b'L' => match op {
                 Operand::Wlane {
@@ -355,11 +385,16 @@ impl Asm<'_> {
                 // `@Q16/0:12`: LLVM keeps only the low 12 bits of any constant (`lwl` & co).
                 if let Some(&width) = nums.get(2) {
                     return match self.imm_of(offset) {
-                        // A fourth number asks for the 16-bit signed range check.
+                        // A fourth number asks for a signed range check: that many bits, or
+                        // 16 for `1`.
                         Ok(Imm::Const(v))
-                            if nums.get(3).is_some() && !(-32768..=32767).contains(&v) =>
+                            if nums.get(3).is_some_and(|&bits| {
+                                let bits = if bits == 1 { 16 } else { bits };
+                                !(-(1i128 << (bits - 1))..1i128 << (bits - 1)).contains(&v)
+                            }) =>
                         {
-                            Err(range("expected memory with 16-bit signed offset".into()))
+                            let bits = nums.get(3).map_or(16, |&b| if b == 1 { 16 } else { b });
+                            Err(range(format!("expected memory with {bits}-bit signed offset")))
                         }
                         Ok(Imm::Const(v)) => {
                             *word |= (v as u32) & ((1 << width) - 1);
@@ -395,20 +430,27 @@ impl Asm<'_> {
                 let mode = nums.get(4).copied().unwrap_or(0);
                 match self.const_value(expr) {
                     Ok(Some(v)) if mode == 5 => {
-                        // `beqzc`/`bnezc`: LLVM counts constants in words, labels in halfwords,
-                        // and does not check the range of a constant.
+                        // `beqzc`/`bnezc`: LLVM counts constants in words (and range-checks the
+                        // word count), labels in halfwords.
                         if v & 3 != 0 {
                             return Err(range("branch offset is not aligned".into()));
+                        }
+                        let limit = 1i128 << (width - 1);
+                        if !(-limit..limit).contains(&(v >> 2)) {
+                            return Err(range("branch offset is out of range".into()));
                         }
                         *word |= (((v >> 2) as u32) & ((1u32 << width) - 1)) << shift;
                     }
                     Ok(Some(v)) => {
+                        // Mode 6 (`bovc`, `bnvc`): LLVM counts constants in halfwords, as the
+                        // architecture does, but labels in words.
+                        let unit = if mode == 6 { 1 } else { unit };
                         let units = v >> unit;
                         let limit = 1i128 << (width - 1);
                         if mode != 1 && !(-limit..limit).contains(&units) {
                             return Err(range("branch offset is out of range".into()));
                         }
-                        if matches!(mode, 0 | 3) && v & ((1 << unit) - 1) != 0 {
+                        if matches!(mode, 0 | 3 | 6) && v & ((1 << unit) - 1) != 0 {
                             return Err(range("branch offset is not aligned".into()));
                         }
                         *word |= ((units as u32) & ((1u32 << width) - 1)) << shift;
@@ -549,9 +591,10 @@ impl Asm<'_> {
                 } else {
                     let (signed, scale) = match how.strip_prefix('s') {
                         Some(scale) => (true, number(scale)),
-                        None => (false, number(how)),
+                        None => (false, number(how.trim_start_matches('t'))),
                     };
-                    if v & ((1i128 << scale) - 1) != 0 {
+                    // `t<scale>`: LLVM silently drops the low bits of a misaligned offset.
+                    if !how.starts_with('t') && v & ((1i128 << scale) - 1) != 0 {
                         return Err(bad());
                     }
                     let units = v >> scale;

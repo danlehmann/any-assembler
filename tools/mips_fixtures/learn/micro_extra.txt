@@ -39,9 +39,9 @@ suxc1 @F11:S,@X21/16 54000188 #10624
 jr.hb @G21 00000408 #134217856
 # Learner mistakes: two registers in one field; the immediate sits at bit 6.
 !bnvc @G16,@G16,@B0:16:1 7c000000 #64
-bnvc @G21,@G16,@B0:16:2:2:3 7c000000 #64
+bnvc @G21,@G16,@B0:16:2:2:6 7c000000 #64
 !bovc @G16,@G16,@B0:16:1 74000000 #64
-bovc @G21,@G16,@B0:16:2:2:3 74000000 #64
+bovc @G21,@G16,@B0:16:2:2:6 74000000 #64
 !sigrie @Y6 0000003f #64
 sigrie @U6:16 0000003f #64
 # Compare-and-branch pairs: no sorting of the registers (unlike bovc/bnvc).
@@ -81,3 +81,43 @@ b#r6 @B0:16:1 94000000 #64
 # Load and store a register pair (rd and rd+1); the register checks are in macros.rs.
 lwp @G21,@M16/0:12:0 20001000 #0
 swp @G21,@M16/0:12:0 20009000 #0
+# Forms the learner missed (register lists, lwxs, prefx, COP2 loads of release 6, ...).
+addiupc @O23:16.17.2.3.4.5.6.7,@S0:23:2 78000000 #128
+ceil.w.d @F21:D,@F16:S 54005b3b #65
+ceil.w.d @F21:D,@F16:S 54005b3b #67108993
+floor.w.d @F21:D,@F16:S 54004b3b #65
+floor.w.d @F21:D,@F16:S 54004b3b #67108993
+round.w.d @F21:D,@F16:S 54007b3b #67108993
+lwc2 @C21,@Q16/0:11:11 20000000 #64
+ldc2 @C21,@Q16/0:11:11 20002000 #64
+swc2 @C21,@Q16/0:11:11 20008000 #64
+sdc2 @C21,@Q16/0:11:11 2000a000 #64
+lwm32 @r21:0,@Q16/0:12:12 20005000 #0
+swm32 @r21:0,@Q16/0:12:12 2000d000 #0
+lwm @r21:0,@Q16/0:12:12 20005000 #0
+swm @r21:0,@Q16/0:12:12 2000d000 #0
+lwxs @G11,@X21/16 00000118 #0
+movz.d @F11:D,@F16:S,@G21 54000178 #132
+movn.d @F11:D,@F16:S,@G21 54000138 #132
+prefx @U11:5,@X21/16 540001a0 #128
+# LLVM accepts jic/jialc offsets from -0x8000 up to 0xffff.
+!jialc @G16,@P0 80000000 #64
+!jic @G16,@P0 a0000000 #64
+jialc @G16,@I0 80000000 #64
+jic @G16,@I0 a0000000 #64
+# Branch-and-link with a 16-bit delay slot nop.
+bgezals @G16,@B0:16:1 42600000 #128
+bltzals @G16,@B0:16:1 42200000 #128
+# Release 6 coprocessor branches.
+bc1eqzc @F16:S,@B0:16:1 41000000 #64
+bc1nezc @F16:S,@B0:16:1 41200000 #64
+bc2eqzc @C16,@B0:16:1 41400000 #64
+bc2nezc @C16,@B0:16:1 41600000 #64
+# Forms the learner missed (COP2 control moves, shadow registers, wait code, movf.d/movt.d).
+cfc2 @G21,@C16 0000cd3c #0
+ctc2 @G21,@C16 0000dd3c #0
+rdpgpr @G21,@G16 0000e17c #64
+wrpgpr @G21,@G16 0000f17c #64
+wait @U16:10 0000937c #1024
+movf.d @F21:D,@F16:S,@D13 54000220 #132
+movt.d @F21:D,@F16:S,@D13 54000260 #132

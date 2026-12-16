@@ -1572,6 +1572,18 @@ impl Asm<'_> {
             None => match self.const_value(e)? {
                 // LLVM misreads integers from 2^52 up as raw bits.
                 Some(v) if (0..1 << 52).contains(&v) => v as f64,
+                // For a general register LLVM reinterprets the 64 bits of a negative integer
+                // as a double and narrows that to a float.
+                Some(v) if m == "li.s" && to_gpr && (-(1 << 62)..0).contains(&v) => {
+                    let double = f64::from_bits(v as i64 as u64);
+                    let bits = if double.is_nan() {
+                        let mantissa = (v as u64 & ((1 << 52) - 1)) >> 29;
+                        0xffc0_0000 | mantissa as u32
+                    } else {
+                        (double as f32).to_bits()
+                    };
+                    return self.load_li32(fd, i128::from(bits), None);
+                }
                 _ => return self.err(pool),
             },
         };
@@ -1681,7 +1693,9 @@ impl Asm<'_> {
     /// `ext`/`ins` and the 64-bit `dext*`/`dins*` family; the plain `dext` and
     /// `dins` pick the `m`/`u` variant from the operands, like LLVM.
     fn bitfield(&mut self, m: &str, t: u8, s: u8, pos: i128, size: i128) -> Result<(), AsmError> {
-        if !self.opts.arch.has_r2() {
+        // LLVM enables the release 2 instructions in microMIPS even for `mips32`.
+        let micro32 = self.is_micro() && self.opts.arch == super::MipsArch::Mips32;
+        if !self.opts.arch.has_r2() && !micro32 {
             return self.err("instruction requires a CPU feature not currently enabled");
         }
         let double = m.starts_with('d');
