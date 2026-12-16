@@ -30,14 +30,28 @@
 //! `disp8*N` displacements, vector gathers/scatters, and the `{evex}`/`{vex}`
 //! pseudo prefixes with LLVM's VEX-over-EVEX preference.  The AVX10.1 feature
 //! name (`avx10.1`, `avx10.1-512`) enables the AVX-512 subfeatures it implies.
-//! The EVEX table in `tableevex.rs` is generated from LLVM by `tools/x86_evex`.  Directives: sections, data and string directives,
+//! The EVEX table in `tableevex.rs` is generated from LLVM by `tools/x86_evex`.
+//!
+//! APX (Advanced Performance Extensions) is covered as LLVM 23 assembles it: the extended
+//! general registers `r16`-`r31` (and their `d`/`w`/`b` forms) in every legacy instruction that
+//! has a REX2 form (prefix `0xD5`, opcode maps 0 and 0F), in the VEX instructions that have an
+//! EVEX promotion (BMI1/BMI2, `kmov`, `cmp<cc>xadd`) and in the base and index registers of
+//! AVX-512 memory operands (`EVEX.B4`/`X4`); the EVEX-promoted legacy instructions of map 4
+//! (`{evex}` spelling, `{nf}` no-flags forms, three-operand NDD forms such as
+//! `add %r16, %r17, %r18`, `movbe`/`crc32`/`adcx`/`adox`/`invpcid` and friends); `push2`,
+//! `pop2`, `pushp`, `popp`; `ccmp<cc>`/`ctest<cc>` with `{dfv=...}`; `cfcmov<cc>`; `setzu<cc>`
+//! and `imulzu`; `jmpabs`; and the `{rex2}`, `{evex}`, `{nf}` pseudo prefixes.  The map-4
+//! table in `tableapx.rs` is generated from LLVM by `tools/x86_apx`.  The features `egpr`,
+//! `ndd`, `nf`, `ppx`, `push2pop2`, `ccmp`, `cf`, `zu`, `jmpabs` (and the `apxf` group) gate
+//! the corresponding forms.  The base instructions `invept`, `invvpid`, `movdir64b`, `enqcmd`,
+//! `movdiri`, `wrss`/`wruss`, the RAO-INT `aadd`/`aand`/`aor`/`axor` and `cmp<cc>xadd` are
+//! implemented so that their promotions exist.  Directives: sections, data and string directives,
 //! `.align`/`.p2align`/`.balign`, `.space`/`.fill`/`.org`, `.equ`/`.set`,
 //! `.rept`, `.global`, and `.intel_syntax`/`.att_syntax`.  The `cfi`, `type`,
 //! `size` and similar metadata directives are accepted and ignored.
 //!
 //! Not covered, and rejected with an error: 16- and 32-bit modes
-//! (`.code16`, `.code32`), 16-bit addressing, APX (`r16`-`r31`, EVEX-promoted
-//! legacy instructions), AVX10.2, the Xeon Phi extensions (AVX512ER/PF,
+//! (`.code16`, `.code32`), 16-bit addressing, AVX10.2, the Xeon Phi extensions (AVX512ER/PF,
 //! 4FMAPS, 4VNNIW), AMX, MPX (`bnd`),
 //! the `{load}`/`{store}` pseudo prefixes (LLVM rejects them in assembly
 //! too), relocation specifiers such as `@PLT`, and references to undefined
@@ -64,7 +78,15 @@
 //! * AVX-VNNI and AVX-IFMA instructions (`vpdpbusd`, `vpmadd52luq`, ...) always select
 //!   EVEX unless `{vex}` is written, as LLVM does; the VEX forms need `avxvnni`/`avxifma`.
 //! * `--cpu` gating makes this assembler stricter than `llc`, which does not
-//!   reject instructions of extensions missing from `-mattr`.
+//!   reject instructions of extensions missing from `-mattr`.  This includes APX: `llc`
+//!   accepts extended registers, `{nf}`, `push2` and so on without any `-mattr`, while here
+//!   they need `egpr`, `nf`, `push2pop2`, ... (all of them are on with `--cpu max`).
+//! * APX instructions of ISA extensions this assembler does not implement at all (`senduipi`,
+//!   `rdsspd`, `incsspd`, `umonitor`, `tpause`, `ptwrite`, `encodekey128`, `loadiwkey`, ...)
+//!   have no REX2 forms either.  `jmpabs` takes a constant only (LLVM emits a relocation for a
+//!   symbol).  LLVM accepts a vector register as the index of an ordinary (non-VSIB) memory
+//!   operand and encodes its number as a general index register (`vaddps (%rax,%xmm1), ...`
+//!   is `(%rax,%rcx)`); that is rejected here.
 //! * Duplicate prefixes are collapsed rather than repeated.  Prefix orders LLVM
 //!   rejects (`rep data16 movsb`, `lock xacquire ...`) are accepted.
 //! * `rex64` and the other raw REX prefixes are not supported.
@@ -88,6 +110,7 @@ mod layout;
 mod parser;
 mod regs;
 mod table;
+mod tableapx;
 mod tabledata;
 mod tableevex;
 mod tableevexhand;

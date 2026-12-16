@@ -2,12 +2,12 @@
 
 /// A set of enabled x86-64 instruction-set extensions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct X86Features(u64);
+pub struct X86Features(u128);
 
 macro_rules! features {
     ($($name:ident = $bit:expr, $text:expr;)*) => {
         impl X86Features {
-            $(pub const $name: X86Features = X86Features(1 << $bit);)*
+            $(pub const $name: X86Features = X86Features(1u128 << $bit);)*
             const NAMES: &'static [(&'static str, X86Features)] = &[$(($text, X86Features::$name),)*];
         }
     };
@@ -77,6 +77,20 @@ features! {
     AVX_VNNI = 60, "avxvnni";
     AVX_IFMA = 61, "avxifma";
     AVX_NE_CONVERT = 62, "avxneconvert";
+    EGPR = 63, "egpr";
+    NDD = 64, "ndd";
+    NF = 65, "nf";
+    PPX = 66, "ppx";
+    PUSH2POP2 = 67, "push2pop2";
+    CCMP = 68, "ccmp";
+    CF = 69, "cf";
+    ZU = 70, "zu";
+    JMPABS = 71, "jmpabs";
+    MOVDIRI = 72, "movdiri";
+    MOVDIR64B = 73, "movdir64b";
+    ENQCMD = 74, "enqcmd";
+    RAOINT = 75, "raoint";
+    CMPCCXADD = 76, "cmpccxadd";
 }
 
 impl X86Features {
@@ -86,14 +100,26 @@ impl X86Features {
     pub const BASELINE: X86Features =
         X86Features(Self::X87.0 | Self::MMX.0 | Self::SSE.0 | Self::SSE2.0);
 
-    /// Every feature this assembler knows about.
-    pub const ALL: X86Features = X86Features((1 << 63) - 1);
+    /// LLVM's `apxf`: every APX feature except `jmpabs`.
+    pub const APXF: X86Features = X86Features(
+        Self::EGPR.0
+            | Self::NDD.0
+            | Self::NF.0
+            | Self::PPX.0
+            | Self::PUSH2POP2.0
+            | Self::CCMP.0
+            | Self::CF.0
+            | Self::ZU.0,
+    );
 
-    pub const fn bits(self) -> u64 {
+    /// Every feature this assembler knows about.
+    pub const ALL: X86Features = X86Features((1u128 << 77) - 1);
+
+    pub const fn bits(self) -> u128 {
         self.0
     }
 
-    pub const fn from_bits(bits: u64) -> Self {
+    pub const fn from_bits(bits: u128) -> Self {
         X86Features(bits)
     }
 
@@ -207,6 +233,9 @@ impl X86Features {
             "avx10.1-512" => "avx10.1",
             other => other,
         };
+        if name == "apxf" {
+            return Some(Self::APXF);
+        }
         Self::NAMES
             .iter()
             .find(|(n, _)| *n == name)

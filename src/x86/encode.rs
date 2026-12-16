@@ -128,6 +128,40 @@ fn is_absolute(m: &Mem) -> bool {
     m.base.is_none() && m.index.is_none()
 }
 
+/// Whether an operand uses an extended general-purpose register (`r16`-`r31`).
+fn has_egpr(o: &Operand) -> bool {
+    let hi = |r: &Reg| r.gpr_bits().is_some() && r.num >= 16;
+    match &o.kind {
+        OpKind::Reg(r) => hi(r),
+        OpKind::Mem(m) => m.base.as_ref().is_some_and(hi) || m.index.as_ref().is_some_and(hi),
+        _ => false,
+    }
+}
+
+/// Whether a legacy form has no REX2 encoding with extended registers (REX2 only carries the
+/// opcode maps 0 and 0F; LLVM also rejects the `xsave` family).
+fn rex2_incapable(f: &Form) -> bool {
+    let op = match f.opcode.as_slice() {
+        [0x9b, rest @ ..] if !rest.is_empty() => rest,
+        all => all,
+    };
+    f.mnem.starts_with("xsave")
+        || f.mnem.starts_with("xrstor")
+        || (!matches!(op, [b] if *b != 0x0f)
+            && !matches!(op, [0x0f, b, ..] if !matches!(*b, 0x38 | 0x3a)))
+}
+
+/// The encoding pseudo prefix in effect: the last of `{vex}`, `{vex2}`, `{vex3}`, `{evex}` and
+/// `{rex2}` (`{nf}` is a separate flag).
+fn encoding_pseudo(prefixes: &[Prefix]) -> Option<Pseudo> {
+    prefixes.iter().rev().find_map(|p| match p {
+        Prefix::Pseudo(
+            q @ (Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3 | Pseudo::Evex | Pseudo::Rex2),
+        ) => Some(*q),
+        _ => None,
+    })
+}
+
 fn has_vec_index(m: &Mem) -> bool {
     m.index
         .is_some_and(|i| matches!(i.class, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm))
@@ -416,6 +450,7 @@ fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
         };
         if let Some(size) = size
             && !matches!(base, "movsxd" | "movzx" | "movsx" | "crc32")
+            && !(base.starts_with("cmp") && base.ends_with("xadd"))
             && t.contains_key(base)
             && !is_sized_alias(base)
         {
@@ -628,6 +663,9 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 if r.class == RegClass::Seg && r.num >= 4);
         if seg_stack {
             cands = vec![(mnem.to_string(), Some(16))];
+        } else if mnem == "ljmp" {
+            // LLVM's Intel `ljmp` is the REX.W (64-bit) form.
+            cands = vec![("ljmpq".to_string(), None)];
         } else if mnem == "iret" {
             cands = vec![("iretw".to_string(), None)];
         } else if mnem == "iretd" {
@@ -643,22 +681,30 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
         }
         return err(format!("invalid instruction mnemonic '{}'", instr.mnemonic));
     }
-    // The last of `{vex}`, `{vex2}`, `{vex3}`, `{evex}` wins.
-    let encoding_pseudo = instr.prefixes.iter().rev().find_map(|p| match p {
-        Prefix::Pseudo(q @ (Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3 | Pseudo::Evex)) => Some(*q),
-        _ => None,
-    });
+    // The last of `{vex}`, `{vex2}`, `{vex3}`, `{evex}`, `{rex2}` wins.
+    let encoding_pseudo = encoding_pseudo(&instr.prefixes);
     let force_evex = encoding_pseudo == Some(Pseudo::Evex);
     let force_vex = matches!(
         encoding_pseudo,
         Some(Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3)
     );
     let force_vex3 = encoding_pseudo == Some(Pseudo::Vex3);
-    let needs_evex = force_evex
-        || rc.is_some()
+    let needs_evex_hard = rc.is_some()
         || ops
             .iter()
             .any(|o| o.decor.mask.is_some() || o.decor.bcst.is_some() || is_high_vec(o));
+    let needs_evex = force_evex || needs_evex_hard;
+    // An extended GPR (r16-r31) in a VEX instruction needs the EVEX encoding; legacy
+    // instructions take a REX2 prefix instead.
+    let egpr = ops.iter().any(has_egpr);
+    let nf_pseudo = instr.prefixes.contains(&Prefix::Pseudo(Pseudo::Nf));
+    let rex2_pseudo = encoding_pseudo == Some(Pseudo::Rex2);
+    // `{nf}` only combines with the EVEX encoding.
+    if nf_pseudo && (force_vex || rex2_pseudo) {
+        return err("unsupported instruction");
+    }
+    // `{evex}` / `{nf}` select the EVEX-promoted (APX) encoding of a legacy instruction.
+    let want_apx = nf_pseudo || force_evex;
     let mut matched: Vec<&Form> = Vec::new();
     let mut feature_miss = false;
     let mut ambiguous = false;
@@ -673,108 +719,188 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             _ => false,
         });
     let intel_syntax = instr.intel;
-    'outer: for (key, sfx) in &cands {
-        let forms = &table()[key.as_str()];
-        let has_near = forms.iter().any(|f| f.ops.contains(&K::Jz));
-        let has_ibs = forms
-            .iter()
-            .any(|f| f.ops.iter().any(|k| matches!(k, K::Ibs(_))));
-        for f in forms {
-            if relaxed
-                && (f.ops.iter().any(|k| matches!(k, K::Ibs(_)))
-                    || (has_ibs && matches!(f.ops.first(), Some(K::Acc(_)))))
-            {
-                continue;
-            }
-            if f.ops.len() != opnds.len() {
-                continue;
-            }
-            if f.att_only && instr.intel {
-                continue;
-            }
-            match &f.evex {
-                None if needs_evex || (f.vexp && !force_vex) => continue,
-                Some(_) if force_vex => continue,
-                Some(ev) if !decor_ok(ev, &opnds, rc) => continue,
-                _ => {}
-            }
-            if let Some(s) = sfx
-                && !suffix_fits(f, *s)
-            {
-                continue;
-            }
-            // Both string operands must use the same index register width.
-            {
-                let mut widths = f
-                    .ops
-                    .iter()
-                    .zip(&opnds)
-                    .filter(|(k, _)| matches!(k, K::Xs(_) | K::Yd(_)))
-                    .filter_map(|(_, o)| {
-                        mem_of(o)
-                            .and_then(|m| m.base)
-                            .map(|r| r.class == RegClass::G32 || r.class == RegClass::Eip)
-                    });
-                if let Some(first) = widths.next()
-                    && widths.any(|w| w != first)
+    'outer: for pass in 0..2 {
+        if pass == 0 && !want_apx {
+            continue;
+        }
+        if pass == 1 && nf_pseudo {
+            break;
+        }
+        for (key, sfx) in &cands {
+            let forms = &table()[key.as_str()];
+            let has_near = forms.iter().any(|f| f.ops.contains(&K::Jz));
+            let has_ibs = forms
+                .iter()
+                .any(|f| f.ops.iter().any(|k| matches!(k, K::Ibs(_))));
+            for f in forms {
+                if relaxed
+                    && (f.ops.iter().any(|k| matches!(k, K::Ibs(_)))
+                        || (has_ibs && matches!(f.ops.first(), Some(K::Acc(_)))))
                 {
                     continue;
                 }
-            }
-            // String operands paired with the accumulator must use %rsi/%rdi.
-            if f.ops.iter().any(|k| matches!(k, K::Acc(_)))
-                && !f.ops.iter().zip(&opnds).all(|(k, o)| match (k, mem_of(o)) {
-                    (K::Xs(_) | K::Yd(_), Some(m)) => {
-                        let want = if matches!(k, K::Xs(_)) { 6 } else { 7 };
-                        m.index.is_none()
-                            && m.disp.constant() == Some(0)
-                            && m.base.is_some_and(|r| {
-                                r.num == want && matches!(r.class, RegClass::G64 | RegClass::G32)
-                            })
+                if f.ops.len() != opnds.len() {
+                    continue;
+                }
+                if f.att_only && instr.intel {
+                    continue;
+                }
+                // `{dfv=...}` belongs to conditional compares and to nothing else.
+                if f.evex.is_some_and(|e| e.dfv) != instr.dfv.is_some() {
+                    continue;
+                }
+                let legacy = f.vex.is_none() && f.evex.is_none();
+                if rex2_pseudo && !legacy {
+                    continue;
+                }
+                let apx = f.evex.is_some_and(|e| e.map == 4);
+                let nd = apx && f.ops.iter().any(|k| matches!(k, K::Hg(_)));
+                if pass == 0 {
+                    let vex_promo = f.vex.is_some_and(|v| v.promo > 0);
+                    if !apx && !vex_promo {
+                        continue;
                     }
-                    _ => true,
-                })
-            {
-                continue;
+                    if nf_pseudo
+                        && !f.evex.is_some_and(|e| e.nf || e.nfq)
+                        && !f.vex.is_some_and(|v| v.promo == 2)
+                    {
+                        continue;
+                    }
+                    if f.evex.is_some_and(|e| e.noacc)
+                        && matches!(&opnds[0].op.kind, OpKind::Reg(r) if r.num == 0 && r.gpr_bits().is_some())
+                    {
+                        continue;
+                    }
+                } else if apx
+                    && (rex2_pseudo
+                        || f.evex.is_some_and(|e| e.evonly)
+                        || !nd && !egpr && !f.evex.is_some_and(|e| e.always))
+                {
+                    continue;
+                }
+                if legacy && egpr && rex2_incapable(f) {
+                    continue;
+                }
+                // A few legacy forms ignore `{evex}` (there is no promoted accumulator form).
+                let evex_ignored = force_evex
+                    && legacy
+                    && matches!(f.mnem.as_str(), "cmp" | "test")
+                    && matches!(f.ops.first(), Some(K::Acc(_)));
+                let promote = f.vex.is_some_and(|v| {
+                    v.promo > 0 && (egpr || force_evex || nf_pseudo) && !force_vex
+                });
+                if nf_pseudo && f.vex.is_some_and(|v| v.promo == 1) {
+                    continue;
+                }
+                match &f.evex {
+                    None if promote => {}
+                    None if f.vex.is_some() && egpr => continue,
+                    None if (needs_evex && !(evex_ignored && !(needs_evex_hard)))
+                        || (f.vexp && !force_vex) =>
+                    {
+                        continue;
+                    }
+                    Some(_) if force_vex => continue,
+                    Some(ev) if !decor_ok(ev, &opnds, rc) => continue,
+                    _ => {}
+                }
+                if let Some(s) = sfx
+                    && !suffix_fits(f, *s)
+                {
+                    continue;
+                }
+                // The 64-byte store instructions take the address size from the register size.
+                if matches!(f.mnem.as_str(), "movdir64b" | "enqcmd" | "enqcmds")
+                    && let (Some(r), Some(m)) = (
+                        opnds.first().and_then(|o| match &o.op.kind {
+                            OpKind::Reg(r) => Some(r),
+                            _ => None,
+                        }),
+                        opnds.get(1).and_then(mem_of),
+                    )
+                {
+                    let a32 = [m.base, m.index]
+                        .iter()
+                        .flatten()
+                        .any(|r| r.class == RegClass::G32 || r.class == RegClass::Eip);
+                    if a32 != (r.class == RegClass::G32) {
+                        continue;
+                    }
+                }
+                // Both string operands must use the same index register width.
+                {
+                    let mut widths = f
+                        .ops
+                        .iter()
+                        .zip(&opnds)
+                        .filter(|(k, _)| matches!(k, K::Xs(_) | K::Yd(_)))
+                        .filter_map(|(_, o)| {
+                            mem_of(o)
+                                .and_then(|m| m.base)
+                                .map(|r| r.class == RegClass::G32 || r.class == RegClass::Eip)
+                        });
+                    if let Some(first) = widths.next()
+                        && widths.any(|w| w != first)
+                    {
+                        continue;
+                    }
+                }
+                // String operands paired with the accumulator must use %rsi/%rdi.
+                if f.ops.iter().any(|k| matches!(k, K::Acc(_)))
+                    && !f.ops.iter().zip(&opnds).all(|(k, o)| match (k, mem_of(o)) {
+                        (K::Xs(_) | K::Yd(_), Some(m)) => {
+                            let want = if matches!(k, K::Xs(_)) { 6 } else { 7 };
+                            m.index.is_none()
+                                && m.disp.constant() == Some(0)
+                                && m.base.is_some_and(|r| {
+                                    r.num == want
+                                        && matches!(r.class, RegClass::G64 | RegClass::G32)
+                                })
+                        }
+                        _ => true,
+                    })
+                {
+                    continue;
+                }
+                // A bare AT&T branch target (no `*`) is never an indirect operand.
+                if !intel_syntax
+                    && matches!(f.mnem.as_str(), "call" | "jmp")
+                    && matches!(f.ops.first(), Some(K::E(_)))
+                    && opnds
+                        .first()
+                        .is_some_and(|o| matches!(&o.op.kind, OpKind::Mem(m) if m.bare))
+                {
+                    continue;
+                }
+                // Intel `push imm` has no 16-bit fallback.
+                if intel_syntax
+                    && sfx.is_none()
+                    && f.mnem == "push"
+                    && f.size == Some(16)
+                    && matches!(f.ops.first(), Some(K::Iw | K::Ibs(_)))
+                {
+                    continue;
+                }
+                if target_long && has_near && f.ops.contains(&K::Jb) {
+                    continue;
+                }
+                if !match_ops(f, &opnds, ctx.env) {
+                    continue;
+                }
+                if !ctx.features.contains(f.feat) {
+                    feature_miss = true;
+                    continue;
+                }
+                if sfx.is_none() && is_ambiguous(f, forms, &opnds, ctx, instr.intel) {
+                    ambiguous = true;
+                    continue;
+                }
+                if f.mnem == "xchg" && skip_xchg_short(f, &opnds) {
+                    continue;
+                }
+                matched.push(f);
+                break 'outer;
             }
-            // A bare AT&T branch target (no `*`) is never an indirect operand.
-            if !intel_syntax
-                && matches!(f.mnem.as_str(), "call" | "jmp")
-                && matches!(f.ops.first(), Some(K::E(_)))
-                && opnds
-                    .first()
-                    .is_some_and(|o| matches!(&o.op.kind, OpKind::Mem(m) if m.bare))
-            {
-                continue;
-            }
-            // Intel `push imm` has no 16-bit fallback.
-            if intel_syntax
-                && sfx.is_none()
-                && f.mnem == "push"
-                && f.size == Some(16)
-                && matches!(f.ops.first(), Some(K::Iw | K::Ibs(_)))
-            {
-                continue;
-            }
-            if target_long && has_near && f.ops.contains(&K::Jb) {
-                continue;
-            }
-            if !match_ops(f, &opnds, ctx.env) {
-                continue;
-            }
-            if !ctx.features.contains(f.feat) {
-                feature_miss = true;
-                continue;
-            }
-            if sfx.is_none() && is_ambiguous(f, forms, &opnds, ctx, instr.intel) {
-                ambiguous = true;
-                continue;
-            }
-            if f.mnem == "xchg" && skip_xchg_short(f, &opnds) {
-                continue;
-            }
-            matched.push(f);
-            break 'outer;
         }
     }
     let chosen = matched.first().copied();
@@ -817,6 +943,12 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
             instr.mnemonic
         ));
     };
+    if egpr && !ctx.features.contains(X86Features::EGPR) {
+        return err("extended registers r16-r31 require the `egpr` feature");
+    }
+    if nf_pseudo && !ctx.features.contains(X86Features::NF) {
+        return err("`{nf}` requires the `nf` feature");
+    }
     Emitter::new(form, instr, &opnds, ctx, force_vex3, rc).emit()
 }
 
@@ -891,6 +1023,9 @@ struct MemEnc {
     rex_b: bool,
     /// Bit 4 of a vector index register (EVEX.V').
     index_hi: bool,
+    /// Bit 4 of an extended base register (REX2.B4 / EVEX.B4) and of a GPR index (X4).
+    b4: bool,
+    x4: bool,
     addr32: bool,
     seg: Option<u8>,
 }
@@ -1007,7 +1142,11 @@ impl<'a> Emitter<'a> {
                 return err("the stack pointer cannot be an index register");
             }
             e.rex_x = i.num & 8 != 0;
-            e.index_hi = i.num & 16 != 0;
+            if has_vec_index(m) {
+                e.index_hi = i.num & 16 != 0;
+            } else {
+                e.x4 = i.num & 16 != 0;
+            }
         }
         // EVEX compresses an 8-bit displacement by the tuple size N.
         let n = scale_n.max(1) as i128;
@@ -1039,7 +1178,8 @@ impl<'a> Emitter<'a> {
                 e.disp = Some((4, value, false, true, !sym_disp));
             }
             (Some(b), idx) => {
-                e.rex_b = b.num >= 8;
+                e.rex_b = b.num & 8 != 0;
+                e.b4 = b.num & 16 != 0;
                 let low = b.num & 7;
                 let need_sib = idx.is_some() || low == 4 || force_sib;
                 // Displacement.
@@ -1141,23 +1281,32 @@ impl<'a> Emitter<'a> {
         if f.mnem == "xchg" && f.plus_r && ops.len() == 2 && reg_of(&ops[0]) == reg_of(&ops[1]) {
             rex_w = false;
         }
-        let mut rex_r = reg_val >= 8 && f.digit.is_none();
+        let mut rex_r = reg_val & 8 != 0 && f.digit.is_none();
         let mut rex_x = false;
         let mut rex_b = false;
+        // REX2 extension bits (bit 4 of the registers).
+        let mut r4 = false;
+        let mut x4 = false;
+        let mut b4 = false;
         if let Some(r) = reg_op
             && f.digit.is_none()
         {
-            rex_r = r.num >= 8;
+            rex_r = r.num & 8 != 0;
+            r4 = r.num & 16 != 0;
         }
         if let Some(r) = rm_reg {
-            rex_b = r.num >= 8;
+            rex_b = r.num & 8 != 0;
+            b4 = r.num & 16 != 0;
         }
         if let Some(m) = &rm_mem {
             rex_x = m.rex_x;
             rex_b = m.rex_b;
+            x4 = m.x4;
+            b4 = m.b4;
         }
         if let Some(r) = opc_reg {
-            rex_b = r.num >= 8;
+            rex_b = r.num & 8 != 0;
+            b4 = r.num & 16 != 0;
         }
         let mut force_rex = false;
         let mut high_byte = false;
@@ -1255,6 +1404,38 @@ impl<'a> Emitter<'a> {
         if let Some(ev) = f.evex {
             return self.emit_evex(ev, bytes, reg_op, rm_reg, rm_mem, vvvv, &imm_ops);
         }
+        if let Some(vex) = f.vex
+            && vex.promo > 0
+            && (self.ops.iter().any(|o| has_egpr(o.op))
+                || encoding_pseudo(&self.instr.prefixes) == Some(Pseudo::Evex)
+                || self.pseudo(Pseudo::Nf))
+        {
+            let ev = Evex {
+                l: 0,
+                w: vex.w,
+                map: vex.map,
+                n: 0,
+                bcst: 0,
+                mask: false,
+                zero: false,
+                er: false,
+                sae: false,
+                rcp: 0,
+                bn: 0,
+                maskreq: false,
+                b4: false,
+                nf: vex.promo == 2,
+                kpair: false,
+                scc: None,
+                dfv: false,
+                evonly: false,
+                nfset: false,
+                always: false,
+                nfq: false,
+                noacc: false,
+            };
+            return self.emit_evex(ev, bytes, reg_op, rm_reg, rm_mem, vvvv, &imm_ops);
+        }
         if let Some(vex) = f.vex {
             return self.emit_vex(
                 vex, bytes, reg_op, rm_reg, rm_mem, vvvv, is4, &imm_ops, rex_w,
@@ -1269,8 +1450,41 @@ impl<'a> Emitter<'a> {
         if f.pp != 0 {
             bytes.push([0, 0x66, 0xf3, 0xf2][f.pp as usize]);
         }
-        let rex = rex_w || rex_r || rex_x || rex_b || force_rex;
-        if rex {
+        let rex2 =
+            r4 || x4 || b4 || f.rex2 || encoding_pseudo(&self.instr.prefixes) == Some(Pseudo::Rex2);
+        let mut opcode = f.opcode.clone();
+        if fwait {
+            opcode.remove(0);
+        }
+        if rex2 {
+            if high_byte {
+                return err("cannot encode a high-byte register in an instruction requiring REX2");
+            }
+            // REX2 replaces REX and carries the 0F map bit; longer opcode maps need EVEX.
+            // (`{rex2}` alone may prefix any opcode map: the payload then has M0 = 0 and the
+            // full opcode follows.)
+            let m0 = match opcode.as_slice() {
+                [0x0f, b, ..] if !matches!(*b, 0x38 | 0x3a) => {
+                    opcode.remove(0);
+                    true
+                }
+                _ if (r4 || x4 || b4) && !matches!(opcode.as_slice(), [b] if *b != 0x0f) => {
+                    return err("this instruction cannot be encoded with an extended register");
+                }
+                _ => false,
+            };
+            bytes.push(0xd5);
+            bytes.push(
+                ((m0 as u8) << 7)
+                    | ((r4 as u8) << 6)
+                    | ((x4 as u8) << 5)
+                    | ((b4 as u8) << 4)
+                    | ((rex_w as u8) << 3)
+                    | ((rex_r as u8) << 2)
+                    | ((rex_x as u8) << 1)
+                    | rex_b as u8,
+            );
+        } else if rex_w || rex_r || rex_x || rex_b || force_rex {
             if high_byte {
                 return err("cannot encode a high-byte register in an instruction requiring REX");
             }
@@ -1280,10 +1494,6 @@ impl<'a> Emitter<'a> {
                 | ((rex_x as u8) << 1)
                 | rex_b as u8;
             bytes.push(b);
-        }
-        let mut opcode = f.opcode.clone();
-        if fwait {
-            opcode.remove(0);
         }
         if f.plus_r {
             let r = opc_reg.ok_or("missing register operand")?;
@@ -1414,10 +1624,14 @@ impl<'a> Emitter<'a> {
             (None, Some(r)) => r.num,
             _ => 0,
         };
-        let (x, b, idx_hi) = match (&rm_mem, rm_reg) {
-            (Some(m), _) => (m.rex_x, m.rex_b, m.index_hi),
-            (None, Some(r)) => (r.num & 16 != 0, r.num & 8 != 0, false),
-            _ => (false, false, false),
+        // (X, B, V' from a vector index, B4, X4 from a GPR index)
+        let (x, b, idx_hi, b4, x4) = match (&rm_mem, rm_reg) {
+            (Some(m), _) => (m.rex_x, m.rex_b, m.index_hi, m.b4, m.x4),
+            (None, Some(r)) if r.gpr_bits().is_some() => {
+                (false, r.num & 8 != 0, false, r.num & 16 != 0, false)
+            }
+            (None, Some(r)) => (r.num & 16 != 0, r.num & 8 != 0, false, false, false),
+            _ => (false, false, false, false, false),
         };
         let vnum = vvvv.map_or(0, |r| r.num);
         let v_hi = if rm_mem.is_some() && idx_hi {
@@ -1432,17 +1646,27 @@ impl<'a> Emitter<'a> {
         let (ll, bbit) = match self.rc {
             Some((c, _)) if c < 4 => (c, true),
             Some(_) => (0, true),
-            None => (ev.l, bcst),
+            None => (ev.l, bcst || ev.b4),
         };
+        let mask = mask | ((self.pseudo(Pseudo::Nf) && !ev.nfq || ev.nfset) as u8) << 2;
         let digit = f.digit.is_some();
         let p0 = ((!(reg_num & 8 != 0 && !digit) as u8) << 7)
             | ((!x as u8) << 6)
             | ((!b as u8) << 5)
             | ((!(reg_num & 16 != 0 && !digit) as u8) << 4)
+            | ((b4 as u8) << 3)
             | ev.map;
-        let p1 = ((ev.w as u8) << 7) | ((!vnum & 0xf) << 3) | 4 | f.pp;
-        let p2 =
-            ((zero as u8) << 7) | (ll << 5) | ((bbit as u8) << 4) | ((!v_hi as u8) << 3) | mask;
+        let vbits = if ev.dfv || ev.scc.is_some() {
+            self.instr.dfv.unwrap_or(0)
+        } else {
+            !vnum & 0xf
+        };
+        let p1 = ((ev.w as u8) << 7) | (vbits << 3) | ((!x4 as u8) << 2) | f.pp;
+        let low = match ev.scc {
+            Some(c) => c & 0xf,
+            None => ((!v_hi as u8) << 3) | mask,
+        };
+        let p2 = ((zero as u8) << 7) | (ll << 5) | ((bbit as u8) << 4) | low;
         bytes.extend_from_slice(&[0x62, p0, p1, p2]);
         bytes.extend_from_slice(&f.opcode);
         let rm_reg_ref = rm_reg;

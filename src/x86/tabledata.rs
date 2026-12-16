@@ -468,6 +468,24 @@ lsl Gv,Ew : 0F 03
 lsl Gv,Rv : 0F 03
 movnti M,Gy : 0F C3
 invpcid Gq,M : p66 0F 38 82 @invpcid
+invept Gq,M : p66 0F 38 80
+invvpid Gq,M : p66 0F 38 81
+movdir64b Gq,M : p66 0F 38 F8 @movdir64b
+movdir64b Gd,M : p66 0F 38 F8 @movdir64b
+enqcmd Gq,M : pf2 0F 38 F8 @enqcmd
+enqcmd Gd,M : pf2 0F 38 F8 @enqcmd
+enqcmds Gq,M : pf3 0F 38 F8 @enqcmd
+enqcmds Gd,M : pf3 0F 38 F8 @enqcmd
+movdiri M,Gy : 0F 38 F9 @movdiri
+wrssd M,Gd : 0F 38 F6 @shstk
+wrssq M,Gq : w 0F 38 F6 @shstk
+wrss M,Gq : w 0F 38 F6 @shstk
+wrussd M,Gd : p66 0F 38 F5 @shstk
+wrussq M,Gq : p66 w 0F 38 F5 @shstk
+aadd M,Gy : 0F 38 FC @raoint
+aand M,Gy : p66 0F 38 FC @raoint
+aor M,Gy : pf2 0F 38 FC @raoint
+axor M,Gy : pf3 0F 38 FC @raoint
 adcx Gy,Ey : p66 0F 38 F6 @adx
 adox Gy,Ey : pf3 0F 38 F6 @adx
 "#;
