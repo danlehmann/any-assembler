@@ -16983,3 +16983,6 @@ bz.b $4, foo
 bz.v $4, bar
 bz.b $w1
 bz.b foo
+fcaf.w $w1, $w2, $w3
+fcaf.d $w1, $w2, $w3
+fcaf.w $w31, $w0, $w31

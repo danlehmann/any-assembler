@@ -153,3 +153,4 @@ crc32cd $32, $5, $6
 crc32cd $4, $zero, $6
 crc32cd $4, $5, $31
 crc32cd $1, $1, $1
+dvp $4

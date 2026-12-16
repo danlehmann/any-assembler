@@ -49,7 +49,10 @@
 //!   constant), delay slots filled with 16- or 32-bit `nop`s as LLVM does, halfword branch
 //!   and jump targets, labels that carry the ISA mode bit, and `jal` turned into `jalx`
 //!   when it crosses ISA modes.  LLVM has no 64-bit microMIPS, so it is an error there.
-//!   `ext`/`ins`, `lwp`/`swp`, the release 6 compact branches and PC-relative loads
+//!   `ext`/`ins`, `lwp`/`swp`, `lwm32`/`swm32`/`lwm16`/`swm16` (and their `lwm`/`swm`
+//!   spelling, which shortens like in LLVM) with register lists such as `$16, $17, $ra`
+//!   or `$16-$23, $30, $ra`, `movep`, `lwxs`, `prefx`, the release 6 compact branches and
+//!   PC-relative loads
 //!   (`lwpc`, `lapc`, `addiupc`, `lsa`, ...) and the DSP, MT, virtualization, EVA, CRC
 //!   and GINV extensions inside microMIPS code are covered; like in LLVM, `mips32` with
 //!   microMIPS also accepts the release 2 instructions.  MSA instructions in microMIPS
@@ -61,9 +64,10 @@
 //! accepted but `addiu` and the other MIPS16 instructions are errors even with
 //! `+mips16`), so there is nothing to compare against; `.set mips16` and the `mips16`
 //! extension are rejected.  Also: `.set eva`/`.set dspr3` and other directive names LLVM
-//! rejects; the soft-float `.set softfloat`; the microMIPS `lwm`/`swm`/`lwm32`/`swm32`/
-//! `lwm16`/`swm16` and `movep` (they take register lists); `lwp`/`swp` of a symbol;
-//! GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, `.cprestore`, ...),
+//! rejects; the soft-float `.set softfloat`; the microMIPS `lwp`/`swp` of a symbol; the
+//! Octeon (cnMIPS) extension instructions (`baddu`, `bbit0`, `cins`, `exts`, `pop`,
+//! `saa`, `seqi`, `v3mulu`, ...) and the `lwc3`/`ldc3`/`swc3`/`sdc3` coprocessor 3
+//! accesses of the earliest ISAs; GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, `.cprestore`, ...),
 //! because the output is linked bytes rather than an object; the N32 ABI.
 //!
 //! # Known differences from LLVM
@@ -128,6 +132,17 @@
 //! * Operands that LLVM accepts although they alias another instruction are
 //!   rejected: `beqzc`/`bnezc`/`bgezc`/`blezc`/`bgtzc`/`bltzc` and the `*alc`
 //!   forms (`beqzalc`, `bnezalc`, `blezalc`, `bgezalc`, `bgtzalc`, `bltzalc`) on `$zero`.
+//! * Operands that LLVM silently truncates are errors here instead: the offsets of
+//!   microMIPS `ll`/`sc`/`pref`/`cache` and `lwm32`/`swm32` beyond 12 bits (LLVM keeps
+//!   the low 12 bits of the offset, or of the part left after a `lui` expansion),
+//!   `bovc`/`bnvc` and `beqzc`/`bnezc` constant targets beyond the 16- and 21-bit fields,
+//!   `jic`/`jialc` offsets outside -0x8000..0xffff, misaligned `bovc` constants and
+//!   `ldpc` of a label that is not 8-byte aligned (LLVM floors the offset).
+//! * `li $5, foo-bar` with a forward label: LLVM encodes zero without relocation (the
+//!   difference is never evaluated, even when both labels are known); here a difference of
+//!   labels that are already defined is folded and a forward one is an error.
+//! * `li.s $4, -1` with a general register: LLVM reinterprets the 64 bits of the
+//!   integer as a double and narrows it; the same is done here for integers from -2^62.
 //! * `s.d` of a symbol on MIPS I (LLVM emits nothing), `.org`, and the unusual
 //!   `dmfc0`/`dmtc0` forms on MIPS I that LLVM accepts are not supported.
 //! * `sgeu`/`sgtu`/`sleu` with a negative constant are rejected on 32-bit CPUs

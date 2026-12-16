@@ -856,7 +856,10 @@ impl Asm<'_> {
             self.op(imm_name, vec![g(d), g(s), c(v)])?;
             return Ok(true);
         }
-        if self.opts.arch.is_r6() && matches!(m, "add" | "dadd") {
+        // LLVM's release 6 microMIPS expands `add` with an `ori` when the constant fits 16
+        // unsigned bits (a correct sequence); larger ones come out with base-ISA words.
+        let micro_ori = self.is_micro() && (0x8000..=0xffff).contains(&v);
+        if self.opts.arch.is_r6() && matches!(m, "add" | "dadd") && !micro_ori {
             return self.err("instruction requires a CPU feature not currently enabled");
         }
         if matches!(m, "dadd" | "daddu") {
@@ -1590,7 +1593,9 @@ impl Asm<'_> {
         let fpr = |r: u8| Operand::Fpr(r);
         if m == "li.s" {
             let single = value as f32;
-            if f64::from(single) != value && !value.is_nan() {
+            if (to_gpr && single.is_infinite() && value < 0.0)
+                || (!to_gpr && f64::from(single) != value && !value.is_nan())
+            {
                 return self.err(pool);
             }
             let bits = single.to_bits();
@@ -1600,11 +1605,14 @@ impl Asm<'_> {
             if bits == 0 {
                 return self.op("mtc1", vec![g(0), fpr(fd)]);
             }
-            if bits & 0xffff != 0 {
+            if bits >> 16 == 0 {
                 return self.err(pool);
             }
             let at = self.at()?;
             self.op("lui", vec![g(at), c((bits >> 16) as i128)])?;
+            if bits & 0xffff != 0 {
+                self.op("ori", vec![g(at), g(at), c((bits & 0xffff) as i128)])?;
+            }
             return self.op("mtc1", vec![g(at), fpr(fd)]);
         }
         let bits = value.to_bits();

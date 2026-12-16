@@ -124,3 +124,12 @@ lw $4, 32768($5)
 lw $4, 32768
 sw $4, 32768($4)
 swc1 $f2, 40000($5)
+jic $4, 0x8000
+jic $4, 0xffff
+jic $4, 0x10000
+jic $4, -0x8001
+jialc $4, 0x8000
+li.s $4, -1
+li.s $4, -2
+li.s $4, 0x7fffffff
+li $5, foo-bar

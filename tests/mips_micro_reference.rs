@@ -312,6 +312,17 @@ const R2_MM: Cfg = Cfg {
     mattr: "+micromips",
 };
 
+const R6_MM: Cfg = Cfg {
+    cpu: "mips32r6",
+    ext: "micromips",
+    mattr: "+micromips",
+};
+const R5_MM: Cfg = Cfg {
+    cpu: "mips32r5",
+    ext: "micromips",
+    mattr: "+micromips",
+};
+
 /// Footer with code labels: after `.set micromips` they carry the ISA mode bit.
 const CODE_FOOTER: &str = "\nfoo:\nnop\nbar:\nnop\n";
 
@@ -453,5 +464,206 @@ fn sixteen_bit_branches_to_labels() {
             }
         };
         assert_eq!(half(ours.text_bytes()), 0x8e02);
+    }
+}
+
+/// This assembler rejects `source` (with `needle` in the message) although LLVM assembles it
+/// by silently truncating an operand; the LLVM bytes are not what the source says.
+fn check_stricter(source: &str, v: Variant, c: Cfg, needle: &str) {
+    let source = format!("{source}{FOOTER}");
+    match assemble(&source, &config(v, c)) {
+        Ok(output) => panic!(
+            "{} {}: expected an error containing {needle:?}, got {:02x?}\n{source}",
+            v.name,
+            c.cpu,
+            output.text_bytes()
+        ),
+        Err(e) => assert!(
+            e.to_string().contains(needle),
+            "{} {}: error `{e}` does not contain {needle:?}\n{source}",
+            v.name,
+            c.cpu
+        ),
+    }
+    // LLVM accepts it.
+    llvm_bytes(&source, v, c);
+}
+
+#[test]
+fn llsc_pref_cache_offsets_are_12_bits() {
+    // The offset must not overwrite the function bits 15:12.
+    for v in [BE32, LE32] {
+        for c in [R2_MM, R5_MM, R6_MM] {
+            check(
+                "pref 3, -4($6)\ncache 3, -1($6)\npref 31, 2047($6)\ncache 0, -2048($6)",
+                v,
+                c,
+            );
+            check_stricter("pref 3, 2048($6)", v, c, "12-bit signed offset");
+            check_stricter("cache 3, 0x7fff($6)", v, c, "12-bit signed offset");
+        }
+        for c in [R2_MM, R5_MM] {
+            check(
+                "ll $4, -4($6)\nsc $4, -4($6)\nll $9, 2047($7)\nsc $9, -2048($7)\nll $4, 0($6)",
+                v,
+                c,
+            );
+            check_stricter("ll $4, 2048($6)", v, c, "12-bit signed offset");
+            check_stricter("sc $4, -0x8000($6)", v, c, "12-bit signed offset");
+        }
+        // Release 6 keeps the 9-bit forms.
+        check("ll $4, -4($6)\nsc $4, 255($6)\nll $4, -256($6)", v, R6_MM);
+    }
+}
+
+#[test]
+fn beqzc_numeric_targets_are_range_checked() {
+    for v in [BE32, LE32] {
+        check(
+            "beqzc $4, 0x3ffffc\nbnezc $4, -0x400000\nbeqzc $4, 8",
+            v,
+            R6_MM,
+        );
+        check_error("beqzc $4, 0x400000", v, R6_MM, "out of range");
+        check_error("bnezc $4, -0x400004", v, R6_MM, "out of range");
+    }
+}
+
+#[test]
+fn label_differences_do_not_carry_the_isa_bit() {
+    for v in [BE32, LE32] {
+        for source in [
+            ".set micromips\nmm:\nnop\n.set nomicromips\nbase:\nnop\n.word mm-base\n.word base-mm\n\
+             .word mm\n.word mm-base+1\n.word mm-.",
+            ".set micromips\nmm:\nnop\nbase:\nnop\n.word mm-base\n.word mm",
+        ] {
+            check(source, v, R2);
+        }
+    }
+}
+
+#[test]
+fn register_list_and_other_forms_missed_before() {
+    let forms = [
+        "lwm32 $16, $17, 8($sp)\nlwm32 $16, $17, $ra, 8($sp)\nlwm32 $16-$17, 8($sp)\n\
+         lwm32 $16-$23, $30, $ra, -4($sp)\nlwm32 $ra, 8($sp)\nlwm32 $16, 0x7ff($4)\nlwm32 $16, 8",
+        "swm32 $16, $17, 8($sp)\nswm32 $16-$23, $30, $ra, -0x800($sp)\nswm32 $ra, 0($4)\n\
+         lwm $16, $17, 8($sp)\nswm $16, $17, 8($4)",
+        "lwm16 $16, $17, $ra, 8($sp)\nlwm16 $16, $ra, 0($sp)\nswm16 $16-$19, $ra, 60($sp)\n\
+         swm16 $16, $17, $ra, 62($sp)\nlwm $16, $17, $ra, 8($sp)\nswm $16, $17, $18, $ra, 0($sp)\n\
+         lwm $16, $17, $ra, 64($sp)\nswm $16, $17, $ra, 8($4)",
+        "movep $4, $5, $2, $3\nmovep $5, $6, $17, $18\nmovep $4, $21, $16, $17\nmovep $4, $22, $0, $20\n\
+         movep $6, $7, $3, $2\nmovep $5, $7, $0, $0\nmovep $4, $6, $19, $18",
+        "lwxs $4, $5($6)\nlwxs $0, $3($4)\nlwxs $4, $0($4)",
+    ];
+    for v in [BE32, LE32] {
+        for c in [R2_MM, R5_MM, R6_MM] {
+            for source in forms {
+                check(source, v, c);
+            }
+        }
+    }
+    let pre_r6 = [
+        "prefx 3, $5($6)\nprefx 31, $31($0)",
+        "movz.d $f2, $f4, $5\nmovn.d $f2, $f4, $5\nmovz.s $f2, $f4, $5\nmovn.s $f2, $f4, $5",
+        "addiupc $4, 8\naddiupc $17, -0x1000000\naddiupc $2, 0xfffffc\naddiupc $16, 0",
+        "ceil.w.d $f2, $f4\nfloor.w.d $f2, $f4\nround.w.d $f2, $f4\ntrunc.w.d $f2, $f4\n\
+         ceil.w.s $f2, $f4\nfloor.w.s $f2, $f4\nround.w.s $f2, $f4\ntrunc.w.s $f2, $f4",
+        "bgezals $13, 0xae\nbltzals $9, 0x2780\nmovf.d $f24, $f0, $fcc5\nmovt.d $f24, $f0, $fcc5",
+        "cfc2 $fp, $0\nctc2 $fp, $0\nwait 0x3ff\nwait",
+    ];
+    for v in [BE32, LE32] {
+        for c in [R2_MM, R5_MM] {
+            for source in pre_r6 {
+                check(source, v, c);
+            }
+        }
+    }
+    let r6 = [
+        "jrc16 $5\njrc16 $31\njrcaddiusp 16\njrcaddiusp 124\nmove16 $4, $5\nmove16 $31, $0",
+        "lwc2 $4, 8($5)\nswc2 $4, -0x400($5)\nldc2 $31, 0x3ff($5)\nsdc2 $4, 0($31)\nlwc2 $4, 8",
+        "bc16 0x74\nbeqzc16 $7, 0x36\nbnezc16 $7, 0x36\nbc1eqzc $f9, 0x5b66\nbc1nezc $f9, 0x5b66\n\
+         bc2eqzc $22, 0x4ff0\nbc2nezc $22, 0x4ff0",
+        "rdpgpr $16, $8\nwrpgpr $16, $8\nceil.w.d $f2, $f4\nround.w.d $f2, $f4",
+    ];
+    for v in [BE32, LE32] {
+        for source in r6 {
+            check(source, v, R6_MM);
+        }
+    }
+    // The 16-bit forms have a mandatory `$ra`, `$sp` base and a bounded offset.
+    check_error("lwm16 $16, $17, 8($sp)", BE32, R2_MM, "invalid");
+    check_error("lwm16 $16, $17, $ra, 64($sp)", BE32, R2_MM, "invalid");
+    check_error("lwm16 $16, $17, $ra, 8($4)", BE32, R2_MM, "invalid");
+    check_error("lwm32 $17, $18, 8($sp)", BE32, R2_MM, "invalid");
+}
+
+#[test]
+fn bovc_bnvc_numeric_targets() {
+    for v in [BE32, LE32] {
+        // LLVM counts the constant in halfwords, as the architecture does.
+        check(
+            "bovc $4, $5, 8\nbnvc $4, $5, -0x10000\nbovc $4, $5, 0xfffe\nbnvc $4, $5, 0",
+            v,
+            R6_MM,
+        );
+        // Beyond the 16-bit field LLVM wraps around silently.
+        check_stricter("bovc $4, $5, 0x10000", v, R6_MM, "out of range");
+        check_stricter("bnvc $4, $5, -0x10002", v, R6_MM, "out of range");
+        check_stricter("bovc $4, $5, 3", v, R6_MM, "not aligned");
+    }
+}
+
+#[test]
+fn li_of_label_differences() {
+    // LLVM leaves the value of `xa-xb` for the linker and encodes zero; here a difference
+    // of labels that are already defined is folded and a forward one is an error.
+    let out = assemble(
+        &format!(".set micromips\nxa: nop\nxb: nop\nli $5, xb-xa\nli $6, xa-xb{FOOTER}"),
+        &config(BE32, R2),
+    )
+    .unwrap();
+    assert_eq!(
+        &out.text_bytes()[8..16],
+        &[0x30, 0xa0, 0x00, 0x04, 0x30, 0xc0, 0xff, 0xfc]
+    );
+    let e = assemble(
+        &format!(".set micromips\nxa: nop\nli $5, xa-xb\nxb: nop{FOOTER}"),
+        &config(BE32, R2),
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("needs a constant"), "{e}");
+}
+
+#[test]
+fn li_s_with_a_general_register_and_a_negative_integer() {
+    for v in [BE32, LE32] {
+        for c in [R2, R2_MM] {
+            check(
+                "li.s $4, -1\nli.s $5, -2\nli.s $6, -70000\nli.s $7, -0x80000000\nli.s $4, -0x1000000000000",
+                v,
+                c,
+            );
+        }
+    }
+}
+
+#[test]
+fn jic_and_jialc_accept_unsigned_offsets() {
+    let r6 = Cfg {
+        cpu: "mips32r6",
+        ext: "",
+        mattr: "",
+    };
+    for v in [BE32, LE32] {
+        for c in [r6, R6_MM] {
+            check(
+                "jic $4, 0x8000\njialc $4, 0xffff\njic $4, -0x8000\njialc $4, 0",
+                v,
+                c,
+            );
+            check_stricter("jic $4, 0x10000", v, c, "immediate");
+            check_stricter("jialc $4, -0x8001", v, c, "immediate");
+        }
     }
 }

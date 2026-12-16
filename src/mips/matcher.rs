@@ -394,7 +394,9 @@ impl Asm<'_> {
                             }) =>
                         {
                             let bits = nums.get(3).map_or(16, |&b| if b == 1 { 16 } else { b });
-                            Err(range(format!("expected memory with {bits}-bit signed offset")))
+                            Err(range(format!(
+                                "expected memory with {bits}-bit signed offset"
+                            )))
                         }
                         Ok(Imm::Const(v)) => {
                             *word |= (v as u32) & ((1 << width) - 1);

@@ -9474,3 +9474,6 @@ bz.b $w1, -131072
 bz.b $w1, 131076
 bz.b $4, foo
 bz.v $4, bar
+fcaf.w $w1, $w2, $w3
+fcaf.d $w1, $w2, $w3
+fcaf.w $w31, $w0, $w31

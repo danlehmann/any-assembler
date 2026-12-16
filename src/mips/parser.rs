@@ -1064,7 +1064,10 @@ impl Parser {
         // The registers before the memory operand of `lwm32` & co form one list.
         if is_register_list_insn(&mnemonic) && operands.len() >= 2 {
             let split = operands.len() - 1;
-            if operands[..split].iter().all(|o| matches!(o, Operand::Gpr(_))) {
+            if operands[..split]
+                .iter()
+                .all(|o| matches!(o, Operand::Gpr(_)))
+            {
                 let regs = operands[..split]
                     .iter()
                     .map(|o| match o {

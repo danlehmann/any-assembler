@@ -1229,3 +1229,7 @@ crc32cd $4, $5
 crc32cd $4, $5, $6, 1
 dmfgc0 $4, $5
 dmtgc0 $4, $5, 1
+dvp $4
+evp $4
+dvp
+evp

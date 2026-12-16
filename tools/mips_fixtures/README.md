@@ -37,8 +37,16 @@ can be compared individually.
   assembler rejects too.
 - `allow_<cpu>.txt`: `kind<TAB>reason<TAB>line` for deliberate differences (`reject`: we
   reject what LLVM accepts, `differ`: both assemble but differently, `accept`: we accept
-  what LLVM rejects). Reasons come from `reasons.py`; a difference with no reason makes
+  what LLVM rejects). Reasons come from `reasons.py`, which is a set of rules over the
+  bytes, not over mnemonics: `fixture2.py` assembles every allow-listed line with LLVM and
+  with this assembler, disassembles both results with `llvm-objdump` (`mdis.py`), and a rule
+  matches only when the bytes show the reason (LLVM's output decodes as an unrelated
+  instruction, a loaded constant differs from the source, a disassembled offset is the
+  truncated one, ...). A rule that claims an LLVM bug never matches when LLVM's output
+  decodes to exactly the instruction written. A difference with no reason makes
   `fixture2.py` exit 1 (UNCLASSIFIED) and print the line, so nothing is dropped silently.
+  Setting `FX_DUMP=file` appends every classified line (with both byte strings and
+  disassemblies) as JSON, which is how new rules are developed offline.
 
 ## Extensions and microMIPS
 

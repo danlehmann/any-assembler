@@ -150,3 +150,4 @@ crc32cd $4, $zero, $6
 crc32cd $4, $5, $2
 crc32cd $4, $5, $ac1
 crc32cd $4, $5, $6, 1
+evp

@@ -16,3 +16,7 @@ ginvt $zero, 1
 ginvt $ra, 1
 ginvt $4, 0
 ginvt $4, 3
+dvp $4
+evp $4
+dvp
+evp

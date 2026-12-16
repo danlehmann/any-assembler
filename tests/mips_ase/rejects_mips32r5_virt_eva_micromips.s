@@ -181,3 +181,4 @@ crc32cd $4, $5, $at
 crc32cd $4, $5, $ac1
 crc32cd $4, $4, $4
 dmtgc0 $4, $5, 1
+evp

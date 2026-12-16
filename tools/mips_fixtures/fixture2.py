@@ -50,6 +50,15 @@ for f in sys.argv[4:]:
         l=l.strip()
         if l and l not in seen and not l.startswith('.') and not l.startswith('#'):
             seen.add(l); lines.append(l)
+def split_segments(h,mark_hex):
+    # The marker can sit at any halfword boundary in microMIPS code.
+    segs=[[]]; start=0; i=0
+    while i+8<=len(h):
+        if h[i:i+8]==mark_hex:
+            segs[-1]=h[start:i]; segs.append([]); i+=8; start=i
+        else: i+=2
+    segs[-1]=h[start:]
+    return segs
 def classify(lines):
     cur=lines; rejected=[]
     while True:
@@ -76,15 +85,7 @@ def classify(lines):
     MARK=0xdeadbeef
     le=variant.startswith('le')
     mark_hex=(MARK.to_bytes(4,'little' if le else 'big')).hex()
-    def segments(h,n):
-        # The marker can sit at any halfword boundary in microMIPS code.
-        segs=[[]]; start=0; i=0
-        while i+8<=len(h):
-            if h[i:i+8]==mark_hex:
-                segs[-1]=h[start:i]; segs.append([]); i+=8; start=i
-            else: i+=2
-        segs[-1]=h[start:]
-        return segs
+    segments=lambda h,n: split_segments(h,mark_hex)
     while keep:
         inter=[]
         for l in keep: inter+= [l,'.word 0xdeadbeef']
@@ -114,11 +115,42 @@ for i in range(0,len(lines),CH):
     r=classify(lines[i:i+CH])
     for acc,x in zip((keep,rejected,we_accept,we_reject,diff,rejected_ok),r): acc+=x
 sys.path.insert(0,HERE)
-from reasons import reason
+from reasons import reason, Facts
+import mdis
+def micro_state():
+    micro='micromips' in ext.split(',')
+    for h in HEADER:
+        if h.strip()=='.set micromips': micro=True
+        elif h.strip()=='.set nomicromips': micro=False
+    return micro
+MICRO=micro_state()
+DEXT=','.join([e for e in ext.split(',') if e]+(['micromips'] if MICRO and 'micromips' not in ext.split(',') else []))
+def facts_for(lines,want_llc,want_ours):
+    """llc/our bytes and their disassembly for each line, from chunks with marker words."""
+    mark_hex=(0xdeadbeef.to_bytes(4,'little' if variant.startswith('le') else 'big')).hex()
+    res={}
+    for i in range(0,len(lines),CH):
+        chunk=lines[i:i+CH]
+        inter=[]
+        for l in chunk: inter+=[l,'.word 0xdeadbeef']
+        rs=split_segments(refhex(inter),mark_hex) if want_llc else None
+        ms=split_segments(mine(inter),mark_hex) if want_ours else None
+        for k,l in enumerate(chunk):
+            res[l]=[rs[k] if rs else None, ms[k] if ms else None]
+    dis={}
+    for hx in {h for v in res.values() for h in v if h}:
+        pass
+    items=sorted({h for v in res.values() for h in v if h})
+    for i in range(0,len(items),CH):
+        part=items[i:i+CH]
+        for h,d in zip(part,mdis.disassemble(variant,cpu,DEXT,MICRO,part)): dis[h]=d
+    return {l:Facts(l,v[0],v[1],dis.get(v[0]) if v[0] else None,dis.get(v[1]) if v[1] else None,
+                    cpu,ext,MICRO,variant,bool(HEADER)) for l,v in res.items()}
 allow=[]; unclassified=[]
-for kind,ls in (('reject',we_reject),('differ',diff),('accept',we_accept)):
+for kind,ls,wl,wo in (('reject',we_reject,True,False),('differ',diff,True,True),('accept',we_accept,False,True)):
+    F=facts_for(ls,wl,wo) if ls else {}
     for l in ls:
-        r=reason(kind,l,cpu,ext,bool(HEADER),variant)
+        r=reason(kind,F[l])
         if r is None: unclassified.append((kind,l))
         else: allow.append((kind,r,l))
 os.makedirs(outdir,exist_ok=True)

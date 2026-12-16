@@ -492,6 +492,10 @@ lapc s,l ec000000 r6
 lwpc s,l ec080000 r6
 lwupc s,l ec100000 r6+3
 ldpc s,L ec180000 r6+3
+dvp t 41600024 r6
+dvp - 41600024 r6
+evp t 41600004 r6
+evp - 41600004 r6
 auipc s,i ec1e0000 r6
 aluipc s,i ec1f0000 r6
 bc A c8000000 r6

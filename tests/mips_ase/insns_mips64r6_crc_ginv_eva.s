@@ -266,3 +266,7 @@ crc32cd $0, $0, $0
 crc32cd $1, $1, $1
 crc32cd $31, $31, $31
 crc32cd $4, $4, $4
+dvp $4
+evp $4
+dvp
+evp

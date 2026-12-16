@@ -40,3 +40,7 @@ crc32cw $0, $0, $0
 crc32cw $1, $1, $1
 crc32cw $31, $31, $31
 crc32cw $4, $4, $4
+dvp $4
+evp $4
+dvp
+evp

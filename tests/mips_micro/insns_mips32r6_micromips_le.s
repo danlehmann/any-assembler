@@ -98,6 +98,7 @@ ld $6, -0x8000($7)
 ld $9, 8
 ldc1 $f12, -0x8000($7)
 ldc1 $f18, 4($29)
+ldc2 $9, 0($5)
 lh $6, 0($5)
 lh $9, 8
 lhu $6, 0($5)
@@ -113,6 +114,7 @@ lw $6, 4($29)
 lw $9, 8
 lwc1 $f12, 8
 lwc1 $f18, 4($29)
+lwc2 $9, 8
 lwpc $5, foo
 lwpc $8, foo
 mfc0 $6, $5
@@ -175,6 +177,8 @@ sdbbp 0xfffff
 sdbbp 77
 sdc1 $f12, 0x7ffc($6)
 sdc1 $f18, 4($29)
+sdc2 $6, 0($5)
+sdc2 $9, 4($29)
 seb $4, $7
 seb $7, $10
 seh $4, $7
@@ -216,6 +220,7 @@ sw $6, 0x7ffc($6)
 sw $9, -0x8000($7)
 swc1 $f12, 4($29)
 swc1 $f18, 0x7ffc($6)
+swc2 $6, -8($4)
 sync
 sync 0
 synci -8($4)
@@ -407,6 +412,7 @@ mthc1 $4,$f1
 ldc1 $f1,0($5)
 round.l.s $f1,$f1
 round.l.s $f0,$f1
+ceil.w.d $f1,$f2
 sqrt.d $f1,$f2
 lsa $4, $5, $6, 2
 selnez $4, $5, $6
@@ -463,6 +469,10 @@ ll $4, 8($5)
 sc $4, 8($5)
 cache 1, 8($5)
 pref 1, 8($5)
+lwc2 $4, 8($5)
+swc2 $4, 8($5)
+ldc2 $4, 8($5)
+sdc2 $4, 8($5)
 jrc $4
 jalrc $4
 nal
@@ -520,11 +530,23 @@ abs.d $f1, $f2
 cvt.d.s $f3, $f1
 mov.d $f1, $f3
 cvt.d.w $f3, $f1
+jic $4, 0x8000
+jic $4, 0xffff
+jialc $4, 0x8000
+li.s $4, -1
+li.s $4, -2
 li.s $f2, 0
 li.s $f4, 0
 li.s $4, 0
+li.s $4, -256
 li.s $5, 0
+li.s $5, -1
+li.s $5, -2
+li.s $5, -256
 li.s $31, 0
+li.s $31, -1
+li.s $31, -2
+li.s $31, -256
 li.d $4, 0
 li.d $5, 0
 subu $4, $5, -0xffffffff
@@ -3093,6 +3115,64 @@ ins $4,$5,31,1
 ins $4,$5,0,1
 ins $0,$5,3,5
 ins $4,$0,3,5
+lwm32 $16, 8($sp)
+lwm32 $16, $17, 8($sp)
+lwm32 $16-$23, $30, $ra, 8($sp)
+lwm32 $ra, 4($sp)
+lwm32 $16, $ra, 2047($4)
+swm32 $16, $17, $ra, -8($sp)
+swm32 $16-$18, 12($5)
+lwm $16, $17, 8($sp)
+lwm $16, $ra, 8($sp)
+swm $16, $17, $18, $ra, 16($sp)
+swm $16-$23, $30, $ra, 8($sp)
+lwm16 $16, $17, $ra, 8($sp)
+lwm16 $16, $ra, 0($sp)
+lwm16 $16-$19, $ra, 60($sp)
+swm16 $16, $17, $ra, 8($sp)
+swm16 $16-$19, $ra, 4($sp)
+swm16 $16, $ra, 2($sp)
+movep $4, $5, $2, $3
+movep $4, $5, $16, $17
+movep $5, $6, $0, $17
+movep $6, $7, $18, $19
+movep $4, $21, $20, $19
+movep $4, $22, $2, $3
+movep $4, $6, $2, $3
+lwxs $4, $5($6)
+lwxs $4, $5($4)
+addiupc $4, 8
+addiupc $4, -0x100
+ceil.w.d $f2, $f4
+floor.w.d $f2, $f4
+round.w.d $f2, $f4
+trunc.w.d $f2, $f4
+ceil.w.s $f2, $f4
+floor.w.s $f2, $f4
+round.w.s $f2, $f4
+trunc.w.s $f2, $f4
+jrcaddiusp 16
+jrcaddiusp 124
+move16 $4, $5
+move16 $16, $31
+sdc2 $4, -8($5)
+lwc2 $4, 0x3ff($5)
+pref 1, 0x7ff($5)
+pref 1, -0x800($5)
+cache 1, 0x7ff($5)
+bovc $4, $5, 8
+beqzc $4, 0x3ffffc
+bnezc $4, -0x400000
+jic $4, -0x8000
+bc1eqzc $f2, foo
+bc1nezc $f2, foo
+bc2eqzc $2, foo
+bc2nezc $2, foo
+cfc2 $4, $5
+ctc2 $4, $5
+wait 3
+rdpgpr $4, $5
+wrpgpr $4, $5
 addu $4, $5, 0
 addu $4, $4, 0
 addu $0, $5, 0
@@ -3608,6 +3688,14 @@ addu $1, $5, 32768
 addu $4, $1, 32768
 addu $0, $0, 32768
 addu $4, 32768
+add $4, $5, 32768
+add $4, $4, 32768
+add $0, $5, 32768
+add $4, $0, 32768
+add $1, $5, 32768
+add $4, $1, 32768
+add $0, $0, 32768
+add $4, 32768
 subu $4, $5, 32768
 subu $4, $4, 32768
 subu $0, $5, 32768
@@ -3668,6 +3756,14 @@ addu $1, $5, 65535
 addu $4, $1, 65535
 addu $0, $0, 65535
 addu $4, 65535
+add $4, $5, 65535
+add $4, $4, 65535
+add $0, $5, 65535
+add $4, $0, 65535
+add $1, $5, 65535
+add $4, $1, 65535
+add $0, $0, 65535
+add $4, 65535
 and $4, $5, 65535
 and $4, $4, 65535
 and $0, $5, 65535
