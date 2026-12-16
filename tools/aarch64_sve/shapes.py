@@ -187,7 +187,7 @@ def parse(text):
     return mnem, s, values
 
 
-def render(shape, values, hash_="#"):
+def render(shape, values, hash_="#", fp_int=None):
     """The inverse of parse(): assembler text for `shape` with operand `values` (list of (kind,
     value); the kinds only matter for registers that print as names at 31).  `hash_` is the prefix
     of immediates ("#" or ""), or a list with one prefix per operand."""
@@ -234,6 +234,8 @@ def render(shape, values, hash_="#"):
         if kind in ("imm", "pat", "prfop"):
             return "%s%d" % (pre(), v)
         if kind == "fp":
+            if fp_int is not None and idx[0] - 1 == fp_int:
+                return "%s%d" % (pre(), v)
             return "%s%.8f" % (pre(), v)
         raise ValueError(tag)
 

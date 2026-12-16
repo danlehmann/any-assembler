@@ -59,6 +59,8 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "dcps1" => exception(a, 0xd4a00001, false),
         "dcps2" => exception(a, 0xd4a00002, false),
         "dcps3" => exception(a, 0xd4a00003, false),
+        "smstart" => smstart(a, 1),
+        "smstop" => smstart(a, 0),
         "mrs" => mrs(a),
         "msr" => msr(a),
         "sys" => sys(a),
@@ -205,6 +207,31 @@ fn mrs(a: &Args) -> R {
     Ok(0xd5300000 | (enc << 5) | t)
 }
 
+/// CRm (without the value bit) of the SME PSTATE fields.
+fn svcr_crm(name: &str) -> Option<u32> {
+    match name {
+        "svcrsm" => Some(2),
+        "svcrza" => Some(4),
+        "svcrsmza" => Some(6),
+        _ => None,
+    }
+}
+
+/// `smstart`/`smstop [sm|za]`: `msr svcr{sm,za,smza}, #value`.
+fn smstart(a: &Args, value: u32) -> R {
+    a.between(0, 1)?;
+    let crm = if a.len() == 0 {
+        6
+    } else {
+        match a.name(0)?.to_ascii_lowercase().as_str() {
+            "sm" => 2,
+            "za" => 4,
+            _ => return Err("expected 'sm' or 'za'".into()),
+        }
+    };
+    Ok(0xd503403f | (3 << 16) | ((crm | value) << 8) | (3 << 5))
+}
+
 fn msr(a: &Args) -> R {
     a.exact(2)?;
     let name = a
@@ -212,6 +239,11 @@ fn msr(a: &Args) -> R {
         .map_err(|_| "expected writable system register or pstate".to_string())?;
     if a.is_expr(1) {
         // msr pstatefield, #imm
+        if let Some(crm) = svcr_crm(&name) {
+            a.need_feat(Features::SME)?;
+            let imm = a.imm_in(1, 0, 1)? as u32;
+            return Ok(0xd503403f | (3 << 16) | ((crm | imm) << 8) | (3 << 5));
+        }
         let (op1, op2, max, feat) = sysregs::pstate(&name)
             .ok_or_else(|| "expected writable system register or pstate".to_string())?;
         sysregs::feature_ok(a.cx.feats, feat)?;

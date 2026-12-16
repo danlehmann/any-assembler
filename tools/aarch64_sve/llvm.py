@@ -61,7 +61,24 @@ def assemble_bytes(lines, mattr):
         shutil.rmtree(d, ignore_errors=True)
 
 
+CRASHES = []
+
+
 def assemble(lines, mattr=ALL):
+    """Like assemble1, but a line that crashes llc (an LLVM bug) is reported as rejected."""
+    try:
+        return assemble1(lines, mattr)
+    except RuntimeError as e:
+        if "Stack dump" not in str(e) and "PLEASE" not in str(e):
+            raise
+        if len(lines) == 1:
+            CRASHES.append(lines[0])
+            return [None]
+        mid = len(lines) // 2
+        return assemble(lines[:mid], mattr) + assemble(lines[mid:], mattr)
+
+
+def assemble1(lines, mattr=ALL):
     """Per line: the 32-bit word it assembles to, or None if LLVM rejects it.
     Lines must each produce exactly one word (or be rejected).  A `nop` follows every line so the
     movprfx checks of one line cannot involve the next."""
@@ -118,5 +135,27 @@ def disassemble(words, mattr=ALL, aliases=True):
                 text = m.group(2).strip()
                 result[int(m.group(1), 16) // 4] = None if text.startswith("<unknown>") else text
         return result
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def pair_errors(pairs, mattr=ALL):
+    """For each (first, second) pair of lines: the error LLVM reports on the second line (so a
+    movprfx in `first` is checked against `second`), or None.  A `nop` follows each pair."""
+    d = tempfile.mkdtemp()
+    try:
+        full = [x for a, b in pairs for x in (a, b, "nop")]
+        open(d + "/t.ll", "w").write(_module(full))
+        r = _run(["llc", "-filetype=obj", "-mtriple=" + TRIPLE, "-mattr=" + mattr, "-o", d + "/t.o", d + "/t.ll"])
+        msgs = {}
+        for m in re.finditer(r"<inline asm>:(\d+):\d+: error: (.*)", r.stderr):
+            ln = int(m.group(1)) - 1
+            if ln % 3 == 1:
+                msgs.setdefault(ln // 3, m.group(2))
+            else:
+                msgs.setdefault(ln // 3, "FIRST: " + m.group(2))
+        if r.returncode and not msgs:
+            raise RuntimeError(r.stderr[:800])
+        return [msgs.get(i) for i in range(len(pairs))]
     finally:
         shutil.rmtree(d, ignore_errors=True)

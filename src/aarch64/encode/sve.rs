@@ -39,12 +39,18 @@ enum Style {
 #[derive(Debug, Clone)]
 struct Field {
     style: Style,
+    /// An integer literal may stand for a floating point operand.
+    int_ok: bool,
+    /// A negative immediate is accepted as its element-sized two's complement.
+    neg_ok: bool,
     kind: Kind,
 }
 
 #[derive(Debug, Clone)]
 enum Kind {
     Const(i128),
+    /// A fixed floating point operand (`#0.0`).
+    ConstF(f64),
     /// `value = bias + sum(weight)` over the bits that are set.
     Lin {
         kind: String,
@@ -87,6 +93,38 @@ struct Form {
     fields: Vec<Field>,
 }
 
+/// What follows a `movprfx` (probed from LLVM): the element sizes a predicated prefix may have
+/// (bit n: size 8<<n; 0 means only the unpredicated prefix) and the fields that must differ from
+/// the destination.
+#[derive(Debug, Clone)]
+struct Mp {
+    esz: u8,
+    noalias: Vec<usize>,
+}
+
+fn parse_mp(s: &str) -> Option<Mp> {
+    let (e, n) = s.split_once(':')?;
+    Some(Mp {
+        esz: u8::from_str_radix(e, 16).ok()?,
+        noalias: n
+            .split(',')
+            .filter(|x| !x.is_empty())
+            .map(|x| x.parse().ok())
+            .collect::<Option<Vec<_>>>()?,
+    })
+}
+
+/// A prefixable form as matched against an encoded word.
+struct MpForm {
+    mask: u32,
+    opcode: u32,
+    esz: u8,
+    /// Governing predicate field.
+    pg: Option<Vec<(u8, i64)>>,
+    /// Fields (bias, bits) that must differ from the destination.
+    noalias: Vec<(i128, Vec<(u8, i64)>)>,
+}
+
 #[derive(Debug, Clone)]
 enum Src {
     Arg(usize),
@@ -105,6 +143,7 @@ struct Table {
     aliases: HashMap<(String, String), Vec<Alias>>,
     mnemonics: HashSet<String>,
     keywords: HashSet<String>,
+    mp_forms: Vec<MpForm>,
 }
 
 /// Parse LLVM's "instruction requires" text: items are ANDed, `a or b` groups bind tighter than
@@ -171,6 +210,14 @@ fn parse_req(text: &str) -> Req {
 }
 
 fn parse_field(s: &str) -> Option<Field> {
+    let (s, neg_ok) = match s.strip_suffix("+n") {
+        Some(b) => (b, true),
+        None => (s, false),
+    };
+    let (s, int_ok) = match s.strip_suffix("+i") {
+        Some(b) => (b, true),
+        None => (s, false),
+    };
     let (body, style) = match s.rsplit_once('^') {
         Some((b, "h")) => (b, Style::Hash),
         Some((b, "b")) => (b, Style::Bare),
@@ -178,6 +225,8 @@ fn parse_field(s: &str) -> Option<Field> {
     };
     Some(Field {
         style,
+        int_ok,
+        neg_ok,
         kind: parse_kind(body)?,
     })
 }
@@ -185,7 +234,13 @@ fn parse_field(s: &str) -> Option<Field> {
 fn parse_kind(s: &str) -> Option<Kind> {
     let mut it = s.split(':');
     match it.next()? {
-        "c" => Some(Kind::Const(it.next()?.parse().ok()?)),
+        "c" => {
+            let v = it.next()?;
+            match v.parse::<i128>() {
+                Ok(i) => Some(Kind::Const(i)),
+                Err(_) => Some(Kind::ConstF(v.parse().ok()?)),
+            }
+        }
         "l" => {
             let kind = it.next()?.to_string();
             let bias = it.next()?.parse().ok()?;
@@ -234,13 +289,15 @@ fn table() -> &'static Table {
         let mut t = Table {
             forms: HashMap::new(),
             aliases: HashMap::new(),
-            mnemonics: HashSet::new(),
+            // `eon` has only an immediate form that is an alias of `eor`.
+            mnemonics: HashSet::from(["eon".to_string()]),
             keywords: HashSet::new(),
+            mp_forms: Vec::new(),
         };
         for line in TABLE.lines() {
             let c: Vec<&str> = line.split('\t').collect();
             match c.first() {
-                Some(&"F") if c.len() == 6 => {
+                Some(&"F") if c.len() == 6 || c.len() == 7 => {
                     let fields: Option<Vec<Field>> = if c[5].is_empty() {
                         Some(Vec::new())
                     } else {
@@ -252,6 +309,10 @@ fn table() -> &'static Table {
                     t.mnemonics.insert(c[1].to_string());
                     for w in shape_words(c[2]) {
                         t.keywords.insert(w);
+                    }
+                    let mp = c.get(6).and_then(|x| parse_mp(x));
+                    if let Some(m) = &mp {
+                        t.mp_forms.push(mp_form(opcode, &fields, m));
                     }
                     t.forms
                         .entry((c[1].to_string(), c[2].to_string()))
@@ -293,6 +354,97 @@ fn table() -> &'static Table {
         }
         t
     })
+}
+
+fn mp_form(opcode: u32, fields: &[Field], m: &Mp) -> MpForm {
+    let mut var = 0u32;
+    for f in fields {
+        match &f.kind {
+            Kind::Lin { bits, .. } => bits.iter().for_each(|(p, _)| var |= 1 << p),
+            Kind::Enum { ints, floats } => {
+                ints.iter().for_each(|(_, b)| var |= b);
+                floats.iter().for_each(|(_, b)| var |= b);
+            }
+            Kind::Bimm => var |= 0x3ffe0,
+            _ => {}
+        }
+    }
+    let lin = |f: &Field| match &f.kind {
+        Kind::Lin {
+            bits, bias, kind, ..
+        } => Some((kind.clone(), *bias, bits.clone())),
+        _ => None,
+    };
+    MpForm {
+        mask: !var,
+        opcode,
+        esz: m.esz,
+        pg: fields
+            .iter()
+            .filter_map(lin)
+            .find(|(k, _, _)| k == "p")
+            .map(|(_, _, b)| b),
+        noalias: m
+            .noalias
+            .iter()
+            .filter_map(|&j| fields.get(j).and_then(lin))
+            .map(|(_, bias, b)| (bias, b))
+            .collect(),
+    }
+}
+
+fn field_of(word: u32, bias: i128, bits: &[(u8, i64)]) -> i128 {
+    bias + bits
+        .iter()
+        .filter(|(p, _)| word >> p & 1 != 0)
+        .map(|(_, w)| *w as i128)
+        .sum::<i128>()
+}
+
+/// Whether `word` is a `movprfx`: the destination, and the (size bit, governing predicate) of a
+/// predicated one.
+pub fn movprfx_word(word: u32) -> Option<(u32, Option<(u32, u32)>)> {
+    if word & 0xffff_fc00 == 0x0420_bc00 {
+        Some((word & 31, None))
+    } else if word & 0xff3e_e000 == 0x0410_2000 {
+        Some((word & 31, Some((1 << (word >> 22 & 3), word >> 10 & 7))))
+    } else {
+        None
+    }
+}
+
+/// LLVM's checks of the instruction `word` following the `movprfx` `prefix`.
+pub fn movprfx_check(prefix: u32, word: u32) -> Result<(), String> {
+    let Some((dst, pred)) = movprfx_word(prefix) else {
+        return Ok(());
+    };
+    let unpredictable = |m: &str| Err(format!("instruction is unpredictable when following a {m}"));
+    let Some(f) = table().mp_forms.iter().find(|f| word & f.mask == f.opcode) else {
+        return unpredictable("movprfx, suggest replacing movprfx with mov");
+    };
+    if word & 31 != dst {
+        return unpredictable("movprfx writing to a different destination");
+    }
+    if f.noalias
+        .iter()
+        .any(|(b, bits)| field_of(word, *b, bits) == dst as i128)
+    {
+        return unpredictable("movprfx and destination also used as non-destructive source");
+    }
+    if let Some((size, pg)) = pred {
+        if f.esz == 0 {
+            return unpredictable("predicated movprfx, suggest using unpredicated movprfx");
+        }
+        if let Some(bits) = &f.pg
+            && field_of(word, 0, bits) != pg as i128
+        {
+            return unpredictable("predicated movprfx using a different general predicate");
+        }
+        if f.esz as u32 & size == 0 {
+            return unpredictable("predicated movprfx with a different element size");
+        }
+    }
+    Ok(())
 }
 
 /// The literal words of a shape (`lsl`, `mul`, `vl`, `z`, `m`, `za`, `d`, ...).
@@ -342,6 +494,8 @@ struct V {
     tag: Tag,
     /// Written with a `#` prefix.
     hashed: bool,
+    /// An integer literal standing for a floating point operand.
+    from_int: bool,
 }
 
 impl V {
@@ -351,6 +505,7 @@ impl V {
             f: 0.0,
             tag: Tag::Plain,
             hashed: false,
+            from_int: false,
         }
     }
 }
@@ -488,6 +643,7 @@ fn build(
                         f,
                         tag: Tag::Plain,
                         hashed: true,
+                        from_int: false,
                     });
                     i = fi + 1;
                     continue;
@@ -508,6 +664,7 @@ fn build(
                     pieces.push(format!("<range+{}>", hi - lo));
                     vals.push(V {
                         hashed: true,
+                        from_int: false,
                         ..V::int(lo)
                     });
                     i = hi_end;
@@ -516,6 +673,7 @@ fn build(
                     pieces.push("<imm>".into());
                     vals.push(V {
                         hashed: true,
+                        from_int: false,
                         ..V::int(lo)
                     });
                 }
@@ -532,6 +690,7 @@ fn build(
                     f: if *sign == '-' { -*f } else { *f },
                     tag: Tag::Plain,
                     hashed: false,
+                    from_int: false,
                 });
                 i += 2;
             }
@@ -561,6 +720,7 @@ fn build(
                     f: *f,
                     tag: Tag::Plain,
                     hashed: false,
+                    from_int: false,
                 });
                 i += 1;
             }
@@ -600,6 +760,7 @@ fn build(
                                 Tag::Zr
                             },
                             hashed: false,
+                            from_int: false,
                         });
                         continue;
                     }
@@ -621,7 +782,12 @@ fn build(
                 }
                 if let Some((kind, n)) = parse_reg(&head) {
                     pieces.push(format!("<{kind}>{suf}"));
-                    vals.push(V::int(n));
+                    // LLVM reads `x31`/`w31` as the zero register, never as `sp`.
+                    let zr = matches!(kind.as_str(), "x" | "w") && n == 31;
+                    vals.push(V {
+                        tag: if zr { Tag::Zr } else { Tag::Plain },
+                        ..V::int(n)
+                    });
                 } else if head == "za" {
                     pieces.push(format!("za{suf}"));
                 } else if t.keywords.contains(&lower) {
@@ -745,6 +911,9 @@ fn build_list(inner: &[Token]) -> Result<(String, Option<V>), String> {
         nums.push(n);
     }
     let (k, suf) = kind.ok_or_else(bad)?;
+    if matches!(k.as_str(), "p" | "pn") && nums.iter().any(|n| *n > 15) {
+        return Err(bad());
+    }
     let (n, stride) = if range {
         if nums.len() != 2 {
             return Err(bad());
@@ -843,6 +1012,9 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
     let mut word = form.opcode;
     let mut set_by: Vec<(u32, u32)> = Vec::new();
     for (field, v) in form.fields.iter().zip(vals) {
+        if v.from_int && !field.int_ok {
+            return Err("floating point constant expected".into());
+        }
         match (field.style, v.hashed) {
             (Style::Hash, false) => return Err("immediate operand requires a `#` prefix".into()),
             (Style::Bare, true) => {
@@ -851,6 +1023,11 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
             _ => {}
         }
         match &field.kind {
+            Kind::ConstF(c) => {
+                if v.f != *c || v.n != 0 {
+                    return Err(format!("invalid operand: expected {c:?}"));
+                }
+            }
             Kind::Const(c) => {
                 // The operand is a fixed spelling (`lsl #1`, `mul #1`).
                 if *c != v.n {
@@ -874,7 +1051,14 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
                         return Err("invalid register operand".into());
                     }
                 }
-                let Some(b) = solve(*bias, bits, n) else {
+                let mut found = solve(*bias, bits, n);
+                if found.is_none() && n < 0 && field.neg_ok {
+                    let eb = elem_bits(shape);
+                    if eb < 64 && n >= -(1i128 << (eb - 1)) {
+                        found = solve(*bias, bits, n + (1i128 << eb));
+                    }
+                }
+                let Some(b) = found else {
                     let (lo, hi) = field_range(*bias, bits);
                     return Err(match kind.as_str() {
                         "imm" | "range" | "pat" | "prfop" => {
@@ -902,7 +1086,7 @@ fn encode_form(m: &str, shape: &str, form: &Form, vals: &[V]) -> Result<u32, Str
                     let direct = ints.iter().find(|(k, _)| *k == v.n).map(|x| x.1);
                     direct.or_else(|| {
                         // Negative values are the element-sized two's complement.
-                        let wrapped = if v.n < 0 && v.n >= -(1i128 << (eb - 1)) {
+                        let wrapped = if field.neg_ok && v.n < 0 && v.n >= -(1i128 << (eb - 1)) {
                             v.n + (1i128 << eb)
                         } else {
                             return None;
@@ -981,6 +1165,36 @@ fn encode_forms(
     }
 }
 
+/// Try the exact shape, then its alias forms.
+fn attempt(mnem: &str, shape: &str, vals: &[V], feats: Features) -> Option<Result<u32, String>> {
+    let mut result = encode_forms(mnem, shape, vals, feats);
+    if result.as_ref().is_some_and(|r| r.is_ok()) {
+        return result;
+    }
+    if let Some(aliases) = table().aliases.get(&(mnem.to_string(), shape.to_string())) {
+        for a in aliases {
+            let avals: Vec<V> = a
+                .map
+                .iter()
+                .map(|s| match s {
+                    Src::Arg(j) => vals.get(*j).cloned().unwrap_or_else(|| V::int(0)),
+                    Src::Const(c) => V::int(*c),
+                })
+                .collect();
+            if let Some(r) = encode_forms(&a.base_mnemonic, &a.base_shape, &avals, feats) {
+                let ok = r.is_ok();
+                if ok || result.is_none() {
+                    result = Some(r);
+                }
+                if ok {
+                    break;
+                }
+            }
+        }
+    }
+    result
+}
+
 /// Encode one SVE/SME instruction from its operand tokens.  `None` means the statement is not an
 /// SVE/SME form (the caller falls back to the other encoders).
 pub fn encode(mnem: &str, toks: &[Token], cx: &Ctx) -> Option<R> {
@@ -995,30 +1209,19 @@ pub fn encode(mnem: &str, toks: &[Token], cx: &Ctx) -> Option<R> {
             return looks_sve(toks).then_some(Err(e));
         }
     };
-    let mut result = encode_forms(mnem, &built.shape, &built.vals, cx.feats);
-    if result.is_none()
-        && let Some(aliases) = t.aliases.get(&(mnem.to_string(), built.shape.clone()))
-    {
-        for a in aliases {
-            let vals: Vec<V> = a
-                .map
-                .iter()
-                .map(|s| match s {
-                    Src::Arg(j) => built.vals.get(*j).cloned().unwrap_or_else(|| V::int(0)),
-                    Src::Const(c) => V::int(*c),
-                })
-                .collect();
-            if let Some(r) = encode_forms(&a.base_mnemonic, &a.base_shape, &vals, cx.feats) {
+    let mut result = attempt(mnem, &built.shape, &built.vals, cx.feats);
+    if !result.as_ref().is_some_and(|r| r.is_ok()) {
+        for (m, v) in variants(mnem, &built) {
+            if let Some(r) = attempt(&m, &v.shape, &v.vals, cx.feats) {
                 let ok = r.is_ok();
-                result = Some(r);
+                if ok || result.is_none() {
+                    result = Some(r);
+                }
                 if ok {
                     break;
                 }
             }
         }
-    }
-    if result.is_none() {
-        result = fallback(mnem, &built, cx.feats);
     }
     match result {
         Some(r) => Some(r),
@@ -1026,56 +1229,153 @@ pub fn encode(mnem: &str, toks: &[Token], cx: &Ctx) -> Option<R> {
     }
 }
 
-/// Shifted immediates (`#1, lsl #8`) and narrow element bitmask immediates.
-fn fallback(mnem: &str, built: &Built, feats: Features) -> Option<Result<u32, String>> {
+/// Number of operands before byte offset `pos` of a shape.
+fn operand_index(shape: &str, pos: usize) -> usize {
+    shape[..pos].matches('<').count()
+}
+
+/// Other spellings of the same operands: a shifted immediate (`#1, lsl #8`), a zero extension
+/// amount (`[x0, z1.d, lsl #0]`), an integer for a floating point operand, and bitmask
+/// immediates on narrow elements (the `.d` form with a replicated value).
+fn variants(mnem: &str, built: &Built) -> Vec<(String, Built)> {
+    let mut out: Vec<(String, Built)> = Vec::new();
+    let m0 = mnem.to_string();
     // `<imm>, lsl <imm>` as the last operand: combine into one value.
     if let Some(stem) = built.shape.strip_suffix(", lsl <imm>")
         && built.vals.len() >= 2
-        && table().forms.contains_key(&(mnem.to_string(), stem.to_string()))
     {
         let sh = built.vals[built.vals.len() - 1].n;
         let mut vals = built.vals.clone();
         vals.pop();
-        if let Some(last) = vals.last_mut() {
-            if !(0..=8).contains(&sh) || (sh != 0 && sh != 8) {
-                return Some(Err("invalid shift amount".into()));
-            }
+        if (sh == 0 || sh == 8)
+            && let Some(last) = vals.last_mut()
+        {
             last.n <<= sh;
-        }
-        if let Some(r) = encode_forms(mnem, stem, &vals, feats) {
-            return Some(r);
+            out.push((
+                m0.clone(),
+                Built {
+                    shape: stem.to_string(),
+                    vals,
+                },
+            ));
         }
     }
-    // Bitmask immediates on narrow elements are the `.d` form with a replicated value.
+    // A zero shift/extend amount inside an address: `lsl #0` is no shift at all, `sxtw #0` is
+    // `sxtw`.
+    for ext in ["lsl", "sxtw", "uxtw"] {
+        let pat = format!(", {ext} <imm>]");
+        if let Some(pos) = built.shape.rfind(&pat) {
+            let idx = operand_index(&built.shape, pos + pat.len() - 6);
+            if built.vals.get(idx).is_some_and(|v| v.n == 0) {
+                let mut vals = built.vals.clone();
+                vals.remove(idx);
+                let keep = if ext == "lsl" {
+                    ""
+                } else {
+                    &format!(", {ext}")
+                };
+                out.push((
+                    m0.clone(),
+                    Built {
+                        shape: format!(
+                            "{}{keep}]{}",
+                            &built.shape[..pos],
+                            &built.shape[pos + pat.len()..]
+                        ),
+                        vals,
+                    },
+                ));
+            }
+        }
+    }
+    // An integer where a floating point constant is expected.
+    let mut from = 0;
+    while let Some(off) = built.shape[from..].find("<imm>") {
+        let pos = from + off;
+        let idx = operand_index(&built.shape, pos);
+        let mut vals = built.vals.clone();
+        if let Some(v) = vals.get_mut(idx) {
+            v.f = v.n as f64;
+            v.n = 0;
+            v.from_int = true;
+            out.push((
+                m0.clone(),
+                Built {
+                    shape: format!("{}<fp>{}", &built.shape[..pos], &built.shape[pos + 5..]),
+                    vals,
+                },
+            ));
+        }
+        from = pos + 5;
+    }
+    // `bic`/`orn`/`eon` with an immediate are `and`/`orr`/`eor` with the inverted bitmask.
+    if let Some(base) = match mnem {
+        "bic" => Some("and"),
+        "orn" => Some("orr"),
+        "eon" => Some("eor"),
+        _ => None,
+    } && built.shape.ends_with(", <imm>")
+        && let Some(last) = built.vals.last()
+    {
+        let eb = elem_bits(&built.shape);
+        let mask = if eb >= 64 { u64::MAX } else { (1u64 << eb) - 1 };
+        let ok = if eb >= 64 {
+            (i64::MIN as i128..=u64::MAX as i128).contains(&last.n)
+        } else {
+            (-(1i128 << (eb - 1))..=mask as i128).contains(&last.n)
+        };
+        if ok {
+            let mut vals = built.vals.clone();
+            if let Some(l) = vals.last_mut() {
+                l.n = (!(last.n as u64) & mask) as i128;
+            }
+            let b = Built {
+                shape: built.shape.clone(),
+                vals,
+            };
+            out.extend(variants(base, &b));
+            out.push((base.to_string(), b));
+        }
+    }
+    // A single-register list written without braces (`ld1b z0.b, ...`).
+    if let Some(rest) = built.shape.strip_prefix("<z>.")
+        && let Some((suf, tail)) = rest.split_once(',')
+        && suf.len() == 1
+    {
+        out.push((
+            m0.clone(),
+            Built {
+                shape: format!("{{z<L1,1>.{suf}}},{tail}"),
+                vals: built.vals.clone(),
+            },
+        ));
+    }
+    // Bitmask immediates on narrow elements.
     for (suf, to) in [(".b", ".d"), (".h", ".d"), (".s", ".d")] {
         if built.shape.contains(suf) && built.shape.contains("<imm>") {
             let shape = built.shape.replace(suf, to);
-            let forms = table().forms.get(&(mnem.to_string(), shape.clone()))?;
-            if forms
-                .iter()
-                .any(|f| f.fields.iter().any(|x| matches!(x.kind, Kind::Bimm)))
-            {
+            if !matches!(mnem, "bic" | "orn" | "eon") {
                 let eb = elem_bits(&built.shape);
                 let mask = (1u64 << eb) - 1;
                 let mut vals = built.vals.clone();
-                let imm = vals.last_mut()?;
-                let ok = (0..=(mask as i128)).contains(&imm.n)
-                    || (imm.n < 0 && imm.n >= -((mask >> 1) as i128) - 1);
-                if !ok {
-                    return Some(Err("immediate out of range for the element size".into()));
+                if let Some(imm) = vals.last_mut() {
+                    let ok = (0..=(mask as i128)).contains(&imm.n)
+                        || (imm.n < 0 && imm.n >= -((mask >> 1) as i128) - 1);
+                    if ok {
+                        let mut x = (imm.n as u64) & mask;
+                        let mut s = eb;
+                        while s < 64 {
+                            x |= x << s;
+                            s *= 2;
+                        }
+                        imm.n = x as i128;
+                        out.push((m0.clone(), Built { shape, vals }));
+                    }
                 }
-                let mut x = (imm.n as u64) & mask;
-                let mut s = eb;
-                while s < 64 {
-                    x |= x << s;
-                    s *= 2;
-                }
-                imm.n = x as i128;
-                return encode_forms(mnem, &shape, &vals, feats);
             }
         }
     }
-    None
+    out
 }
 
 /// Whether the tokens contain an SVE/SME register or list.

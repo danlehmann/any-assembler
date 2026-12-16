@@ -48,18 +48,23 @@ def sweep(n_per_top, seed=1, top_bytes=TOPS):
             if not hits:
                 continue
             base = llvm.disassemble([w for w, _ in hits], mattr="+neon")
-            for (w, t), b in zip(hits, base):
+            noalias = llvm.disassemble([w for w, _ in hits], aliases=False)
+            for (w, t), b, na in zip(hits, base, noalias):
                 if b is not None and b == t:
                     continue
                 if not (SVE_RE.search(t) or t.split()[0] in SVE_MNEMONICS):
                     continue
-                try:
-                    key = "%s %s" % shapes.parse(t)[:2]
-                except Exception:
-                    key = "ERR " + shape_of(t)
-                bucket = found[key]
-                if len(bucket) < PER_SHAPE:
-                    bucket.setdefault(w, t)
+                # Keep samples per printed (alias) shape and per alias-free shape.
+                for tag, text in (("a", t), ("b", na)):
+                    if not text:
+                        continue
+                    try:
+                        key = "%s %s %s" % ((tag,) + shapes.parse(text)[:2])
+                    except Exception:
+                        key = "ERR " + shape_of(text)
+                    bucket = found[key]
+                    if len(bucket) < PER_SHAPE:
+                        bucket.setdefault(w, t)
         print("top %02x shapes %d" % (top, len(found)), file=sys.stderr, flush=True)
     return {k: [[w, t] for w, t in v.items()] for k, v in found.items()}
 

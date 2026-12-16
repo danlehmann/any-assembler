@@ -9,6 +9,7 @@ Requirement: boolean expression over feature names (`&`, `|`, parentheses).
 """
 
 import json
+import os
 import re
 import sys
 
@@ -80,12 +81,15 @@ def kind_name(k):
 
 def field_str(fld, mnem, shape):
     r = field_str1(fld, mnem, shape)
-    return r + "^" + fld["style"] if fld.get("style") in ("h", "b") else r
+    r = r + "^" + fld["style"] if fld.get("style") in ("h", "b") else r
+    r = r + "+i" if fld.get("int_ok") else r
+    return r + "+n" if fld.get("neg_ok") else r
 
 
 def field_str1(fld, mnem, shape):
     if "const" in fld:
-        return "c:%d" % fld["const"]
+        c = fld["const"]
+        return "c:%d" % c if isinstance(c, int) else "c:%r" % c
     kind = kind_name(fld["kind"])
     if fld.get("enum") is not None:
         enum = fld["enum"]
@@ -99,21 +103,29 @@ def field_str1(fld, mnem, shape):
     return s
 
 
-def main(forms_path, alias_path, out_path):
+def main(forms_path, alias_path, out_path, mp_path=None):
+    mp = json.load(open(mp_path)) if mp_path else {}
     forms = json.load(open(forms_path))["forms"]
     aliases = json.load(open(alias_path))
     lines = []
     for f in sorted(forms, key=lambda f: (f["mnemonic"], f["shape"])):
-        lines.append("\t".join(["F", f["mnemonic"], f["shape"], "%x" % f["opcode"], req_string(f["req"]),
-                                ";".join(field_str(x, f["mnemonic"], f["shape"]) for x in f["fields"])]))
+        cols = ["F", f["mnemonic"], f["shape"], "%x" % f["opcode"], req_string(f["req"]),
+                ";".join(field_str(x, f["mnemonic"], f["shape"]) for x in f["fields"])]
+        info = mp.get("%s\t%s" % (f["mnemonic"], f["shape"]))
+        if info:
+            # movprfx: element-size mask : field indices that must differ from the destination
+            cols.append("%x:%s" % (info["esz"], ",".join(map(str, info["noalias"]))))
+        lines.append("\t".join(cols))
     for a in sorted(aliases, key=lambda a: (a["alias"], a["base"])):
         if a["map"] is None:
             continue
         m = ",".join("a%d" % v if t == "a" else "c%s" % v for t, v in a["map"])
         lines.append("\t".join(["A", a["alias"][0], a["alias"][1], a["base"][0], a["base"][1], m]))
+    manual = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manual_aliases.txt")
+    lines += [l for l in open(manual).read().split("\n") if l and not l.startswith("#")]
     open(out_path, "w").write("\n".join(lines) + "\n")
     print(len(lines), "lines")
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

@@ -1007,6 +1007,8 @@ impl Asm<'_> {
             .map(|s| vec![0u8; s.size as usize])
             .collect();
         let mut feats = features;
+        // The word of a `movprfx` still waiting for the instruction it prefixes.
+        let mut prefix: Option<u32> = None;
         for (idx, s) in stmts.iter().enumerate() {
             let p = self.places[idx];
             let dot = self.secs[p.sec].base.wrapping_add(p.off);
@@ -1014,6 +1016,13 @@ impl Asm<'_> {
                 Kind::Label(_) | Kind::LocalLabel(_) => {}
                 Kind::Insn(insn) => {
                     let word = self.encode_insn(insn, idx, dot, feats, s)?;
+                    if let Some(pw) = prefix.take() {
+                        encode::sve::movprfx_check(pw, word)
+                            .map_err(|m| err(s, format!("{}: {m}", insn.mnemonic)))?;
+                    }
+                    if encode::sve::movprfx_word(word).is_some() {
+                        prefix = Some(word);
+                    }
                     put(&mut data[p.sec], p.off, &word.to_le_bytes());
                 }
                 Kind::Directive(name, toks) => {

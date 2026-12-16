@@ -76,6 +76,50 @@ def main(inp, out):
         if w is not None:
             for j, p in zip(js, combo):
                 ok[(fi, j)][p] = True
+    # Floating point operands written as integers.
+    lines, keys = [], []
+    for fi, f in enumerate(forms):
+        for j, fld in enumerate(f["fields"]):
+            if fld["kind"] != "fp":
+                continue
+            vals = [tuple(v) for v in f["samples"][0][1]]
+            if "const" in fld:
+                vals[j] = ("fp", fld["const"])
+            elif fld.get("enum"):
+                ints = [float(k) for k in fld["enum"] if float(k) == int(float(k))]
+                if not ints:
+                    continue
+                vals[j] = ("fp", ints[0])
+            style = ["#" if p != "" else "" for p in cur[fi]]
+            lines.append(f["mnemonic"] + " " + shapes.render(f["shape"], vals, style, fp_int=j))
+            keys.append((fi, j))
+    words = []
+    for i in range(0, len(lines), 20000):
+        words += llvm.assemble(lines[i:i + 20000])
+    for (fi, j), w in zip(keys, words):
+        if w is not None:
+            forms[fi]["fields"][j]["int_ok"] = True
+    # Negative immediates written as such in unsigned-looking fields.
+    lines, keys = [], []
+    for fi, f in enumerate(forms):
+        for j, fld in enumerate(f["fields"]):
+            if fld["kind"] != "imm" or "const" in fld:
+                continue
+            if not fld.get("enum") and fld.get("bits"):
+                lo = fld["bias"] + sum(w for w in fld["bits"].values() if w < 0)
+                if lo < 0:
+                    continue
+            vals = [tuple(v) for v in f["samples"][0][1]]
+            vals[j] = ("imm", -1)
+            style = ["#" if p != "" else "" for p in cur[fi]]
+            lines.append(f["mnemonic"] + " " + shapes.render(f["shape"], vals, style))
+            keys.append((fi, j))
+    words = []
+    for i in range(0, len(lines), 20000):
+        words += llvm.assemble(lines[i:i + 20000])
+    for (fi, j), w in zip(keys, words):
+        if w is not None:
+            forms[fi]["fields"][j]["neg_ok"] = True
     stats = {"h": 0, "b": 0, "e": 0, "x": 0}
     for (fi, j), r in ok.items():
         s = "e" if r["#"] and r[""] else "h" if r["#"] else "b" if r[""] else "x"
