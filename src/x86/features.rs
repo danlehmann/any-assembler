@@ -61,6 +61,22 @@ features! {
     XSAVEC = 44, "xsavec";
     XSAVES = 45, "xsaves";
     MMX = 46, "mmx";
+    AVX512IFMA = 47, "avx512ifma";
+    AVX512VBMI = 48, "avx512vbmi";
+    AVX512VBMI2 = 49, "avx512vbmi2";
+    AVX512VNNI = 50, "avx512vnni";
+    AVX512BITALG = 51, "avx512bitalg";
+    AVX512VPOPCNTDQ = 52, "avx512vpopcntdq";
+    AVX512BF16 = 53, "avx512bf16";
+    AVX512FP16 = 54, "avx512fp16";
+    AVX512VP2INTERSECT = 55, "avx512vp2intersect";
+    GFNI = 56, "gfni";
+    VAES = 57, "vaes";
+    VPCLMULQDQ = 58, "vpclmulqdq";
+    AVX10_1 = 59, "avx10.1";
+    AVX_VNNI = 60, "avxvnni";
+    AVX_IFMA = 61, "avxifma";
+    AVX_NE_CONVERT = 62, "avxneconvert";
 }
 
 impl X86Features {
@@ -71,7 +87,7 @@ impl X86Features {
         X86Features(Self::X87.0 | Self::MMX.0 | Self::SSE.0 | Self::SSE2.0);
 
     /// Every feature this assembler knows about.
-    pub const ALL: X86Features = X86Features((1 << 47) - 1);
+    pub const ALL: X86Features = X86Features((1 << 63) - 1);
 
     pub const fn bits(self) -> u64 {
         self.0
@@ -113,6 +129,37 @@ impl X86Features {
             (Self::AVX512DQ, Self::AVX512F),
             (Self::AVX512VL, Self::AVX512F),
             (Self::AVX512CD, Self::AVX512F),
+            (Self::AVX512IFMA, Self::AVX512F),
+            (Self::AVX512VBMI, Self::AVX512BW),
+            (Self::AVX512VBMI2, Self::AVX512BW),
+            (Self::AVX512VNNI, Self::AVX512F),
+            (Self::AVX512BITALG, Self::AVX512BW),
+            (Self::AVX512VPOPCNTDQ, Self::AVX512F),
+            (Self::AVX512BF16, Self::AVX512BW),
+            (Self::AVX512FP16, Self::AVX512BW),
+            (Self::AVX512FP16, Self::AVX512DQ),
+            (Self::AVX512FP16, Self::AVX512VL),
+            (Self::AVX512VP2INTERSECT, Self::AVX512F),
+            (Self::AVX10_1, Self::AVX512IFMA),
+            (Self::AVX10_1, Self::AVX512VBMI),
+            (Self::AVX10_1, Self::AVX512VBMI2),
+            (Self::AVX10_1, Self::AVX512VNNI),
+            (Self::AVX10_1, Self::AVX512BITALG),
+            (Self::AVX10_1, Self::AVX512VPOPCNTDQ),
+            (Self::AVX10_1, Self::AVX512BF16),
+            (Self::AVX10_1, Self::AVX512FP16),
+            (Self::AVX10_1, Self::AVX512CD),
+            (Self::AVX10_1, Self::AVX512DQ),
+            (Self::AVX10_1, Self::AVX512BW),
+            (Self::AVX10_1, Self::AVX512VL),
+            (Self::GFNI, Self::SSE2),
+            (Self::VAES, Self::AES),
+            (Self::VAES, Self::AVX),
+            (Self::VPCLMULQDQ, Self::PCLMUL),
+            (Self::VPCLMULQDQ, Self::AVX),
+            (Self::AVX_VNNI, Self::AVX2),
+            (Self::AVX_IFMA, Self::AVX2),
+            (Self::AVX_NE_CONVERT, Self::AVX2),
             (Self::AES, Self::SSE2),
             (Self::PCLMUL, Self::SSE2),
             (Self::SHA, Self::SSE2),
@@ -157,7 +204,7 @@ impl X86Features {
             "bmi1" => "bmi",
             "pclmulqdq" => "pclmul",
             "prefetchw" => "prfchw",
-            "avx512vl" | "avx512bw" | "avx512dq" | "avx512cd" | "avx512f" => name,
+            "avx10.1-512" => "avx10.1",
             other => other,
         };
         Self::NAMES
@@ -207,6 +254,25 @@ impl X86Features {
             .union(Self::LZCNT)
             .union(Self::MOVBE)
             .union(Self::XSAVE);
+        let skx = v3
+            .union(Self::AES)
+            .union(Self::PCLMUL)
+            .union(Self::AVX512F)
+            .union(Self::AVX512BW)
+            .union(Self::AVX512DQ)
+            .union(Self::AVX512VL)
+            .union(Self::AVX512CD);
+        let icl = skx
+            .union(Self::AVX512VNNI)
+            .union(Self::AVX512IFMA)
+            .union(Self::AVX512VBMI)
+            .union(Self::AVX512VBMI2)
+            .union(Self::AVX512BITALG)
+            .union(Self::AVX512VPOPCNTDQ)
+            .union(Self::GFNI)
+            .union(Self::VAES)
+            .union(Self::VPCLMULQDQ);
+        let spr = icl.union(Self::AVX512BF16).union(Self::AVX512FP16);
         let v4 = v3
             .union(Self::AVX512F)
             .union(Self::AVX512BW)
@@ -218,6 +284,14 @@ impl X86Features {
             "x86-64-v2" | "nehalem" => v2,
             "x86-64-v3" | "haswell" => v3.union(Self::AES).union(Self::PCLMUL),
             "x86-64-v4" | "skylake-avx512" | "skx" => v4.union(Self::AES).union(Self::PCLMUL),
+            "cascadelake" => skx.union(Self::AVX512VNNI),
+            "cooperlake" => skx.union(Self::AVX512VNNI).union(Self::AVX512BF16),
+            "icelake-client" | "icelake-server" | "icelake_client" | "icelake_server"
+            | "rocketlake" => icl,
+            "tigerlake" => icl.union(Self::AVX512VP2INTERSECT),
+            "sapphirerapids" | "emeraldrapids" | "graniterapids" | "graniterapids-d"
+            | "graniterapids_d" => spr,
+            "znver4" => icl.union(Self::AVX512BF16),
             "max" => Self::ALL,
             _ => return None,
         })

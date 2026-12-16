@@ -20,14 +20,25 @@
 //! `xacquire`/`xrelease`).  Also covered: x87, MMX, SSE through SSE4.2, AES-NI,
 //! PCLMULQDQ, SHA, AVX and AVX2 (including gathers), FMA3, F16C, BMI1/2,
 //! LZCNT/POPCNT, ADX, RDRAND/RDSEED and the smaller system extensions
-//! (see `X86Features`).  Directives: sections, data and string directives,
+//! (see `X86Features`).  AVX-512 through the EVEX prefix is covered as well:
+//! AVX512F, CD, BW, DQ, VL, IFMA, VBMI, VBMI2, VNNI, BITALG, VPOPCNTDQ, BF16,
+//! FP16 and VP2INTERSECT, the EVEX forms of GFNI, VAES and VPCLMULQDQ, the
+//! AVX-VNNI/AVX-IFMA VEX forms (`{vex}` spelling), `zmm0`-`zmm31` and
+//! `xmm16`-`xmm31`/`ymm16`-`ymm31`, the opmask registers and instructions
+//! (`kmov`, `kand`, `kshift`, ...), `{%k1}`/`{z}` masking, `{1toN}` embedded
+//! broadcast, `{rn-sae}`-style embedded rounding and `{sae}`, compressed
+//! `disp8*N` displacements, vector gathers/scatters, and the `{evex}`/`{vex}`
+//! pseudo prefixes with LLVM's VEX-over-EVEX preference.  The AVX10.1 feature
+//! name (`avx10.1`, `avx10.1-512`) enables the AVX-512 subfeatures it implies.
+//! The EVEX table in `tableevex.rs` is generated from LLVM by `tools/x86_evex`.  Directives: sections, data and string directives,
 //! `.align`/`.p2align`/`.balign`, `.space`/`.fill`/`.org`, `.equ`/`.set`,
 //! `.rept`, `.global`, and `.intel_syntax`/`.att_syntax`.  The `cfi`, `type`,
 //! `size` and similar metadata directives are accepted and ignored.
 //!
 //! Not covered, and rejected with an error: 16- and 32-bit modes
-//! (`.code16`, `.code32`), 16-bit addressing, AVX-512/EVEX (`zmm`,
-//! `xmm16`-`xmm31`, mask registers, embedded broadcast), AMX, MPX (`bnd`),
+//! (`.code16`, `.code32`), 16-bit addressing, APX (`r16`-`r31`, EVEX-promoted
+//! legacy instructions), AVX10.2, the Xeon Phi extensions (AVX512ER/PF,
+//! 4FMAPS, 4VNNIW), AMX, MPX (`bnd`),
 //! the `{load}`/`{store}` pseudo prefixes (LLVM rejects them in assembly
 //! too), relocation specifiers such as `@PLT`, and references to undefined
 //! symbols (the output has no relocations).
@@ -45,6 +56,13 @@
 //! * Some Intel operand forms that LLVM accepts are rejected: `fword ptr`
 //!   operands, adjacent brackets (`[rbx][rax*2]`) and bit operators inside
 //!   brackets (`[rax+3&1]`).
+//! * Accepted by LLVM but rejected here with a clear error: the AVX10.2 instructions and the
+//!   AVX10.2-only forms of `vmovd`/`vmovw` (register to register) and `vmpsadbw`, the
+//!   x/y/z-suffixed register conversions (`vcvtpd2psx %xmm1, ...`), `.s` mnemonics,
+//!   `$imm` rounding operands, BMM, VNNI-INT8/INT16, SHA512/SM3/SM4 and XOP.  Of the VEX
+//!   AVX-NE-CONVERT instructions only `{vex} vcvtneps2bf16` is implemented.
+//! * AVX-VNNI and AVX-IFMA instructions (`vpdpbusd`, `vpmadd52luq`, ...) always select
+//!   EVEX unless `{vex}` is written, as LLVM does; the VEX forms need `avxvnni`/`avxifma`.
 //! * `--cpu` gating makes this assembler stricter than `llc`, which does not
 //!   reject instructions of extensions missing from `-mattr`.
 //! * Duplicate prefixes are collapsed rather than repeated.  Prefix orders LLVM
@@ -71,6 +89,8 @@ mod parser;
 mod regs;
 mod table;
 mod tabledata;
+mod tableevex;
+mod tableevexhand;
 mod tablevec;
 mod tablevex;
 

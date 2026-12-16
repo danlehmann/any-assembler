@@ -232,6 +232,8 @@ struct Cur<'a> {
     wide: bool,
     /// Parsing a directive: expressions follow GNU rules even in Intel mode.
     directive: bool,
+    /// An APX extended register (`r16`-`r31`) was seen: errors say so.
+    apx_reg: bool,
 }
 
 impl<'a> Cur<'a> {
@@ -246,10 +248,18 @@ impl<'a> Cur<'a> {
             ops: 0,
             wide: false,
             directive: false,
+            apx_reg: false,
         }
     }
 
     fn err<T>(&self, msg: impl Into<String>) -> Result<T> {
+        if self.apx_reg {
+            return Err(AsmError::at(
+                self.line,
+                self.col + self.pos,
+                "extended general-purpose registers r16-r31 (APX) are not supported",
+            ));
+        }
         Err(AsmError::at(self.line, self.col + self.pos, msg))
     }
 
@@ -572,6 +582,9 @@ impl<'a> Cur<'a> {
         }
         let name = self.s[start..self.pos].to_ascii_lowercase();
         let mut reg = parse_reg(&name);
+        if reg.is_none() && is_apx_gpr(&name) {
+            self.apx_reg = true;
+        }
         if let Some(r) = &mut reg
             && r.class == RegClass::St
             && self.peek() == Some(b'(')
@@ -630,6 +643,7 @@ impl<'a> Cur<'a> {
         self.ws();
         if self.peek() == Some(b'{') {
             let mut op = Operand::new(OpKind::Imm(Expr::Num(0)));
+            op.deco_only = true;
             self.decorations(state, &mut op)?;
             return Ok(op);
         }
@@ -733,6 +747,7 @@ impl<'a> Cur<'a> {
         self.ws();
         if self.peek() == Some(b'{') {
             let mut op = Operand::new(OpKind::Imm(Expr::Num(0)));
+            op.deco_only = true;
             self.decorations(state, &mut op)?;
             return Ok(op);
         }
@@ -934,7 +949,27 @@ impl<'a> Cur<'a> {
     }
 }
 
+/// `r16`..`r31` with an optional `d`/`w`/`b` suffix.
+fn is_apx_gpr(name: &str) -> bool {
+    let digits = name
+        .strip_prefix('r')
+        .map(|r| r.trim_end_matches(['d', 'w', 'b']));
+    digits
+        .and_then(|d| d.parse::<u8>().ok())
+        .is_some_and(|n| (16..32).contains(&n))
+        && name.len() <= 4
+}
+
 fn apply_decor(d: &mut Decor, text: &str, _state: &State) -> std::result::Result<(), String> {
+    let dup = match text {
+        "z" => d.zero,
+        t if t.starts_with("%k") || (t.starts_with('k') && t.len() == 2) => d.mask.is_some(),
+        t if t.starts_with("1to") => d.bcst.is_some(),
+        _ => d.rc.is_some(),
+    };
+    if dup {
+        return Err(format!("duplicate operand decoration `{{{text}}}`"));
+    }
     if text == "z" {
         d.zero = true;
     } else if let Some(k) = text.strip_prefix("%k").or_else(|| text.strip_prefix('k')) {
