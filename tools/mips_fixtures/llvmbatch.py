@@ -26,16 +26,21 @@ def _ref(variant, cpu, attr, lines):
 
 
 def _split(hexs, variant, micro=False):
+    """Split the output hex at the marker words (found at any byte offset)."""
     le = variant.startswith('le')
     mark = MARK.to_bytes(4, 'little' if le else 'big').hex()
-    out = [[]]
-    words = [hexs[i:i + 8] for i in range(0, len(hexs), 8)]
-    for w in words:
-        if w == mark:
-            out.append([])
+    out = []
+    start = 0
+    i = 0
+    while i + 8 <= len(hexs):
+        if hexs[i:i + 8] == mark:
+            out.append(hexs[start:i])
+            i += 8
+            start = i
         else:
-            out[-1].append(w)
-    return [''.join(s) for s in out]
+            i += 2
+    out.append(hexs[start:])
+    return out
 
 
 def _find_bad(variant, cpu, attr, lines):

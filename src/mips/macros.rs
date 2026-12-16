@@ -48,9 +48,6 @@ const TWO_OPERAND: &[&str] = &[
 
 impl Asm<'_> {
     pub fn assemble_instruction(&mut self, m: &str, ops: &[Operand]) -> Result<(), AsmError> {
-        if self.opts.ext.contains(super::MipsExt::MICROMIPS) {
-            return self.err("microMIPS instructions are not supported yet");
-        }
         if self.forbidden_slot {
             self.forbidden_slot = false;
             if ends_basic_block(m) {
@@ -113,7 +110,7 @@ impl Asm<'_> {
         if self.emit_table(m, &ops)? {
             return Ok(());
         }
-        if insn::table().contains_key(m) {
+        if insn::table_for(self.is_micro()).contains_key(m) {
             self.err(format!("invalid operands for instruction `{m}`"))
         } else {
             self.err(format!("unknown instruction `{m}`"))

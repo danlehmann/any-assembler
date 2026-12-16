@@ -1,0 +1,9 @@
+# Jumps and R6 jump aliases (the learner has no kind for absolute jump targets).
+j @T0 d4000000 #128
+jal @T0 f4000000 #128
+jals @T0 74000000 #128
+jalx @T0 f0000000 #128
+jal @B0:26:1 b4000000 #64
+jalrc @G16 03e00f3c #64
+jalrc.hb @G16 03e01f3c #64
+jrc @G16 a0000000 #64

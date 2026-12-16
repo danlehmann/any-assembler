@@ -58,7 +58,7 @@ impl Asm<'_> {
     /// Whether `ops` can be encoded by the table and, if so, emit it.
     /// `Ok(false)` means no entry matched the operand shapes.
     pub fn emit_table(&mut self, name: &str, ops: &[Operand]) -> Result<bool, AsmError> {
-        let Some(entries) = insn::table().get(name) else {
+        let Some(entries) = insn::table_for(self.is_micro()).get(name) else {
             return Ok(false);
         };
         let mut range_error: Option<String> = None;
@@ -70,9 +70,9 @@ impl Asm<'_> {
             }
             match self.try_entry(entry, name, ops) {
                 Ok((word, fix)) => {
-                    self.emit(word, fix)?;
-                    if has_delay_slot(name) {
-                        self.delay_nop()?;
+                    self.emit_sized(word, entry.size, fix)?;
+                    if has_delay_slot(name) && !(self.is_micro() && is_compact_micro(name)) {
+                        self.delay_nop(name)?;
                     }
                     return Ok(true);
                 }
@@ -126,7 +126,7 @@ impl Asm<'_> {
         for (idx, (letter, op)) in letters.iter().zip(ops).enumerate() {
             let numeric = idx >= 32 || self.numeric >> idx & 1 == 1;
             if let Some(spec) = letter.strip_prefix('@') {
-                self.place_field(spec, op, numeric, &mut word, &mut fix)?;
+                self.place_field(spec, op, numeric, name, &mut word, &mut fix)?;
             } else {
                 self.place(letter.as_bytes()[0], op, numeric, name, &mut word, &mut fix)?;
             }
@@ -144,13 +144,16 @@ impl Asm<'_> {
         spec: &str,
         op: &Operand,
         numeric: bool,
+        name: &str,
         word: &mut u32,
         fix: &mut Option<Fix>,
     ) -> Result<(), Mismatch> {
         let kind = spec.as_bytes()[0];
+        // A trailing letter (`@F11:D`) names the base-table operand class of an FPR.
+        let class = spec.as_bytes().last().copied().filter(u8::is_ascii_alphabetic);
         let nums: Vec<u32> = spec[1..]
             .split(['/', ':'])
-            .filter(|n| !n.is_empty())
+            .filter(|n| !n.is_empty() && n.as_bytes()[0].is_ascii_digit())
             .map(|n| n.parse().expect("bad field token in the MIPS table"))
             .collect();
         let range = |message: String| Mismatch::Range(message);
@@ -170,6 +173,16 @@ impl Asm<'_> {
                 };
                 if kind == b'K' && value >= 8 {
                     return Err(range("invalid MSA control register".into()));
+                }
+                if let (b'F', Some(class)) = (kind, class) {
+                    if self.opts.fp != super::FpMode::Fp64
+                        && fpr_is_pair(name, class)
+                        && value & 1 != 0
+                    {
+                        return Err(range(
+                            "odd-numbered FP register used for a double with 32-bit FPRs".into(),
+                        ));
+                    }
                 }
                 *word |= u32::from(value) << nums[0];
             }
@@ -283,6 +296,115 @@ impl Asm<'_> {
                 Operand::Gpr(_) => return Err(range("source and destination must match".into())),
                 _ => return Err(Mismatch::Shape),
             },
+            // microMIPS field tokens.
+            b'N' => match op {
+                Operand::Gpr(0) => {
+                    return Err(range("invalid operand ($zero) for instruction".into()));
+                }
+                Operand::Gpr(r) => *word |= u32::from(*r) << nums[0],
+                _ => return Err(Mismatch::Shape),
+            },
+            b'V' | b'H' => match op {
+                Operand::Gpr(0) if kind == b'H' => {
+                    return Err(range("invalid operand ($zero) for instruction".into()));
+                }
+                Operand::Gpr(r) => {
+                    *word |= (u32::from(*r) << nums[0]) | (u32::from(*r) << nums[1]);
+                }
+                _ => return Err(Mismatch::Shape),
+            },
+            b'z' => match op {
+                Operand::Gpr(0) if numeric => {}
+                Operand::Gpr(_) if numeric => {
+                    return Err(range("invalid operand for instruction".into()));
+                }
+                _ => return Err(Mismatch::Shape),
+            },
+            b'D' => match op {
+                Operand::Fcc(n) => *word |= u32::from(*n) << nums[0],
+                _ => return Err(Mismatch::Shape),
+            },
+            // 16-bit immediates at bit 0: like the base letters `i`, `j` and `u`.
+            b'I' => return self.place(b'i', op, numeric, name, word, fix),
+            b'P' => return self.place(b'j', op, numeric, name, word, fix),
+            b'Y' => return self.place(b'u', op, numeric, name, word, fix),
+            b'Q' => {
+                let (offset, base) = match op {
+                    Operand::Mem { offset, base } => (offset, *base),
+                    Operand::Expr(offset) => (offset, 0),
+                    _ => return Err(Mismatch::Shape),
+                };
+                *word |= u32::from(base) << nums[0];
+                match self.imm_of(offset) {
+                    Ok(Imm::Const(v)) if (-32768..=32767).contains(&v) => {
+                        *word |= (v as u32) & 0xffff;
+                    }
+                    Ok(Imm::Const(_)) => {
+                        return Err(range("expected memory with 16-bit signed offset".into()));
+                    }
+                    Ok(Imm::Fix(kind, inner)) => *fix = Some(Fix { kind, expr: inner }),
+                    Err(message) => return Err(Mismatch::Range(message)),
+                }
+            }
+            // A PC-relative branch: `@B<shift>:<width>:<unit>[:<adjust>]`.
+            b'B' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                let (shift, width, unit) = (nums[0], nums[1], nums[2]);
+                let adjust = nums.get(3).copied().unwrap_or(4);
+                match self.const_value(expr) {
+                    Ok(Some(v)) => {
+                        if v & ((1 << unit) - 1) != 0 {
+                            return Err(range("branch offset is not aligned".into()));
+                        }
+                        let units = v >> unit;
+                        let limit = 1i128 << (width - 1);
+                        if !(-limit..limit).contains(&units) {
+                            return Err(range("branch offset is out of range".into()));
+                        }
+                        *word |= ((units as u32) & ((1u32 << width) - 1)) << shift;
+                    }
+                    Ok(None) => {
+                        *fix = Some(Fix {
+                            kind: FixKind::Micro {
+                                shift: shift as u8,
+                                width: width as u8,
+                                unit: unit as u8,
+                                adj: adjust as u8,
+                            },
+                            expr: self.target_of(expr),
+                        })
+                    }
+                    Err(e) => return Err(Mismatch::Range(e.message)),
+                }
+            }
+            // A microMIPS jump target.
+            b'T' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                match self.const_value(expr) {
+                    Ok(Some(v)) => {
+                        if v % 2 != 0 || !(0..1 << 32).contains(&v) {
+                            return Err(range("jump target must be a halfword-aligned address".into()));
+                        }
+                        if v >> 27 != (self.here() as i128 + 4) >> 27 {
+                            return Err(range(
+                                "jump target is outside the 128 MiB region of the jump".into(),
+                            ));
+                        }
+                        *word |= ((v >> 1) as u32) & 0x03ff_ffff;
+                    }
+                    Ok(None) => {
+                        *fix = Some(Fix {
+                            kind: FixKind::MicroJump,
+                            expr: self.target_of(expr),
+                        })
+                    }
+                    Err(e) => return Err(Mismatch::Range(e.message)),
+                }
+            }
             other => panic!("bad field token `{}` in the MIPS table", other as char),
         }
         Ok(())
@@ -461,12 +583,12 @@ impl Asm<'_> {
                             _ => (3, 18),
                         };
                         if v & ((1 << units_shift) - 1) != 0 {
-                            return Err(range("branch offset is not aligned"));
+                            return Err(range("branch offset is not aligned".into()));
                         }
                         let units = v >> units_shift;
                         let limit = 1i128 << (bits - 1);
                         if !(-limit..limit).contains(&units) {
-                            return Err(range("branch offset is out of range"));
+                            return Err(range("branch offset is out of range".into()));
                         }
                         *word |= (units as u32) & ((1u32 << bits) - 1);
                     }
@@ -579,11 +701,28 @@ impl Asm<'_> {
     }
 }
 
+/// microMIPS branches that LLVM follows with a 16-bit `nop` in `.set reorder` mode.
+pub fn has_short_delay_slot(name: &str, arch: super::MipsArch) -> bool {
+    match name {
+        "j" => !arch.is_r6(),
+        "b" | "beq" | "bne" | "bgez" | "bltz" | "blez" | "bgtz" | "bgezals" | "bltzals"
+        | "jalrs" | "jalrs16" | "jals" | "beqz" | "bnez" | "beqz16" | "bnez16" => true,
+        _ => false,
+    }
+}
+
+/// Release 6 microMIPS compact branches and jumps have no delay slot.
+fn is_compact_micro(_name: &str) -> bool {
+    false
+}
+
 /// Whether the instruction has a branch delay slot (so `.set reorder` adds a
 /// `nop` after it).
 pub fn has_delay_slot(name: &str) -> bool {
     matches!(
         name,
+        "jals" | "jalrs" | "jalrs16" | "jalx" | "jr16" | "b16" | "beqz16" | "bnez16" | "bgezals"
+            | "bltzals" | "jalr16" |
         "jr" | "jalr"
             | "jr.hb"
             | "jalr.hb"

@@ -80,6 +80,8 @@ pub struct Insn {
     pub fmt: String,
     pub word: u32,
     pub caps: u32,
+    /// Size in bytes: 4, or 2 for the 16-bit microMIPS instructions.
+    pub size: u8,
 }
 
 /// Whether an instruction with `caps` exists on `arch`.
@@ -127,9 +129,44 @@ pub fn table() -> &'static Table {
     TABLE.get_or_init(build)
 }
 
+/// The microMIPS table (32- and 16-bit encodings).
+pub fn micro_table() -> &'static Table {
+    static TABLE: OnceLock<Table> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = Table::new();
+        for (size, text) in [(4u8, super::micro::MICRO), (2, super::micro16::MICRO16)] {
+            for line in text.lines() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.is_empty() {
+                    continue;
+                }
+                assert_eq!(parts.len(), 4, "malformed line in the microMIPS table: `{line}`");
+                let word = u32::from_str_radix(parts[2], 16).expect("bad table encoding");
+                let fmt = if parts[1] == "-" { "" } else { parts[1] };
+                table.entry(parts[0].to_string()).or_default().push(Insn {
+                    fmt: fmt.to_string(),
+                    word,
+                    caps: parse_caps(parts[3]),
+                    size,
+                });
+            }
+        }
+        table
+    })
+}
+
+/// The table for the current ISA mode.
+pub fn table_for(micro: bool) -> &'static Table {
+    if micro { micro_table() } else { table() }
+}
+
 fn parse_caps(spec: &str) -> u32 {
     let mut caps = 0;
     for part in spec.split('+') {
+        if let Some(n) = part.strip_prefix('#') {
+            caps |= n.parse::<u32>().expect("bad numeric caps");
+            continue;
+        }
         caps |= match part {
             "-" => 0,
             "2" => M2,
@@ -507,6 +544,7 @@ fn build() -> Table {
             fmt: fmt.to_string(),
             word,
             caps,
+            size: 4,
         });
     };
     for line in INTEGER
@@ -621,4 +659,25 @@ fn build() -> Table {
         );
     }
     table
+}
+
+#[cfg(test)]
+mod tests {
+    /// Write the table as `name fmt word caps` lines to the file named by `MIPS_DUMP_TABLE`
+    /// (input of `tools/mips_fixtures/learn/gen_micro.py`); a no-op without the variable.
+    #[test]
+    fn dump_table() {
+        let Ok(path) = std::env::var("MIPS_DUMP_TABLE") else {
+            return;
+        };
+        let mut lines = Vec::new();
+        for (name, entries) in super::table() {
+            for e in entries {
+                let fmt = if e.fmt.is_empty() { "-" } else { &e.fmt };
+                lines.push(format!("{name} {fmt} {:08x} {}", e.word, e.caps));
+            }
+        }
+        lines.sort();
+        std::fs::write(path, lines.join("\n") + "\n").unwrap();
+    }
 }

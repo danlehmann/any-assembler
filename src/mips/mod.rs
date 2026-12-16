@@ -97,6 +97,8 @@ mod ast;
 mod insn;
 mod macros;
 mod matcher;
+mod micro;
+mod micro16;
 mod parser;
 
 use crate::target::{Endian, Xlen};

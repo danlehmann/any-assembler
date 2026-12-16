@@ -22,6 +22,9 @@ def render(kind, v):
     if kind in ('g', 'c', 'k'): return f'${v}'
     if kind == 'f': return f'$f{v}'
     if kind == 'a': return f'$ac{v}'
+    if kind == 'cc': return f'$fcc{v}'
+    if kind == 'z': return '$zero'
+    if kind == 'br': return str(v)
     if kind == 'w': return f'$w{v}'
     if kind[0] in 'us': return str(v)
     if kind == 'm': return f'{v[0]}(${v[1]})'
@@ -43,7 +46,13 @@ def learn1(variant, cpu, attr, name, sig, header, gb):
     kinds = parse_sig(sig)
     n = len(kinds)
     def line(vals): return f'{name} ' + ', '.join(render(k, v) for k, v in zip(kinds, vals)) if n else name
-    base = [gb if k in ('g', 'c', 'k', 'f', 'w') else (0 if k not in ('m', 'x', 'r') and k[0] != 'l' else (gb, 0) if k[0] == 'l' else (0, gb)) for k in kinds]
+    def base_of(k):
+        if k in ('g', 'c', 'k', 'f', 'w'): return gb
+        if k in ('cc', 'br', 'z'): return 0
+        if k == 'a' or is_imm(k): return 0
+        if k[0] == 'l': return (gb, 0)
+        return (0, gb)
+    base = [base_of(k) for k in kinds]
     # probes
     probes = [('base', None, base)]
     def with_(i, v):
@@ -51,6 +60,13 @@ def learn1(variant, cpu, attr, name, sig, header, gb):
     for i, k in enumerate(kinds):
         if k in ('g', 'c', 'k', 'f', 'w'):
             for s in range(3 if k == 'k' else 5): probes.append(('bit', (i, s), with_(i, 1 << s if (1 << s) != gb else (7 if k == 'k' else 31))))
+        elif k == 'z':
+            pass
+        elif k == 'cc':
+            for v in range(1, 8): probes.append(('cc', (i, v), with_(i, v)))
+        elif k == 'br':
+            for sh in range(1, 30): probes.append(('boff', (i, sh), with_(i, 1 << sh)))
+            for sh in range(1, 30): probes.append(('bneg', (i, sh), with_(i, -(1 << sh))))
         elif k == 'a':
             for v in (1, 2, 3): probes.append(('acc', (i, v), with_(i, v)))
         elif is_imm(k):
@@ -61,8 +77,8 @@ def learn1(variant, cpu, attr, name, sig, header, gb):
                 for w in range(2, 17): probes.append(('min', (i, w), with_(i, -(1 << (w - 1)))))
         elif k == 'm':
             for s in range(5): probes.append(('mbase', (i, s), with_(i, (0, 1 << s))))
-            for s in range(0, 12): probes.append(('moff', (i, s), with_(i, (1 << s, gb))))
-            for s in range(0, 12): probes.append(('mneg', (i, s), with_(i, (-(1 << s), gb))))
+            for s in range(0, 16): probes.append(('moff', (i, s), with_(i, (1 << s, gb))))
+            for s in range(0, 16): probes.append(('mneg', (i, s), with_(i, (-(1 << s), gb))))
         elif k[0] == 'l':
             for s in range(5): probes.append(('lreg', (i, s), with_(i, (1 << s if (1 << s) != gb else 31, 0))))
             for s in range(int(k[1:])): probes.append(('llane', (i, s), with_(i, (gb, 1 << s))))
@@ -90,8 +106,35 @@ def learn1(variant, cpu, attr, name, sig, header, gb):
                 if r is None: return None, f'operand {i} bit {s} rejected'
                 m |= int(r, 16) ^ bw
             sh = min(bits(m))
+            if nb == 5 and bin(m).count('1') == 10:
+                lo = sh; hi = min(b for b in bits(m) if b > lo + 4)
+                if m == (31 << lo | 31 << hi):
+                    toks.append(f'@V{lo}/{hi}'); masks |= m
+                    continue
             if m != ((1 << nb) - 1) << sh: return None, f'operand {i} field not contiguous {nb} bits: {m:x}'
             toks.append(f'@{ {"g":"G","c":"C","k":"K","f":"F","w":"W"}[k] }{sh}'); masks |= m
+        elif k == 'z':
+            toks.append('@z')
+        elif k == 'cc':
+            m = 0
+            for v in range(1, 8):
+                r = R[('cc', (i, v))]
+                if r is None: return None, f'fcc {v} rejected'
+                m |= int(r, 16) ^ bw
+            sh = min(bits(m)); toks.append(f'@D{sh}'); masks |= m
+            if m != 7 << sh: return None, f'fcc field {m:x}'
+        elif k == 'br':
+            pos = [sh for sh in range(1, 30) if R[('boff', (i, sh))] is not None]
+            neg = [sh for sh in range(1, 30) if R[('bneg', (i, sh))] is not None]
+            if not pos or not neg: return None, 'branch constants rejected'
+            us = min(pos)
+            m = 0
+            for sh in pos: m |= int(R[('boff', (i, sh))], 16) ^ bw
+            osh = min(bits(m))
+            wd = max(neg) - us + 1
+            wp = max(pos) - us + 2
+            if wp != wd: wd = min(wd, wp)
+            toks.append(f'@B{osh}:{wd}:{us}')
         elif k == 'a':
             m = 0
             for v in (1, 2, 3):
@@ -135,18 +178,18 @@ def learn1(variant, cpu, attr, name, sig, header, gb):
                 mb |= int(r, 16) ^ bw
             bs = min(bits(mb))
             mo = 0; ow = 0
-            for s in range(12):
+            for s in range(16):
                 r = R[('moff', (i, s))]
                 if r is not None: mo |= int(r, 16) ^ bw
             sc = None
-            for s in range(12):
+            for s in range(16):
                 if R[('moff', (i, s))] is not None: sc = s; break
-            for s in range(12):
-                r = R[('mneg', (i, s))]
-                if r is not None: mo |= int(r, 16) ^ bw
             if mo == 0: return None, 'memory offset affects nothing'
-            osh = min(bits(mo)); ow = len(bits(mo))
             if sc is None: return None, 'no offset accepted'
+            osh = min(bits(mo))
+            negs = [s for s in range(16) if R[('mneg', (i, s))] is not None]
+            if not negs: return None, 'no negative offset accepted'
+            ow = max(negs) - sc + 1
             scale = sc - osh  # offset value (1<<sc) lands at field bit osh+ (sc-scale)
             toks.append(f'@M{bs}/{osh}:{ow}:{sc}'); masks |= mb | mo
         elif k[0] == 'l':
@@ -196,12 +239,13 @@ def k_w(k, toks, kinds):
 
 if __name__ == '__main__':
     spec, variant, cpu, attr = sys.argv[1:5]
+    HEADER = tuple(h for h in os.environ.get('LEARN_HEADER', '').split(';;') if h)
     for l in open(spec):
         l = l.split('#')[0].strip()
         if not l: continue
         parts = l.split()
         name = parts[0]; sig = parts[1] if len(parts) > 1 else '-'; extra_cap = parts[2] if len(parts) > 2 else None
-        r, err = learn(variant, cpu, attr, name, sig)
+        r, err = learn(variant, cpu, attr, name, sig, HEADER)
         if r is None: print(f'# FAILED {name} {sig}: {err}')
         else:
             caps = os.environ.get('LEARN_CAPS', '')  # e.g. dsp:+dsp,dspr2:+dspr2
