@@ -25,8 +25,16 @@ tempfile = "3"
 # Each reference test needs the backend it exercises.  tests/llc_oracle.rs only
 # smoke-tests the llc helper and needs no backend.
 
+[[example]]
+name = "aarch64_batch"
+required-features = ["aarch64"]
+
 [[test]]
 name = "aarch64_reference"
+required-features = ["aarch64"]
+
+[[test]]
+name = "aarch64_sve_reference"
 required-features = ["aarch64"]
 
 [[test]]

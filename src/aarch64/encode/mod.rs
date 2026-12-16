@@ -11,6 +11,7 @@ mod ldst;
 mod mte;
 mod simd;
 mod simd2;
+pub mod sve;
 mod system;
 
 use super::features::Features;
@@ -21,6 +22,12 @@ use super::parser::{Expr, Gpr, Insn, Operand};
 pub struct Val {
     pub v: i128,
     pub reloc: Option<String>,
+    /// The value is an address: it moves with the load address (no relocation specifier).
+    pub addr: bool,
+    /// The value is not absolute at parse time (a difference of labels or of an address).
+    pub sym: bool,
+    /// `sym`, and the expression is one `.equ`/`.set` symbol: LLVM does not see through it.
+    pub symref: bool,
 }
 
 /// Encoding context for one instruction.
@@ -28,10 +35,20 @@ pub struct Ctx<'a> {
     /// Address of the instruction.
     pub pc: u64,
     pub feats: Features,
+    /// Evaluates an absolute value; an address or a label difference is an error.
     pub ev: &'a dyn Fn(&Expr) -> Result<Val, String>,
+    /// Evaluates a value that may be a label difference (`add`, `mov` and scaled address
+    /// offsets, which LLVM resolves after layout) but not an address.
+    pub ev_sym: &'a dyn Fn(&Expr) -> Result<Val, String>,
+    /// Evaluates a value that may be an address (branch, `adr`, and literal targets).
+    pub ev_pc: &'a dyn Fn(&Expr) -> Result<Val, String>,
 }
 
 pub type R = Result<u32, String>;
+
+/// A symbol whose value is a difference of labels is not a constant for LLVM's `add`.
+pub const SYMREF_ERR: &str =
+    "expected a symbol or an expression, not a symbol defined as a difference of labels";
 
 /// Operand accessors for one instruction.
 pub struct Args<'a> {
@@ -46,6 +63,14 @@ pub fn encode(insn: &Insn, cx: &Ctx) -> R {
         ops: &insn.ops,
         cx,
     };
+    if let Some(raw) = &insn.raw
+        && let Some(r) = sve::encode(&insn.mnemonic, raw, cx)
+    {
+        return r;
+    }
+    if let Some(e) = &insn.bad_ops {
+        return Err(e.clone());
+    }
     for op in a.ops {
         if let Operand::Sve(r) = op {
             return Err(format!("SVE/SME register `{r}` is not supported"));
@@ -59,7 +84,11 @@ pub fn encode(insn: &Insn, cx: &Ctx) -> R {
         .or_else(|| simd::encode(m, &a));
     match r {
         Some(r) => r,
-        None => Err("unrecognized instruction mnemonic".into()),
+        None => match &insn.raw {
+            Some(raw) => sve::encode_forced(m, raw, cx)
+                .unwrap_or_else(|| Err("unrecognized instruction mnemonic".into())),
+            None => Err("unrecognized instruction mnemonic".into()),
+        },
     }
 }
 
@@ -179,6 +208,27 @@ impl Args<'_> {
         }
     }
 
+    /// Like `val`, but the value may be an address.
+    pub fn val_pc(&self, i: usize) -> Result<Val, String> {
+        let e = self.expr(i)?;
+        (self.cx.ev_pc)(e)
+    }
+
+    /// Like `val`, but the value may be a difference of labels.
+    pub fn val_sym(&self, i: usize) -> Result<Val, String> {
+        let e = self.expr(i)?;
+        (self.cx.ev_sym)(e)
+    }
+
+    /// Like `val_sym`, but a symbol defined as such a difference is not taken (`add`, offsets).
+    pub fn val_fixup(&self, i: usize) -> Result<Val, String> {
+        let v = self.val_sym(i)?;
+        if v.symref {
+            return Err(SYMREF_ERR.into());
+        }
+        Ok(v)
+    }
+
     pub fn val(&self, i: usize) -> Result<Val, String> {
         let e = self.expr(i)?;
         (self.cx.ev)(e)
@@ -222,7 +272,7 @@ impl Args<'_> {
     /// else an address.  Checks alignment and `bits`-wide signed word range.
     pub fn branch(&self, i: usize, bits: u32) -> Result<u32, String> {
         let e = self.expr(i)?;
-        let v = (self.cx.ev)(e)?;
+        let v = (self.cx.ev_pc)(e)?;
         if v.reloc.is_some() {
             return Err("unsupported relocation specifier in branch target".into());
         }

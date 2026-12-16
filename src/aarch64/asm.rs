@@ -64,6 +64,13 @@ struct Asm<'a> {
     section_stack: Vec<usize>,
     prev: Option<usize>,
     labels: HashMap<String, (usize, u64)>,
+    /// The fragment (section and counter) each label was defined in: LLVM folds a difference of
+    /// labels at parse time only within one fragment.
+    label_frag: HashMap<String, (usize, u32)>,
+    /// Fragment counter of each section: alignments and pool flushes start a new one.
+    frag: HashMap<usize, u32>,
+    /// The fragment of each numeric label definition (by statement index).
+    local_frag: HashMap<usize, (usize, u32)>,
     label_order: Vec<String>,
     /// Symbol assignments (`.set`/`.equ`/`=`) with the statement index of each
     /// definition; a use sees the latest earlier one (or the first, for a forward use).
@@ -72,6 +79,8 @@ struct Asm<'a> {
     active: std::cell::RefCell<Vec<usize>>,
     /// While set, labels are invisible (used to find absolute constants).
     hide_labels: std::cell::Cell<bool>,
+    /// Added to every address while probing whether a value depends on the load address.
+    shift: std::cell::Cell<u64>,
     /// Values of resolved definitions (by statement index) and their expressions.
     memo: std::cell::RefCell<HashMap<usize, i128>>,
     def_exprs: HashMap<usize, Expr>,
@@ -104,10 +113,14 @@ pub fn assemble(
         section_stack: Vec::new(),
         prev: None,
         labels: HashMap::new(),
+        label_frag: HashMap::new(),
+        frag: HashMap::new(),
+        local_frag: HashMap::new(),
         label_order: Vec::new(),
         equs: HashMap::new(),
         active: std::cell::RefCell::new(Vec::new()),
         hide_labels: std::cell::Cell::new(false),
+        shift: std::cell::Cell::new(0),
         memo: std::cell::RefCell::new(HashMap::new()),
         def_exprs: HashMap::new(),
         folded: HashMap::new(),
@@ -192,26 +205,29 @@ fn const_eval(e: &Expr) -> Option<i128> {
         return None;
     }
     let none = |_: &str| None;
-    eval_with(e, 0, &none, &|_, _| None, 0).ok()
+    eval_with(e, 0, &none, &|_, _| None, &|_| None, 0).ok()
 }
 
 type SymLookup<'a> = &'a dyn Fn(&str) -> Option<Result<i128, String>>;
 type LocalLookup<'a> = &'a dyn Fn(u32, bool) -> Option<i128>;
+type AddrLookup<'a> = &'a dyn Fn(u64) -> Option<i128>;
 
 fn eval_with(
     e: &Expr,
     dot: u64,
     sym: SymLookup,
     local: LocalLookup,
+    addr: AddrLookup,
     depth: u32,
 ) -> Result<i128, String> {
     if depth > 2500 {
         return Err("expression nesting too deep".into());
     }
-    let ev = |x: &Expr| eval_with(x, dot, sym, local, depth + 1);
+    let ev = |x: &Expr| eval_with(x, dot, sym, local, addr, depth + 1);
     Ok(match e {
         Expr::Const(v) | Expr::Lit(v, _) => *v,
         Expr::Dot => dot as i128,
+        Expr::Addr(a) => addr(*a).ok_or("an address is not an absolute value here")?,
         Expr::Symbol(s) => match sym(s) {
             Some(r) => r?,
             None => return Err(format!("undefined symbol `{s}`")),
@@ -309,7 +325,7 @@ fn mentions(e: &Expr, name: &str) -> bool {
 
 fn bind_dot(e: &Expr, addr: u64) -> Expr {
     match e {
-        Expr::Dot => Expr::Const(addr as i128),
+        Expr::Dot => Expr::Addr(addr),
         Expr::Unary(c, x) => Expr::Unary(*c, Box::new(bind_dot(x, addr))),
         Expr::Reloc(n, x) => Expr::Reloc(n.clone(), Box::new(bind_dot(x, addr))),
         Expr::Binary(o, a, b) => {
@@ -456,7 +472,7 @@ impl Asm<'_> {
                     .rev()
                     .find(|(i, _)| *i < idx)
                     .unwrap_or(&defs[0]);
-                if !self.hide_labels.get() {
+                if !self.hide_labels.get() && self.shift.get() == 0 {
                     if let Some(v) = self.memo.borrow().get(di) {
                         return Some(Ok(*v));
                     }
@@ -479,21 +495,27 @@ impl Asm<'_> {
             if self.hide_labels.get() {
                 return None;
             }
-            self.labels
-                .get(name)
-                .map(|(s, o)| Ok(self.secs[*s].base as i128 + *o as i128))
+            self.labels.get(name).map(|(s, o)| {
+                Ok(self.secs[*s].base as i128 + *o as i128 + self.shift.get() as i128)
+            })
         };
         let local = |n: u32, fwd: bool| -> Option<i128> {
+            if self.hide_labels.get() {
+                return None;
+            }
             let list = self.locals.get(&n)?;
             let hit = if fwd {
                 list.iter().find(|(i, _)| *i > idx)
             } else {
                 list.iter().rev().find(|(i, _)| *i < idx)
             };
-            hit.map(|(_, a)| *a as i128)
+            hit.map(|(_, a)| *a as i128 + self.shift.get() as i128)
         };
         // Values are 64-bit and wrap, as in LLVM.
-        eval_with(e, dot, &sym, &local, depth).map(|v| v as i64 as i128)
+        let addr = |a: u64| -> Option<i128> {
+            (!self.hide_labels.get()).then(|| a as i128 + self.shift.get() as i128)
+        };
+        eval_with(e, dot, &sym, &local, &addr, depth).map(|v| v as i64 as i128)
     }
 
     /// The value of `e` if it is an absolute constant at statement `idx`:
@@ -501,7 +523,7 @@ impl Asm<'_> {
     fn abs_value(&self, e: &Expr, idx: usize) -> Option<i128> {
         fn relocatable(e: &Expr) -> bool {
             match e {
-                Expr::Dot | Expr::Local(..) | Expr::Reloc(..) => true,
+                Expr::Dot | Expr::Addr(_) | Expr::Local(..) | Expr::Reloc(..) => true,
                 Expr::Unary(_, x) => relocatable(x),
                 Expr::Binary(_, a, b) => relocatable(a) || relocatable(b),
                 _ => false,
@@ -528,11 +550,30 @@ impl Asm<'_> {
             return Ok(Val {
                 v,
                 reloc: Some(name.clone()),
+                addr: false,
+                sym: false,
+                symref: false,
             });
         }
+        let v = self.eval_expr(e, idx, dot)?;
+        // A value that moves with the load address needs a relocation (LLVM rejects it where
+        // an absolute value is required); differences of labels and `.equ` constants do not.
+        let mut addr = false;
+        if !e.is_constant() {
+            self.shift.set(0x1000_0000);
+            addr = self
+                .eval_expr(e, idx, dot.wrapping_add(0x1000_0000))
+                .is_ok_and(|w| w != v);
+            self.shift.set(0);
+        }
+        let sym = !e.is_constant() && self.abs_value(e, idx).is_none();
+        let symref = sym && matches!(e, Expr::Symbol(n) if self.equs.contains_key(n));
         Ok(Val {
-            v: self.eval_expr(e, idx, dot)?,
+            v,
             reloc: None,
+            addr,
+            sym,
+            symref,
         })
     }
 
@@ -540,6 +581,80 @@ impl Asm<'_> {
         let e = cur.parse_expr()?;
         self.eval_expr(&e, idx, self.dot())
             .map_err(|m| err(s, format!("{m} (a value known at this point is required)")))
+    }
+
+    /// The fragments of the labels `e` refers to (through `.equ` symbols and numeric labels
+    /// too); false when it holds anything else that depends on an address.
+    fn fragments_of(&self, e: &Expr, idx: usize, out: &mut Vec<(usize, u32)>, depth: u32) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        match e {
+            Expr::Const(_) | Expr::Lit(..) => true,
+            Expr::Symbol(n) => {
+                if let Some(defs) = self.equs.get(n) {
+                    let (di, eq) = defs
+                        .iter()
+                        .rev()
+                        .find(|(i, _)| *i < idx)
+                        .unwrap_or(&defs[0]);
+                    return self.fragments_of(eq, *di, out, depth + 1);
+                }
+                match self.label_frag.get(n) {
+                    Some(f) => {
+                        out.push(*f);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Expr::Local(n, fwd) => {
+                let Some(list) = self.locals.get(n) else {
+                    return false;
+                };
+                let hit = if *fwd {
+                    list.iter().find(|(i, _)| *i > idx)
+                } else {
+                    list.iter().rev().find(|(i, _)| *i < idx)
+                };
+                match hit.and_then(|(i, _)| self.local_frag.get(i)) {
+                    Some(f) => {
+                        out.push(*f);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Expr::Unary(_, x) => self.fragments_of(x, idx, out, depth + 1),
+            Expr::Binary(_, a, b) => {
+                self.fragments_of(a, idx, out, depth + 1)
+                    && self.fragments_of(b, idx, out, depth + 1)
+            }
+            _ => false,
+        }
+    }
+
+    /// Like `const_arg`, but the value must not depend on label addresses (alignments).
+    fn abs_arg(&self, cur: &mut Cursor, s: &Stmt, idx: usize) -> Result<i128, AsmError> {
+        let e = cur.parse_expr()?;
+        if let Some(v) = self.abs_value(&e, idx) {
+            return Ok(v);
+        }
+        // A difference of labels of one fragment is folded as it is parsed.
+        let mut frags = Vec::new();
+        if self.fragments_of(&e, idx, &mut frags, 0)
+            && frags.windows(2).all(|w| w[0] == w[1])
+            && let Ok(v) = self.eval_expr(&e, idx, self.dot())
+        {
+            // Only a difference folds: the value must not move with the load address.
+            self.shift.set(0x1000_0000);
+            let moved = self.eval_expr(&e, idx, self.dot().wrapping_add(0x1000_0000));
+            self.shift.set(0);
+            if moved.is_ok_and(|w| w == v) {
+                return Ok(v);
+            }
+        }
+        Err(err(s, "expected absolute expression"))
     }
 
     fn pass1(&mut self, stmts: &[Stmt]) -> Result<(), AsmError> {
@@ -556,11 +671,19 @@ impl Asm<'_> {
                     }
                     self.labels
                         .insert(name.clone(), (self.cur, self.secs[self.cur].size));
+                    self.label_frag.insert(
+                        name.clone(),
+                        (self.cur, self.frag.get(&self.cur).copied().unwrap_or(0)),
+                    );
                     self.label_order.push(name.clone());
                 }
                 Kind::LocalLabel(n) => {
                     let a = self.dot();
                     self.locals.entry(*n).or_default().push((idx, a));
+                    self.local_frag.insert(
+                        idx,
+                        (self.cur, self.frag.get(&self.cur).copied().unwrap_or(0)),
+                    );
                 }
                 Kind::Insn(insn) => {
                     if insn.mnemonic == "ldr"
@@ -574,6 +697,20 @@ impl Asm<'_> {
                 Kind::Directive(name, toks) => {
                     let size = self.pass1_directive(name, toks, idx, s)?;
                     self.places[idx].size = size;
+                    // Alignment and fill directives end the current fragment.
+                    if matches!(
+                        name.as_str(),
+                        ".align"
+                            | ".p2align"
+                            | ".balign"
+                            | ".p2alignw"
+                            | ".p2alignl"
+                            | ".balignw"
+                            | ".balignl"
+                    ) || (matches!(name.as_str(), ".ltorg" | ".pool") && size != 0)
+                    {
+                        *self.frag.entry(self.cur).or_insert(0) += 1;
+                    }
                 }
             }
         }
@@ -933,7 +1070,7 @@ impl Asm<'_> {
             }
             ".align" | ".p2align" | ".balign" | ".p2alignw" | ".p2alignl" | ".balignw"
             | ".balignl" => {
-                let v = self.const_arg(&mut cur, s, idx)?;
+                let v = self.abs_arg(&mut cur, s, idx)?;
                 let mut max = None;
                 let mut has_fill = false;
                 if cur.eat(',') {
@@ -942,7 +1079,7 @@ impl Asm<'_> {
                         has_fill = true;
                     }
                     if cur.eat(',') {
-                        let m = self.const_arg(&mut cur, s, idx)?;
+                        let m = self.abs_arg(&mut cur, s, idx)?;
                         if m < 1 {
                             return Err(err(
                                 s,
@@ -1007,6 +1144,8 @@ impl Asm<'_> {
             .map(|s| vec![0u8; s.size as usize])
             .collect();
         let mut feats = features;
+        // The word of a `movprfx` still waiting for the instruction it prefixes.
+        let mut prefix: Option<u32> = None;
         for (idx, s) in stmts.iter().enumerate() {
             let p = self.places[idx];
             let dot = self.secs[p.sec].base.wrapping_add(p.off);
@@ -1014,6 +1153,13 @@ impl Asm<'_> {
                 Kind::Label(_) | Kind::LocalLabel(_) => {}
                 Kind::Insn(insn) => {
                     let word = self.encode_insn(insn, idx, dot, feats, s)?;
+                    if let Some(pw) = prefix.take() {
+                        encode::sve::movprfx_check(pw, word)
+                            .map_err(|m| err(s, format!("{}: {m}", insn.mnemonic)))?;
+                    }
+                    if encode::sve::movprfx_word(word).is_some() {
+                        prefix = Some(word);
+                    }
                     put(&mut data[p.sec], p.off, &word.to_le_bytes());
                 }
                 Kind::Directive(name, toks) => {
@@ -1106,6 +1252,8 @@ impl Asm<'_> {
                 synthetic = Insn {
                     mnemonic: "movz".into(),
                     ops,
+                    raw: None,
+                    bad_ops: None,
                 };
             } else {
                 let (sec, off) = self.lit_off[&idx];
@@ -1116,12 +1264,42 @@ impl Asm<'_> {
                         Operand::Gpr(*rt),
                         Operand::Expr(Expr::Const(addr.wrapping_sub(pc) as i64 as i128)),
                     ],
+                    raw: None,
+                    bad_ops: None,
                 };
             }
             insn = &synthetic;
         }
-        let ev = |e: &Expr| self.eval_val(e, idx, pc);
-        let ctx = encode::Ctx { pc, feats, ev: &ev };
+        let ev_pc = |e: &Expr| self.eval_val(e, idx, pc);
+        let ev_sym = |e: &Expr| {
+            let v = ev_pc(e)?;
+            if v.addr {
+                return Err(
+                    "expected an absolute expression (the value of a label depends on \
+                            the load address and needs a relocation)"
+                        .into(),
+                );
+            }
+            Ok(v)
+        };
+        let ev = |e: &Expr| {
+            let v = ev_sym(e)?;
+            if v.sym {
+                return Err(
+                    "expected an absolute expression (a difference of labels is not \
+                            known when the operand is parsed)"
+                        .into(),
+                );
+            }
+            Ok(v)
+        };
+        let ctx = encode::Ctx {
+            pc,
+            feats,
+            ev: &ev,
+            ev_sym: &ev_sym,
+            ev_pc: &ev_pc,
+        };
         encode::encode(insn, &ctx).map_err(|m| err(s, format!("{}: {m}", insn.mnemonic)))
     }
 
@@ -1146,6 +1324,9 @@ impl Asm<'_> {
                 let mut off = p.off;
                 loop {
                     let e = cur.parse_expr()?;
+                    if name == ".inst" && self.abs_value(&e, idx).is_none() {
+                        return Err(err(s, "expected constant expression"));
+                    }
                     let v = self
                         .eval_expr(&e, idx, dot + (off - p.off))
                         .map_err(|m| err(s, m))?;

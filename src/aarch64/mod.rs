@@ -5,8 +5,27 @@
 //! SIMD (NEON) and the common extensions selectable by name: LSE atomics,
 //! CRC32, RDM, RCpc, pointer authentication, BTI, the AES/SHA/SM3/SM4
 //! crypto extensions, half-precision FP, dot product, FHM, JSCVT, FCMA,
-//! FlagM, MTE and RCpc immediate-offset (`ldapur`/`stlur`).  SVE, SME, ILP32
-//! and big-endian are rejected.
+//! FlagM, MTE and RCpc immediate-offset (`ldapur`/`stlur`), and the whole of SVE
+//! and SME as LLVM 23 assembles them (see below).  ILP32 and big-endian are
+//! rejected.
+//!
+//! SVE, SVE2 (with its AES, SHA3, SM4 and bit-permute parts), SVE2.1 to 2.3,
+//! SME, SME2, SME2.1 to 2.3 and the optional SME/FP8/LUT extensions are
+//! table driven: `sve_table.txt` is generated from LLVM by `tools/aarch64_sve`
+//! (opcodes, operand bit layouts, the "instruction requires" feature
+//! expressions and the `movprfx` rules), `encode/sve.rs` matches the operands
+//! of a statement against it.  Feature names and their implications follow
+//! `llc -mattr` (`sve2` implies `sve`, `sme2` implies `sme`, `fp8dot4` implies
+//! `fp8`, ...).  Vector lists, predicate-as-counter registers, ZA tiles and
+//! slices, `mul vl` and `mul #n` operands, patterns, prefetch operations and
+//! the assembler-only alias spellings (`cmple`, `bic z0.s, z0.s, #imm`,
+//! `fmov z0.s, #0.0`, `ld1b z0.b, ...`, omitted patterns and multipliers) are
+//! covered, as are `smstart`/`smstop` and `msr svcr*, #imm`.  A `movprfx`
+//! must be followed by an instruction it can prefix, with the same
+//! destination, predicate and element size (LLVM's messages); a `movprfx` at
+//! the end of the source is accepted, as in LLVM.  The error messages of
+//! rejected SVE/SME statements differ from LLVM's except for the feature
+//! requirement and `movprfx` diagnostics.
 //!
 //! LLVM's integrated assembler (triple `aarch64-unknown-none-elf`) is the
 //! reference: aliases (`mov`, `cmp`, `ubfx`, ...), `ldr x0, =imm` literal
@@ -23,10 +42,23 @@
 //! Labels are resolved to absolute addresses (section base plus offset) so
 //! relocation operators that resolve to absolute values (`:lo12:`,
 //! `:abs_g0:`..., and the page of `adrp`) are evaluated directly; operators
-//! that need a linker (GOT, TLS) are rejected.  Known differences from LLVM:
+//! that need a linker (GOT, TLS) are rejected.  As in LLVM, an immediate whose
+//! value depends on a label's address (`add x0, x0, #lab`, `mov x0, #lab`,
+//! `tbz x0, #lab, .`, `ldr x0, [x0, #lab]`, `add z0.s, z0.s, #lab`) is an
+//! error, since it would need a relocation and the result would depend on the
+//! base address.  Differences of labels (`#(lab - start)`, also through a symbol
+//! defined as `.`) are known only after layout, so, as in LLVM, only `add`/`sub`
+//! immediates, scaled load/store offsets and `mov` of a small value take them
+//! (shift amounts, bit positions, logical immediates, `ext`, `scvtf` ... do not; LLVM
+//! encodes garbage for the last two).  A symbol defined as such a difference is not taken by
+//! `add`/`sub`/`cmp` or load/store offsets either, but `mov` takes it.  `.equ`
+//! constants,
+//! `ldr x0, =lab`, `adr`/`adrp`, branches, `:lo12:`/`:abs_g*:` operands and data
+//! directives are unaffected.  Known differences from LLVM:
 //! undefined (external) symbols are an error rather than a relocation;
-//! BF16, I8MM, CSSC and other Armv8.6+ additions are not implemented;
-//! system registers that depend on unsupported features (SVE, SME, BRBE, ...)
+//! BF16, I8MM, CSSC and other Armv8.6+ additions are not implemented
+//! (except those that belong to SVE/SME);
+//! system registers that depend on unsupported features (BRBE, ...)
 //! are rejected; `.org` and macros (`.macro`, `.irp`) are not supported;
 //! `scvtf s0, w1, #0` (an LLVM quirk) is an error here; and an alignment
 //! (`.balignw`, `.balignl`, `.p2alignw`, `.p2alignl`, or any alignment with a

@@ -689,7 +689,7 @@ pub static SYSREGS: &[(&str, u16, u8, &str)] = &[
     ("sp_el0", 0x4208, 3, ""),
     ("spsel", 0x4210, 3, ""),
     ("currentel", 0x4212, 1, ""),
-    ("pan", 0x4213, 3, "pan-rwv"),
+    ("pan", 0x4213, 3, "pan"),
     ("uao", 0x4214, 3, "uaops"),
     ("allint", 0x4218, 3, "nmi"),
     ("pm", 0x4219, 3, ""),
