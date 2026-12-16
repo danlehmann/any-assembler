@@ -954,7 +954,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 .all(|(k, _)| table()[k.as_str()].iter().all(|f| f.evex.is_none()))
         {
             return err(format!(
-                "{{evex}} is only supported on AVX-512 instructions; the APX promotion of `{}` is not supported",
+                "unsupported instruction: `{}` has no EVEX encoding for `{{evex}}`",
                 instr.mnemonic
             ));
         }
