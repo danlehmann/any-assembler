@@ -1,31 +1,245 @@
-//! MIPS backend.
+//! A self-contained MIPS backend (MIPS32/MIPS64, big and little endian).
 //!
-//! Not implemented yet: [`assemble`] always returns an error.
+//! # Covered
+//!
+//! * The integer instruction set of MIPS I through MIPS V and MIPS32/MIPS64
+//!   releases 1, 2, 3, 5 and 6 (release 6 removals and replacements are gated
+//!   per revision), loads/stores, branches and jumps with delay slots,
+//!   branch-likely forms (pre-R6), R6 compact branches and PC-relative
+//!   instructions (`addiupc`, `lwpc`, `auipc`, ...), `ext`/`ins`/`dext*`/`dins*`.
+//! * The FPU: single, double and paired-single, `$fcc` condition codes,
+//!   FR=0/FR=1 register models (`.set fp=...`), R6 `cmp.cond.fmt`/`sel`/`min`/`max`.
+//! * COP0/system instructions (`mfc0`, `mtc0`, `eret`, `wait`, `tlb*`, `cache`,
+//!   `sync`, ...).
+//! * LLVM's assembler macros, expanded the way LLVM expands them: `li`/`dli`,
+//!   `la`/`dla`, `move`, `neg`, `not`, `abs`, `mul`/`mulo`/`div`/`rem` families,
+//!   `ulw`/`usw`/`ulh`/`ush`, `seq`/`sne`/`sge`/`sgt`/..., `bgt`/`bge`/`blt`/`ble`
+//!   (including immediates, `$zero` and branch-likely forms), `beqz`/`bnez`,
+//!   `rol`/`ror`/`drol`/`dror`, `dmulo`/`dmulou`, loads/stores with large or symbolic offsets, `ld`/`sd` on
+//!   32-bit GPR CPUs, `li.s`/`li.d` for values that need no literal pool.
+//! * `%hi`/`%lo`/`%higher`/`%highest` with addends and carries.
+//! * Directives: sections, `.byte`/`.half`/`.word`/`.dword`/`.float`/`.double`,
+//!   strings, `.align`/`.p2align`/`.balign` (with fill and maximum skip),
+//!   `.space`/`.fill`, `.equ`/`.set` (each use sees the definition in effect,
+//!   a forward reference sees the first), `.rept`/`.endr`, `.set`
+//!   reorder/noreorder/at/noat/macro/nomacro/push/pop/arch, `.global`.
+//!
+//! In `.set reorder` mode (the default) every branch and jump gets a `nop` delay
+//! slot; on release 6 a conditional compact branch followed by another control
+//! transfer (or the end of the input) gets the `nop` LLVM inserts for the
+//! forbidden slot.
+//!
+//! # Not supported (rejected with an error)
+//!
+//! microMIPS, MIPS16, DSP, MSA, MT, virtualization, EVA and other extensions;
+//! GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, `.cprestore`, ...),
+//! because the output is linked bytes rather than an object; the N32 ABI.
+//!
+//! # Known differences from LLVM
+//!
+//! * Warnings are not produced.
+//! * Linker-resolved fixups are applied directly: a branch or jump whose target
+//!   is out of range or in another 256 MiB region is an error.
+//! * Where LLVM silently emits garbage (a zero immediate for `li $4, symbol`, a
+//!   truncated offset for `lwl`/`pref` with an out-of-range constant, `ext` with
+//!   `pos + size` above 32, `ldpc` with a misaligned target, `ulw`/`ush` with a
+//!   symbol operand), this assembler reports an error.  `li $4, <label
+//!   difference>` is evaluated instead of encoded as zero.
+//! * Instructions at an address that is not a multiple of 4 are an error.
+//! * `rol`/`ror` before MIPS32 (which LLVM drops) and `la`/`lw` of a symbol with
+//!   the R6 9-bit `ll`/`sc` forms are errors.
+//! * Floating-point constants for `li.s`/`li.d` that LLVM puts in a literal
+//!   pool are errors.  `li.s $f2, -1.0` is encoded as -1.0 (LLVM yields -4.0).
+//! * On N64, a load into `$zero` through a symbol uses `$at` as temporary where
+//!   LLVM uses `$zero`.
+//! * LLVM accepts the unsupported-branch-likely pseudo-instructions `beqzl` and
+//!   `bnezl` on release 6; they are rejected here.
+//! * `slt`/`sltu` with a constant that does not fit 16 bits and a destination
+//!   different from the source: LLVM computes `imm < source` (a miscompile);
+//!   this is an error here.
+//! * `dsub`/`dsubu` with a constant that does not fit 16 bits: LLVM truncates
+//!   the immediate (a miscompile); an error here.  `daddu`/`dadd` with such a
+//!   constant are errors in both.
+//! * `lw $4, 0x7fff8000($5)` and the like on 64-bit targets: LLVM forms the
+//!   address with a sign-extending `lui` and reaches 0xffffffff7fff8000; the
+//!   correct address is formed here.  `lw rt, big(rt)` on 64-bit targets:
+//!   LLVM clobbers the base while forming the address; `$at` is used here.
+//! * `li.s`/`li.d $f2, -0.0` give +0.0 in LLVM; the sign is kept here.
+//! * `li.s`/`li.d` constants that LLVM places in a literal pool (negative
+//!   integer operands such as `li.d $f2, -1`, and values that are not exact
+//!   in single precision) are errors.  Non-negative integers are converted
+//!   to the float first, like LLVM.
+//! * With 32-bit FP registers (FR=0), `add.d $f1, ...` and other doubles in an
+//!   odd register are errors; LLVM warns and silently encodes the even
+//!   register.
+//! * `ld`/`sd` macros on 32-bit GPR CPUs whose second offset does not fit:
+//!   LLVM emits nothing; an error here.
+//! * Out-of-range immediates: LLVM accepts and wraps or rejects them in a way
+//!   that differs per macro (values from -2^32 up to 2^33 for `add`, `and`,
+//!   `rem`, ...; only 32-bit signed or unsigned for `sge`, `div`, branches).
+//!   The same ranges are used here for the forms that were checked against
+//!   LLVM; a few unsigned comparisons with negative constants below -2^31 are
+//!   errors where LLVM wraps the value.
+//! * `.set fp=32` and `fp=xx` on N64, the vendor CPUs `octeon`, `octeon+` and
+//!   `r5900`, and CPU names LLVM does not know are rejected.
+//! * Operands that LLVM accepts although they alias another instruction are
+//!   rejected: `beqzc`/`bnezc`/`bgezc`/`blezc`/`bgtzc`/`bltzc` and the `*alc`
+//!   forms (`beqzalc`, `bnezalc`, `blezalc`, `bgezalc`, `bgtzalc`, `bltzalc`) on `$zero`.
+//! * `s.d` of a symbol on MIPS I (LLVM emits nothing), `.org`, and the unusual
+//!   `dmfc0`/`dmtc0` forms on MIPS I that LLVM accepts are not supported.
+//! * `sgeu`/`sgtu`/`sleu` with a negative constant are rejected on 32-bit CPUs
+//!   (as LLVM does); `lwc1`-style instructions take only 16-bit offsets or
+//!   symbols.
+
+mod asm;
+mod ast;
+mod insn;
+mod macros;
+mod matcher;
+mod parser;
 
 use crate::target::{Endian, Xlen};
 use crate::{AsmConfig, AsmError, AsmOutput};
 
+pub use ast::FpMode;
+
+/// The MIPS instruction-set revision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MipsArch {
+    Mips1,
+    Mips2,
+    Mips3,
+    Mips4,
+    Mips5,
+    Mips32,
+    Mips32r2,
+    Mips32r3,
+    Mips32r5,
+    Mips32r6,
+    Mips64,
+    Mips64r2,
+    Mips64r3,
+    Mips64r5,
+    Mips64r6,
+}
+
+impl MipsArch {
+    /// Parse an LLVM `-mcpu` style revision name (`mips32r2`, `mips64`, ...)
+    /// or one of LLVM's named CPUs that matches a revision (`p5600`, `i6400`).
+    /// The vendor CPUs `octeon`, `octeon+` and `r5900` add instructions of
+    /// their own and are not supported.
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name.to_ascii_lowercase().as_str() {
+            "mips1" => Self::Mips1,
+            "mips2" => Self::Mips2,
+            "mips3" => Self::Mips3,
+            "mips4" => Self::Mips4,
+            "mips5" => Self::Mips5,
+            "mips32" | "generic" => Self::Mips32,
+            "mips32r2" => Self::Mips32r2,
+            "mips32r3" => Self::Mips32r3,
+            "mips32r5" | "p5600" => Self::Mips32r5,
+            "mips32r6" => Self::Mips32r6,
+            "mips64" => Self::Mips64,
+            "mips64r2" => Self::Mips64r2,
+            "mips64r3" => Self::Mips64r3,
+            "mips64r5" => Self::Mips64r5,
+            "mips64r6" | "i6400" | "i6500" => Self::Mips64r6,
+            _ => return None,
+        })
+    }
+
+    /// Whether the revision has 64-bit general registers (MIPS III and up).
+    pub fn is_64bit(self) -> bool {
+        matches!(self, Self::Mips3 | Self::Mips4 | Self::Mips5) || self >= Self::Mips64
+    }
+
+    /// MIPS32/MIPS64 (any release).
+    pub fn is_mips32_family(self) -> bool {
+        self >= Self::Mips32
+    }
+
+    /// Release 2 or later (excluding nothing: includes R6).
+    pub fn has_r2(self) -> bool {
+        matches!(
+            self,
+            Self::Mips32r2
+                | Self::Mips32r3
+                | Self::Mips32r5
+                | Self::Mips32r6
+                | Self::Mips64r2
+                | Self::Mips64r3
+                | Self::Mips64r5
+                | Self::Mips64r6
+        )
+    }
+
+    pub fn is_r6(self) -> bool {
+        matches!(self, Self::Mips32r6 | Self::Mips64r6)
+    }
+
+    /// Default floating-point register model: 32 bit registers in pairs,
+    /// except 64-bit revisions and R6, which have 64-bit registers.
+    fn default_fp(self) -> FpMode {
+        if self.is_64bit() || self.is_r6() {
+            FpMode::Fp64
+        } else {
+            FpMode::Fp32
+        }
+    }
+}
+
 /// MIPS target details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MipsTarget {
+    /// Address width: `X32` is the O32 ABI, `X64` is N64.
     pub xlen: Xlen,
     pub endian: Endian,
+    /// Instruction-set revision.
+    pub arch: MipsArch,
+    /// Floating-point register model.
+    pub fp: FpMode,
+}
+
+impl Default for MipsTarget {
+    fn default() -> Self {
+        Self::new(Xlen::X32, Endian::Big)
+    }
 }
 
 impl MipsTarget {
+    /// A target with LLVM's driver defaults: MIPS32 release 2 for 32-bit
+    /// and MIPS64 release 2 for 64-bit.
+    pub fn new(xlen: Xlen, endian: Endian) -> Self {
+        let arch = match xlen {
+            Xlen::X32 => MipsArch::Mips32r2,
+            Xlen::X64 => MipsArch::Mips64r2,
+        };
+        Self::with_arch(xlen, endian, arch)
+    }
+
+    /// A target with an explicit revision.
+    pub fn with_arch(xlen: Xlen, endian: Endian, arch: MipsArch) -> Self {
+        Self {
+            xlen,
+            endian,
+            arch,
+            fp: arch.default_fp(),
+        }
+    }
+
     /// Build a target from the command-line options: `target` is the
-    /// `--target` name (`mips`, `mipsel`, `mips64` or `mips64el`), the
-    /// others are `--march`, `--cpu` and `--extensions` when given.
+    /// `--target` name (`mips`, `mipsel`, `mips64` or `mips64el`); `--march` and
+    /// `--cpu` name the revision (`mips32r2`, `mips64r6`, ...).
     pub fn from_cli(
         target: &str,
         march: Option<&str>,
         cpu: Option<&str>,
         extensions: Option<&str>,
     ) -> Result<Self, String> {
-        if march.is_some() || cpu.is_some() || extensions.is_some() {
-            return Err(format!(
-                "--march, --cpu and --extensions are not supported for `{target}` yet"
-            ));
+        if extensions.is_some() {
+            return Err(format!("--extensions is not supported for `{target}`"));
         }
         let (xlen, endian) = match target {
             "mips" => (Xlen::X32, Endian::Big),
@@ -34,15 +248,41 @@ impl MipsTarget {
             "mips64el" => (Xlen::X64, Endian::Little),
             _ => return Err(format!("unknown MIPS target `{target}`")),
         };
-        Ok(Self { xlen, endian })
+        let name = match (march, cpu) {
+            (Some(a), Some(b)) if a != b => {
+                return Err("--march and --cpu name different MIPS revisions".to_string());
+            }
+            (Some(name), _) | (None, Some(name)) => Some(name),
+            (None, None) => None,
+        };
+        let Some(name) = name else {
+            return Ok(Self::new(xlen, endian));
+        };
+        let arch = MipsArch::parse(name).ok_or_else(|| {
+            format!(
+                "unknown MIPS revision `{name}` (expected mips1..mips5, mips32[rN], mips64[rN])"
+            )
+        })?;
+        let target = Self::with_arch(xlen, endian, arch);
+        target.validate()?;
+        Ok(target)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.xlen == Xlen::X64 && !self.arch.is_64bit() {
+            return Err(
+                "the 64-bit (N64) ABI needs a 64-bit revision such as mips64r2".to_string(),
+            );
+        }
+        Ok(())
     }
 }
 
 /// Assemble MIPS source code.
-pub fn assemble(
-    _code: &str,
-    _target: MipsTarget,
-    _config: &AsmConfig,
-) -> Result<AsmOutput, AsmError> {
-    Err(AsmError::new(0, "the MIPS backend is not implemented yet"))
+pub fn assemble(code: &str, target: MipsTarget, config: &AsmConfig) -> Result<AsmOutput, AsmError> {
+    target
+        .validate()
+        .map_err(|message| AsmError::new(0, message))?;
+    let statements = parser::parse(code, target.xlen == Xlen::X64)?;
+    asm::assemble(&statements, target, config)
 }

@@ -1,0 +1,486 @@
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmfc0 $6, $5
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmfc0 $9, $8
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmfc2 $6, $5
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmfc2 $9, $8
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmtc0 $6, $5
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmtc0 $9, $8
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmtc2 $6, $5
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmtc2 $9, $8
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	sd $6, 0x7ffc($6)
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 3
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 3
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, $6
+reject	li of a symbol or relocation: LLVM silently encodes 0, error here	li $4, foo
+reject	li of a symbol or relocation: LLVM silently encodes 0, error here	li $4, bar-foo
+reject	li of a symbol or relocation: LLVM silently encodes 0, error here	li $4, %lo(foo)
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, 3
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, 3
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4,$5,3
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4,$5,$6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4,$5,$6
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 3.14159
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 3.14159
+reject	odd FP register for a double with 32-bit FPRs is an error here	add.d $f1, $f2, $f4
+reject	odd FP register for a double with 32-bit FPRs is an error here	add.d $f0, $f1, $f4
+reject	coprocessor memory forms with large offsets: see module doc	s.d $f2, foo
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.s $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.s.d $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	c.eq.d $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	mov.d $f1,$f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.s $f1,$f1
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.w $f1,$f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.s.d $f1,$f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	c.eq.d $f1,$f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	mov.d $f1,$f2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4,$5,3
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4,$4,3
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4,$5,0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4,$5,0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4,$4,$5
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4,$4,$4
+reject	LLVM accepts 64-bit coprocessor moves on MIPS I	dmfc0 $4, $12
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2,-1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2,1e300
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2,0.1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4,$5,$4
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4,$5,$4
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4,$5,-1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4,$5,33
+reject	nested relocation operators are an error here	ori $4,$4,%lo(%hi(foo))
+reject	odd FP register for a double with 32-bit FPRs is an error here	add.d $f1,$f3,$f5
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 1e300
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 0.1
+reject	odd FP register for a double with 32-bit FPRs is an error here	abs.d $f1, $f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.s $f3, $f1
+reject	odd FP register for a double with 32-bit FPRs is an error here	c.eq.d $f1, $f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	mov.d $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.w $f3, $f1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f2, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f2, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $5, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $5, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $31, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $31, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f2, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f2, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $5, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $5, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0x1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 3
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 7
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 65536
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2147483648
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0x80000000
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 4294967295
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 4294967296
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $31, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $31, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -256
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 32
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 64
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 128
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, -32
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, -33
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, -64
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, -96
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, -128
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 32
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 64
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 128
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, -32
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, -33
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, -64
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, -96
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, -128
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, 0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, 1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, -1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, 2
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, 32767
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, 32767
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 4886718345
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, -32768
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, -32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgeu $4, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgeu $4, $4, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgeu $0, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgeu $4, $0, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgeu $1, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgeu $4, $1, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgeu $0, $0, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgeu $4, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgtu $4, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgtu $4, $4, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgtu $0, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgtu $4, $0, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgtu $1, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgtu $4, $1, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgtu $0, $0, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sgtu $4, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sleu $4, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sleu $4, $4, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sleu $0, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sleu $4, $0, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sleu $1, $5, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sleu $4, $1, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sleu $0, $0, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sleu $4, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	li $4, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	li $0, -2147483649
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, 18446744073709551615
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $4, $5
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, $4
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, $0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $1, $5, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $1, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $5, $1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $0, $0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $0, $5
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	rol $4, $0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $4, $5
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, $4
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, $0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $1, $5, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $1, $6
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $5, $1
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $0, $0
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $0, $5
+reject	rotate before MIPS32/MIPS64: LLVM emits nothing, error here	ror $4, $0
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	ld $4, 32767($5)
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	ld $4, 32767($4)
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	ld $4, 32767
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	ld $0, 32767($4)
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	sd $4, 32767($5)
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	sd $4, 32767($4)
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	sd $4, 32767
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	sd $0, 32767($4)
+differ	li.s of -1.0: LLVM emits -4.0	li.s $f2, -1.0
+differ	li.s/li.d of -0.0: LLVM emits +0.0	li.s $f2, -0.0
+differ	li.s/li.d of -0.0: LLVM emits +0.0	li.d $f2, -0.0
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lb $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lbu $0, -2147483648($4)
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 2147483648
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 2147483648
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 2147483649
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 2147483649
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 4294967294
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 4294967294
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 4294967295
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 4294967295
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 4294967296
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 4294967296
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 4886718345
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 4886718345
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, -2147483649
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, -2147483649
