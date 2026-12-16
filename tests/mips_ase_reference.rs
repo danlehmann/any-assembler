@@ -232,15 +232,21 @@ fn check_fixture_set(
                 .expect("marker assembles")
                 .text_bytes()
                 .to_vec();
+            // The marker can sit at any halfword boundary in microMIPS code.
             let split = |bytes: &[u8]| -> Vec<Vec<u8>> {
                 let mut out = vec![Vec::new()];
-                for word in bytes.chunks(4) {
-                    if word == marker_bytes.as_slice() {
+                let (mut start, mut at) = (0, 0);
+                while at + 4 <= bytes.len() {
+                    if bytes[at..at + 4] == marker_bytes[..] {
+                        out.last_mut().unwrap().extend_from_slice(&bytes[start..at]);
                         out.push(Vec::new());
-                    } else if let Some(last) = out.last_mut() {
-                        last.extend_from_slice(word);
+                        at += 4;
+                        start = at;
+                    } else {
+                        at += 2;
                     }
                 }
+                out.last_mut().unwrap().extend_from_slice(&bytes[start..]);
                 out
             };
             let (ours, theirs) = (split(ours.text_bytes()), split(&theirs));
@@ -302,6 +308,23 @@ fixtures! {
     msa_64r6: "mips64r6_msa", "mips64r6", "msa", "+msa", "", [BE64, LE64];
     msa_64r2: "mips64r2_msa", "mips64r2", "msa", "+msa", "", [BE64, LE64];
     msa_set: "mips64r6_setmsa", "mips64r6", "", "", ".set msa", [BE64, LE64];
+    // The same extensions inside microMIPS code.
+    mm_dsp_r2: "mips32r2_dsp_micromips", "mips32r2", "dsp,micromips", "+dsp,+micromips", "",
+        [BE32];
+    mm_dspr2_r2: "mips32r2_dspr2_micromips", "mips32r2", "dspr2,micromips",
+        "+dspr2,+micromips", "", [LE32];
+    mm_dspr3_r5: "mips32r5_dspr3_micromips", "mips32r5", "dspr3,micromips",
+        "+dspr3,+micromips", "", [BE32];
+    mm_mt: "mips32r2_mt_micromips", "mips32r2", "mt,micromips", "+mt,+micromips", "",
+        [BE32, LE32];
+    mm_virt_eva: "mips32r5_virt_eva_micromips", "mips32r5", "virt,eva,micromips",
+        "+virt,+eva,+micromips", "", [BE32, LE32];
+    mm_crc_ginv: "mips32r6_crc_ginv_micromips", "mips32r6", "crc,ginv,micromips",
+        "+crc,+ginv,+micromips", "", [BE32];
+    mm_crc_ginv_eva: "mips32r6_crc_ginv_eva_micromips", "mips32r6", "crc,ginv,eva,micromips",
+        "+crc,+ginv,+eva,+micromips", "", [LE32];
+    mm_msa: "mips32r5_msa_fp64_micromips", "mips32r5", "msa,fp64,micromips",
+        "+msa,+fp64,+micromips", "", [BE32];
 }
 
 const R2: Cfg = Cfg {

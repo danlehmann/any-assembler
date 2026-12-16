@@ -30,6 +30,10 @@ name = "aarch64_reference"
 required-features = ["aarch64"]
 
 [[test]]
+name = "mips_micro_reference"
+required-features = ["mips"]
+
+[[test]]
 name = "mips_ase_reference"
 required-features = ["mips"]
 

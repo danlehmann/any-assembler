@@ -130,9 +130,12 @@ def main():
         if not ok2 and not ok6:
             skipped.append(f'{name} {fmt}: LLVM has no microMIPS form')
     lines = [l for l in lines if not ('@B' in l and l.split()[2] == '00000000')]
+    drop = set()
     for l in open(os.path.join(HERE, 'micro_extra.txt')):
         l = l.strip()
-        if l and not l.startswith('#'): lines.append(l)
+        if l.startswith('!'): drop.add(l[1:])      # a learned line replaced by a hand-checked one
+        elif l and not l.startswith('#'): lines.append(l)
+    lines = [l for l in lines if l not in drop]
     lines = sorted(dict.fromkeys(lines))
     with open(outrs, 'w') as f:
         f.write('//! The 32-bit microMIPS instruction table.\n//!\n'

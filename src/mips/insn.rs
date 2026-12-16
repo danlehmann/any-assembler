@@ -74,6 +74,10 @@ pub const CRC: u32 = 1 << 23;
 pub const GINV: u32 = 1 << 24;
 /// Only outside microMIPS mode.
 pub const NOMM: u32 = 1 << 25;
+/// Only with 32-bit floating-point registers.
+pub const NOFP64: u32 = 1 << 26;
+/// Release 2 or later, even where microMIPS lends `mips32` the release 2 instructions.
+pub const R2S: u32 = 1 << 27;
 
 #[derive(Debug, Clone)]
 pub struct Insn {
@@ -87,14 +91,19 @@ pub struct Insn {
 /// Whether an instruction with `caps` exists on `arch`.
 pub fn allowed(arch: MipsArch, fp: FpMode, ext: MipsExt, caps: u32) -> bool {
     use MipsArch::*;
-    let idx = matches!(arch, Mips4 | Mips5 | Mips32r2 | Mips32r3 | Mips32r5) || arch >= Mips64;
+    let micro = ext.contains(MipsExt::MICROMIPS);
+    let idx = matches!(arch, Mips4 | Mips5 | Mips32r2 | Mips32r3 | Mips32r5)
+        || arch >= Mips64
+        || (micro && arch == Mips32);
     let checks = [
         (M2, arch != Mips1),
         (M3, arch.is_64bit()),
         (M4, arch >= Mips4),
         (M32, arch.is_mips32_family()),
         (M64, arch >= Mips64),
-        (R2, arch.has_r2()),
+        // LLVM enables the release 2 instructions in microMIPS even for `mips32`.
+        (R2, arch.has_r2() || (micro && arch == Mips32)),
+        (R2S, arch.has_r2()),
         (R6, arch.is_r6()),
         (NOR6, !arch.is_r6()),
         (FPL, arch.is_64bit() || arch.has_r2()),
@@ -118,6 +127,7 @@ pub fn allowed(arch: MipsArch, fp: FpMode, ext: MipsExt, caps: u32) -> bool {
         (CRC, ext.contains(MipsExt::CRC) && arch.is_r6()),
         (GINV, ext.contains(MipsExt::GINV) && arch.is_r6()),
         (NOMM, !ext.contains(MipsExt::MICROMIPS)),
+        (NOFP64, fp != FpMode::Fp64),
     ];
     checks.iter().all(|(cap, ok)| caps & cap == 0 || *ok)
 }
@@ -134,13 +144,28 @@ pub fn micro_table() -> &'static Table {
     static TABLE: OnceLock<Table> = OnceLock::new();
     TABLE.get_or_init(|| {
         let mut table = Table::new();
-        for (size, text) in [(4u8, super::micro::MICRO), (2, super::micro16::MICRO16)] {
+        // The 16-bit forms come first: some are aliases of 32-bit mnemonics (`move`,
+        // `lw rt, off($sp)`, ...) that apply only when the operands fit.
+        // LLVM assembles MSA in microMIPS mode with the ordinary words.
+        let msa = super::ase::NAMED
+            .iter()
+            .filter(|(n, _)| *n == "MSA")
+            .map(|(_, t)| *t);
+        let ase = super::ase_micro::TABLES.iter().copied().chain(msa);
+        let tables = [(2u8, super::micro16::MICRO16), (4, super::micro::MICRO)]
+            .into_iter()
+            .chain(ase.map(|t| (4, t)));
+        for (size, text) in tables {
             for line in text.lines() {
                 let parts: Vec<&str> = line.split_whitespace().collect();
                 if parts.is_empty() {
                     continue;
                 }
-                assert_eq!(parts.len(), 4, "malformed line in the microMIPS table: `{line}`");
+                assert_eq!(
+                    parts.len(),
+                    4,
+                    "malformed line in the microMIPS table: `{line}`"
+                );
                 let word = u32::from_str_radix(parts[2], 16).expect("bad table encoding");
                 let fmt = if parts[1] == "-" { "" } else { parts[1] };
                 table.entry(parts[0].to_string()).or_default().push(Insn {
@@ -195,6 +220,8 @@ fn parse_caps(spec: &str) -> u32 {
             "crc" => CRC,
             "ginv" => GINV,
             "nomm" => NOMM,
+            "nofp64" => NOFP64,
+            "r2s" => R2S,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -300,6 +327,8 @@ bgezall s,b 04130000 2+!6
 synci m 041f0000 r2
 j B 08000000 -
 jal B 0c000000 -
+jalx B 74000000 32+!6
+jalx B 74000000 64+!6
 beq s,t,b 10000000 -
 bne s,t,b 14000000 -
 blez s,b 18000000 -

@@ -1,0 +1,39 @@
+# FAILED dmt g: baseline rejected: dmt $3
+# FAILED dmt -: baseline rejected: dmt
+# FAILED emt g: baseline rejected: emt $3
+# FAILED emt -: baseline rejected: emt
+# FAILED dvpe g: baseline rejected: dvpe $3
+# FAILED dvpe -: baseline rejected: dvpe
+# FAILED evpe g: baseline rejected: evpe $3
+# FAILED evpe -: baseline rejected: evpe
+# FAILED fork g,g,g: baseline rejected: fork $3, $3, $3
+# FAILED yield g,g: baseline rejected: yield $3, $3
+# FAILED yield g: baseline rejected: yield $3
+# FAILED mftr g,g,u1,u3,u1: baseline rejected: mftr $3, $3, 0, 0, 0
+# FAILED mttr g,g,u1,u3,u1: baseline rejected: mttr $3, $3, 0, 0, 0
+# FAILED mftc0 g,c: baseline rejected: mftc0 $3, $3
+mftc0 @G11,@C16,@U0:3 41000000 mt
+mftc1 @G11,@F16 41000022 mt
+mfthc1 @G11,@F16 41000032 mt
+cftc1 @G11,@C16 41000023 mt
+# FAILED mttc0 g,c: baseline rejected: mttc0 $3, $3
+mttc0 @G16,@C11,@U0:3 41800000 mt
+mttc1 @G16,@F11 41800022 mt
+mtthc1 @G16,@F11 41800032 mt
+cttc1 @G16,@C11 41800023 mt
+# FAILED mfthi g: baseline rejected: mfthi $3
+mfthi @G11,@A18 41010021 mt
+# FAILED mftlo g: baseline rejected: mftlo $3
+mftlo @G11,@A18 41000021 mt
+# FAILED mftacx g: baseline rejected: mftacx $3
+mftacx @G11,@A18 41020021 mt
+mftdsp @G11 41100021 mt
+mftgpr @G11,@G16 41000020 mt
+# FAILED mtthi g: baseline rejected: mtthi $3
+mtthi @G16,@A13 41800821 mt
+# FAILED mttlo g: baseline rejected: mttlo $3
+mttlo @G16,@A13 41800021 mt
+# FAILED mttacx g: baseline rejected: mttacx $3
+mttacx @G16,@A13 41801021 mt
+mttdsp @G16 41808021 mt
+mttgpr @G16,@G11 41800020 mt

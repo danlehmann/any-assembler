@@ -32,7 +32,9 @@ def ref(ls):
 def mine(ls):
     p=os.path.join(tmp,'m.s'); open(p,'w').write('\n'.join(HEADER+ls+FOOT)+'\n')
     r=subprocess.run([BIN,p,'-o',tmp+'/m.bin','--target',T,'--cpu',cpu,'--base','0x1000']+(['--extensions',ext] if ext else []),capture_output=True,text=True)
-    if r.returncode!=0: return None
+    if r.returncode!=0:
+        if os.environ.get('FXDEBUG') and len(ls)>1: print('OURS FAILED:',r.stderr[:300])
+        return None
     return open(tmp+'/m.bin','rb').read().hex()
 def find_bad(ls):
     if ref(ls).returncode==0: return []
@@ -75,17 +77,20 @@ def classify(lines):
     le=variant.startswith('le')
     mark_hex=(MARK.to_bytes(4,'little' if le else 'big')).hex()
     def segments(h,n):
-        words=[h[i:i+8] for i in range(0,len(h),8)]
-        segs=[[]]
-        for w in words:
-            if w==mark_hex: segs.append([])
-            else: segs[-1].append(w)
+        # The marker can sit at any halfword boundary in microMIPS code.
+        segs=[[]]; start=0; i=0
+        while i+8<=len(h):
+            if h[i:i+8]==mark_hex:
+                segs[-1]=h[start:i]; segs.append([]); i+=8; start=i
+            else: i+=2
+        segs[-1]=h[start:]
         return segs
     while keep:
         inter=[]
         for l in keep: inter+= [l,'.word 0xdeadbeef']
         rh=refhex(inter); mh=mine(inter)
         if rh is None or mh is None:
+            if rh is None: print(ref(inter).stderr[:3000])
             print('interleaved compile failed',rh is None,mh is None); sys.exit(2)
         rs=segments(rh,len(keep)); ms=segments(mh,len(keep))
         if len(rs)!=len(ms) or len(rs)!=len(keep)+1:
@@ -113,7 +118,7 @@ from reasons import reason
 allow=[]; unclassified=[]
 for kind,ls in (('reject',we_reject),('differ',diff),('accept',we_accept)):
     for l in ls:
-        r=reason(kind,l)
+        r=reason(kind,l,cpu,ext,bool(HEADER),variant)
         if r is None: unclassified.append((kind,l))
         else: allow.append((kind,r,l))
 os.makedirs(outdir,exist_ok=True)

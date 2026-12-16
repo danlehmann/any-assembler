@@ -14,9 +14,12 @@ for arg in sys.argv[2:]:
         for l in open(f):
             l = l.strip()
             if l and not l.startswith('#'): lines.append(l)
+    drop = {l[1:] for l in lines if l.startswith('!')}     # a learned line replaced by hand
+    lines = [l for l in lines if not l.startswith('!') and l not in drop]
     lines = list(dict.fromkeys(lines))
     lines.sort(key=lambda l: l.split()[0])
     parts.append(f'const {name}: &str = "\n' + '\n'.join(lines) + '\n";\n\n')
     names.append(name)
 parts.append('pub const TABLES: &[&str] = &[' + ', '.join(names) + '];\n')
+parts.append('#[allow(dead_code)]\npub const NAMED: &[(&str, &str)] = &[' + ', '.join(f'("{n}", {n})' for n in names) + '];\n')
 open(out, 'w').write(''.join(parts))

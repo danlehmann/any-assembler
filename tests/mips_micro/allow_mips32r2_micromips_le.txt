@@ -1,0 +1,329 @@
+reject	ld/sd macro on 32-bit GPRs whose second offset does not fit: LLVM emits nothing, error here	sd $6, 0x7ffc($6)
+reject	li of a symbol or relocation: LLVM silently encodes 0, error here	li $4, foo
+reject	li of a symbol or relocation: LLVM silently encodes 0, error here	li $4, bar-foo
+reject	li of a symbol or relocation: LLVM silently encodes 0, error here	li $4, %lo(foo)
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 3.14159
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 3.14159
+reject	odd FP register for a double with 32-bit FPRs is an error here	add.d $f1, $f2, $f4
+reject	odd FP register for a double with 32-bit FPRs is an error here	add.d $f0, $f1, $f4
+reject	odd FP register for a double with 32-bit FPRs is an error here	ldc1 $f1, 0($5)
+reject	odd FP register for a double with 32-bit FPRs is an error here	mthc1 $4, $f1
+reject	odd FP register for a double with 32-bit FPRs is an error here	mfhc1 $4, $f1
+reject	odd FP register for a double with 32-bit FPRs is an error here	sdc1 $f3, 0($5)
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.s $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.s.d $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	trunc.w.d $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	c.eq.d $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	movz.d $f1, $f3, $4
+reject	odd FP register for a double with 32-bit FPRs is an error here	mthc1 $4, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	sqrt.d $f1,$f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	madd.d $f1,$f3,$f5,$f7
+reject	odd FP register for a double with 32-bit FPRs is an error here	mov.d $f1,$f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.s $f1,$f1
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.w $f1,$f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.s.d $f1,$f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	c.eq.d $f1,$f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	mov.d $f1,$f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	mthc1 $4,$f1
+reject	odd FP register for a double with 32-bit FPRs is an error here	ldc1 $f1,0($5)
+reject	odd FP register for a double with 32-bit FPRs is an error here	ceil.w.d $f1,$f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	ceil.w.d $f1,$f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	sqrt.d $f1,$f2
+reject	ext/ins range: LLVM accepts pos+size above the register width	ext $4, $5, 1, 32
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2,-1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2,1e300
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2,0.1
+reject	nested relocation operators are an error here	ori $4,$4,%lo(%hi(foo))
+reject	odd FP register for a double with 32-bit FPRs is an error here	add.d $f1,$f3,$f5
+reject	odd FP register for a double with 32-bit FPRs is an error here	ldc1 $f1,0($4)
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 1e300
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 0.1
+reject	odd FP register for a double with 32-bit FPRs is an error here	ldc1 $f1, 0($4)
+reject	odd FP register for a double with 32-bit FPRs is an error here	sdc1 $f3, 0($4)
+reject	odd FP register for a double with 32-bit FPRs is an error here	mfhc1 $4, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	abs.d $f1, $f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.s $f3, $f1
+reject	odd FP register for a double with 32-bit FPRs is an error here	c.eq.d $f1, $f2
+reject	odd FP register for a double with 32-bit FPRs is an error here	mov.d $f1, $f3
+reject	odd FP register for a double with 32-bit FPRs is an error here	cvt.d.w $f3, $f1
+reject	odd FP register for a double with 32-bit FPRs is an error here	madd.d $f1, $f2, $f4, $f6
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f2, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f2, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f2, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $f4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $f4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $5, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $5, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $5, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $31, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.s $31, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.s $31, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f2, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f2, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f2, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $f4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $f4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $4, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $4, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $4, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, 4294967295
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $5, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $5, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $5, -256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0x1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 3
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 7
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 255
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0xff
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 256
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 65535
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 65536
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 1065353216
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2147483647
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 2147483648
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 0x80000000
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 4294967295
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, 4294967296
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $31, 9007199254740992
+reject	li.s/li.d of an integer of 2^52 or more: LLVM reads it as raw bits (error here)	li.d $31, 9223372036854775808
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -1
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -2
+reject	li.s/li.d constant that LLVM places in a literal pool: error here	li.d $31, -256
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $4,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $3,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $3,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $0,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $0,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $30,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $30,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $31,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $31,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	lwp $5,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $4,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $4,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $3,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $3,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $0,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $0,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $30,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $30,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $31,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $31,foo($4)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $5,foo($5)
+reject	microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)	swp $5,foo($4)
+reject	ext/ins range: LLVM accepts pos+size above the register width	ext $4,$5,3,30
+reject	ext/ins range: LLVM accepts pos+size above the register width	ins $4,$5,3,30
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 32768
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 65535
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 65536
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 2147483647
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, 4886718345
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, -32769
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, -2147483648
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $0, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $0, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $1, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	slt $4, $1, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $0, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $0, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $1, $5, -2147483649
+reject	slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)	sltu $4, $1, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	li $4, -2147483649
+reject	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	li $0, -2147483649
+differ	LLVM forms the address through a sign-extending lui (wrong address or clobbered base); correct address here	ll $6, -256($7)
+differ	LLVM forms the address through a sign-extending lui (wrong address or clobbered base); correct address here	ll $9, -0x8000($7)
+differ	LLVM forms the address through a sign-extending lui (wrong address or clobbered base); correct address here	ll $9, -256($7)
+differ	LLVM emits meaningless bytes or accepts what is rejected here; see module doc	pref 31, 0x7ffc($6)
+differ	LLVM forms the address through a sign-extending lui (wrong address or clobbered base); correct address here	sc $9, 0x7ffc($6)
+differ	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	lui $4, %higher(0x123456789abc)
+differ	li.s of -1.0: LLVM emits -4.0	li.s $f2, -1.0
+differ	LLVM forms the address through a sign-extending lui (wrong address or clobbered base); correct address here	ll $4, -256($5)
+differ	LLVM forms the address through a sign-extending lui (wrong address or clobbered base); correct address here	ll $4, -257($5)
+differ	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	lui $4,%highest(0x1234567890abcdef)
+differ	li.s/li.d of -0.0: LLVM emits +0.0	li.s $f2, -0.0
+differ	li.s/li.d of -0.0: LLVM emits +0.0	li.d $f2, -0.0
+differ	LLVM forms the address through a sign-extending lui (wrong address or clobbered base); correct address here	ll $4, foo
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx foo
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx bar
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx foo+2
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx foo-2
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx bar-4
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx .
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx .+2
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx .-2
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx .+4
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx .+128
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx .-128
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx .+1024
+differ	little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here	jalx .-1024
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 32768($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 65535($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 65536($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, 2147483647($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, -32769($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lw $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lh $0, -2147483648($4)
+differ	load into $zero through a symbol or a constant offset that needs a temporary: LLVM uses $zero as the temporary (wrong address), $at here	lhu $0, -2147483648($4)
+accept	coprocessor memory forms with large offsets: see module doc	s.d $f2, foo
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 2147483648
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 2147483648
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 2147483649
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 2147483649
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 4294967294
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 4294967294
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 4294967295
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 4294967295
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 4294967296
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 4294967296
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, 4886718345
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, 4886718345
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	seq $4, -2147483649
+accept	out-of-range immediate: LLVM wraps or rejects it inconsistently; see module doc	sne $4, -2147483649

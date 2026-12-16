@@ -1,14 +1,27 @@
 import re
-def reason(kind,l):
+R6MM_REJECT={'add','addi','abs','bnez','beqz','bgt','bge','blt','ble','bgtu','bgeu','bltu','bleu','beq','bne','jal'}
+R6MM_DIFFER={'seq','sne','subu','and','or','xor','nor','addu','li','la','bgtu','bltu','bgt','bge','blt','ble','bgeu','bleu'}
+LE_R6MM_BRANCH={'beqc','bnec','bgec','bltc','bgeuc','bltuc','bovc','bnvc','bgezc','bgtzc','blezc','bltzc','bal','beqzalc','bnezalc','bgezalc','bgtzalc','blezalc','bltzalc'}
+def reason(kind,l,cpu='',ext='',header=False,variant=''):
     m=l.split()[0]
+    if cpu=='mips32r6' and ('micromips' in ext.split(',') or header):
+        if kind=='differ' and variant.startswith('le') and m in LE_R6MM_BRANCH:
+            return 'little-endian release 6 microMIPS: lld applies the 16-bit branch offset of this instruction to the wrong halfword (wrong or zero offset); the correct offset here'
+        if kind=='reject' and m in R6MM_REJECT:
+            return 'release 6 microMIPS: LLVM assembles this release 2 branch or arithmetic macro with a release 2 word that means another instruction in release 6 (e.g. addi is aui); an error here'
+        if kind=='differ' and m in R6MM_DIFFER:
+            return 'release 6 microMIPS: LLVM expands this macro with base or release 2 words (lui as 0x3c..., sltiu as 0x2c...) that are not release 6 microMIPS instructions; the release 6 expansion here'
     ops=l.split(None,1)[1] if len(l.split())>1 else ''
     if m=='li' and re.search(r'[a-z%]',ops.split(',',1)[-1].replace('0x','')): return 'li of a symbol or relocation: LLVM silently encodes 0, error here'
     if '%lo(%hi' in l or '%hi(%lo' in l: return 'nested relocation operators are an error here'
     if m in('beqzalc','bnezalc','blezalc','bgezalc','bgtzalc','bltzalc','beqzc','bnezc','blezc','bgezc','bgtzc','bltzc') and '$0' in l: return 'compact branch on $zero would encode as a different instruction: error here'
+    if m in('lbe','lbue') and kind=='reject' and re.search(r'0x8000|0x10000|0x12345',l): return 'microMIPS EVA lbe/lbue with an offset beyond 16 bits: LLVM expands it through lui and drops the low part (wrong address); error here'
     if m in ('lbe','lbue','lhe','lhue','lle','lwe','lwle','lwre','sbe','sce','she','swe','swle','swre','cachee','prefe') and re.search(r'foo|bar|%',l):
         return 'EVA access with a symbolic offset: LLVM patches a 16-bit relocation into the 9-bit field (garbage bytes), error here'
     if re.match(r'(ld|st)\.[bhwd]$',m) and re.search(r'foo|bar|%',l):
         return 'MSA memory access with a symbolic offset: LLVM patches a 16-bit relocation into the 10-bit field (garbage bytes), error here'
+    if m in ('lwp','swp') and kind=='reject' and re.search(r'foo|bar|0x12345',l): return 'microMIPS lwp/swp of a symbol or a large offset: LLVM forms the address in the second register of the pair; not supported here (error)'
+    if m=='jalx' and kind=='differ': return 'little-endian microMIPS jalx to a label: lld patches the target into the wrong halfword (broken output); correct encoding here'
     if m in('slt','sltu'): return 'slt/sltu with a constant over 16 bits and dest != source: LLVM computes imm < source (miscompile)'
     if m in('dsub','dsubu'): return 'dsub/dsubu with a constant over 16 bits: LLVM truncates the immediate (miscompile)'
     if m.startswith('li.'):

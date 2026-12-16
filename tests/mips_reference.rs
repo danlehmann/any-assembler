@@ -934,7 +934,6 @@ fn rejects_instructions_missing_on_the_isa() {
 #[test]
 fn rejects_unsupported_extensions_and_relocations() {
     check_stricter_all(".set mips16", "unsupported");
-    check_stricter_all(".set micromips\nnop", "microMIPS");
     check_error_all(".set eva", "unsupported");
     check_stricter_all(".cpload $25", "unsupported");
     check_stricter_all(".cprestore 16", "unsupported");

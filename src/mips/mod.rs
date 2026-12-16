@@ -29,9 +29,40 @@
 //! transfer (or the end of the input) gets the `nop` LLVM inserts for the
 //! forbidden slot.
 //!
+//! # Extensions
+//!
+//! The application-specific extensions are enabled like in LLVM: `--extensions` takes
+//! a comma-separated list (`dsp`, `dspr2`, `dspr3`, `msa`, `mt`, `virt`, `eva`, `crc`,
+//! `ginv`, `micromips`; `fp64` selects 64-bit FPU registers, which MSA needs), and
+//! `.set dsp`, `.set dspr2`, `.set msa`, `.set mt`, `.set virt`, `.set crc`, `.set ginv`
+//! and `.set micromips` (and their `no` forms) switch them in the source.  Extensions
+//! survive `.set mipsN` and are reset by `.set mips0`.  Like LLVM, DSP r3 and EVA cannot be
+//! enabled by `.set`, and the DSP ASE does not exist on release 6.
+//!
+//! * DSP, DSP r2 and r3 (r3 adds no instructions in LLVM), MT, the virtualization ASE
+//!   (`hypcall`, ...; release 5 and later), EVA, MSA (all `w0`-`w31` forms, element
+//!   suffixes, memory and immediate forms), the release 6 CRC and global-invalidate
+//!   (GINV) ASEs.  The tables are generated from LLVM (`tools/mips_fixtures/learn`).
+//! * microMIPS (`micromips`, `.set micromips`, `.set nomicromips`) on the 32-bit
+//!   targets for releases 1 to 6: 32- and 16-bit encodings, the implicit 16-bit forms LLVM
+//!   picks (`move`, `lw`/`sw` through `$sp`, `lw` through `$gp`, `jalr rs`, `b` with a
+//!   constant), delay slots filled with 16- or 32-bit `nop`s as LLVM does, halfword branch
+//!   and jump targets, labels that carry the ISA mode bit, and `jal` turned into `jalx`
+//!   when it crosses ISA modes.  LLVM has no 64-bit microMIPS, so it is an error there.
+//!   `ext`/`ins`, `lwp`/`swp`, the release 6 compact branches and PC-relative loads
+//!   (`lwpc`, `lapc`, `addiupc`, `lsa`, ...) and the DSP, MT, virtualization, EVA, CRC
+//!   and GINV extensions inside microMIPS code are covered; like in LLVM, `mips32` with
+//!   microMIPS also accepts the release 2 instructions.  MSA instructions in microMIPS
+//!   mode use their ordinary 32-bit words, as in LLVM.
+//!
 //! # Not supported (rejected with an error)
 //!
-//! microMIPS, MIPS16, DSP, MSA, MT, virtualization, EVA and other extensions;
+//! MIPS16: LLVM's integrated assembler cannot assemble it either (`.set mips16` is
+//! accepted but `addiu` and the other MIPS16 instructions are errors even with
+//! `+mips16`), so there is nothing to compare against; `.set mips16` and the `mips16`
+//! extension are rejected.  Also: `.set eva`/`.set dspr3` and other directive names LLVM
+//! rejects; the soft-float `.set softfloat`; the microMIPS `lwm`/`swm`/`lwm32`/`swm32`/
+//! `lwm16`/`swm16` and `movep` (they take register lists); `lwp`/`swp` of a symbol;
 //! GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, `.cprestore`, ...),
 //! because the output is linked bytes rather than an object; the N32 ABI.
 //!
@@ -45,7 +76,19 @@
 //!   `pos + size` above 32, `ldpc` with a misaligned target, `ulw`/`ush` with a
 //!   symbol operand), this assembler reports an error.  `li $4, <label
 //!   difference>` is evaluated instead of encoded as zero.
-//! * Instructions at an address that is not a multiple of 4 are an error.
+//! * Instructions at an address that is not a multiple of 4 (2 in microMIPS) are an error.
+//! * EVA and MSA loads and stores with a symbolic (`%lo`) offset: LLVM patches a 16-bit
+//!   relocation into the 9- or 10-bit field and emits garbage; an error here.
+//! * microMIPS release 6: LLVM assembles several release 2 macros (`add` with an
+//!   immediate, `beqz`, `bgt`, `abs`, ...) with release 2 words that mean other
+//!   instructions in release 6 (`addi` is `aui`), and expands `li`/`la`/`seq`/`sne` and
+//!   logical operations with large immediates with base-ISA `lui` words; those are errors
+//!   or use the correct release 6 expansion here.  A little-endian `jalx label` is broken
+//!   by lld (the target lands in the wrong halfword); the correct halfwords are written here.
+//! * microMIPS `beqz16`/`bnez16` with a label: LLVM applies the fixup to the following
+//!   halfword and leaves the branch with offset 0; the correct branch is encoded here.
+//! * Coprocessor, FPU-control and hardware registers must be written `$N` (as in LLVM):
+//!   `mfc0 $4, $at` and `rdhwr $4, 29` are errors.
 //! * `rol`/`ror` before MIPS32 (which LLVM drops) and `la`/`lw` of a symbol with
 //!   the R6 9-bit `ll`/`sc` forms are errors.
 //! * Floating-point constants for `li.s`/`li.d` that LLVM puts in a literal
@@ -92,6 +135,7 @@
 //!   symbols.
 
 mod ase;
+mod ase_micro;
 mod asm;
 mod ast;
 mod insn;

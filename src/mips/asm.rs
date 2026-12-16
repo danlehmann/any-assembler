@@ -57,6 +57,8 @@ pub enum FixKind {
         width: u8,
         unit: u8,
         adj: u8,
+        /// Round a misaligned offset down instead of rejecting it (LLVM does for some R6 branches).
+        floor: bool,
     },
     /// microMIPS 26-bit absolute jump to a halfword within a 128 MiB region.
     MicroJump,
@@ -143,6 +145,8 @@ pub struct Asm<'a> {
     /// right after them marks them as microMIPS labels, data does not.
     pending_labels: Vec<String>,
     aligning: bool,
+    /// The compare-and-branch macros fill microMIPS delay slots with a 32-bit `nop`.
+    pub long_delay_nop: bool,
     local_labels: HashMap<u32, Vec<(usize, u64)>>,
     pub equs: HashMap<String, Expr>,
     /// First definition of each symbol: forward references resolve to it.
@@ -291,6 +295,7 @@ impl<'a> Asm<'a> {
             micro_labels: HashSet::new(),
             pending_labels: Vec::new(),
             aligning: false,
+            long_delay_nop: false,
             local_labels: HashMap::new(),
             equs: HashMap::new(),
             equ_first: HashMap::new(),
@@ -380,7 +385,9 @@ impl<'a> Asm<'a> {
             }
             // Alignment padding leaves the labels pending.
             Item::Bytes(_) if self.aligning => {}
-            _ => self.pending_labels.clear(),
+            _ => {
+                self.pending_labels.clear();
+            }
         }
         self.grow(size)?;
         self.sections[self.cur].items.push(item);
@@ -417,13 +424,22 @@ impl<'a> Asm<'a> {
     /// uses a 16-bit one after the branches that have a short delay slot.
     pub fn delay_nop(&mut self, name: &str) -> Result<(), AsmError> {
         if self.opts.reorder {
-            if self.is_micro() && super::matcher::has_short_delay_slot(name, self.opts.arch) {
-                self.emit_sized(0x0c00, 2, None)?;
-            } else {
-                self.emit(0, None)?;
-            }
+            self.nop_after(name)?;
         }
         Ok(())
+    }
+
+    /// The `nop` that fills the delay slot of branch `name` (16-bit after the branches of
+    /// microMIPS that have a short delay slot, unless a macro asked for a full one).
+    pub fn nop_after(&mut self, name: &str) -> Result<(), AsmError> {
+        if self.is_micro()
+            && !self.long_delay_nop
+            && super::matcher::has_short_delay_slot(name, self.opts.arch)
+        {
+            self.emit_sized(0x0c00, 2, None)
+        } else {
+            self.emit(0, None)
+        }
     }
 
     // -- expressions --------------------------------------------------------
@@ -557,7 +573,11 @@ impl<'a> Asm<'a> {
 
     fn instruction(&mut self, insn: &Instruction) -> Result<(), AsmError> {
         let address = self.here();
-        let (align, what) = if self.is_micro() { (2, "halfword") } else { (4, "word") };
+        let (align, what) = if self.is_micro() {
+            (2, "halfword")
+        } else {
+            (4, "word")
+        };
         if !address.is_multiple_of(align) {
             // LLVM emits unaligned instructions without complaint, but they
             // can never run on MIPS.
@@ -774,6 +794,9 @@ impl<'a> Asm<'a> {
             }
             SetOption::Ext { on, ext } => {
                 if ext.contains(super::MipsExt::MICROMIPS) {
+                    if *on && self.target.xlen == Xlen::X64 {
+                        return self.err("microMIPS 64-bit is not supported");
+                    }
                     self.opts.micro_labels = *on;
                 }
                 self.opts.ext = if *on {
@@ -949,25 +972,26 @@ impl<'a> Asm<'a> {
         Ok(AsmOutput { sections, symbols })
     }
 
-    /// Whether `expr` names a label (first symbol) defined in microMIPS mode.
+    /// Whether `expr` refers to a label defined in microMIPS mode (`.` counts as a label of
+    /// the mode flagged by `.set micromips`); `None` when it names no label.
     fn target_is_micro(&self, expr: &Expr) -> Option<bool> {
-        fn first(expr: &Expr) -> Option<&str> {
-            match expr {
-                Expr::Symbol(name) => Some(name),
-                Expr::Unary { value, .. } => first(value),
-                Expr::Binary { lhs, rhs, .. } => first(lhs).or_else(|| first(rhs)),
-                Expr::Reloc { value, .. } => first(value),
-                _ => None,
-            }
+        match expr {
+            Expr::CurrentLocation => Some(self.opts.micro_labels),
+            Expr::Symbol(name) => self
+                .labels
+                .contains_key(name)
+                .then(|| self.micro_labels.contains(name)),
+            Expr::Unary { value, .. } | Expr::Reloc { value, .. } => self.target_is_micro(value),
+            Expr::Binary { lhs, rhs, .. } => self
+                .target_is_micro(lhs)
+                .or_else(|| self.target_is_micro(rhs)),
+            _ => None,
         }
-        let name = first(expr)?;
-        self.labels
-            .contains_key(name)
-            .then(|| self.micro_labels.contains(name))
     }
 
-    /// A jump to a label of the other ISA mode: `jal` is rewritten as `jalx` (whose target
-    /// counts words), `jalx` stays, other jumps cannot cross.
+    /// A jump to a label of the other ISA mode: from microMIPS `jal` is rewritten as `jalx`
+    /// (whose target counts words), `jalx` stays, other jumps cannot cross; base code jumps
+    /// into microMIPS code unchanged.
     fn exchange_jump(
         &self,
         word: u32,
@@ -984,20 +1008,25 @@ impl<'a> Asm<'a> {
         };
         if from_micro == to_micro {
             if word == jalx {
-                return Err(loc.err("unsupported jump between ISA modes"));
+                return Ok(jalx | (((value >> 2) as u32) & 0x03ff_ffff));
             }
             let (unit, region_bits) = if from_micro { (1, 27) } else { (2, 28) };
             return self.plain_jump(word, value, loc, pc, unit, region_bits);
         }
+        if !from_micro && to_micro && (word == jal || word == 0x0800_0000) {
+            // Base code jumping into microMIPS code: the linker keeps the instruction.
+            if value < 0 || value >> 28 != (pc as i128 + 4) >> 28 {
+                return Err(loc.err("jump target is outside the 256 MiB region of the jump"));
+            }
+            return Ok(word | (((value >> 2) as u32) & 0x03ff_ffff));
+        }
         if word != jal && word != jalx {
             return Err(loc.err("unsupported jump instruction between ISA modes"));
-        }
-        if value % 4 != 0 {
-            return Err(loc.err("jump target is not word aligned"));
         }
         if value < 0 || value >> 28 != (pc as i128 + 4) >> 28 {
             return Err(loc.err("jump target is outside the 256 MiB region of the jump"));
         }
+        // The linker does not check the alignment of a converted jump.
         Ok(jalx | (((value >> 2) as u32) & 0x03ff_ffff))
     }
 
@@ -1043,10 +1072,11 @@ impl<'a> Asm<'a> {
                 width,
                 unit,
                 adj,
+                floor,
             } => {
                 let delta = value - (pc as i128 + i128::from(adj));
                 let align = 1i128 << unit;
-                if delta % align != 0 {
+                if !floor && delta % align != 0 {
                     return Err(loc.err(format!("branch target is not {align}-byte aligned")));
                 }
                 let units = delta / align;
@@ -1074,10 +1104,8 @@ impl<'a> Asm<'a> {
             FixKind::Pc21 => pc_rel(4, 21)?,
             FixKind::Pc26 => pc_rel(4, 26)?,
             FixKind::Jump26 => {
-                if let Some(micro_target) = self.target_is_micro(&fix.expr) {
-                    if micro_target {
-                        return self.exchange_jump(word, value, loc, pc, false, true);
-                    }
+                if self.target_is_micro(&fix.expr) == Some(true) {
+                    return self.exchange_jump(word, value, loc, pc, false, true);
                 }
                 if value % 4 != 0 {
                     return Err(loc.err("jump target is not word aligned"));

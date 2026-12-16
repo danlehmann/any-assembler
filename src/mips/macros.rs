@@ -48,6 +48,24 @@ const TWO_OPERAND: &[&str] = &[
 
 impl Asm<'_> {
     pub fn assemble_instruction(&mut self, m: &str, ops: &[Operand]) -> Result<(), AsmError> {
+        if self.is_micro() && self.micro_unsupported(m, ops) {
+            return self.err("instruction requires a CPU feature not currently enabled");
+        }
+        if self.is_micro()
+            && let ("lwp" | "swp", [Operand::Gpr(rd), Operand::Mem { .. } | Operand::Expr(_)]) =
+                (m, ops)
+        {
+            let base = match &ops[1] {
+                Operand::Mem { base, .. } => base,
+                _ => &0,
+            };
+            if *rd == 31 {
+                return self.err("invalid operand for instruction");
+            }
+            if m == "lwp" && rd == base {
+                return self.err("source and destination must be different");
+            }
+        }
         if self.forbidden_slot {
             self.forbidden_slot = false;
             if ends_basic_block(m) {
@@ -55,7 +73,9 @@ impl Asm<'_> {
             }
         }
         self.assemble_one(m, ops)?;
-        if self.opts.reorder && self.opts.arch.is_r6() && has_forbidden_slot(m) {
+        // LLVM's microMIPS mode does not fill the forbidden slot.
+        if self.opts.reorder && self.opts.arch.is_r6() && !self.is_micro() && has_forbidden_slot(m)
+        {
             self.forbidden_slot = true;
         }
         Ok(())
@@ -66,7 +86,9 @@ impl Asm<'_> {
         let two_operand = match ops.as_slice() {
             [Operand::Gpr(_), Operand::Gpr(_)] => {
                 TWO_OPERAND.contains(&m)
-                    && !(self.opts.arch.is_r6() && matches!(m, "mul" | "ddiv" | "ddivu"))
+                    && !(self.opts.arch.is_r6()
+                        && !self.is_micro()
+                        && matches!(m, "mul" | "ddiv" | "ddivu"))
                     && !matches!(
                         m,
                         "nor"
@@ -114,6 +136,30 @@ impl Asm<'_> {
             self.err(format!("invalid operands for instruction `{m}`"))
         } else {
             self.err(format!("unknown instruction `{m}`"))
+        }
+    }
+
+    /// Macros LLVM cannot expand in microMIPS mode: it reports a missing CPU feature.
+    fn micro_unsupported(&self, m: &str, ops: &[Operand]) -> bool {
+        use Operand::*;
+        match (m, ops) {
+            ("sle" | "sleu" | "sge" | "sgeu", _) => true,
+            ("j", [Gpr(_)]) => self.opts.arch.is_r6(),
+            ("sgt" | "sgtu", [_, _, Expr(_)] | [_, Expr(_)]) => true,
+            // Release 6 `ll`/`sc` have a 9-bit offset and no expansion.
+            ("ll" | "sc", [_, Mem { offset: e, .. } | Expr(e)]) if self.opts.arch.is_r6() => {
+                matches!(self.const_value(e), Ok(Some(v)) if !(-256..=255).contains(&v))
+            }
+            ("addi" | "addiu", [_, _, Expr(e)]) => matches!(
+                self.const_value(e),
+                Ok(Some(v)) if !(-32768..=32767).contains(&v)
+            ),
+            // The byte loads have no expansion for a constant offset beyond 16 bits.
+            ("lb" | "lbu", [_, Mem { offset: e, .. } | Expr(e)]) => matches!(
+                self.const_value(e),
+                Ok(Some(v)) if !(-32768..=32767).contains(&v)
+            ),
+            _ => false,
         }
     }
 
@@ -191,11 +237,20 @@ impl Asm<'_> {
                 // The same opcode encodes two branches, told apart by the
                 // register order; LLVM sorts the operands to pick one.
                 let (lo, hi) = if a <= b { (*a, *b) } else { (*b, *a) };
-                self.op(m, vec![g(lo), g(hi), target.clone()])?;
+                if self.is_micro() {
+                    self.op(m, vec![g(*a), g(*b), target.clone()])?;
+                } else {
+                    self.op(m, vec![g(lo), g(hi), target.clone()])?;
+                }
             }
             ("bovc" | "bnvc", [Gpr(a), Gpr(b), target]) if self.opts.arch.is_r6() => {
                 let (lo, hi) = if a <= b { (*a, *b) } else { (*b, *a) };
-                self.op(m, vec![g(hi), g(lo), target.clone()])?;
+                let regs = if self.is_micro() {
+                    vec![g(lo), g(hi)]
+                } else {
+                    vec![g(hi), g(lo)]
+                };
+                self.op(m, vec![regs[0].clone(), regs[1].clone(), target.clone()])?;
             }
             (
                 "ext" | "ins" | "dext" | "dextm" | "dextu" | "dins" | "dinsm" | "dinsu",
@@ -208,6 +263,7 @@ impl Asm<'_> {
             ("nop", []) => {
                 self.emit(0, None)?;
             }
+            ("move", [Gpr(d), Gpr(s)]) if self.is_micro() => self.op("move", vec![g(*d), g(*s)])?,
             ("move", [Gpr(d), Gpr(s)]) => self.op("or", vec![g(*d), g(*s), g(0)])?,
             ("li", [Gpr(d), Expr(e)]) => self.li(*d, e, false)?,
             ("dli", [Gpr(d), Expr(e)]) => {
@@ -240,6 +296,20 @@ impl Asm<'_> {
                 }
                 self.op("sub", vec![g(*d), g(0), g(*s)])?;
             }
+            // microMIPS: a constant target in range selects the 16-bit `b16`.
+            ("b", [Expr(e)])
+                if self.is_micro()
+                    && self
+                        .const_value(e)?
+                        .is_some_and(|v| (-1024..=1022).contains(&v)) =>
+            {
+                self.op("b", ops.to_vec())?
+            }
+            // Release 6 microMIPS: LLVM emits `beq $0,$0` and still fills a delay slot.
+            ("b", [Expr(_)]) if self.is_micro() && self.opts.arch.is_r6() => {
+                self.op("b#r6", ops.to_vec())?;
+                self.delay_nop("b")?;
+            }
             ("b", [Expr(_)]) => self.op("beq", vec![g(0), g(0), ops[0].clone()])?,
             ("bal", [Expr(_)]) => self.op("bal", vec![ops[0].clone()])?,
             ("beqz" | "bnez" | "beqzl" | "bnezl", [Gpr(s), Expr(_)]) => {
@@ -260,15 +330,11 @@ impl Asm<'_> {
             ("jal", [Gpr(d), Gpr(s)]) => self.op("jalr", vec![g(*d), g(*s)])?,
             ("beq" | "bne" | "beql" | "bnel", [Gpr(s), Expr(imm), Expr(_)]) => {
                 let target = ops[2].clone();
-                match self.const_value(imm)? {
-                    Some(0) => self.op(m, vec![g(*s), g(0), target])?,
-                    Some(v) => {
-                        let at = self.at()?;
-                        self.load_addr_imm(at, v)?;
-                        self.op(m, vec![g(*s), g(at), target])?
-                    }
-                    None => return self.err("branch comparison value must be a constant"),
-                }
+                // LLVM fills the delay slot with a 32-bit nop here in microMIPS.
+                self.long_delay_nop = true;
+                let result = self.imm_branch(m, *s, imm, target);
+                self.long_delay_nop = false;
+                result?
             }
             (
                 "bgt" | "bge" | "blt" | "ble" | "bgtu" | "bgeu" | "bltu" | "bleu" | "bgtl" | "bgel"
@@ -929,6 +995,20 @@ impl Asm<'_> {
         }
     }
 
+    /// `beq`/`bne` of a register against an immediate.
+    fn imm_branch(&mut self, m: &str, s: u8, imm: &Expr, target: Operand) -> Result<(), AsmError> {
+        match self.const_value(imm)? {
+            Some(0) => self.op(m, vec![g(s), g(0), target])?,
+            Some(v) => {
+                let at = self.at()?;
+                self.load_addr_imm(at, v)?;
+                self.op(m, vec![g(s), g(at), target])?
+            }
+            None => return self.err("branch comparison value must be a constant"),
+        }
+        Ok(())
+    }
+
     fn mulo(&mut self, m: &str, d: u8, s: u8, t: u8) -> Result<(), AsmError> {
         let at = self.at()?;
         let dword = m.starts_with('d');
@@ -938,7 +1018,11 @@ impl Asm<'_> {
             ("mult", "multu")
         };
         // Skip over the `break`: one instruction, or two with a delay slot.
-        let skip = if self.opts.reorder { 8 } else { 4 };
+        let skip = match (self.opts.reorder, self.is_micro()) {
+            (true, true) => 6,
+            (true, false) => 8,
+            (false, _) => 4,
+        };
         let signed = m.ends_with("mulo");
         if signed {
             self.op(mult, vec![g(s), g(t)])?;
@@ -1014,8 +1098,10 @@ impl Asm<'_> {
         };
         self.op(&hw, vec![g(0), g(s), g(t)])?;
         if matches!(rhs, Operand::Gpr(_)) {
-            self.op_raw("bne", vec![g(t), g(0), c(8)])?;
-            self.emit(0, None)?;
+            // Skip the delay-slot `nop` and the `break`.
+            let skip = if self.is_micro() { 6 } else { 8 };
+            self.op_raw("bne", vec![g(t), g(0), c(skip)])?;
+            self.nop_after("bne")?;
             self.op("break", vec![c(7)])?;
         }
         self.op(if is_rem { "mfhi" } else { "mflo" }, vec![g(d)])
@@ -1219,7 +1305,10 @@ impl Asm<'_> {
                 if is_imm {
                     this.op_raw(name, ops)
                 } else {
-                    this.op(name, ops)
+                    this.long_delay_nop = true;
+                    let result = this.op(name, ops);
+                    this.long_delay_nop = false;
+                    result
                 }
             };
             return match action {
@@ -1254,7 +1343,10 @@ impl Asm<'_> {
         if is_imm {
             self.op_raw(&branch, vec![g(at), g(0), target])
         } else {
-            self.op(&branch, vec![g(at), g(0), target])
+            self.long_delay_nop = true;
+            let result = self.op(&branch, vec![g(at), g(0), target]);
+            self.long_delay_nop = false;
+            result
         }
     }
 
@@ -1607,6 +1699,20 @@ impl Asm<'_> {
             ));
         }
         let extract = m.contains("ext");
+        if self.is_micro() {
+            // microMIPS: `ext` and `ins` have their own funct codes in the 0x00 major opcode.
+            let (funct, msb) = if extract {
+                (0x2c, size - 1)
+            } else {
+                (0x0c, pos + size - 1)
+            };
+            let word = (u32::from(t) << 21)
+                | (u32::from(s) << 16)
+                | ((msb as u32) << 11)
+                | ((pos as u32) << 6)
+                | funct;
+            return self.emit(word, None);
+        }
         // (opcode funct, msb/size field, lsb field)
         let (funct, msb, lsb) = if !double {
             (

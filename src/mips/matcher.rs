@@ -71,7 +71,13 @@ impl Asm<'_> {
             match self.try_entry(entry, name, ops) {
                 Ok((word, fix)) => {
                     self.emit_sized(word, entry.size, fix)?;
-                    if has_delay_slot(name) && !(self.is_micro() && is_compact_micro(name)) {
+                    if has_delay_slot(name)
+                        && !(self.is_micro()
+                            && (is_compact_micro(name, self.opts.arch.is_r6())
+                                || (entry.size == 2
+                                    && matches!(name, "jalr" | "b")
+                                    && self.opts.arch.is_r6())))
+                    {
                         self.delay_nop(name)?;
                     }
                     return Ok(true);
@@ -149,8 +155,15 @@ impl Asm<'_> {
         fix: &mut Option<Fix>,
     ) -> Result<(), Mismatch> {
         let kind = spec.as_bytes()[0];
+        if matches!(kind, b'O' | b'Z' | b'm') {
+            return self.place_mapped(spec, op, word);
+        }
         // A trailing letter (`@F11:D`) names the base-table operand class of an FPR.
-        let class = spec.as_bytes().last().copied().filter(u8::is_ascii_alphabetic);
+        let class = spec
+            .as_bytes()
+            .last()
+            .copied()
+            .filter(u8::is_ascii_alphabetic);
         let nums: Vec<u32> = spec[1..]
             .split(['/', ':'])
             .filter(|n| !n.is_empty() && n.as_bytes()[0].is_ascii_digit())
@@ -174,15 +187,14 @@ impl Asm<'_> {
                 if kind == b'K' && value >= 8 {
                     return Err(range("invalid MSA control register".into()));
                 }
-                if let (b'F', Some(class)) = (kind, class) {
-                    if self.opts.fp != super::FpMode::Fp64
-                        && fpr_is_pair(name, class)
-                        && value & 1 != 0
-                    {
-                        return Err(range(
-                            "odd-numbered FP register used for a double with 32-bit FPRs".into(),
-                        ));
-                    }
+                if let (b'F', Some(class)) = (kind, class)
+                    && self.opts.fp != super::FpMode::Fp64
+                    && fpr_is_pair(name, class)
+                    && value & 1 != 0
+                {
+                    return Err(range(
+                        "odd-numbered FP register used for a double with 32-bit FPRs".into(),
+                    ));
                 }
                 *word |= u32::from(value) << nums[0];
             }
@@ -191,6 +203,7 @@ impl Asm<'_> {
                     return Err(Mismatch::Shape);
                 };
                 let (shift, width) = (nums[0], nums[1]);
+                let scale = nums.get(2).copied().unwrap_or(0);
                 let v = match self.imm_of(expr) {
                     Ok(Imm::Const(v)) => v,
                     Ok(Imm::Fix(..)) => {
@@ -198,6 +211,10 @@ impl Asm<'_> {
                     }
                     Err(message) => return Err(Mismatch::Range(message)),
                 };
+                if v & ((1i128 << scale) - 1) != 0 {
+                    return Err(range(format!("expected a multiple of {}", 1u32 << scale)));
+                }
+                let v = v >> scale;
                 let ok = if kind == b'U' {
                     (0..1i128 << width).contains(&v)
                 } else {
@@ -314,7 +331,7 @@ impl Asm<'_> {
                 _ => return Err(Mismatch::Shape),
             },
             b'z' => match op {
-                Operand::Gpr(0) if numeric => {}
+                Operand::Gpr(0) => {}
                 Operand::Gpr(_) if numeric => {
                     return Err(range("invalid operand for instruction".into()));
                 }
@@ -335,6 +352,23 @@ impl Asm<'_> {
                     _ => return Err(Mismatch::Shape),
                 };
                 *word |= u32::from(base) << nums[0];
+                // `@Q16/0:12`: LLVM keeps only the low 12 bits of any constant (`lwl` & co).
+                if let Some(&width) = nums.get(2) {
+                    return match self.imm_of(offset) {
+                        // A fourth number asks for the 16-bit signed range check.
+                        Ok(Imm::Const(v))
+                            if nums.get(3).is_some() && !(-32768..=32767).contains(&v) =>
+                        {
+                            Err(range("expected memory with 16-bit signed offset".into()))
+                        }
+                        Ok(Imm::Const(v)) => {
+                            *word |= (v as u32) & ((1 << width) - 1);
+                            Ok(())
+                        }
+                        Ok(Imm::Fix(..)) => Err(range("unsupported relocation type".into())),
+                        Err(message) => Err(Mismatch::Range(message)),
+                    };
+                }
                 match self.imm_of(offset) {
                     Ok(Imm::Const(v)) if (-32768..=32767).contains(&v) => {
                         *word |= (v as u32) & 0xffff;
@@ -346,25 +380,40 @@ impl Asm<'_> {
                     Err(message) => return Err(Mismatch::Range(message)),
                 }
             }
-            // A PC-relative branch: `@B<shift>:<width>:<unit>[:<adjust>]`.
+            // A PC-relative branch: `@B<shift>:<width>:<unit>[:<adjust>[:<mode>]]`.  Constants
+            // are byte displacements.  Mode 0 checks alignment and range; modes 3, 4 and 5 (R6
+            // compact branches, where LLVM rounds a misaligned label offset down) check it
+            // for constants only, resp. not at all; mode 1 (`b16`)
+            // keeps the low `width` bits of any constant; mode 2 (the `b` alias of `b16`)
+            // accepts only constants, as mode 1 but with a range check.
             b'B' => {
                 let Operand::Expr(expr) = op else {
                     return Err(Mismatch::Shape);
                 };
                 let (shift, width, unit) = (nums[0], nums[1], nums[2]);
                 let adjust = nums.get(3).copied().unwrap_or(4);
+                let mode = nums.get(4).copied().unwrap_or(0);
                 match self.const_value(expr) {
-                    Ok(Some(v)) => {
-                        if v & ((1 << unit) - 1) != 0 {
+                    Ok(Some(v)) if mode == 5 => {
+                        // `beqzc`/`bnezc`: LLVM counts constants in words, labels in halfwords,
+                        // and does not check the range of a constant.
+                        if v & 3 != 0 {
                             return Err(range("branch offset is not aligned".into()));
                         }
+                        *word |= (((v >> 2) as u32) & ((1u32 << width) - 1)) << shift;
+                    }
+                    Ok(Some(v)) => {
                         let units = v >> unit;
                         let limit = 1i128 << (width - 1);
-                        if !(-limit..limit).contains(&units) {
+                        if mode != 1 && !(-limit..limit).contains(&units) {
                             return Err(range("branch offset is out of range".into()));
+                        }
+                        if matches!(mode, 0 | 3) && v & ((1 << unit) - 1) != 0 {
+                            return Err(range("branch offset is not aligned".into()));
                         }
                         *word |= ((units as u32) & ((1u32 << width) - 1)) << shift;
                     }
+                    Ok(None) if mode == 2 => return Err(Mismatch::Shape),
                     Ok(None) => {
                         *fix = Some(Fix {
                             kind: FixKind::Micro {
@@ -372,6 +421,7 @@ impl Asm<'_> {
                                 width: width as u8,
                                 unit: unit as u8,
                                 adj: adjust as u8,
+                                floor: mode >= 3,
                             },
                             expr: self.target_of(expr),
                         })
@@ -379,23 +429,29 @@ impl Asm<'_> {
                     Err(e) => return Err(Mismatch::Range(e.message)),
                 }
             }
-            // A microMIPS jump target.
+            // `@n<shift>:<width>`: any constant, truncated to `width` bits (LLVM's release 6
+            // microMIPS `sll16`/`srl16` do not check the shift amount).
+            b'n' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                match self.const_value(expr) {
+                    // An optional third number limits the accepted range to that many bits.
+                    Ok(Some(v)) if nums.get(2).is_some_and(|b| !(0..1i128 << b).contains(&v)) => {
+                        return Err(range("expected an unsigned immediate in range".into()));
+                    }
+                    Ok(Some(v)) => *word |= ((v as u32) & ((1 << nums[1]) - 1)) << nums[0],
+                    Ok(None) => return Err(Mismatch::Range("expected a constant".into())),
+                    Err(e) => return Err(Mismatch::Range(e.message)),
+                }
+            }
+            // A microMIPS jump target (`@T<unit>`): constants are not checked.
             b'T' => {
                 let Operand::Expr(expr) = op else {
                     return Err(Mismatch::Shape);
                 };
                 match self.const_value(expr) {
-                    Ok(Some(v)) => {
-                        if v % 2 != 0 || !(0..1 << 32).contains(&v) {
-                            return Err(range("jump target must be a halfword-aligned address".into()));
-                        }
-                        if v >> 27 != (self.here() as i128 + 4) >> 27 {
-                            return Err(range(
-                                "jump target is outside the 128 MiB region of the jump".into(),
-                            ));
-                        }
-                        *word |= ((v >> 1) as u32) & 0x03ff_ffff;
-                    }
+                    Ok(Some(v)) => *word |= ((v >> nums[0]) as u32) & 0x03ff_ffff,
                     Ok(None) => {
                         *fix = Some(Fix {
                             kind: FixKind::MicroJump,
@@ -406,6 +462,112 @@ impl Asm<'_> {
                 }
             }
             other => panic!("bad field token `{}` in the MIPS table", other as char),
+        }
+        Ok(())
+    }
+
+    /// Tokens with value lists (`@O`, `@Z`, `@m`): the 16-bit microMIPS operands whose
+    /// encodings are table lookups.  `@O<shift>:r0.r1...` a register by code,
+    /// `@Z<shift>:<width>:v0.v1...` a constant by code, and
+    /// `@m<base shift>:<regs>/<offset shift>:<width>:<scale | s<scale> | z<values>>` a memory
+    /// operand (a one-element register list is a fixed base without a field).
+    fn place_mapped(&self, spec: &str, op: &Operand, word: &mut u32) -> Result<(), Mismatch> {
+        let bad = || Mismatch::Range("invalid operand for instruction".to_string());
+        let number = |t: &str| t.parse::<u32>().expect("bad field token in the MIPS table");
+        let list = |t: &str| -> Vec<i128> {
+            t.split('.')
+                .map(|n| n.parse().expect("bad field token in the MIPS table"))
+                .collect()
+        };
+        let kind = spec.as_bytes()[0];
+        let body = &spec[1..];
+        // A register by code.
+        let reg = |op: &Operand, regs: &[i128]| -> Result<usize, Mismatch> {
+            match op {
+                Operand::Gpr(r) => regs
+                    .iter()
+                    .position(|x| *x == i128::from(*r))
+                    .ok_or_else(bad),
+                _ => Err(Mismatch::Shape),
+            }
+        };
+        // A constant by code.
+        let constant = |expr: &Expr, values: &[i128]| -> Result<usize, Mismatch> {
+            match self.imm_of(expr) {
+                Ok(Imm::Const(v)) => values.iter().position(|x| *x == v).ok_or_else(bad),
+                Ok(Imm::Fix(..)) => Err(bad()),
+                Err(message) => Err(Mismatch::Range(message)),
+            }
+        };
+        match kind {
+            b'O' => {
+                let (shift, regs) = body.split_once(':').expect("bad field token");
+                let code = reg(op, &list(regs))?;
+                *word |= (code as u32) << number(shift);
+            }
+            b'Z' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                let mut parts = body.splitn(3, ':');
+                let (shift, _width, values) = (
+                    number(parts.next().expect("bad field token")),
+                    parts.next(),
+                    parts.next().expect("bad field token"),
+                );
+                let code = constant(expr, &list(values))?;
+                *word |= (code as u32) << shift;
+            }
+            _ => {
+                let (offset, base) = match op {
+                    Operand::Mem { offset, base } => (offset, *base),
+                    Operand::Expr(offset) => (offset, 0),
+                    _ => return Err(Mismatch::Shape),
+                };
+                let (base_spec, off_spec) = body.split_once('/').expect("bad field token");
+                let (base_shift, regs) = base_spec.split_once(':').expect("bad field token");
+                let regs = list(regs);
+                if regs.len() == 1 {
+                    if i128::from(base) != regs[0] {
+                        return Err(bad());
+                    }
+                } else {
+                    let code = reg(&Operand::Gpr(base), &regs)?;
+                    *word |= (code as u32) << number(base_shift);
+                }
+                let mut parts = off_spec.splitn(3, ':');
+                let (shift, width, how) = (
+                    number(parts.next().expect("bad field token")),
+                    number(parts.next().expect("bad field token")),
+                    parts.next().expect("bad field token"),
+                );
+                let Imm::Const(v) = self.imm_of(offset).map_err(Mismatch::Range)? else {
+                    return Err(bad());
+                };
+                let code = if let Some(values) = how.strip_prefix('z') {
+                    constant(offset, &list(values))? as u32
+                } else {
+                    let (signed, scale) = match how.strip_prefix('s') {
+                        Some(scale) => (true, number(scale)),
+                        None => (false, number(how)),
+                    };
+                    if v & ((1i128 << scale) - 1) != 0 {
+                        return Err(bad());
+                    }
+                    let units = v >> scale;
+                    let limit = 1i128 << width;
+                    let ok = if signed {
+                        (-limit / 2..limit / 2).contains(&units)
+                    } else {
+                        (0..limit).contains(&units)
+                    };
+                    if !ok {
+                        return Err(bad());
+                    }
+                    (units as u32) & ((1u32 << width) - 1)
+                };
+                *word |= code << shift;
+            }
         }
         Ok(())
     }
@@ -583,12 +745,12 @@ impl Asm<'_> {
                             _ => (3, 18),
                         };
                         if v & ((1 << units_shift) - 1) != 0 {
-                            return Err(range("branch offset is not aligned".into()));
+                            return Err(range("branch offset is not aligned"));
                         }
                         let units = v >> units_shift;
                         let limit = 1i128 << (bits - 1);
                         if !(-limit..limit).contains(&units) {
-                            return Err(range("branch offset is out of range".into()));
+                            return Err(range("branch offset is out of range"));
                         }
                         *word |= (units as u32) & ((1u32 << bits) - 1);
                     }
@@ -706,14 +868,18 @@ pub fn has_short_delay_slot(name: &str, arch: super::MipsArch) -> bool {
     match name {
         "j" => !arch.is_r6(),
         "b" | "beq" | "bne" | "bgez" | "bltz" | "blez" | "bgtz" | "bgezals" | "bltzals"
-        | "jalrs" | "jalrs16" | "jals" | "beqz" | "bnez" | "beqz16" | "bnez16" => true,
+        | "jalrs" | "jalrs16" | "jals" | "beqz" | "bnez" => true,
         _ => false,
     }
 }
 
 /// Release 6 microMIPS compact branches and jumps have no delay slot.
-fn is_compact_micro(_name: &str) -> bool {
-    false
+fn is_compact_micro(name: &str, r6: bool) -> bool {
+    // The 16-bit branches and jumps of release 6 are compact: no delay slot.
+    r6 && matches!(
+        name,
+        "jal" | "b16" | "beqz16" | "bnez16" | "jr16" | "jalr16" | "jalrs16"
+    )
 }
 
 /// Whether the instruction has a branch delay slot (so `.set reorder` adds a
@@ -721,9 +887,19 @@ fn is_compact_micro(_name: &str) -> bool {
 pub fn has_delay_slot(name: &str) -> bool {
     matches!(
         name,
-        "jals" | "jalrs" | "jalrs16" | "jalx" | "jr16" | "b16" | "beqz16" | "bnez16" | "bgezals"
-            | "bltzals" | "jalr16" |
-        "jr" | "jalr"
+        "jals"
+            | "jalrs"
+            | "jalrs16"
+            | "jalx"
+            | "jr16"
+            | "b16"
+            | "beqz16"
+            | "bnez16"
+            | "bgezals"
+            | "bltzals"
+            | "jalr16"
+            | "jr"
+            | "jalr"
             | "jr.hb"
             | "jalr.hb"
             | "j"

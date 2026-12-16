@@ -39,3 +39,19 @@ can be compared individually.
   reject what LLVM accepts, `differ`: both assemble but differently, `accept`: we accept
   what LLVM rejects). Reasons come from `reasons.py`; a difference with no reason makes
   `fixture2.py` exit 1 (UNCLASSIFIED) and print the line, so nothing is dropped silently.
+
+## Extensions and microMIPS
+
+- `runase.sh [OUTDIR]` generates the DSP, MT, virtualization, EVA, CRC, GINV and MSA
+  fixtures (`tests/mips_ase/`); the instruction tables in `src/mips/ase.rs` and
+  `src/mips/ase_micro.rs` are learned from LLVM by `learn/run_all.sh` and
+  `learn/run_micro_ase.sh`.
+- `runmicro.sh [OUTDIR]` generates the microMIPS fixtures (`tests/mips_micro/`) for the
+  32-bit variants (LLVM has no 64-bit microMIPS), enabled with `-mattr=+micromips` or with
+  `.set micromips` in a header, from the base candidates plus `inputs/micro.s` (written by
+  `gen_micro_inputs.py`). The 32-bit table `src/mips/micro.rs` and the 16-bit table
+  `src/mips/micro16.rs` come from `learn/gen_micro.py` and `learn/learn16.py` (hand-checked
+  additions live in `learn/micro_extra.txt` and `learn/micro16_extra.txt`; a line starting
+  with `!` in the former removes a learned line).
+- Fixture markers can sit at any halfword boundary in microMIPS code; `fixture2.py` splits
+  accordingly.

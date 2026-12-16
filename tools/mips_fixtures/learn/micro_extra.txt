@@ -1,9 +1,83 @@
 # Jumps and R6 jump aliases (the learner has no kind for absolute jump targets).
-j @T0 d4000000 #128
-jal @T0 f4000000 #128
-jals @T0 74000000 #128
-jalx @T0 f0000000 #128
+j @T1 d4000000 #128
+jal @T1 f4000000 #128
+jals @T1 74000000 #128
+jalx @T2 f0000000 #128
+jalrs @G21,@G16 00004f3c #128
 jal @B0:26:1 b4000000 #64
 jalrc @G16 03e00f3c #64
 jalrc.hb @G16 03e01f3c #64
 jrc @G16 a0000000 #64
+# Forms the learner missed because its probes ran with 64-bit FPRs or on the wrong release.
+# LLVM does not check double register pairs in microMIPS; we do (see reasons.py).
+trunc.w.d @F21:D,@F16:S 54006b3b #67108992
+madd.d @F11:D,@F6:R,@F16:S,@F21:T 54000009 #67109248
+msub.d @F11:D,@F6:R,@F16:S,@F21:T 54000029 #67109248
+nmadd.d @F11:D,@F6:R,@F16:S,@F21:T 5400000a #67109248
+nmsub.d @F11:D,@F6:R,@F16:S,@F21:T 5400002a #67109248
+beqzc @G16,@B0:16:1 40e00000 #128
+bnezc @G16,@B0:16:1 40a00000 #128
+lwu @G21,@M16/0:12:0 6000e000 #128
+# LLVM encodes these with the 32-bit base word.
+jalr.hb @G11,@G21 00002409 #0
+# These need 64-bit FPRs in microMIPS.
+!cvt.l.d @F21:D,@F16:S 5400413b #512
+cvt.l.d @F21:D,@F16:S 5400413b #8704
+!cvt.l.s @F21:D,@F16:S 5400013b #512
+cvt.l.s @F21:D,@F16:S 5400013b #8704
+!ldxc1 @F6:D,@X16/21 4c000001 #384
+ldxc1 @F6:D,@X16/21 4c000001 #8576
+!luxc1 @F11:D,@X21/16 54000148 #2432
+luxc1 @F11:D,@X21/16 54000148 #10624
+!sdxc1 @F11:S,@X16/21 4c000009 #384
+sdxc1 @F11:S,@X16/21 4c000009 #8576
+!suxc1 @F11:S,@X21/16 54000188 #2432
+suxc1 @F11:S,@X21/16 54000188 #10624
+# LLVM rejects jr.hb on mips32 even in microMIPS.
+!jr.hb @G21 00000408 #128
+!jr.hb @G21 00000408 #160
+jr.hb @G21 00000408 #134217856
+# Learner mistakes: two registers in one field; the immediate sits at bit 6.
+!bnvc @G16,@G16,@B0:16:1 7c000000 #64
+bnvc @G21,@G16,@B0:16:2:2:3 7c000000 #64
+!bovc @G16,@G16,@B0:16:1 74000000 #64
+bovc @G21,@G16,@B0:16:2:2:3 74000000 #64
+!sigrie @Y6 0000003f #64
+sigrie @U6:16 0000003f #64
+# Compare-and-branch pairs: no sorting of the registers (unlike bovc/bnvc).
+beqc @G16,@G21,@B0:16:2:4:3 74000000 #64
+bnec @G16,@G21,@B0:16:2:4:3 7c000000 #64
+bltc @G16,@G21,@B0:16:2:4:3 d4000000 #64
+bgec @G16,@G21,@B0:16:2:4:3 f4000000 #64
+bltuc @G16,@G21,@B0:16:2:4:3 e0000000 #64
+bgeuc @G16,@G21,@B0:16:2:4:3 c0000000 #64
+# Release 6 instructions the learner skipped or lacks a field kind for.
+cvt.s.l @F21:D,@F16:S 54005b7b #64
+cvt.d.l @F21:D,@F16:S 5400537b #64
+ceil.l.s @F21:D,@F16:S 5400133b #64
+ceil.l.d @F21:D,@F16:S 5400533b #64
+floor.l.s @F21:D,@F16:S 5400033b #64
+floor.l.d @F21:D,@F16:S 5400433b #64
+round.l.s @F21:D,@F16:S 5400333b #64
+round.l.d @F21:D,@F16:S 5400733b #64
+trunc.l.s @F21:D,@F16:S 5400233b #64
+trunc.l.d @F21:D,@F16:S 5400633b #64
+sdbbp - 0000db7c #64
+sdbbp @n16:10 0000db7c #64
+tlbinv - 0000437c #64
+tlbinvf - 0000537c #64
+mthc0 @G21,@C16 000002f4 #64
+mthc0 @G21,@C16,@U11:3 000002f4 #64
+mfhc0 @G21,@C16 000000f4 #64
+mfhc0 @G21,@C16,@U11:3 000000f4 #64
+lsa @G21,@G16,@G11,@Z9:2:1.2.3.4 0000000f #64
+lwpc @G21,@B0:19:2:0:3 78080000 #64
+lapc @G21,@B0:19:2:0:3 78000000 #64
+addiupc @G21,@B0:19:2:0:3 78000000 #64
+!jal @B0:26:1 b4000000 #64
+jal @B0:26:1:4:4 b4000000 #64
+# `b label` of release 6 is `beq $0,$0` with a 16-bit offset (internal name).
+b#r6 @B0:16:1 94000000 #64
+# Load and store a register pair (rd and rd+1); the register checks are in macros.rs.
+lwp @G21,@M16/0:12:0 20001000 #0
+swp @G21,@M16/0:12:0 20009000 #0

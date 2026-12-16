@@ -795,3 +795,12 @@ xori.b @W6,@W11,@U16:8 7b000000 msa
 ";
 
 pub const TABLES: &[&str] = &[DSP, MT, VIRT, EVA, GINV, MSA];
+#[allow(dead_code)]
+pub const NAMED: &[(&str, &str)] = &[
+    ("DSP", DSP),
+    ("MT", MT),
+    ("VIRT", VIRT),
+    ("EVA", EVA),
+    ("GINV", GINV),
+    ("MSA", MSA),
+];

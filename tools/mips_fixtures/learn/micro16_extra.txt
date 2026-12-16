@@ -1,0 +1,4 @@
+# The `b` alias of `b16` for constant targets (range checked, odd constants accepted).
+b @B0:10:1:2:2 cc00 #0
+sll16 @O7:16.17.2.3.4.5.6.7,@O4:16.17.2.3.4.5.6.7,@n1:3 2400 #64
+srl16 @O7:16.17.2.3.4.5.6.7,@O4:16.17.2.3.4.5.6.7,@n1:3 2401 #64
