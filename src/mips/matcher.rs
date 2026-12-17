@@ -366,6 +366,17 @@ impl Asm<'_> {
                     Err(e) => return Err(Mismatch::Range(e.message)),
                 }
             }
+            // `@e`: a constant that must be zero and is not encoded (the `rdhwr` selector).
+            b'e' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                match self.imm_of(expr) {
+                    Ok(Imm::Const(0)) => {}
+                    Ok(_) => return Err(range("expected a zero selector".into())),
+                    Err(message) => return Err(Mismatch::Range(message)),
+                }
+            }
             // A register that must equal the one already placed at this position.
             b'E' => match op {
                 Operand::Gpr(r) if u32::from(*r) == (*word >> nums[0]) & 0x1f => {}
@@ -647,9 +658,12 @@ impl Asm<'_> {
 
     /// `.set nooddspreg`: a 32-bit FP operand in an odd-numbered register.
     fn odd_single_rejected(&self, name: &str, letter: u8, register: u8) -> bool {
+        // LLVM treats the source of microMIPS `cvt.s.l` as a 32-bit operand (the other
+        // encodings and `cvt.d.l` accept odd registers).
+        let micro_cvt_s_l = self.is_micro() && name == "cvt.s.l" && letter == b'S';
         register & 1 != 0
             && self.opts.ext.contains(super::MipsExt::NOODDSPREG)
-            && fpr_is_single(name, letter)
+            && (fpr_is_single(name, letter) || micro_cvt_s_l)
     }
 
     fn place(

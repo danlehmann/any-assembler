@@ -174,9 +174,10 @@
 //!   words of `bbit0`/`bbit1`/`bbit032`/`bbit132`.
 //! * `trunc.w.s|d fd, fs, rt` on MIPS I (an expansion through the FCSR) with `$zero` or
 //!   `$at` as the scratch register `rt`: LLVM destroys the saved FCSR; an error here.
-//! * `rdhwr rt, rd, sel` in microMIPS: LLVM drops the selector silently; an error here
-//!   for a non-zero selector.  The unusual microMIPS `dmfc2`/`dmtc2` and the `.set softfloat`
-//!   forms are not supported.
+//! * `rdhwr rt, rd, sel` in microMIPS release 2: LLVM drops a non-zero selector silently, so
+//!   only selector 0 is accepted (release 6 encodes the selector, and so does this
+//!   assembler).  The unusual microMIPS `dmfc2`/`dmtc2` and the `.set softfloat` forms are not
+//!   supported.
 //! * `.org` with a label defined later in the file is an error (LLVM accepts it), and so is a
 //!   label of another section (LLVM subtracts its offset in its own section).
 //!   `rdhwr` with a selector above 7 and `dsubi` with a constant outside 16 bits (LLVM

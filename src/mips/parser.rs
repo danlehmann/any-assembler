@@ -51,6 +51,54 @@ enum TokenKind {
     Eof,
 }
 
+impl std::fmt::Display for TokenKind {
+    /// The token as it reads in the source.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            TokenKind::Ident(name) => return write!(f, "`{name}`"),
+            TokenKind::Number(value) => return write!(f, "`{value}`"),
+            TokenKind::Float(bits) => return write!(f, "`{}`", f64::from_bits(*bits)),
+            TokenKind::StringLit(bytes) => {
+                return write!(f, "\"{}\"", String::from_utf8_lossy(bytes));
+            }
+            TokenKind::LocalRef { number, forward } => {
+                return write!(f, "`{number}{}`", if *forward { 'f' } else { 'b' });
+            }
+            TokenKind::Comma => ",",
+            TokenKind::LParen => "(",
+            TokenKind::RParen => ")",
+            TokenKind::LBracket => "[",
+            TokenKind::RBracket => "]",
+            TokenKind::Percent => "%",
+            TokenKind::Colon => ":",
+            TokenKind::Plus => "+",
+            TokenKind::Minus => "-",
+            TokenKind::Star => "*",
+            TokenKind::Slash => "/",
+            TokenKind::ShiftLeft => "<<",
+            TokenKind::ShiftRight => ">>",
+            TokenKind::Amp => "&",
+            TokenKind::Pipe => "|",
+            TokenKind::Caret => "^",
+            TokenKind::Tilde => "~",
+            TokenKind::EqEq => "==",
+            TokenKind::Ne => "!=",
+            TokenKind::Lt => "<",
+            TokenKind::Gt => ">",
+            TokenKind::Le => "<=",
+            TokenKind::Ge => ">=",
+            TokenKind::LogicalAnd => "&&",
+            TokenKind::LogicalOr => "||",
+            TokenKind::Bang => "!",
+            TokenKind::Eq => "=",
+            TokenKind::At => "@",
+            TokenKind::Newline => return write!(f, "the end of the line"),
+            TokenKind::Eof => return write!(f, "the end of the input"),
+        };
+        write!(f, "`{text}`")
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Token {
     kind: TokenKind,
@@ -601,7 +649,7 @@ impl Parser {
         if self.at_end_of_statement() {
             Ok(())
         } else {
-            Err(self.error(format!("expected end of line, got {:?}", self.cur().kind)))
+            Err(self.error(format!("expected end of line, got {}", self.cur().kind)))
         }
     }
 
@@ -686,7 +734,7 @@ impl Parser {
                     return Err(AsmError::at(
                         line,
                         column,
-                        format!("expected directive or instruction, got {other:?}"),
+                        format!("expected directive or instruction, got {other}"),
                     ));
                 }
             };
@@ -717,7 +765,7 @@ impl Parser {
                         return Err(AsmError::at(
                             token.line,
                             token.column,
-                            format!("expected section name, got {other:?}"),
+                            format!("expected section name, got {other}"),
                         ));
                     }
                 };
@@ -734,7 +782,7 @@ impl Parser {
                             return Err(AsmError::at(
                                 token.line,
                                 token.column,
-                                format!("expected symbol name, got {other:?}"),
+                                format!("expected symbol name, got {other}"),
                             ));
                         }
                     }
@@ -902,7 +950,7 @@ impl Parser {
                 return Err(AsmError::at(
                     token.line,
                     token.column,
-                    format!("expected symbol name, got {other:?}"),
+                    format!("expected symbol name, got {other}"),
                 ));
             }
         };
@@ -926,7 +974,7 @@ impl Parser {
                 return Err(AsmError::at(
                     token.line,
                     token.column,
-                    format!("expected `.set` option, got {other:?}"),
+                    format!("expected `.set` option, got {other}"),
                 ));
             }
         };
@@ -1100,7 +1148,7 @@ impl Parser {
                     return Err(AsmError::at(
                         token.line,
                         token.column,
-                        format!("expected string literal, got {other:?}"),
+                        format!("expected string literal, got {other}"),
                     ));
                 }
             }
@@ -1248,7 +1296,7 @@ impl Parser {
             other => Err(AsmError::at(
                 line,
                 column,
-                format!("expected register, got {other:?}"),
+                format!("expected register, got {other}"),
             )),
         }
     }
@@ -1300,7 +1348,7 @@ impl Parser {
         if self.eat_kind(kind) {
             Ok(())
         } else {
-            Err(self.error(format!("expected {kind:?}, got {:?}", self.cur().kind)))
+            Err(self.error(format!("expected {kind}, got {}", self.cur().kind)))
         }
     }
 
@@ -1520,7 +1568,7 @@ impl Parser {
                         return Err(AsmError::at(
                             line,
                             column,
-                            format!("expected relocation name after `%`, got {other:?}"),
+                            format!("expected relocation name after `%`, got {other}"),
                         ));
                     }
                 };
@@ -1551,7 +1599,7 @@ impl Parser {
             other => Err(AsmError::at(
                 token.line,
                 token.column,
-                format!("expected expression, got {other:?}"),
+                format!("expected expression, got {other}"),
             )),
         }
     }

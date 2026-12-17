@@ -225,7 +225,8 @@ def _mulo_zero(F):
       'MIPS III on they are pref, an unused opcode, ld and sd): LLVM emits the word of that other '
       'instruction', kinds=('reject',))
 def _cop3(F):
-    return F.m in ('lwc3', 'swc3', 'ldc3', 'sdc3') and bool(F.ldis) and F.m not in mnemonics(F.ldis)
+    return F.m in ('lwc3', 'swc3', 'ldc3', 'sdc3') and bool(F.ldis) \
+        and mnemonics(F.ldis)[0] in ('pref', 'ld', 'sd', 'unknown')
 
 
 @rule('llvm-bug', 'lwc2/ldc2/swc2/sdc2 on cnMIPS, where these opcodes are bbit0/bbit032/bbit1/bbit132: '

@@ -1836,3 +1836,87 @@ fn nooddspreg_only_affects_32_bit_register_operands() {
         }
     }
 }
+
+#[test]
+fn micromips_cvt_s_l_under_nooddspreg() {
+    // LLVM treats the source of microMIPS `cvt.s.l` as a 32-bit operand; the other encodings
+    // and `cvt.d.l` accept odd registers.
+    for v in BE_LE_32 {
+        for line in ["cvt.s.l $f0, $f1", "cvt.s.l $f2, $f3"] {
+            check_error(
+                &format!(".set micromips\n.set nooddspreg\n{line}"),
+                v,
+                "mips32r6",
+                "odd",
+            );
+        }
+        check(
+            ".set micromips\n.set nooddspreg\ncvt.s.l $f0, $f2\ncvt.d.l $f0, $f1\n",
+            v,
+            "mips32r6",
+        );
+        check(
+            ".set nooddspreg\ncvt.s.l $f0, $f1\ncvt.d.l $f0, $f1\n",
+            v,
+            "mips32r6",
+        );
+    }
+}
+
+#[test]
+fn parse_errors_show_source_text() {
+    for (source, needle) in [
+        ("nop\n.insn junk\n", "`junk`"),
+        (".set arch=octeon junk\n", "`junk`"),
+        ("nop\n.insn 3\n", "`3`"),
+        ("lw $4, ,\n", "`,`"),
+    ] {
+        let error = assemble(source, &config(BE64, "mips64r2", 0x1000))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(needle), "{source}: {error}");
+        assert!(
+            !error.contains("Ident(") && !error.contains("Number(") && !error.contains("Comma"),
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
+fn mips1_trunc_w_scratch_follows_the_at_register() {
+    for v in BE_LE_32 {
+        // With `.set at=$7`, `$1` is an ordinary register and `$7` the temporary.
+        check(
+            ".set at=$7\ntrunc.w.s $f1, $f2, $1\ntrunc.w.d $f2, $f4, $6\n",
+            v,
+            "mips1",
+        );
+        check_stricter_than_llvm(".set at=$7\ntrunc.w.s $f1, $f2, $7", v, "mips1", "scratch");
+        check_stricter_than_llvm("trunc.w.s $f1, $f2, $1", v, "mips1", "scratch");
+    }
+}
+
+#[test]
+fn micromips_rdhwr_selector() {
+    for v in BE_LE_32 {
+        // Release 2 microMIPS has no selector field (LLVM drops a non-zero one).
+        check(
+            ".set micromips\nrdhwr $4, $29\nrdhwr $4, $29, 0\n",
+            v,
+            "mips32r2",
+        );
+        check_stricter_than_llvm(
+            ".set micromips\nrdhwr $4, $29, 3",
+            v,
+            "mips32r2",
+            "selector",
+        );
+        // Release 6 encodes it.
+        check(
+            ".set micromips\nrdhwr $4, $29\nrdhwr $4, $29, 0\nrdhwr $4, $29, 1\nrdhwr $4, $29, 7\n",
+            v,
+            "mips32r6",
+        );
+        check_error(".set micromips\nrdhwr $4, $29, 8", v, "mips32r6", "");
+    }
+}

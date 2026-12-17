@@ -396,7 +396,7 @@ impl Asm<'_> {
             {
                 // MIPS I has no `trunc.w`: round toward zero through the FCSR.
                 let at = self.at()?;
-                if *t == 0 || *t == 1 || *t == at {
+                if *t == 0 || *t == at {
                     // The saved FCSR would be lost (or written back as zero).
                     return self.err("the scratch register of trunc.w cannot be $zero or $at");
                 }
