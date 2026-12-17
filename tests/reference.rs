@@ -7423,3 +7423,26 @@ fn thumb_references_to_another_section_are_32_bit_like_llvm() {
     // The same section keeps the short forms.
     check_thumb_base_sections("ldr r0, lab\nb lab\nlab: nop", Cpu::CortexM4, 0x1000, &[]);
 }
+
+#[test]
+fn thumb_references_through_aliases_to_another_section_are_32_bit_like_llvm() {
+    let sections = [(".other", 0x1800)];
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4] {
+        for head in [
+            ".equ s, lab\nb s",
+            ".set s, lab\nb s",
+            "b s\n.set s, lab",
+            "b s\n.equ s, lab",
+            ".equ s, lab+4\nb s",
+            ".equ t, lab\n.equ s, t\nb s",
+            ".set s, lab\nb s\n.set s, 0\nnop",
+            "it eq\nbeq s\n.equ s, lab",
+            ".equ s, lab\nbl s",
+            ".equ s, lab\nadr r0, s",
+            ".equ s, lab\nldr r0, s",
+        ] {
+            let source = format!("{head}\n.section .other,\"ax\",%progbits\nlab: nop\n.word 0");
+            check_thumb_base_sections(&source, cpu, 0x1000, &sections);
+        }
+    }
+}

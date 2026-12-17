@@ -1445,18 +1445,12 @@ fn targets_other_section(inst: &Instruction, state: &AsmState) -> bool {
     let Some(Operand::Expr(expr)) = inst.operands.last() else {
         return false;
     };
-    fn walk(expr: &Expr, state: &AsmState) -> bool {
-        match expr {
-            Expr::Symbol(name) => state
-                .symbols
-                .get(name)
-                .is_some_and(|(section, _)| *section != state.current_section),
-            Expr::Unary(_, value) => walk(value, state),
-            Expr::Binary(_, a, b) => walk(a, state) || walk(b, state),
-            Expr::Num(_) | Expr::LocalLabel(..) => false,
-        }
-    }
-    walk(expr, state)
+    // (Through `.equ` and `.set` aliases too: they carry their labels' sections.)
+    label_degree(expr, &state.symbols, &state.equs, state.current_section).is_some_and(|degree| {
+        degree
+            .iter()
+            .any(|(section, _)| *section != state.current_section)
+    })
 }
 
 /// Emit the pool emissions placed at the current statement (`.ltorg`), or
