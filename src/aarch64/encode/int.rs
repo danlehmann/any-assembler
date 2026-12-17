@@ -283,15 +283,17 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
             }
             None => 0,
         };
+        // With a W destination the index is always a W register, also for the
+        // `uxtx`/`sxtx` extends (LLVM encodes those).
         let x_type = opt & 3 == 3;
-        if x_type && rm_g.wide {
+        if rn_g.wide {
+            if !rm_g.wide {
+                return Err("expected a 32-bit register for this extend".into());
+            }
+        } else if x_type && rm_g.wide {
             return Err("expected a 64-bit register for this extend".into());
-        }
-        if !x_type && !rm_g.wide {
+        } else if !x_type && !rm_g.wide {
             return Err("expected a 32-bit register for this extend".into());
-        }
-        if rn_g.wide && x_type {
-            return Err("invalid extend for 32-bit registers".into());
         }
         return Ok(0x0b200000
             | sfb

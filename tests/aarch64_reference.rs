@@ -1381,3 +1381,33 @@ fn alignment_in_another_section() {
     assert!(assemble(bad, &config(None, 0)).is_err());
     assert!(!llc_rejected_lines(bad, None).is_empty());
 }
+
+// ---------------------------------------------------------------------------
+// Gap-filling round: features, system registers and operations, fixed-point quirk
+// ---------------------------------------------------------------------------
+
+#[test]
+fn fixed_point_conversions_are_not_range_checked_like_llvm() {
+    // LLVM wraps the scale field of `scvtf`/`ucvtf` (`#0` assembles as `#32` for a W source,
+    // `#33` as `#1`); the `fcvtz*` forms keep their range check.
+    let src = "scvtf s0, w1, #0\nscvtf s0, w1, #1\nscvtf s0, w1, #33\nscvtf s0, w1, #-3\n\
+               scvtf d0, w1, #0\nscvtf d0, x1, #0\nscvtf d0, x1, #65\nscvtf s0, x1, #1000\n\
+               ucvtf s0, w1, #0\nucvtf d0, x1, #0\nucvtf d0, w1, #64\nucvtf h0, w1, #0\n\
+               scvtf h0, x1, #0\nscvtf s0, w1, #4294967296\nucvtf d0, x1, #18446744073709551615\n";
+    check(src, Some("+fullfp16"));
+    let rejected = "fcvtzs w0, s1, #0\nfcvtzs x0, d1, #0\nfcvtzu w0, s1, #33\nscvtf s0, s1, #0\n\
+                    scvtf v0.4s, v1.4s, #0\nscvtf s0, w1, #18446744073709551616\n";
+    assert_all_rejected(rejected, Some("+fullfp16"));
+}
+
+#[test]
+fn extended_register_operands_of_w_registers() {
+    // `uxtx`/`sxtx` with W registers encode (option 3/7 with sf=0), as in LLVM.
+    let src = "add w0, w10, w1, sxtx #2\nadd w0, w1, w2, uxtx\nsub w21, w4, w15, sxtx\n\
+               adds w28, w0, w19, uxtx #1\ncmp w1, w2, sxtx\ncmn w1, w2, uxtx #4\n\
+               add wsp, w1, w2, uxtx #3\nsubs w0, wsp, w2, sxtx #4\n";
+    check(src, None);
+    let rejected = "add w0, w10, x1, sxtx #2\nadd w0, w1, x2, uxtx\nadd x0, x1, w2, sxtx\n\
+                    add w0, w1, w2, sxtx #5\n";
+    assert_all_rejected(rejected, None);
+}

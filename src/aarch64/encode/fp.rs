@@ -438,13 +438,19 @@ fn int_to_fp(a: &Args, unsigned: bool) -> R {
     let sf = (!g.wide) as u32;
     let opcode = if unsigned { 3 } else { 2 };
     if a.len() == 3 {
-        let max = if g.wide { 32 } else { 64 };
-        let fbits = a.imm_in(2, 1, max)? as u32;
+        // LLVM does not range-check the fixed-point operand of `scvtf`/`ucvtf`: the
+        // scale field is `64 - fbits` modulo 64 (modulo 32, with bit 5 set, for a W
+        // source), so `#0` and `#33` assemble as `#32` and `#1`.
+        let fbits = a.imm(2)? as u64;
+        let mut scale = 64u64.wrapping_sub(fbits) as u32 & 0x3f;
+        if g.wide {
+            scale = (scale & 0x1f) | 0x20;
+        }
         return Ok(0x1e000000
             | (sf << 31)
             | (ty << 22)
             | (opcode << 16)
-            | ((64 - fbits) << 10)
+            | (scale << 10)
             | rn(g.num as u32)
             | rd(d));
     }
