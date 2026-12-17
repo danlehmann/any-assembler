@@ -5,7 +5,7 @@ use crate::error::AsmError;
 
 use super::EncodedInst;
 use super::bits::{put16, split_offset};
-use super::resolve_expr_u32;
+use super::{check_writeback_base, resolve_expr_u32};
 
 // ---------------------------------------------------------------------------
 // Thumb 16-bit instruction formats
@@ -3237,6 +3237,7 @@ fn encode_t2_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rm)] if m == Mnemonic::Neg => {
             Ok(t2_dp_mod_imm(opcode, s, *rm, *rd, 0))
         }
+        _ if m == Mnemonic::Neg => Err(AsmError::new(line, "NEG: need Rd, Rm")),
         // MOV/MVN Rd, #imm
         [Operand::Reg(rd), Operand::Imm(imm)] if is_move => {
             let imm12 = thumb_expand_imm_encoding(*imm as u32).ok_or_else(|| {
@@ -3614,6 +3615,7 @@ fn encode_t2_ldr_str(
                 writeback,
             },
         ] => {
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             let rn = *base;
             let imm_val = *imm;
 
@@ -3770,6 +3772,14 @@ fn encode_t2_ldrd_strd(
                 writeback,
             },
         ] => {
+            if (load && rt == rt2) || [*rt, *rt2].iter().any(|r| *r == SP || *r == PC) {
+                return Err(AsmError::new(
+                    line,
+                    "LDRD/STRD: invalid register pair (SP and PC are not allowed, and LDRD \
+                     needs two different registers)",
+                ));
+            }
+            check_writeback_base(line, &[*rt, *rt2], *base, *pre_index, *writeback)?;
             let (add, abs_imm) = split_offset(*imm);
             if abs_imm % 4 != 0 || abs_imm > 1020 {
                 return Err(AsmError::new(
@@ -4163,7 +4173,6 @@ fn encode_t2_ldrex_bh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ..
             },
         ] => (*rt, *base),
-        [Operand::Reg(rt), Operand::Memory { base, .. }] => (*rt, *base),
         _ => return Err(AsmError::new(line, "LDREXB/H: need Rt, [Rn]")),
     };
     let op = if inst.mnemonic == Mnemonic::Ldrexb {
@@ -4191,11 +4200,6 @@ fn encode_t2_strex_bh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Imm(0),
                 ..
             },
-        ] => (*rd, *rt, *base),
-        [
-            Operand::Reg(rd),
-            Operand::Reg(rt),
-            Operand::Memory { base, .. },
         ] => (*rd, *rt, *base),
         _ => return Err(AsmError::new(line, "STREXB/H: need Rd, Rt, [Rn]")),
     };
@@ -4279,14 +4283,16 @@ fn encode_t2_tb(inst: &Instruction, half: bool) -> Result<EncodedInst, AsmError>
             Operand::Memory {
                 base,
                 offset: MemOffset::Reg(rm, false),
-                ..
+                pre_index: true,
+                writeback: false,
             },
         ] if !half => (*base, *rm),
         [
             Operand::Memory {
                 base,
                 offset: MemOffset::RegShift(rm, ShiftType::Lsl, 1, false),
-                ..
+                pre_index: true,
+                writeback: false,
             },
         ] if half => (*base, *rm),
         _ if half => return Err(AsmError::new(line, "TBH: need [Rn, Rm, LSL #1]")),
@@ -4731,7 +4737,8 @@ fn encode_t2_ldr_str_unpriv(inst: &Instruction) -> Result<EncodedInst, AsmError>
             Operand::Memory {
                 base,
                 offset: MemOffset::Imm(imm),
-                ..
+                pre_index: true,
+                writeback: false,
             },
         ] => (*rt, *base, *imm),
         _ => {

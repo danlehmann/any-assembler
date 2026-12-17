@@ -4364,3 +4364,130 @@ fn symbols_are_listed_in_definition_order() {
         assert_eq!(symbol.section_index == 0, index % 3 != 0, "{}", symbol.name);
     }
 }
+
+/// Instructions without operands used to accept and drop any operands
+/// (`yield [r9, r1, lsl #1]`, `wfe {r1-r6}`), and several instructions with a
+/// fixed operand count silently ignored or misread extra operands
+/// (`mov r0, r0, #1` assembled as `mov r0, #1`, `usad8` with an accumulator
+/// as `usad8` without).  LLVM rejects all of these.
+#[test]
+fn extra_operands_are_rejected_like_llvm() {
+    let extras = [
+        "r0",
+        "#1",
+        "[r1]",
+        "{r1}",
+        "[r9, r1, lsl #1]",
+        "{r1-r6}",
+        "r0, r1",
+        "#1, #2",
+        "r1, lsl #1",
+    ];
+    for (cpu, isa) in [
+        (Cpu::CortexA7, Isa::A32),
+        (Cpu::CortexA7, Isa::Thumb),
+        (Cpu::CortexM4, Isa::Thumb),
+    ] {
+        for mnemonic in ["nop", "yield", "wfe", "wfi", "sev", "clrex"] {
+            // The bare forms are fine.
+            let mut batch = Batch::new(isa);
+            batch.add(mnemonic, cpu);
+            batch.check();
+            for extra in extras {
+                check_rejected_like_llvm(&format!("{mnemonic} {extra}"), cpu, isa);
+            }
+        }
+    }
+    for (isa, cpu, source) in [
+        (Isa::A32, Cpu::CortexA7, "mov r0, r0, r0"),
+        (Isa::A32, Cpu::CortexA7, "mov r0, r0, #1"),
+        (Isa::A32, Cpu::CortexA7, "mvn r0, r1, #1"),
+        (Isa::A32, Cpu::CortexA7, "cmp r0, r1, #1"),
+        (Isa::A32, Cpu::CortexA7, "cmn r0, r0, r1"),
+        (Isa::A32, Cpu::CortexA7, "tst r0, r1, r2"),
+        (Isa::A32, Cpu::CortexA7, "teq r0, r1, #1"),
+        (Isa::Thumb, Cpu::CortexM4, "mov r0, r0, #1"),
+        (Isa::Thumb, Cpu::CortexM4, "cmp r0, r1, #1"),
+        (Isa::Thumb, Cpu::CortexM4, "tst r0, r1, r2"),
+        (Isa::A32, Cpu::CortexA7, "usad8 r0, r1, r2, r3"),
+        (Isa::A32, Cpu::CortexA7, "mul r0, r1, r2, r3"),
+        (Isa::A32, Cpu::CortexA7, "clz r0, r1, r2"),
+        (Isa::A32, Cpu::CortexA7, "rev r0, r1, r2"),
+        (Isa::A32, Cpu::CortexA7, "ldrexb r0, r1, [r2]"),
+        (Isa::A32, Cpu::CortexA7, "strexh r0, r1, r2, [r3]"),
+        (Isa::A32, Cpu::CortexA7, "strex r0, r1, r2, [r3]"),
+        (Isa::A32, Cpu::CortexA7, "bx r0, r1"),
+        (Isa::A32, Cpu::CortexA7, "svc #1, #2"),
+        (Isa::A32, Cpu::CortexA7, "bkpt #1, #2"),
+        (Isa::A32, Cpu::CortexA7, "push {r0}, {r1}"),
+        (Isa::A32, Cpu::CortexA7, "ldr r0, [r1], r2, r3"),
+        (Isa::A32, Cpu::CortexA7, "ldrd r0, r1, [r2], r3, r4"),
+        (Isa::A32, Cpu::CortexA7, "umull r0, r1, r2, r3, r4"),
+        (Isa::A32, Cpu::CortexA7, "add r0, r1, r2, r3"),
+        (Isa::Thumb, Cpu::CortexM4, "add r0, r1, r2, r3"),
+        (Isa::Thumb, Cpu::CortexM4, "sdiv r0, r1, r2, r3"),
+        (Isa::Thumb, Cpu::CortexM4, "bfi r0, r1, #1, #2, #3"),
+        (Isa::Thumb, Cpu::CortexM4, "ldrexb r0, r1, [r2]"),
+    ] {
+        check_rejected_like_llvm(source, cpu, isa);
+    }
+}
+
+/// Operand shapes the encoders used to misread: a long multiply with equal
+/// halves, the wrong PKH shift, a shift of an immediate, post-indexed
+/// exclusives and preloads, and write-back into the transferred register.
+#[test]
+fn invalid_operand_shapes_are_rejected_like_llvm() {
+    for source in [
+        "umull r0, r0, r1, r2",
+        "smlal r2, r2, r1, r0",
+        "umaal r0, r0, r1, r2",
+        "smlald r3, r3, r1, r0",
+        "pkhbt r0, r1, r2, asr #2",
+        "pkhtb r0, r1, r2, lsl #2",
+        "pkhtb r0, r1, r2, asr #0",
+        "asr r0, #1, #2",
+        "lsr r0, #1, #2",
+        "ldrex r0, [r1], #0",
+        "ldrexb r0, [r1], #0",
+        "pld [r1], #1",
+        "pli [r1, #1]!",
+        "ldr r1, [r1, #4]!",
+        "ldr r1, [r1], #4",
+        "str r1, [r1], #4",
+        "ldrb r1, [r1, #4]!",
+        "ldrh r1, [r1], #2",
+        "ldrh r1, [r1], r0",
+        "ldr r1, [r1, r2]!",
+        "ldrd r2, r3, [r2, #8]!",
+        "strd r2, r3, [r3], #8",
+        "ldrd r0, r2, [r3]",
+        "ldrd r1, r2, [r3]",
+        "ldrexd r0, r2, [r3]",
+        "strexd r0, r2, r4, [r5]",
+        "ldmed r0, {r1}",
+        "ldmfa r0, {r1}",
+        "stmed r0, {r1}",
+        "stmfa r0, {r1}",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::A32);
+    }
+    for source in [
+        "umull r0, r0, r1, r2",
+        "pkhtb r0, r1, r2, lsl #2",
+        "ldr r1, [r1, #4]!",
+        "str r1, [r1], #4",
+        "ldrd r2, r3, [r3], #8",
+        "ldrd r0, r0, [r3]",
+        "ldrt r0, [r1], #1",
+        "strbt r0, [r1], #1",
+        "ldrexb r0, [r1, #4]",
+        "strexh r0, r1, [r2, #4]",
+        "tbb [r1], r0",
+        "tbh [r1], r0, lsl #1",
+        "neg r0, #1",
+        "pld [r1], #1",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexM4, Isa::Thumb);
+    }
+}

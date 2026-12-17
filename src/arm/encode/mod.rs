@@ -618,6 +618,39 @@ fn check_isa(cpu: Cpu, isa: Isa, line: usize) -> Result<(), AsmError> {
 }
 
 /// Whether the CPU implements ARMv6T2 or later (MOVW and Thumb-2).
+/// Rejects a single-register load or store that writes back to its own
+/// transfer register, which is unpredictable and which LLVM rejects.
+/// `regs` are the transfer registers; `pre_index` and `writeback` are the
+/// addressing mode (post-indexed forms always write back).
+pub(super) fn check_writeback_base(
+    line: usize,
+    regs: &[Reg],
+    base: Reg,
+    pre_index: bool,
+    writeback: bool,
+) -> Result<(), AsmError> {
+    if (!pre_index || writeback) && regs.contains(&base) {
+        return Err(AsmError::new(
+            line,
+            "unpredictable instruction: the base register is also a transfer register \
+             of an instruction that writes back",
+        ));
+    }
+    Ok(())
+}
+
+/// A32 LDRD/STRD need an even first register and the next one second.
+pub(super) fn check_dual_registers(line: usize, rt: Reg, rt2: Reg) -> Result<(), AsmError> {
+    if !rt.is_multiple_of(2) || rt == 14 || rt2 != rt + 1 {
+        return Err(AsmError::new(
+            line,
+            "LDRD/STRD: registers must be an even-numbered register and its successor, \
+             not LR/PC",
+        ));
+    }
+    Ok(())
+}
+
 fn has_v6t2(cpu: Cpu) -> bool {
     cpu != Cpu::Arm7Tdmi
 }

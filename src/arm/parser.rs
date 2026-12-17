@@ -694,6 +694,16 @@ impl<'a> Parser<'a> {
             }
         }
 
+        if let Some(max) = mnemonic.max_operands()
+            && operands.len() > max
+        {
+            return Err(AsmError::new(
+                line,
+                format!("{}: too many operands", mnemonic.name()),
+            ));
+        }
+        check_operand_forms(mnemonic, &operands, line)?;
+
         Ok(Instruction {
             mnemonic,
             condition,
@@ -1658,6 +1668,67 @@ fn is_vfp_mnemonic(m: Mnemonic) -> bool {
             | Mnemonic::Vpush
             | Mnemonic::Vpop
     )
+}
+
+/// Operand shapes that no form of `mnemonic` accepts, which LLVM rejects but
+/// the encoders would otherwise silently reinterpret or ignore.
+fn check_operand_forms(
+    mnemonic: Mnemonic,
+    operands: &[Operand],
+    line: usize,
+) -> Result<(), AsmError> {
+    use Mnemonic::*;
+    let name = mnemonic.name();
+    let error = |message: &str| Err(AsmError::new(line, format!("{name}: {message}")));
+    match mnemonic {
+        // The two destination halves of a long multiply must differ.
+        Umull | Smull | Umlal | Smlal | Umaal | Smlalbb | Smlalbt | Smlaltb | Smlaltt | Smlald
+        | Smlaldx | Smlsld | Smlsldx => {
+            if let [Operand::Reg(lo), Operand::Reg(hi), ..] = operands
+                && lo == hi
+            {
+                return error("RdLo and RdHi must be different registers");
+            }
+        }
+        // PKHBT shifts left and PKHTB shifts right (by 1 to 32).
+        Pkhbt | Pkhtb => {
+            if let Some(Operand::Shifted(_, shift, amount)) = operands.get(2) {
+                let wanted = if mnemonic == Pkhbt {
+                    ShiftType::Lsl
+                } else {
+                    ShiftType::Asr
+                };
+                let zero = matches!(**amount, Operand::Imm(0));
+                if *shift != wanted || (mnemonic == Pkhtb && zero) {
+                    return error("invalid shift");
+                }
+            }
+        }
+        // The shifted register of a shift instruction must be a register.
+        Lsl | Lsr | Asr | Ror => {
+            if let [_, source, _] = operands
+                && !matches!(source, Operand::Reg(_))
+            {
+                return error("the register to shift must be a register");
+            }
+        }
+        // These accept [Rn] only, never a post-indexed or written-back form.
+        Ldrex | Ldrexb | Ldrexh | Ldrexd | Strex | Strexb | Strexh | Strexd | Pld | Pldw | Pli => {
+            for operand in operands {
+                if let Operand::Memory {
+                    pre_index,
+                    writeback,
+                    ..
+                } = operand
+                    && (!pre_index || *writeback)
+                {
+                    return error("post-indexed and written-back addressing is not allowed");
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 #[cfg(test)]
