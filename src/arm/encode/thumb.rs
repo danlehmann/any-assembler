@@ -4476,10 +4476,7 @@ fn encode_t2_extend(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             if !matches!(
                 inst.mnemonic,
                 Mnemonic::Rev | Mnemonic::Rev16 | Mnemonic::Revsh
-            ) && (*shift == ShiftType::Ror
-            // `ror #0` reads as RRX; the 16-bit forms have no spelling for it.
-            || (*shift == ShiftType::Rrx
-                && matches!(inst.mnemonic, Mnemonic::Sxtb16 | Mnemonic::Uxtb16))) =>
+            ) && *shift == ShiftType::Ror =>
         {
             (*rd, *rm, rotation_field(amount, line)?)
         }
@@ -4526,7 +4523,7 @@ fn encode_t2_extend_add(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [
             Operand::Reg(rd),
             Operand::Reg(rn),
-            Operand::Shifted(rm, ShiftType::Ror | ShiftType::Rrx, amt),
+            Operand::Shifted(rm, ShiftType::Ror, amt),
         ] => (*rd, *rn, *rm, rotation_field(amt, line)?),
         _ => return Err(AsmError::new(line, "extend-add: need Rd, Rn, Rm")),
     };

@@ -5322,6 +5322,11 @@ fn commuted_add_and_shifted_operands_match_llvm() {
         "mov sp, r5, lsl r9",
         "sxtb16 r0, r1, ror #4",
         "movs r0, sp, lsl #2",
+        // RRX is not a rotation: it must not be read as `ror #0`.
+        "sxtb16 r6, r2, rrx",
+        "uxtb16 r6, r2, rrx",
+        "sxtah r0, r1, r2, rrx",
+        "uxtab r0, r1, r2, rrx",
     ] {
         check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
     }
