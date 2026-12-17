@@ -429,6 +429,15 @@ impl<'a> Asm<'a> {
         Ok(())
     }
 
+    /// A `nop` between the instructions of a macro (16-bit in microMIPS).
+    pub fn nop_filler(&mut self) -> Result<(), AsmError> {
+        if self.is_micro() {
+            self.emit_sized(0x0c00, 2, None)
+        } else {
+            self.emit(0, None)
+        }
+    }
+
     /// The `nop` that fills the delay slot of branch `name` (16-bit after the branches of
     /// microMIPS that have a short delay slot, unless a macro asked for a full one).
     pub fn nop_after(&mut self, name: &str) -> Result<(), AsmError> {
@@ -532,10 +541,21 @@ impl<'a> Asm<'a> {
     /// the current section.
     fn org_offset(&self, expr: &Expr) -> Result<i128, AsmError> {
         let substituted = self.subst(expr);
+        let foreign = std::cell::Cell::new(false);
         let evaluate = |shift: i128| {
             eval_expr(&substituted, &mut |symbol| {
                 Ok(match symbol {
-                    Sym::Name(name) => self.labels.get(name).map(|a| i128::from(*a) + shift),
+                    Sym::Name(name) => {
+                        let in_section = self
+                            .label_order
+                            .iter()
+                            .any(|(n, section, _)| n == name && *section == self.cur);
+                        let known = self.labels.contains_key(name);
+                        if known && !in_section {
+                            foreign.set(true);
+                        }
+                        self.labels.get(name).map(|a| i128::from(*a) + shift)
+                    }
                     Sym::Dot => Some(i128::from(self.here()) + shift),
                     Sym::Local { .. } => None,
                 })
@@ -543,6 +563,9 @@ impl<'a> Asm<'a> {
         };
         let a = evaluate(0).map_err(|m| self.loc.err(m))?;
         let b = evaluate(0x1000).map_err(|m| self.loc.err(m))?;
+        if foreign.get() {
+            return self.err(".org offset refers to a label in another section");
+        }
         match (a, b) {
             // No label involved.
             (Some(a), Some(b)) if a == b => Ok(a),
@@ -673,8 +696,8 @@ impl<'a> Asm<'a> {
                     .ok()
                     .filter(|s| *s <= MAX_SECTION_SIZE)
                     .ok_or_else(|| self.loc.err(".space size is out of range"))?;
+                // Like LLVM, fill fragments leave pending labels alone.
                 self.grow(size)?;
-                self.pending_labels.clear();
                 self.sections[self.cur]
                     .items
                     .push(Item::Bytes(vec![fill; size as usize]));
@@ -696,7 +719,6 @@ impl<'a> Asm<'a> {
                 let padding = target - current;
                 if padding > 0 {
                     self.grow(padding)?;
-                    self.pending_labels.clear();
                     self.sections[self.cur]
                         .items
                         .push(Item::Bytes(vec![fill; padding as usize]));
@@ -726,7 +748,6 @@ impl<'a> Asm<'a> {
                     Endian::Big => bytes[8 - size..].to_vec(),
                 };
                 self.grow(count * size as u64)?;
-                self.pending_labels.clear();
                 let mut data = Vec::with_capacity(count as usize * size);
                 for _ in 0..count {
                     data.extend_from_slice(&unit);
@@ -741,8 +762,18 @@ impl<'a> Asm<'a> {
                         bytes.push(0);
                     }
                     let len = bytes.len() as u64;
+                    // Strings leave pending labels alone, like in LLVM.
+                    let keep = self.pending_labels.clone();
                     self.push_item(Item::Bytes(bytes), len)?;
+                    self.pending_labels = keep;
                 }
+            }
+            Directive::Insn => {
+                // `.insn` marks the labels before it as code, so they carry the ISA mode bit.
+                if self.opts.micro_labels {
+                    self.micro_labels.extend(self.pending_labels.drain(..));
+                }
+                self.pending_labels.clear();
             }
         }
         Ok(())

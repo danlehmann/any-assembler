@@ -208,6 +208,8 @@ pub enum Directive {
         size: Option<Expr>,
         value: Option<Expr>,
     },
+    /// `.insn`: the labels before it are code labels.
+    Insn,
     /// `.org offset[, fill]`: advance to `offset` from the start of the section.
     Org {
         offset: Expr,

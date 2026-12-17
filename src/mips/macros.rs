@@ -396,14 +396,18 @@ impl Asm<'_> {
             {
                 // MIPS I has no `trunc.w`: round toward zero through the FCSR.
                 let at = self.at()?;
+                if *t == 0 || *t == 1 || *t == at {
+                    // The saved FCSR would be lost (or written back as zero).
+                    return self.err("the scratch register of trunc.w cannot be $zero or $at");
+                }
                 let fcsr = Operand::Gpr(31);
                 self.op("cfc1", vec![g(*t), fcsr.clone()])?;
                 self.op("cfc1", vec![g(*t), fcsr.clone()])?;
-                self.emit(0, None)?;
+                self.nop_filler()?;
                 self.op("ori", vec![g(at), g(*t), c(3)])?;
                 self.op("xori", vec![g(at), g(at), c(2)])?;
                 self.op("ctc1", vec![g(at), fcsr.clone()])?;
-                self.emit(0, None)?;
+                self.nop_filler()?;
                 let cvt = if m == "trunc.w.s" {
                     "cvt.w.s"
                 } else {
@@ -411,7 +415,7 @@ impl Asm<'_> {
                 };
                 self.op(cvt, vec![Fpr(*fd), Fpr(*fs)])?;
                 self.op("ctc1", vec![g(*t), fcsr])?;
-                self.emit(0, None)?;
+                self.nop_filler()?;
             }
             ("dsubi", [Gpr(d), Expr(e)]) if self.opts.arch.is_64bit() => {
                 // `dsubi rd, imm` is `daddi rd, rd, -imm`.
@@ -950,6 +954,14 @@ impl Asm<'_> {
         {
             return self.err("expected 32-bit immediate");
         }
+        if m == "sub" && v == -(1i128 << 31) && !self.opts.arch.is_r6() {
+            // LLVM adds 0x80000000 instead, which tests the opposite overflow (and is not a
+            // sign-extended operand on 64-bit CPUs); subtract the constant itself.
+            let tmp = self.tmp_for_trap(d, s)?;
+            self.load_imm32(tmp, v, None)?;
+            self.op("sub", vec![g(d), g(s), g(tmp)])?;
+            return Ok(true);
+        }
         // LLVM negates the immediate and emits the matching add.
         let add = match m {
             "sub" => "add",
@@ -1096,6 +1108,12 @@ impl Asm<'_> {
         let word = if m == "saa" { 0x7000_0018 } else { 0x7000_0019 };
         let Some(v) = self.const_value(offset)? else {
             return self.err("saa needs a constant offset");
+        };
+        // With 32-bit registers an offset above 0x7fffffff wraps around.
+        let v = if self.target.xlen != Xlen::X64 && (0x8000_0000..=0xffff_ffff).contains(&v) {
+            v - (1 << 32)
+        } else {
+            v
         };
         let mut base = base;
         if v != 0 {

@@ -221,6 +221,28 @@ def _mulo_zero(F):
         mnemonic(t) == 'beq' and operands(t)[0] == '$0' for t in F.ldis)
 
 
+@rule('llvm-bug', 'lwc3/swc3/ldc3/sdc3 where their opcodes no longer mean coprocessor 3 accesses (from '
+      'MIPS III on they are pref, an unused opcode, ld and sd): LLVM emits the word of that other '
+      'instruction', kinds=('reject',))
+def _cop3(F):
+    return F.m in ('lwc3', 'swc3', 'ldc3', 'sdc3') and bool(F.ldis) and F.m not in mnemonics(F.ldis)
+
+
+@rule('llvm-bug', 'lwc2/ldc2/swc2/sdc2 on cnMIPS, where these opcodes are bbit0/bbit032/bbit1/bbit132: '
+      'LLVM emits the word that the cnMIPS decoder reads as a branch', kinds=('reject',))
+def _cop2_cnmips(F):
+    return F.m in ('lwc2', 'swc2', 'ldc2', 'sdc2') and bool(F.ldis) \
+        and mnemonics(F.ldis)[0].startswith('bbit')
+
+
+@rule('llvm-bug', 'sub with the constant -2^31: LLVM adds 0x80000000, which tests the opposite overflow '
+      'condition (and is not a sign-extended operand on 64-bit CPUs); sub with the constant is used',
+      kinds=('differ',))
+def _sub_min(F):
+    return F.m == 'sub' and len(F.args) == 3 and num(F.args[-1]) == -(1 << 31) and bool(F.ldis) \
+        and mnemonics(F.ldis)[-1] == 'add'
+
+
 @rule('unsupported', 'saa/saad with a symbolic address: LLVM emits a relocated address sequence, '
       'which a linked-bytes assembler cannot reproduce; an error here', kinds=('reject',))
 def _saa_symbol(F):

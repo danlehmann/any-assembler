@@ -196,17 +196,19 @@ def _check(line, odis):
             return 'macro'
         odis = non_nop
     dm = mnemonic(odis[0])
-    if dm.startswith('bbit') and sm in ('lwc2', 'swc2', 'ldc2', 'sdc2', 'lwc3', 'swc3', 'ldc3', 'sdc3'):
-        return None  # the cnMIPS decoder reads the coprocessor 2 and 3 load/store opcodes as bbit*
     if dm in ('mftr', 'mttr') and sm.startswith(('mft', 'mtt', 'cft', 'ctt')):
         return None  # the MT mnemonics are aliases of mftr/mttr with fixed fields
     ok_mn = fam(dm) == fam(sm) or dm in ALIAS.get(sm, ()) or fam(dm) in ALIAS.get(fam(sm), ())
     if not ok_mn:
         return 'mnemonic %s decodes as %s' % (sm, odis[0])
-    if sm in ('dmfc2', 'dmtc2') and dm == sm:
-        return None  # cnMIPS reads the 16-bit selector field as an immediate
     sr, sn, ssym = regs_nums(src)
     dr, dn, dsym = regs_nums(odis[0])
+    if sm in ('dmfc2', 'dmtc2') and dm == sm and len(sr) == 2 and len(dr) == 1 and dn:
+        # cnMIPS reads the 16-bit rd/sel field as one immediate: (rd << 11) | sel.
+        rd = int(sr[1][1:]) if re.fullmatch(r'\$\d+', sr[1]) else None
+        if rd is not None and dr[0] == sr[0] and dn[0] == (rd << 11) | (sn[0] if sn else 0):
+            return None
+        return 'dmfc2/dmtc2 immediate %s does not match %s' % (odis[0], src)
     if sm in ('bbit0', 'bbit1') and dm == sm + '32' and dn:
         dn = [dn[0] + 32] + dn[1:]
     if sm in ('cins', 'exts') and dm == sm + '32' and dn:

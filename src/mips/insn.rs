@@ -82,6 +82,10 @@ pub const R2S: u32 = 1 << 27;
 pub const OCTEON: u32 = 1 << 28;
 /// Octeon+ instructions.
 pub const OCTEONP: u32 = 1 << 29;
+/// Only before MIPS III: the coprocessor 3 opcodes became `pref`, `ld` and `sd` there.
+pub const LT3: u32 = 1 << 30;
+/// Not on cnMIPS, which reuses the coprocessor 2 load and store opcodes for `bbit*`.
+pub const NOCN: u32 = 1 << 31;
 
 #[derive(Debug, Clone)]
 pub struct Insn {
@@ -135,6 +139,8 @@ pub fn allowed(arch: MipsArch, fp: FpMode, ext: MipsExt, caps: u32) -> bool {
         (NOMM, !ext.contains(MipsExt::MICROMIPS)),
         (NOFP64, fp != FpMode::Fp64),
         (OCTEON, ext.contains(MipsExt::CNMIPS)),
+        (LT3, arch < Mips3),
+        (NOCN, !ext.contains(MipsExt::CNMIPS)),
         (OCTEONP, ext.contains(MipsExt::CNMIPSP)),
     ];
     checks.iter().all(|(cap, ok)| caps & cap == 0 || *ok)
@@ -232,6 +238,8 @@ fn parse_caps(spec: &str) -> u32 {
             "r2s" => R2S,
             "octeon" => OCTEON,
             "octeonp" => OCTEONP,
+            "lt3" => LT3,
+            "nocn" => NOCN,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -395,22 +403,22 @@ swr t,m b8000000 !6
 cache o,m bc000000 ge3+!6
 ll t,m c0000000 2+!6
 lwc1 T,m c4000000 -
-lwc2 K,m c8000000 !6
-lwc3 K,m cc000000 !6
+lwc2 K,m c8000000 !6+nocn
+lwc3 K,m cc000000 lt3
 pref o,m cc000000 ge3+!6
 lld t,m d0000000 3+!6
 ldc1 T,m d4000000 2
-ldc2 K,m d8000000 2+!6
-ldc3 K,m dc000000 2
+ldc2 K,m d8000000 2+!6+nocn
+ldc3 K,m dc000000 2+lt3
 ld t,m dc000000 3
 sc t,m e0000000 2+!6
 swc1 T,m e4000000 -
-swc2 K,m e8000000 !6
-swc3 K,m ec000000 !6
+swc2 K,m e8000000 !6+nocn
+swc3 K,m ec000000 lt3
 scd t,m f0000000 3+!6
 sdc1 T,m f4000000 2
-sdc2 K,m f8000000 2+!6
-sdc3 K,m fc000000 2
+sdc2 K,m f8000000 2+!6+nocn
+sdc3 K,m fc000000 2+lt3
 sd t,m fc000000 3
 mfc0 t,C 40000000 -
 mfc0 t,C,E 40000000 -

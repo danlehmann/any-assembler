@@ -946,7 +946,6 @@ fn wide_immediates_on_64bit_registers() {
             "drem $4, $5, 0xffffffff",
             "dmul $4, $5, 7",
             "dmul $4, $5, 2147483648",
-            "sub $4, $5, -2147483648",
             "subu $4, $5, 2147483649",
             "li.d $4, 1.0",
             "li.d $4, 0.0",
@@ -1484,12 +1483,6 @@ bc1t $2, 8
 bc1fl $3, foo
 rdhwr $4, $5, 3
 rdhwr $4, $5, 7
-lwc3 $4, 4($5)
-swc3 $4, -4($5)
-ldc3 $4, 8($5)
-sdc3 $4, 0($5)
-lwc3 $4, 0x12345($5)
-lwc3 $4, foo
 ";
     for v in [BE32, LE32] {
         check(both, v, "mips32r2");
@@ -1502,17 +1495,15 @@ lwc3 $4, foo
             v,
             "mips64r2",
         );
-        check("dsll32 $4, 3\ndsubi $4, 3\nldc3 $4, 8($5)", v, "mips3");
+        check("dsll32 $4, 3\ndsubi $4, 3", v, "mips3");
     }
     // MIPS I expands `trunc.w` through the FPC control register.
     for v in BE_LE_32 {
-        check("trunc.w.s $f1, $f2, $6\ntrunc.w.d $f2, $f4, $0", v, "mips1");
+        check("trunc.w.s $f1, $f2, $6\ntrunc.w.d $f2, $f4, $5", v, "mips1");
         check("lwc3 $4, 4($5)\nswc3 $4, 4($5)", v, "mips1");
         check_error("ldc3 $4, 4($5)", v, "mips1", "CPU feature");
         check("ldc3 $4, 4($5)\nsdc3 $4, 4($5)", v, "mips2");
         check("seb $4\nseh $4\nrotr $4, 3", v, "mips32r6");
-        check_error("lwc3 $4, 4($5)", v, "mips32r6", "CPU feature");
-        check("ldc3 $4, 4($5)", v, "mips32r6");
     }
     // Selectors and shifts beyond their field: LLVM truncates, this assembler rejects.
     for v in BE_LE_32 {
@@ -1575,5 +1566,273 @@ fn directive_aliases() {
     }
     for v in BE_LE_64 {
         check(source, v, "mips64r2");
+    }
+}
+
+#[test]
+fn coprocessor_3_loads_and_stores_only_where_the_opcode_is_unchanged() {
+    // MIPS I has `lwc3`/`swc3`, MIPS II also `ldc3`/`sdc3`.  From MIPS III on their opcodes are
+    // `pref`, an unused one, `ld` and `sd`; LLVM accepts them there and emits those other
+    // instructions, so they are errors here (and on cnMIPS, release 6 and so on).
+    for v in BE_LE_32 {
+        check(
+            "lwc3 $4, 4($5)\nswc3 $4, -4($5)\nlwc3 $4, foo\nlwc3 $4, 0x12345($5)",
+            v,
+            "mips1",
+        );
+        check_error("ldc3 $4, 4($5)", v, "mips1", "CPU feature");
+        check_error("sdc3 $4, 4($5)", v, "mips1", "CPU feature");
+        check(
+            "lwc3 $4, 4($5)\nswc3 $4, 4($5)\nldc3 $4, 8($5)\nsdc3 $4, 8($5)\nldc3 $4, foo",
+            v,
+            "mips2",
+        );
+        for cpu in ["mips32", "mips32r2", "mips32r6"] {
+            for line in [
+                "lwc3 $4, 4($5)",
+                "swc3 $4, 4($5)",
+                "ldc3 $4, 4($5)",
+                "sdc3 $4, 4($5)",
+            ] {
+                check_stricter_than_llvm(line, v, cpu, "CPU feature");
+            }
+        }
+    }
+    for v in BE_LE_64 {
+        for cpu in ["mips3", "mips4", "mips64", "mips64r2", "mips64r6", "octeon"] {
+            for line in [
+                "lwc3 $4, 4($5)",
+                "swc3 $4, 4($5)",
+                "ldc3 $4, 4($5)",
+                "sdc3 $4, 4($5)",
+            ] {
+                check_stricter_than_llvm(line, v, cpu, "CPU feature");
+            }
+        }
+    }
+}
+
+#[test]
+fn coprocessor_2_loads_and_stores_are_not_on_cnmips() {
+    // cnMIPS reads the `lwc2`/`ldc2`/`swc2`/`sdc2` opcodes as `bbit0`/`bbit032`/`bbit1`/
+    // `bbit132`; LLVM assembles them as coprocessor 2 accesses, which would execute as branches.
+    for v in OCTEON_VARIANTS {
+        for cpu in ["octeon", "octeon+"] {
+            for line in [
+                "lwc2 $4, 8($5)",
+                "ldc2 $4, 8($5)",
+                "swc2 $4, 8($5)",
+                "sdc2 $4, 8($5)",
+            ] {
+                check_stricter_than_llvm(line, v, cpu, "CPU feature");
+            }
+        }
+        check("lwc2 $4, 8($5)\nsdc2 $4, 8($5)", v, "mips64r2");
+    }
+}
+
+#[test]
+fn labels_before_fill_directives_stay_code_labels_in_micromips() {
+    // LLVM keeps the pending labels through `.org`, `.space`, `.fill` and the string directives
+    // (and through `.insn`, which marks them as code), so they get the microMIPS ISA bit.
+    for v in BE_LE_32 {
+        for body in [
+            ".insn\n.word 0",
+            ".org 8",
+            ".org 8, 1",
+            ".space 4",
+            ".space 0",
+            ".skip 2, 5",
+            ".fill 2, 2",
+            ".ds.w 1",
+            ".ascii \"ab\"",
+            ".asciz \"abc\"",
+            ".ascii \"\"",
+        ] {
+            let source = format!(".set micromips\nnop\nlbl:\n{body}\nnop\n.word lbl\nla $4, lbl\n");
+            check(&source, v, "mips32r2");
+        }
+        // Data directives still make the label a data label.
+        check(
+            ".set micromips\nnop\nlbl:\n.word 0\nnop\n.word lbl\nla $4, lbl\n",
+            v,
+            "mips32r2",
+        );
+    }
+}
+
+#[test]
+fn org_refuses_labels_of_other_sections() {
+    let source = ".data\nd: .word 1\n.text\n.word 0x22222222\n.org d+8\n.word 0x11111111\n";
+    let cfg = config(BE32, "mips32r2", 0x1000).with_section_base(".data", 0x1004);
+    let error = assemble(source, &cfg).unwrap_err().to_string();
+    assert!(error.contains("another section"), "{error}");
+    // A label of the current section is fine.
+    check(
+        ".word 0x22222222\nd: .word 1\n.org d+8\n.word 0x11111111\n",
+        BE32,
+        "mips32r2",
+    );
+}
+
+#[test]
+fn ignored_directives_validate_their_operands() {
+    for v in [BE32, BE64] {
+        let cpu = default_cpu(v);
+        for line in [
+            ".insn junk",
+            ".line junk junk",
+            ".line foo",
+            ".line 1 2",
+            ".warning hi",
+            ".warning \"a\" \"b\"",
+            ".print hi",
+            ".print",
+            ".internal 5",
+            ".internal foo bar",
+            ".set arch=octeon junk",
+            ".set arch=octeon+ junk",
+        ] {
+            check_error(&format!("nop\n{line}\nnop\n"), v, cpu, "");
+        }
+        check(
+            "nop\n.line\n.line 3\n.warning\n.warning \"x\"\n.print \"x\"\n.internal foo, bar\nnop\n",
+            v,
+            cpu,
+        );
+    }
+}
+
+#[test]
+fn mips1_trunc_w_scratch_register_and_micromips_nops() {
+    for v in BE_LE_32 {
+        // `$at` and `$zero` as the scratch register break the FCSR save and restore.
+        for line in ["trunc.w.s $f1, $f2, $1", "trunc.w.d $f2, $f4, $0"] {
+            check_stricter_than_llvm(line, v, "mips1", "scratch");
+        }
+        check("trunc.w.s $f1, $f2, $6\ntrunc.w.d $f2, $f4, $5", v, "mips1");
+        // The `nop`s of the expansion are 16-bit in microMIPS.
+        check(".set micromips\ntrunc.w.s $f1, $f2, $6\n", v, "mips1");
+    }
+}
+
+#[test]
+fn octeon_saa_offsets_wrap_with_32_bit_registers() {
+    let source =
+        "saa $4, 0xffffffff($5)\nsaa $4, 0x80000000($5)\nsaad $4, 0x12345($5)\nsaa $4, 8($5)\n";
+    for (v, cpu) in [(BE32, "mips32r2"), (LE32, "mips32r2")] {
+        let source = format!("{source}{FOOTER}");
+        let ours = MipsTarget::from_cli(v.name, None, Some(cpu), Some("cnmipsp")).unwrap();
+        let config = AsmConfig::new(Target::Mips(ours)).with_base_address(0x1000);
+        let actual = assemble(&source, &config).unwrap();
+        let llc = LlcTarget {
+            mattr: Some("+cnmips,+cnmipsp"),
+            ..llc_target(v, cpu)
+        };
+        let expected = llc_bytes(&remap_text_section(&source), &llc, 0x1000, &[]);
+        assert_eq!(actual.text_bytes(), expected.as_slice(), "{} {cpu}", v.name);
+    }
+}
+
+#[test]
+fn sub_of_the_most_negative_constant_subtracts_it() {
+    // LLVM turns `sub rd, rs, -2^31` into an `add` of 0x80000000, which tests the opposite
+    // overflow (and is not a sign-extended operand on 64-bit CPUs); `sub` with the constant
+    // itself is used here.
+    let bytes = |source: &str, v: Variant, cpu: &str| {
+        let out = assemble(source, &config(v, cpu, 0x1000)).unwrap();
+        out.text_bytes()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    // lui $4, 0x8000; sub $4, $5, $4
+    assert_eq!(
+        bytes("sub $4, $5, -0x80000000", BE32, "mips32r2"),
+        "3c04800000a42022"
+    );
+    assert_eq!(
+        bytes("sub $4, $5, -0x80000000", BE64, "mips64r2"),
+        "3c04800000a42022"
+    );
+    // The destination is the source: `$at` holds the constant.
+    assert_eq!(
+        bytes("sub $4, $4, -0x80000000", BE32, "mips32r2"),
+        "3c01800000812022"
+    );
+    // `subu` does not trap and LLVM's `addu` is right.
+    check(
+        "subu $4, $5, -0x80000000\nsub $4, $5, -0x7fffffff",
+        BE32,
+        "mips32r2",
+    );
+}
+
+#[test]
+fn micromips_aliases() {
+    for (v, cpu) in [(BE32, "mips32r2"), (LE32, "mips32r6")] {
+        check(
+            ".set micromips\ntrunc.w.s $f1, $f2, $6\ntrunc.w.d $f2, $f4, $0\n",
+            v,
+            cpu,
+        );
+    }
+    check(
+        ".set micromips\nc.eq.s $4, $f1, $f2\nc.lt.d $7, $f2, $f4\nbc1f $4, foo\nbc1t $2, 8\n",
+        BE32,
+        "mips32r2",
+    );
+    check(
+        ".set micromips\nmovf $4, $5, $6\nmovt $4, $5, $3\nmovf.s $f4, $f6, $3\n",
+        BE32,
+        "mips32r2",
+    );
+}
+
+#[test]
+fn nooddspreg_only_affects_32_bit_register_operands() {
+    // 64-bit class operands (`dmtc1`, `cvt.l.*` results, `bc1eqz`) and doubles with 64-bit FPRs
+    // are fine in odd registers; micromips follows the same rules.
+    for v in BE_LE_64 {
+        check(
+            ".set nooddspreg\ndmtc1 $4, $f1\ndmfc1 $4, $f3\ncvt.l.s $f1, $f2\nmthc1 $4, $f3\n",
+            v,
+            "mips64r2",
+        );
+        for line in [
+            "mtc1 $4, $f1",
+            "add.s $f1, $f2, $f4",
+            "cvt.d.w $f2, $f1",
+            "cvt.l.s $f2, $f1",
+        ] {
+            check_error(&format!(".set nooddspreg\n{line}"), v, "mips64r2", "odd");
+        }
+    }
+    check(
+        ".set nooddspreg\nbc1eqz $f1, foo\nbc1nez $f3, foo\nsel.s $f2, $f4, $f6\n",
+        BE32,
+        "mips32r6",
+    );
+    for (v, cpu) in [(BE32, "mips32r2"), (LE32, "mips32r6")] {
+        check(
+            ".set micromips\n.set nooddspreg\nadd.s $f2, $f4, $f6\nmtc1 $4, $f2\nlwc1 $f2, 0($4)\n",
+            v,
+            cpu,
+        );
+        for line in [
+            "add.s $f1, $f2, $f4",
+            "mtc1 $4, $f1",
+            "li.s $f1, 1.5",
+            "cvt.s.w $f1, $f2",
+            "round.w.s $f0, $f1",
+            "lwxc1 $f1, $4($5)",
+        ] {
+            check_error(
+                &format!(".set micromips\n.set nooddspreg\n{line}"),
+                v,
+                cpu,
+                "",
+            );
+        }
     }
 }

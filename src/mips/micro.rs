@@ -406,8 +406,11 @@ tnei @G16,@P0 41800000 #129
 trunc.l.d @F21:D,@F16:S 5400633b #64
 trunc.l.s @F21:D,@F16:S 5400233b #64
 trunc.w.d @F21:D,@F16:S 54006b3b #65
+trunc.w.d @F21:D,@F16:S,@x 54006b3b #65
 trunc.w.d @F21:D,@F16:S 54006b3b #67108992
+trunc.w.d @F21:D,@F16:S,@x 54006b3b #67108992
 trunc.w.s @F21:D,@F16:S 54002b3b #1
+trunc.w.s @F21:D,@F16:S,@x 54002b3b #1
 wait - 0000937c #1024
 wsbh @G21,@G16 00007b3c #32
 xor @G11,@G16,@G21 00000310 #0

@@ -792,6 +792,45 @@ impl Parser {
                 };
                 Ok(Directive::Space { size, fill })
             }
+            ".insn" => {
+                self.expect_end_of_statement()?;
+                Ok(Directive::Insn)
+            }
+            ".line" => {
+                if !self.at_end_of_statement() {
+                    self.advance_number()?;
+                }
+                self.expect_end_of_statement()?;
+                Ok(Directive::Ignored)
+            }
+            ".warning" | ".print" => {
+                if name == ".warning" && self.at_end_of_statement() {
+                    return Ok(Directive::Ignored);
+                }
+                let token = self.advance();
+                if !matches!(token.kind, TokenKind::StringLit(_)) {
+                    return Err(AsmError::at(
+                        token.line,
+                        token.column,
+                        format!("{name} expects a string"),
+                    ));
+                }
+                self.expect_end_of_statement()?;
+                Ok(Directive::Ignored)
+            }
+            ".internal" => {
+                while !self.at_end_of_statement() {
+                    let token = self.advance();
+                    if !matches!(token.kind, TokenKind::Ident(_)) {
+                        return Err(AsmError::at(token.line, token.column, "expected a symbol"));
+                    }
+                    if !self.eat_comma() {
+                        break;
+                    }
+                }
+                self.expect_end_of_statement()?;
+                Ok(Directive::Ignored)
+            }
             ".org" => {
                 let offset = self.parse_expr()?;
                 let fill = if self.eat_comma() {
@@ -843,8 +882,7 @@ impl Parser {
             ".module" => self.parse_set(&directive, "module"),
             ".type" | ".size" | ".file" | ".ident" | ".end" | ".ent" | ".frame" | ".mask"
             | ".fmask" | ".extern" | ".local" | ".hidden" | ".protected" | ".nan" | ".abicalls"
-            | ".loc" | ".cfi_startproc" | ".cfi_endproc" | ".internal" | ".insn" | ".line"
-            | ".warning" | ".print" => {
+            | ".loc" | ".cfi_startproc" | ".cfi_endproc" => {
                 self.skip_to_end_of_statement();
                 Ok(Directive::Ignored)
             }
@@ -963,7 +1001,7 @@ impl Parser {
                     if plus {
                         self.advance();
                     }
-                    self.skip_to_end_of_statement();
+                    self.expect_end_of_statement()?;
                     return Ok(Directive::Set(SetOption::Octeon { plus }));
                 }
                 match MipsArch::parse(&name) {
@@ -1042,6 +1080,14 @@ impl Parser {
             return Err(self.error("expected expression"));
         }
         Ok(values)
+    }
+
+    fn advance_number(&mut self) -> Result<(), AsmError> {
+        let token = self.advance();
+        match token.kind {
+            TokenKind::Number(_) => Ok(()),
+            _ => Err(AsmError::at(token.line, token.column, "expected a number")),
+        }
     }
 
     fn parse_string_list(&mut self) -> Result<Vec<Vec<u8>>, AsmError> {

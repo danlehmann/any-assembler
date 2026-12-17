@@ -51,6 +51,9 @@
 //!   `seqi $4, 5`, `cins $4, 3, 4`) and positions 32..63 of `cins`/`exts`/`bbit0`/`bbit1`
 //!   (which select the `32` opcodes) are supported.  `saa` with an offset adds it to the base
 //!   in `$at` first.
+//! * `.set nooddspreg` (and `--extensions nooddspreg`, `.set oddspreg` to undo it): 32-bit FP
+//!   operands (`add.s`, `mtc1`, `lwc1`, ...) in odd registers are errors, also in microMIPS;
+//!   64-bit class operands (`dmtc1`, `mthc1`, `cvt.l.*` results, `bc1eqz`) are not.
 //! * DSP, DSP r2 and r3 (r3 adds no instructions in LLVM), MT, the virtualization ASE
 //!   (`hypcall`, ...; release 5 and later), EVA, MSA (all `w0`-`w31` forms, element
 //!   suffixes, memory and immediate forms), the release 6 CRC and global-invalidate
@@ -158,10 +161,24 @@
 //!   not know are rejected.
 //! * `add`/`sub`/`dadd`/`dsub` with a constant that does not fit 16 bits and `$zero` as
 //!   destination: LLVM uses `$zero` as the temporary, so the constant is lost and the
-//!   overflow trap tests nothing (on microMIPS release 6 it assembles an `aui` word);
-//!   `$at` is used here, so the trap is kept.  Signed `mulo`/`dmulo` into `$zero` is an
+//!   overflow trap tests nothing (on microMIPS release 6 it assembles base-ISA
+//!   words that decode as `lh`); `$at` is used here, so the trap is kept (with `.set noat`
+//!   that is an error, where LLVM accepts and loses the constant).  Signed `mulo`/`dmulo` into `$zero` is an
 //!   error here (LLVM compares the high word with `$zero` and traps wrongly).
-//! * `.org` with a label defined later in the file is an error (LLVM accepts it).
+//! * `sub rd, rs, -2147483648`: LLVM adds 0x80000000, which tests the opposite overflow
+//!   condition (and is not a sign-extended operand on 64-bit CPUs); `sub` with the constant
+//!   in a register is used here for every destination.
+//! * `lwc3`/`swc3` exist on MIPS I and II and `ldc3`/`sdc3` on MIPS II only.  From MIPS III on
+//!   LLVM assembles them to the words of `pref`, an unused opcode, `ld` and `sd`; they are
+//!   errors there.  `lwc2`/`swc2`/`ldc2`/`sdc2` are errors on cnMIPS, where LLVM emits the
+//!   words of `bbit0`/`bbit1`/`bbit032`/`bbit132`.
+//! * `trunc.w.s|d fd, fs, rt` on MIPS I (an expansion through the FCSR) with `$zero` or
+//!   `$at` as the scratch register `rt`: LLVM destroys the saved FCSR; an error here.
+//! * `rdhwr rt, rd, sel` in microMIPS: LLVM drops the selector silently; an error here
+//!   for a non-zero selector.  The unusual microMIPS `dmfc2`/`dmtc2` and the `.set softfloat`
+//!   forms are not supported.
+//! * `.org` with a label defined later in the file is an error (LLVM accepts it), and so is a
+//!   label of another section (LLVM subtracts its offset in its own section).
 //!   `rdhwr` with a selector above 7 and `dsubi` with a constant outside 16 bits (LLVM
 //!   truncates) are errors; `saa`/`saad` with a symbolic offset are errors.
 //! * `.module` after code, `.set gp=...`, an unterminated `.cfi_startproc` and `.ent`/`.end`

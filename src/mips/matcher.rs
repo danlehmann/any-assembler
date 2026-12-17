@@ -196,6 +196,11 @@ impl Asm<'_> {
                         "odd-numbered FP register used for a double with 32-bit FPRs".into(),
                     ));
                 }
+                if let (b'F', Some(class)) = (kind, class)
+                    && self.odd_single_rejected(name, class, value)
+                {
+                    return Err(range("odd-numbered FP register with `nooddspreg`".into()));
+                }
                 *word |= u32::from(value) << nums[0];
             }
             b'U' | b'S' => {
@@ -393,6 +398,8 @@ impl Asm<'_> {
             },
             b'D' => match op {
                 Operand::Fcc(n) => *word |= u32::from(*n) << nums[0],
+                // LLVM also takes a number below 8 written as a general register.
+                Operand::Gpr(n) if *n < 8 => *word |= u32::from(*n) << nums[0],
                 _ => return Err(Mismatch::Shape),
             },
             // 16-bit immediates at bit 0: like the base letters `i`, `j` and `u`.
@@ -638,6 +645,13 @@ impl Asm<'_> {
         Ok(())
     }
 
+    /// `.set nooddspreg`: a 32-bit FP operand in an odd-numbered register.
+    fn odd_single_rejected(&self, name: &str, letter: u8, register: u8) -> bool {
+        register & 1 != 0
+            && self.opts.ext.contains(super::MipsExt::NOODDSPREG)
+            && fpr_is_single(name, letter)
+    }
+
     fn place(
         &self,
         letter: u8,
@@ -669,10 +683,7 @@ impl Asm<'_> {
                         "odd-numbered FP register used for a double with 32-bit FPRs".to_string(),
                     ));
                 }
-                if r & 1 != 0
-                    && self.opts.ext.contains(super::MipsExt::NOODDSPREG)
-                    && !fpr_is_pair(name, letter)
-                {
+                if self.odd_single_rejected(name, letter, r) {
                     return Err(Mismatch::Range(
                         "odd-numbered FP register with `nooddspreg`".to_string(),
                     ));
@@ -1026,6 +1037,28 @@ pub fn has_delay_slot(name: &str) -> bool {
             | "bc2nez"
             | "nal"
     )
+}
+
+/// Whether the FP operand `letter` of `name` is a 32-bit (single or word) value, which
+/// `.set nooddspreg` keeps out of odd registers.  Operands of 64-bit class (`dmtc1`,
+/// `cvt.l.*` results, the release 6 coprocessor condition branches) are not affected.
+fn fpr_is_single(name: &str, letter: u8) -> bool {
+    if matches!(
+        name,
+        "dmtc1" | "dmfc1" | "bc1eqz" | "bc1nez" | "bc1eqzc" | "bc1nezc"
+    ) || fpr_is_pair(name, letter)
+    {
+        return false;
+    }
+    let parts: Vec<&str> = name.split('.').collect();
+    let single = |fmt: &str| matches!(fmt, "s" | "w");
+    match parts.as_slice() {
+        [op, dst, src] if matches!(*op, "cvt" | "round" | "trunc" | "ceil" | "floor") => {
+            single(if letter == b'D' { dst } else { src })
+        }
+        [.., last] if parts.len() > 1 => single(last),
+        _ => true,
+    }
 }
 
 /// Whether the FP operand `letter` of `name` is a double-width value (held
