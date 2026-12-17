@@ -759,9 +759,21 @@ impl<'a> Parser<'a> {
     }
 
     /// A memory offset immediate, which must fit in 32 bits.
+    /// Parse an immediate memory offset.
+    ///
+    /// Like LLVM, `#-0` means "subtract zero" and is represented as
+    /// `i32::MIN`, as is any negative multiple of 2^32 (LLVM keeps only the
+    /// low 32 bits there) and -2^31 itself.  No offset field is anywhere near
+    /// that wide, so every other out-of-range value is an error.
     fn parse_offset(&mut self) -> Result<i32, AsmError> {
         let line = self.line();
+        let minus = *self.peek_kind() == TokenKind::Minus;
         let value = self.parse_number()?;
+        if (minus && value == 0)
+            || (value < 0 && (value == i64::from(i32::MIN) || value as i32 == 0))
+        {
+            return Ok(i32::MIN);
+        }
         i32::try_from(value)
             .map_err(|_| AsmError::new(line, format!("memory offset {value} is out of range")))
     }
@@ -843,9 +855,9 @@ impl<'a> Parser<'a> {
             }
             // Check for post-index: [Rn], #imm or [Rn], Rm{, shift #amt}
             if self.eat(&TokenKind::Comma) {
-                let (offset, neg) = if self.eat(&TokenKind::Hash) {
+                let offset = if self.eat(&TokenKind::Hash) {
                     let val = self.parse_offset()?;
-                    (MemOffset::Imm(val), false)
+                    MemOffset::Imm(val)
                 } else {
                     let neg = self.eat(&TokenKind::Minus);
                     let rm = self.parse_reg()?;
@@ -863,18 +875,10 @@ impl<'a> Parser<'a> {
                         let line = self.line();
                         let (shift_type, amount) =
                             check_shift(shift_type, self.parse_number()?, line)?;
-                        (MemOffset::RegShift(rm, shift_type, amount, neg), false)
+                        MemOffset::RegShift(rm, shift_type, amount, neg)
                     } else {
-                        (MemOffset::Reg(rm, neg), false)
+                        MemOffset::Reg(rm, neg)
                     }
-                };
-                let offset = if neg {
-                    match offset {
-                        MemOffset::Imm(v) => MemOffset::Imm(-v),
-                        other => other,
-                    }
-                } else {
-                    offset
                 };
                 return Ok(Operand::Memory {
                     base,
@@ -893,9 +897,9 @@ impl<'a> Parser<'a> {
 
         self.expect(&TokenKind::Comma)?;
 
-        let (offset, neg) = if self.eat(&TokenKind::Hash) {
+        let offset = if self.eat(&TokenKind::Hash) {
             let val = self.parse_offset()?;
-            (MemOffset::Imm(val), false)
+            MemOffset::Imm(val)
         } else {
             let neg = self.eat(&TokenKind::Minus);
             let rm = self.parse_reg()?;
@@ -912,24 +916,14 @@ impl<'a> Parser<'a> {
                 self.eat(&TokenKind::Hash);
                 let line = self.line();
                 let (shift_type, amount) = check_shift(shift_type, self.parse_number()?, line)?;
-                (MemOffset::RegShift(rm, shift_type, amount, neg), false)
+                MemOffset::RegShift(rm, shift_type, amount, neg)
             } else {
-                (MemOffset::Reg(rm, neg), false)
+                MemOffset::Reg(rm, neg)
             }
         };
 
         self.expect(&TokenKind::RBracket)?;
         let writeback = self.eat(&TokenKind::Bang);
-
-        // Apply negation for immediate offsets
-        let offset = if neg {
-            match offset {
-                MemOffset::Imm(v) => MemOffset::Imm(-v),
-                other => other,
-            }
-        } else {
-            offset
-        };
 
         Ok(Operand::Memory {
             base,

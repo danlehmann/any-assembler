@@ -20,3 +20,16 @@ pub(super) const fn put16(word: u16, lo: u32, width: u32, value: u32) -> u16 {
     assert!(lo + width <= 16, "field exceeds 16-bit word");
     put32(word as u32, lo, width, value) as u16
 }
+
+/// Splits a memory offset into its add/subtract bit and magnitude.
+///
+/// The parser represents `#-0` (which LLVM encodes as "subtract zero", U=0)
+/// as `i32::MIN`, the same sentinel LLVM uses, so that value is "subtract 0"
+/// rather than a magnitude of 2^31.
+pub(super) const fn split_offset(offset: i32) -> (bool, u32) {
+    if offset == i32::MIN {
+        (false, 0)
+    } else {
+        (offset >= 0, offset.unsigned_abs())
+    }
+}

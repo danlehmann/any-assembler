@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
-use super::bits::put32;
+use super::bits::{put32, split_offset};
 use super::{EncodedInst, resolve_expr_u32};
 
 // ---------------------------------------------------------------------------
@@ -1542,11 +1542,7 @@ fn encode_ldr_a32(
                 writeback,
             },
         ] => {
-            let (add, abs_imm) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs_imm) = split_offset(*imm);
             if abs_imm > 4095 {
                 return Err(AsmError::new(line, "LDR: offset out of range (max 4095)"));
             }
@@ -1652,11 +1648,7 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
-            let (add, abs_imm) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs_imm) = split_offset(*imm);
             if abs_imm > 4095 {
                 return Err(AsmError::new(line, "STR: offset out of range (max 4095)"));
             }
@@ -2008,11 +2000,7 @@ fn encode_ldr_half_a32(
                 writeback,
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 255 {
                 return Err(AsmError::new(
                     line,
@@ -2100,11 +2088,7 @@ fn encode_strh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 255 {
                 return Err(AsmError::new(line, "STRH offset out of range"));
             }
@@ -2165,11 +2149,7 @@ fn encode_ldrd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 255 {
                 return Err(AsmError::new(line, "LDRD offset out of range"));
             }
@@ -2205,11 +2185,7 @@ fn encode_strd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 255 {
                 return Err(AsmError::new(line, "STRD offset out of range"));
             }
@@ -3377,11 +3353,8 @@ fn encode_ldr_unpriv_a32(
                 ..
             },
         ] => {
-            let (u, abs) = if *imm >= 0 {
-                (1u32, *imm as u32)
-            } else {
-                (0, (-*imm) as u32)
-            };
+            let (u, abs) = split_offset(*imm);
+            let u = u32::from(u);
             if abs > 4095 {
                 return Err(AsmError::new(
                     line,
@@ -3495,11 +3468,8 @@ fn encode_ldrh_unpriv_a32(
                 ..
             },
         ] => {
-            let (u, abs) = if *imm >= 0 {
-                (1u32, *imm as u32)
-            } else {
-                (0, (-*imm) as u32)
-            };
+            let (u, abs) = split_offset(*imm);
+            let u = u32::from(u);
             if abs > 255 {
                 return Err(AsmError::new(
                     line,
@@ -3567,11 +3537,7 @@ fn encode_pld_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ..
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 4095 {
                 return Err(AsmError::new(line, "PLD: offset out of range"));
             }
@@ -3599,11 +3565,7 @@ fn encode_pli_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ..
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 4095 {
                 return Err(AsmError::new(line, "PLI: offset out of range"));
             }
@@ -3829,11 +3791,7 @@ fn encode_pldw_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ..
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 4095 {
                 return Err(AsmError::new(line, "PLDW: offset out of range"));
             }

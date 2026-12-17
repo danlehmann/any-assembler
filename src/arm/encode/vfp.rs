@@ -4,6 +4,7 @@ use crate::arm::ast::*;
 use crate::error::AsmError;
 
 use super::EncodedInst;
+use super::bits::split_offset;
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -791,16 +792,13 @@ fn encode_vldr_vstr(inst: &Instruction) -> Result<u32, AsmError> {
     };
 
     // offset must be a multiple of 4 and in range [-1020, 1020]
-    if offset_val % 4 != 0 && offset_val != 0 {
-        // Check if abs value is multiple of 4
-        if offset_val.unsigned_abs() % 4 != 0 {
-            return Err(AsmError::new(
-                line,
-                "VLDR/VSTR: offset must be a multiple of 4",
-            ));
-        }
+    let (add, abs_off) = split_offset(offset_val);
+    if abs_off % 4 != 0 {
+        return Err(AsmError::new(
+            line,
+            "VLDR/VSTR: offset must be a multiple of 4",
+        ));
     }
-    let abs_off = offset_val.unsigned_abs();
     if abs_off > 1020 {
         return Err(AsmError::new(
             line,
@@ -808,7 +806,7 @@ fn encode_vldr_vstr(inst: &Instruction) -> Result<u32, AsmError> {
         ));
     }
     let imm8 = abs_off / 4;
-    let u_bit: u32 = if offset_val >= 0 { 1 } else { 0 };
+    let u_bit = u32::from(add);
     let load_bit: u32 = if is_load { 1 } else { 0 };
 
     let base_val = base as u32;

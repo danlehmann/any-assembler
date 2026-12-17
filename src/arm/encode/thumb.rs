@@ -4,7 +4,7 @@ use crate::arm::ast::*;
 use crate::error::AsmError;
 
 use super::EncodedInst;
-use super::bits::put16;
+use super::bits::{put16, split_offset};
 use super::resolve_expr_u32;
 
 // ---------------------------------------------------------------------------
@@ -3619,13 +3619,14 @@ fn encode_t2_ldr_str(
 
             // [PC, #imm] is the literal form: an add/subtract bit and imm12.
             if rn == PC && *pre_index && !*writeback && is_load {
-                if imm_val.unsigned_abs() > 4095 {
+                let (add, abs_imm) = split_offset(imm_val);
+                if abs_imm > 4095 {
                     return Err(AsmError::new(
                         line,
                         "PC-relative offset must be -4095..4095",
                     ));
                 }
-                let up: u16 = if imm_val >= 0 { 0x008 } else { 0 };
+                let up: u16 = if add { 0x008 } else { 0 };
                 let base_prefix: u16 = up
                     | match m {
                         Mnemonic::Ldrb => 0xF81,
@@ -3635,9 +3636,7 @@ fn encode_t2_ldr_str(
                         _ => 0xF85,
                     };
                 let hw1 = T2Hw1Rn::ZERO.with_prefix(base_prefix).with_rn(PC);
-                let hw2 = T2RtImm12::ZERO
-                    .with_rt(*rt)
-                    .with_imm12(imm_val.unsigned_abs() as u16);
+                let hw2 = T2RtImm12::ZERO.with_rt(*rt).with_imm12(abs_imm as u16);
                 return Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()));
             }
 
@@ -3648,11 +3647,7 @@ fn encode_t2_ldr_str(
                 Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
             } else {
                 // T4 encoding: imm8 with P/U/W bits
-                let (add, abs_imm) = if imm_val >= 0 {
-                    (true, imm_val as u32)
-                } else {
-                    (false, imm_val.unsigned_abs())
-                };
+                let (add, abs_imm) = split_offset(imm_val);
                 if abs_imm > 255 {
                     return Err(AsmError::new(
                         line,
@@ -3775,11 +3770,7 @@ fn encode_t2_ldrd_strd(
                 writeback,
             },
         ] => {
-            let (add, abs_imm) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs_imm) = split_offset(*imm);
             if abs_imm % 4 != 0 || abs_imm > 1020 {
                 return Err(AsmError::new(
                     line,
@@ -4801,17 +4792,24 @@ fn encode_t2_preload(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     } else {
         0xF91
     };
-    if (0..=4095).contains(&imm) {
-        let hw1 = T2Hw1Rn::ZERO.with_prefix(pos_prefix).with_rn(rn);
-        let hw2 = T2RtImm12::ZERO.with_rt(0xF).with_imm12(imm as u16);
+    let (add, abs) = split_offset(imm);
+    if rn == PC && abs <= 4095 {
+        // The literal form has an add/subtract bit and imm12 whatever the sign.
+        let prefix = neg_prefix | if add { 0x008 } else { 0 };
+        let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
+        let hw2 = T2RtImm12::ZERO.with_rt(0xF).with_imm12(abs as u16);
         Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
-    } else if (-255..0).contains(&imm) {
+    } else if add && abs <= 4095 {
+        let hw1 = T2Hw1Rn::ZERO.with_prefix(pos_prefix).with_rn(rn);
+        let hw2 = T2RtImm12::ZERO.with_rt(0xF).with_imm12(abs as u16);
+        Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
+    } else if !add && abs <= 255 {
         let hw1 = T2Hw1Rn::ZERO.with_prefix(neg_prefix).with_rn(rn);
         let hw2 = T2RtPuwImm8::ZERO
             .with_rt(0xF)
             .with_fixed(true)
             .with_p(true)
-            .with_imm8((-imm) as u8);
+            .with_imm8(abs as u8);
         Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
     } else {
         Err(AsmError::new(line, "PLD/PLI: offset out of range"))

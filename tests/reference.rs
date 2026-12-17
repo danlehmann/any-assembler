@@ -4,7 +4,7 @@
 mod common;
 
 use any_assembler::{AsmConfig, Cpu, Isa, assemble};
-use common::{LlvmTarget, llvm_bytes, remap_text_section};
+use common::{LlcTarget, LlvmTarget, llc_bytes, llvm_bytes, remap_text_section};
 
 /// The Rust target whose LLVM backend assembles code for `cpu`.
 ///
@@ -4091,7 +4091,6 @@ fn shift_and_immediate_edges_match_llvm() {
         (Isa::Thumb, "dmb #16"),
         (Isa::Thumb, "bfc r0, #0, #0x7fff"),
         (Isa::Thumb, "sbfx r0, r1, #1, #32"),
-        (Isa::Thumb, "str r8, [r3], #-0x80000000"),
         (Isa::Thumb, "vmov.f32 s0, #-(1<<63)"),
         (Isa::Thumb, "asrs -(1<<63), r5, #1"),
     ] {
@@ -4197,5 +4196,143 @@ fn smmul_with_accumulator_operand_is_an_error() {
         })
         .is_err();
         assert!(llvm_rejects, "LLVM accepted {source:?}");
+    }
+}
+
+/// Whether LLVM's assembler rejects `source` for `cpu` and `isa`, asked of
+/// `llc` (much faster than going through `rustc`).
+fn llvm_rejects(source: &str, cpu: Cpu, isa: Isa) -> bool {
+    let directive = match isa {
+        Isa::Thumb => ".thumb",
+        Isa::A32 => ".arm",
+    };
+    let (triple, cpu_name) = (
+        match isa {
+            Isa::Thumb => "thumbv7-none-eabi",
+            Isa::A32 => "armv7-none-eabi",
+        },
+        match cpu {
+            Cpu::CortexM4 => "cortex-m4",
+            Cpu::CortexA7 => "cortex-a7",
+            Cpu::CortexR5 => "cortex-r5",
+            Cpu::Arm7Tdmi => "arm7tdmi",
+        },
+    );
+    let target = LlcTarget {
+        triple,
+        cpu: Some(cpu_name),
+        mattr: None,
+        emulation: "armelf",
+    };
+    let full_source = format!(".syntax unified\n{directive}\n{source}\n");
+    std::panic::catch_unwind(move || llc_bytes(&full_source, &target, 0x1000, &[])).is_err()
+}
+
+/// Both this crate and LLVM reject `source`; ours with a plain error, not a panic.
+fn check_rejected_like_llvm(source: &str, cpu: Cpu, isa: Isa) {
+    let directive = match isa {
+        Isa::Thumb => ".thumb",
+        Isa::A32 => ".arm",
+    };
+    let full_source = format!(".syntax unified\n{directive}\n{source}\n");
+    assert!(
+        assemble(&full_source, &AsmConfig::arm(cpu, isa)).is_err(),
+        "accepted {source:?} for {cpu:?} {isa:?}"
+    );
+    assert!(
+        llvm_rejects(source, cpu, isa),
+        "LLVM accepted {source:?} for {cpu:?} {isa:?}"
+    );
+}
+
+/// An immediate offset of -2^31 used to be negated and overflow (a panic in
+/// debug builds).  LLVM reads `#-0` and any negative multiple of 2^32 (and
+/// -2^31 itself) as "subtract zero" (U=0, offset 0), so these assemble to the
+/// same bytes as `#-0`; every other offset beyond the field is an error.
+#[test]
+fn extreme_negative_memory_offsets_match_llvm() {
+    const OFFSETS: [&str; 6] = [
+        "-0",
+        "-0x80000000",
+        "-2147483648",
+        "-4294967296",
+        "-8589934592",
+        "-9223372036854775808",
+    ];
+    for isa in [Isa::A32, Isa::Thumb] {
+        let mut batch = Batch::new(isa);
+        for offset in OFFSETS {
+            for template in [
+                "ldr r2, [pc, #OFF]",
+                "ldr r2, [r3, #OFF]",
+                "ldr r2, [r3, #OFF]!",
+                "str r8, [r3], #OFF",
+                "ldrb r2, [r3, #OFF]",
+                "strb r2, [r3], #OFF",
+                "ldrh r1, [r2, #OFF]",
+                "ldrsb r1, [r2], #OFF",
+                "strh r1, [r2, #OFF]!",
+                "ldrd r2, r3, [r1, #OFF]",
+                "ldrd r2, r3, [pc, #OFF]",
+                "strd r2, r3, [r1], #OFF",
+                "pld [r1, #OFF]",
+                "pli [r1, #OFF]",
+                "pld [pc, #OFF]",
+                "vldr s0, [r1, #OFF]",
+                "vstr d0, [r1, #OFF]",
+                "vldr d0, [pc, #OFF]",
+            ] {
+                batch.add(&template.replace("OFF", offset), Cpu::CortexA7);
+            }
+        }
+        batch.check();
+    }
+    // `ldrt`/`pldw` have no Thumb counterpart here; check the A32 forms.
+    let mut batch = Batch::new(Isa::A32);
+    for offset in OFFSETS {
+        for template in [
+            "ldrt r1, [r2], #OFF",
+            "ldrht r1, [r2], #OFF",
+            "pldw [r1, #OFF]",
+        ] {
+            batch.add(&template.replace("OFF", offset), Cpu::CortexA7);
+        }
+    }
+    batch.check();
+
+    for offset in ["2147483648", "4294967296", "-2147483649", "-4294967295"] {
+        for isa in [Isa::A32, Isa::Thumb] {
+            for template in [
+                "ldr r2, [r3, #OFF]",
+                "ldr r2, [pc, #OFF]",
+                "ldrd r2, r3, [r1, #OFF]",
+            ] {
+                check_rejected_like_llvm(&template.replace("OFF", offset), Cpu::CortexA7, isa);
+            }
+        }
+    }
+}
+
+/// Thumb PLD/PLI literal forms encode the add/subtract bit and imm12 whatever
+/// the sign; they used to reuse the register-base encoding.
+#[test]
+fn thumb_preload_literal_offsets_match_llvm() {
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "pld [pc, #8]",
+        "pld [pc, #-8]",
+        "pld [pc, #-4095]",
+        "pld [pc, #4095]",
+        "pli [pc, #-4095]",
+        "pli [pc, #4]",
+        "pli [pc, #-0]",
+        "pld [r1, #-255]",
+        "pld [r1, #-0]",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    for source in ["pld [pc, #4096]", "pld [r1, #-256]"] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
     }
 }
