@@ -970,6 +970,9 @@ impl<'a> Parser<'a> {
             let reg = self.parse_reg()?;
             if self.eat(&TokenKind::Minus) {
                 let end_reg = self.parse_reg()?;
+                if end_reg < reg {
+                    return Err(AsmError::new(self.line(), "bad range in register list"));
+                }
                 for r in reg..=end_reg {
                     mask |= 1 << r;
                 }

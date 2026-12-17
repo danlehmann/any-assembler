@@ -8,6 +8,7 @@
 //! has.  Differences in which *forms* of an instruction a CPU accepts, rather
 //! than whether it has the instruction at all, are the encoders' business.
 
+use super::regrules;
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
@@ -22,6 +23,7 @@ pub(super) fn check_architecture(inst: &Instruction, isa: Isa, cpu: Cpu) -> Resu
 /// silently drop the condition or the `s`.
 fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
     use Mnemonic::*;
+    check_register_rules(inst, isa)?;
     let fail = |message: &str| {
         Err(AsmError::new(
             inst.line,
@@ -65,6 +67,19 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmErr
                 ))
         {
             return fail("SP and PC are not valid operands of this instruction");
+        }
+        if matches!(inst.mnemonic, Tbb | Tbh)
+            && inst.operands.iter().any(|operand| {
+                matches!(
+                    operand,
+                    Operand::Memory {
+                        offset: MemOffset::Reg(13 | 15, _) | MemOffset::RegShift(13 | 15, ..),
+                        ..
+                    }
+                )
+            })
+        {
+            return fail("SP and PC are not valid table index registers");
         }
         // These have no SP or PC form at all.
         if matches!(inst.mnemonic, Mvn | Neg | Rrx | Mul | Tst | Teq)
@@ -251,4 +266,91 @@ fn double_precision_requirement(inst: &Instruction) -> Option<&'static str> {
         Vmov if double_operand && !core_operand => Some("double-precision floating point"),
         _ => None,
     }
+}
+
+/// The operand-kind signature of `inst` as used by [`regrules`], or `None`
+/// if it has an operand kind the tables do not cover.
+fn form_signature(inst: &Instruction) -> Option<String> {
+    let mut signature = String::new();
+    for operand in &inst.operands {
+        match operand {
+            Operand::Reg(_) => signature.push('R'),
+            Operand::Imm(_) => signature.push('I'),
+            Operand::Memory {
+                offset,
+                pre_index,
+                writeback,
+                ..
+            } => {
+                signature.push('M');
+                signature.push_str(match (offset, *pre_index, *writeback) {
+                    (MemOffset::Imm(0), true, false) => "pi0",
+                    (MemOffset::Imm(i), true, false) if *i > 0 => "pi",
+                    (MemOffset::Imm(_), true, false) => "pn",
+                    (MemOffset::Reg(_, false), true, false) => "pr",
+                    (MemOffset::Reg(_, true), true, false) => "pm",
+                    (MemOffset::RegShift(..), true, false) => "ps",
+                    (MemOffset::Imm(_), true, true) => "wi",
+                    (MemOffset::Reg(..), true, true) => "wr",
+                    (MemOffset::Imm(_), false, _) => "ti",
+                    (MemOffset::Reg(..), false, _) => "tr",
+                    _ => return None,
+                });
+            }
+            _ => return None,
+        }
+    }
+    Some(signature)
+}
+
+/// Rejects SP and PC where LLVM does not accept them for this form of
+/// instruction (see `regrules.rs`).
+fn check_register_rules(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
+    let table = match isa {
+        Isa::Thumb => regrules::THUMB,
+        Isa::A32 => regrules::A32,
+    };
+    // `lsl Rd, Rm, #0` is `mov.w`, which has its own register rules.
+    if inst.mnemonic == Mnemonic::Lsl && matches!(inst.operands.last(), Some(Operand::Imm(0))) {
+        return Ok(());
+    }
+    if isa == Isa::Thumb && super::thumb::exception_return(inst).is_some() {
+        return Ok(());
+    }
+    let name = inst.mnemonic.name();
+    let Some(signature) = form_signature(inst) else {
+        return Ok(());
+    };
+    let Some(&(_, _, _, mask)) = table.iter().find(|(rule_name, s, rule_signature, _)| {
+        rule_name.eq_ignore_ascii_case(name) && *s == inst.set_flags && *rule_signature == signature
+    }) else {
+        return Ok(());
+    };
+    let forbidden = |register: u8, pc_bit: u32, sp_bit: u32| {
+        (register == 15 && mask & (1 << pc_bit) != 0)
+            || (register == 13 && mask & (1 << sp_bit) != 0)
+    };
+    for (index, operand) in inst.operands.iter().enumerate() {
+        let index = index as u32;
+        let bad = match operand {
+            Operand::Reg(register) => forbidden(*register, index, 4 + index),
+            Operand::Memory { base, offset, .. } => {
+                let index_register = match offset {
+                    MemOffset::Reg(register, _) | MemOffset::RegShift(register, ..) => {
+                        Some(*register)
+                    }
+                    MemOffset::Imm(_) => None,
+                };
+                forbidden(*base, 8, 9) || index_register.is_some_and(|r| forbidden(r, 10, 11))
+            }
+            _ => false,
+        };
+        if bad {
+            return Err(AsmError::new(
+                inst.line,
+                format!("{name}: SP or PC is not a valid operand here"),
+            ));
+        }
+    }
+    Ok(())
 }

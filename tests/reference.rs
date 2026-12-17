@@ -4955,3 +4955,122 @@ fn thumb_flag_setting_and_sp_pc_operand_forms_match_llvm() {
         check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
     }
 }
+
+/// Descending register ranges were silently emptied, and PC (or SP) in
+/// register fields where the encoding means a different instruction (the
+/// Ra field of the multiply-accumulates, Rn of the extend-and-adds and
+/// BFI, Rt of the byte and halfword loads, the PC-based register offsets)
+/// assembled to that other instruction.  LLVM rejects all of them.
+#[test]
+fn register_lists_and_pc_sp_operands_match_llvm() {
+    for isa in [Isa::Thumb, Isa::A32] {
+        for source in [
+            "push {r11-r8, lr}",
+            "push {r1-r0}",
+            "ldmia r0!, {r7-r4}",
+            "ldm r0, {r4-r1}",
+            "stmdb sp!, {r5-r4}",
+        ] {
+            check_rejected_like_llvm(source, Cpu::CortexA7, isa);
+        }
+        let mut batch = Batch::new(isa);
+        for source in ["push {r3-r3}", "push {r0-r2, r1}", "push {r0, r1}"] {
+            batch.add(source, Cpu::CortexA7);
+        }
+        batch.check();
+    }
+    for source in [
+        "sxtah r0, pc, r1",
+        "sxtab r0, pc, r1",
+        "uxtab16 r0, pc, r1",
+        "uxtah r0, r1, pc",
+        "bfi r5, pc, #1, #2",
+        "bfi pc, r1, #1, #2",
+        "bfc pc, #1, #2",
+        "mla r0, r1, r2, pc",
+        "mla pc, r1, r2, r3",
+        "smlabb r0, r1, r2, pc",
+        "smlad r0, r1, r2, pc",
+        "smlsd r0, r1, r2, pc",
+        "smmla r0, r1, r2, pc",
+        "usada8 r0, r1, r2, pc",
+        "smlald r0, r1, r2, pc",
+        "mls r0, r1, r2, pc",
+        "umlal pc, r1, r2, r3",
+        "smull r0, r1, pc, r2",
+        "sdiv r0, r1, pc",
+        "sbfx r0, pc, #1, #2",
+        "ubfx pc, r0, #1, #2",
+        "rev r0, pc",
+        "clz pc, r0",
+        "rbit r0, pc",
+        "movw pc, #1",
+        "movt pc, #1",
+        "ssat r0, #1, pc",
+        "pkhbt r0, pc, r1",
+        "uadd8 r0, pc, r1",
+        "qadd r0, r1, pc",
+        "smuad r0, r1, pc",
+        "sxtb r0, pc",
+        "uxtb16 r0, pc",
+        "ldrsb pc, [r1, r8]",
+        "ldrb pc, [r1, #4]",
+        "ldrh pc, [r1]",
+        "ldrsb r0, [pc, r8]",
+        "ldr r0, [pc, r1]",
+        "ldrb r0, [pc, r1]",
+        "ldrsh r0, [pc, r1]",
+        "str r0, [pc, #-255]",
+        "strb r6, [pc, #-2]!",
+        "tbb [r0, pc]",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
+    for source in [
+        "uxtah r0, r1, pc",
+        "bfi pc, r1, #1, #2",
+        "mla r0, r1, r2, pc",
+        "mul r0, r1, pc",
+        "smlald r0, r1, r2, pc",
+        "sbfx r0, pc, #1, #2",
+        "ubfx pc, r0, #1, #2",
+        "movt pc, #1",
+        "ssat r0, #1, pc",
+        "pkhbt r0, pc, r1",
+        "uadd8 r0, pc, r1",
+        "qadd r0, r1, pc",
+        "smuad r0, r1, pc",
+        "sxtb r0, pc",
+        "uxtb16 r0, pc",
+        "mrs pc, apsr",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::A32);
+    }
+    // The same registers where LLVM does accept them.
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "sxtah r0, pc, r1",
+        "bfi r5, pc, #1, #2",
+        "smlabb r0, r1, r2, pc",
+        "mls r0, r1, r2, pc",
+        "rev r0, pc",
+        "clz pc, r0",
+        "movw pc, #1",
+        "ldr pc, [sp], #4",
+        "ldr r0, [pc, #4]",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "add sp, sp, #4",
+        "ldr r0, [sp, r1]",
+        "ldr r0, [pc, #4]",
+        "ldr r0, [pc, #-4]",
+        "mrs pc, apsr",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+}

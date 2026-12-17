@@ -1,6 +1,7 @@
 mod a32;
 mod arch;
 mod bits;
+mod regrules;
 mod thumb;
 mod vfp;
 
