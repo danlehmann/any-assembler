@@ -1,539 +1,1196 @@
 use std::collections::HashMap;
 
-use arbitrary_int::prelude::*;
-use bitbybit::bitfield;
-
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
 use super::EncodedInst;
+use super::bits::put16;
 use super::resolve_expr_u32;
 
 // ---------------------------------------------------------------------------
-// Bitfield structs for Thumb 16-bit instruction formats
+// Thumb 16-bit instruction formats
 // ---------------------------------------------------------------------------
 
 /// Format 1: Shift by immediate (LSL/LSR/ASR Rd, Rm, #imm5)
 /// Bits [15:11]=000op [10:6]=imm5 [5:3]=Rm [2:0]=Rd
-#[bitfield(u16)]
-struct ShiftImm {
-    #[bits(0..=2, rw)]
-    rd: u3,
-    #[bits(3..=5, rw)]
-    rm: u3,
-    #[bits(6..=10, rw)]
-    imm5: u5,
-    #[bits(11..=12, rw)]
-    op: u2,
-    // bits 13-15: 000 (implicit in initial value of 0)
+#[derive(Clone, Copy)]
+struct ShiftImm(u16);
+
+impl ShiftImm {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rd`: bits 0..=2.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 3, v as u32))
+    }
+
+    /// Sets `rm`: bits 3..=5.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put16(self.0, 3, 3, v as u32))
+    }
+
+    /// Sets `imm5`: bits 6..=10.
+    const fn with_imm5(self, v: u8) -> Self {
+        Self(put16(self.0, 6, 5, v as u32))
+    }
+
+    /// Sets `op`: bits 11..=12.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put16(self.0, 11, 2, v as u32))
+    }
 }
 
 /// Format 2: Add/Sub register/imm3
 /// Bits [15:9]=0001_1Io [8:6]=Rm_imm3 [5:3]=Rn [2:0]=Rd
-#[bitfield(u16)]
-struct AddSubRegImm3 {
-    #[bits(0..=2, rw)]
-    rd: u3,
-    #[bits(3..=5, rw)]
-    rn: u3,
-    #[bits(6..=8, rw)]
-    rm_imm3: u3,
-    #[bit(9, rw)]
-    op: bool,
-    #[bit(10, rw)]
-    imm_flag: bool,
-    #[bits(11..=12, rw)]
-    prefix: u2,
-    // bits 13-15: 000
+#[derive(Clone, Copy)]
+struct AddSubRegImm3(u16);
+
+impl AddSubRegImm3 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rd`: bits 0..=2.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 3, v as u32))
+    }
+
+    /// Sets `rn`: bits 3..=5.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 3, 3, v as u32))
+    }
+
+    /// Sets `rm_imm3`: bits 6..=8.
+    const fn with_rm_imm3(self, v: u8) -> Self {
+        Self(put16(self.0, 6, 3, v as u32))
+    }
+
+    /// Sets `op`: bit 9.
+    const fn with_op(self, v: bool) -> Self {
+        Self(put16(self.0, 9, 1, v as u32))
+    }
+
+    /// Sets `imm_flag`: bit 10.
+    const fn with_imm_flag(self, v: bool) -> Self {
+        Self(put16(self.0, 10, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 11..=12.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 11, 2, v as u32))
+    }
 }
 
 /// Format 3: Mov/Cmp/Add/Sub with imm8
 /// Bits [15:13]=001 [12:11]=op [10:8]=Rd [7:0]=imm8
-#[bitfield(u16)]
-struct DataImm8 {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=10, rw)]
-    rd: u3,
-    #[bits(11..=12, rw)]
-    op: u2,
-    #[bit(13, rw)]
-    prefix: bool,
-    // bits 14-15: 00
+#[derive(Clone, Copy)]
+struct DataImm8(u16);
+
+impl DataImm8 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `rd`: bits 8..=10.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 3, v as u32))
+    }
+
+    /// Sets `op`: bits 11..=12.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put16(self.0, 11, 2, v as u32))
+    }
+
+    /// Sets `prefix`: bit 13.
+    const fn with_prefix(self, v: bool) -> Self {
+        Self(put16(self.0, 13, 1, v as u32))
+    }
 }
 
 /// Format 4: ALU register-register
 /// Bits [15:6]=010000_op [5:3]=Rm [2:0]=Rd
-#[bitfield(u16)]
-struct AluOp {
-    #[bits(0..=2, rw)]
-    rd: u3,
-    #[bits(3..=5, rw)]
-    rm: u3,
-    #[bits(6..=9, rw)]
-    op: u4,
-    // bits 10-13: 0000
-    #[bit(14, rw)]
-    prefix: bool,
-    // bit 15: 0
+#[derive(Clone, Copy)]
+struct AluOp(u16);
+
+impl AluOp {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rd`: bits 0..=2.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 3, v as u32))
+    }
+
+    /// Sets `rm`: bits 3..=5.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put16(self.0, 3, 3, v as u32))
+    }
+
+    /// Sets `op`: bits 6..=9.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put16(self.0, 6, 4, v as u32))
+    }
+
+    /// Sets `prefix`: bit 14.
+    const fn with_prefix(self, v: bool) -> Self {
+        Self(put16(self.0, 14, 1, v as u32))
+    }
 }
 
 /// Format 5: Hi register operations / BX / BLX
 /// Bits [15:8]=01000110+op [7]=D [6:3]=Rm [2:0]=Rd_lo
-#[bitfield(u16)]
-struct HiRegOp {
-    #[bits([0..=2, 7], rw)]
-    rd: u4,
-    #[bits(3..=6, rw)]
-    rm: u4,
-    #[bits(8..=9, rw)]
-    op: u2,
-    #[bits(10..=15, rw)]
-    prefix: u6,
+#[derive(Clone, Copy)]
+struct HiRegOp(u16);
+
+impl HiRegOp {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rd` (R0-R15): bits 0..=2 hold the low three bits, bit 7 the high bit.
+    const fn with_rd(self, v: u8) -> Self {
+        assert!(v < 16, "field value out of range");
+        Self(put16(
+            put16(self.0, 0, 3, (v & 7) as u32),
+            7,
+            1,
+            (v >> 3) as u32,
+        ))
+    }
+
+    /// Sets `rm`: bits 3..=6.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put16(self.0, 3, 4, v as u32))
+    }
+
+    /// Sets `op`: bits 8..=9.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 2, v as u32))
+    }
+
+    /// Sets `prefix`: bits 10..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 10, 6, v as u32))
+    }
 }
 
 /// Format 7: Load/store register offset
 /// Bits [15:9]=0101_ooo [8:6]=Rm [5:3]=Rn [2:0]=Rt
-#[bitfield(u16)]
-struct LdrStrRegOff {
-    #[bits(0..=2, rw)]
-    rt: u3,
-    #[bits(3..=5, rw)]
-    rn: u3,
-    #[bits(6..=8, rw)]
-    rm: u3,
-    #[bits(9..=11, rw)]
-    opcode: u3,
-    #[bits(12..=15, rw)]
-    prefix: u4,
+#[derive(Clone, Copy)]
+struct LdrStrRegOff(u16);
+
+impl LdrStrRegOff {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rt`: bits 0..=2.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 3, v as u32))
+    }
+
+    /// Sets `rn`: bits 3..=5.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 3, 3, v as u32))
+    }
+
+    /// Sets `rm`: bits 6..=8.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put16(self.0, 6, 3, v as u32))
+    }
+
+    /// Sets `opcode`: bits 9..=11.
+    const fn with_opcode(self, v: u8) -> Self {
+        Self(put16(self.0, 9, 3, v as u32))
+    }
+
+    /// Sets `prefix`: bits 12..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// Format 9: Load/store word/byte immediate offset
 /// Bits [15:13]=011 [12]=B [11]=L [10:6]=imm5 [5:3]=Rn [2:0]=Rt
-#[bitfield(u16)]
-struct LdrStrImm {
-    #[bits(0..=2, rw)]
-    rt: u3,
-    #[bits(3..=5, rw)]
-    rn: u3,
-    #[bits(6..=10, rw)]
-    imm5: u5,
-    #[bit(11, rw)]
-    load: bool,
-    #[bit(12, rw)]
-    byte: bool,
-    #[bits(13..=15, rw)]
-    prefix: u3,
+#[derive(Clone, Copy)]
+struct LdrStrImm(u16);
+
+impl LdrStrImm {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rt`: bits 0..=2.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 3, v as u32))
+    }
+
+    /// Sets `rn`: bits 3..=5.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 3, 3, v as u32))
+    }
+
+    /// Sets `imm5`: bits 6..=10.
+    const fn with_imm5(self, v: u8) -> Self {
+        Self(put16(self.0, 6, 5, v as u32))
+    }
+
+    /// Sets `load`: bit 11.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `byte`: bit 12.
+    const fn with_byte(self, v: bool) -> Self {
+        Self(put16(self.0, 12, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 13..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 13, 3, v as u32))
+    }
 }
 
 /// Format 10: Load/store halfword immediate offset
 /// Bits [15:12]=1000 [11]=L [10:6]=imm5 [5:3]=Rn [2:0]=Rt
-#[bitfield(u16)]
-struct LdrStrHalfImm {
-    #[bits(0..=2, rw)]
-    rt: u3,
-    #[bits(3..=5, rw)]
-    rn: u3,
-    #[bits(6..=10, rw)]
-    imm5: u5,
-    #[bit(11, rw)]
-    load: bool,
-    // bits 12-14: 000
-    #[bit(15, rw)]
-    prefix: bool,
+#[derive(Clone, Copy)]
+struct LdrStrHalfImm(u16);
+
+impl LdrStrHalfImm {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rt`: bits 0..=2.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 3, v as u32))
+    }
+
+    /// Sets `rn`: bits 3..=5.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 3, 3, v as u32))
+    }
+
+    /// Sets `imm5`: bits 6..=10.
+    const fn with_imm5(self, v: u8) -> Self {
+        Self(put16(self.0, 6, 5, v as u32))
+    }
+
+    /// Sets `load`: bit 11.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bit 15.
+    const fn with_prefix(self, v: bool) -> Self {
+        Self(put16(self.0, 15, 1, v as u32))
+    }
 }
 
 /// Format 11: SP-relative load/store
 /// Bits [15:12]=1001 [11]=L [10:8]=Rt [7:0]=imm8
-#[bitfield(u16)]
-struct SpRelLdrStr {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=10, rw)]
-    rt: u3,
-    #[bit(11, rw)]
-    load: bool,
-    #[bits(12..=15, rw)]
-    prefix: u4,
+#[derive(Clone, Copy)]
+struct SpRelLdrStr(u16);
+
+impl SpRelLdrStr {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `rt`: bits 8..=10.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 3, v as u32))
+    }
+
+    /// Sets `load`: bit 11.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 12..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// Format 12: Load address from PC (ADR) or SP
 /// Bits [15:12]=1010 [11]=SP [10:8]=Rd [7:0]=imm8
-#[bitfield(u16)]
-struct LoadAddr {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=10, rw)]
-    rd: u3,
-    #[bit(11, rw)]
-    sp: bool,
-    #[bits(12..=15, rw)]
-    prefix: u4,
+#[derive(Clone, Copy)]
+struct LoadAddr(u16);
+
+impl LoadAddr {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `rd`: bits 8..=10.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 3, v as u32))
+    }
+
+    /// Sets `sp`: bit 11.
+    const fn with_sp(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 12..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// Format 13: Adjust SP
 /// Bits [15:8]=10110000 [7]=sub [6:0]=imm7
-#[bitfield(u16)]
-struct AdjustSp {
-    #[bits(0..=6, rw)]
-    imm7: u7,
-    #[bit(7, rw)]
-    sub: bool,
-    #[bits(8..=15, rw)]
-    prefix: u8,
+#[derive(Clone, Copy)]
+struct AdjustSp(u16);
+
+impl AdjustSp {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm7`: bits 0..=6.
+    const fn with_imm7(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 7, v as u32))
+    }
+
+    /// Sets `sub`: bit 7.
+    const fn with_sub(self, v: bool) -> Self {
+        Self(put16(self.0, 7, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 8..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 8, v as u32))
+    }
 }
 
 /// Format 14: Push/Pop
 /// Bits [15:9]=1011x10 [8]=R [7:0]=reglist
-#[bitfield(u16)]
-struct PushPop {
-    #[bits(0..=7, rw)]
-    reglist: u8,
-    #[bit(8, rw)]
-    extra_reg: bool,
-    // bit 9: 0
-    #[bit(10, rw)]
-    fixed: bool,
-    #[bit(11, rw)]
-    pop: bool,
-    #[bits(12..=15, rw)]
-    prefix: u4,
+#[derive(Clone, Copy)]
+struct PushPop(u16);
+
+impl PushPop {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `reglist`: bits 0..=7.
+    const fn with_reglist(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `extra_reg`: bit 8.
+    const fn with_extra_reg(self, v: bool) -> Self {
+        Self(put16(self.0, 8, 1, v as u32))
+    }
+
+    /// Sets `fixed`: bit 10.
+    const fn with_fixed(self, v: bool) -> Self {
+        Self(put16(self.0, 10, 1, v as u32))
+    }
+
+    /// Sets `pop`: bit 11.
+    const fn with_pop(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 12..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// Format 16: Conditional branch
 /// Bits [15:12]=1101 [11:8]=cond [7:0]=imm8
-#[bitfield(u16)]
-struct CondBranch {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=11, rw)]
-    cond: Condition,
-    #[bits(12..=15, rw)]
-    prefix: u4,
+#[derive(Clone, Copy)]
+struct CondBranch(u16);
+
+impl CondBranch {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `cond`: bits 8..=11.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put16(self.0, 8, 4, v.bits() as u32))
+    }
+
+    /// Sets `prefix`: bits 12..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// Format 17: SVC
 /// Bits [15:8]=11011111 [7:0]=imm8
-#[bitfield(u16)]
-struct Svc {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=15, rw)]
-    prefix: u8,
+#[derive(Clone, Copy)]
+struct Svc(u16);
+
+impl Svc {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `prefix`: bits 8..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 8, v as u32))
+    }
 }
 
 /// Format 18: Unconditional branch
 /// Bits [15:11]=11100 [10:0]=imm11
-#[bitfield(u16)]
-struct UncondBranch {
-    #[bits(0..=10, rw)]
-    imm11: u11,
-    #[bits(11..=15, rw)]
-    prefix: u5,
+#[derive(Clone, Copy)]
+struct UncondBranch(u16);
+
+impl UncondBranch {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm11`: bits 0..=10.
+    const fn with_imm11(self, v: u16) -> Self {
+        Self(put16(self.0, 0, 11, v as u32))
+    }
+
+    /// Sets `prefix`: bits 11..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 11, 5, v as u32))
+    }
 }
 
 /// Format 6: PC-relative load (LDR Rt, [PC, #imm8*4])
 /// Bits [15:11]=01001 [10:8]=Rt [7:0]=imm8
-#[bitfield(u16)]
-struct PcRelLdr {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=10, rw)]
-    rt: u3,
-    #[bits(11..=15, rw)]
-    prefix: u5,
+#[derive(Clone, Copy)]
+struct PcRelLdr(u16);
+
+impl PcRelLdr {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `rt`: bits 8..=10.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 3, v as u32))
+    }
+
+    /// Sets `prefix`: bits 11..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 11, 5, v as u32))
+    }
 }
 
 /// CBZ/CBNZ: Compare and Branch on (Non-)Zero
 /// Bits [15:12]=1011 [11]=op [10]=0 [9]=i [8]=1 [7:3]=imm5 [2:0]=Rn
-#[bitfield(u16)]
-struct CbzCbnz {
-    #[bits(0..=2, rw)]
-    rn: u3,
-    #[bits(3..=7, rw)]
-    imm5: u5,
-    #[bit(8, rw)]
-    fixed: bool,
-    #[bit(9, rw)]
-    i: bool,
-    // bit 10: 0
-    #[bit(11, rw)]
-    op: bool,
-    #[bits(12..=15, rw)]
-    prefix: u4,
+#[derive(Clone, Copy)]
+struct CbzCbnz(u16);
+
+impl CbzCbnz {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=2.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 3, v as u32))
+    }
+
+    /// Sets `imm5`: bits 3..=7.
+    const fn with_imm5(self, v: u8) -> Self {
+        Self(put16(self.0, 3, 5, v as u32))
+    }
+
+    /// Sets `fixed`: bit 8.
+    const fn with_fixed(self, v: bool) -> Self {
+        Self(put16(self.0, 8, 1, v as u32))
+    }
+
+    /// Sets `i`: bit 9.
+    const fn with_i(self, v: bool) -> Self {
+        Self(put16(self.0, 9, 1, v as u32))
+    }
+
+    /// Sets `op`: bit 11.
+    const fn with_op(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 12..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// IT instruction
 /// Bits [15:8]=10111111 [7:4]=firstcond [3:0]=mask
-#[bitfield(u16)]
-struct ItHint {
-    #[bits(0..=3, rw)]
-    mask: u4,
-    #[bits(4..=7, rw)]
-    firstcond: u4,
-    #[bits(8..=15, rw)]
-    prefix: u8,
+#[derive(Clone, Copy)]
+struct ItHint(u16);
+
+impl ItHint {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `mask`: bits 0..=3.
+    const fn with_mask(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `firstcond`: bits 4..=7.
+    const fn with_firstcond(self, v: u8) -> Self {
+        Self(put16(self.0, 4, 4, v as u32))
+    }
+
+    /// Sets `prefix`: bits 8..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 8, v as u32))
+    }
 }
 
 /// Narrow LDM/STM (Format 15) and narrow POP (via LDMIA form)
 /// Bits [15:12]=1100/1011 [11]=L [10:8]=Rn/extra [7:0]=reglist
-#[bitfield(u16)]
-struct NarrowLdmStm {
-    #[bits(0..=7, rw)]
-    reglist: u8,
-    #[bits(8..=10, rw)]
-    rn: u3,
-    #[bit(11, rw)]
-    load: bool,
-    #[bits(12..=15, rw)]
-    prefix: u4,
+#[derive(Clone, Copy)]
+struct NarrowLdmStm(u16);
+
+impl NarrowLdmStm {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `reglist`: bits 0..=7.
+    const fn with_reglist(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `rn`: bits 8..=10.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 3, v as u32))
+    }
+
+    /// Sets `load`: bit 11.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 12..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// Narrow CPS (CPSIE/CPSID)
 /// Bits [15:5]=10110110011 [4]=im [3]=0 [2]=A [1]=I [0]=F
-#[bitfield(u16)]
-struct CpsNarrow {
-    #[bits(0..=2, rw)]
-    flags: u3,
-    // bit 3: 0 (SBZ)
-    #[bit(4, rw)]
-    im: bool,
-    #[bits(5..=15, rw)]
-    prefix: u11,
+#[derive(Clone, Copy)]
+struct CpsNarrow(u16);
+
+impl CpsNarrow {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `flags`: bits 0..=2.
+    const fn with_flags(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 3, v as u32))
+    }
+
+    /// Sets `im`: bit 4.
+    const fn with_im(self, v: bool) -> Self {
+        Self(put16(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 5..=15.
+    const fn with_prefix(self, v: u16) -> Self {
+        Self(put16(self.0, 5, 11, v as u32))
+    }
 }
 
 // ---------------------------------------------------------------------------
-// Thumb-2 (32-bit) bitfield structs
+// Thumb-2 (32-bit) instruction formats
 // ---------------------------------------------------------------------------
 
 /// BL/B.W halfword 1: 11110 S [9:0]
 /// For BL/B.W unconditional: [9:0]=imm10
 /// For B.W conditional: [9:6]=cond [5:0]=imm6
-#[bitfield(u16)]
-struct BranchWHw1 {
-    #[bits(0..=9, rw)]
-    payload: u10,
-    #[bit(10, rw)]
-    s: bool,
-    #[bits(11..=15, rw)]
-    prefix: u5,
+#[derive(Clone, Copy)]
+struct BranchWHw1(u16);
+
+impl BranchWHw1 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `payload`: bits 0..=9.
+    const fn with_payload(self, v: u16) -> Self {
+        Self(put16(self.0, 0, 10, v as u32))
+    }
+
+    /// Sets `s`: bit 10.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put16(self.0, 10, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 11..=15.
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 11, 5, v as u32))
+    }
 }
 
 /// BL halfword 2: 1 1 J1 1 J2 imm11
-#[bitfield(u16)]
-struct BlHw2 {
-    #[bits(0..=10, rw)]
-    imm11: u11,
-    #[bit(11, rw)]
-    j2: bool,
-    // bit 12: 1
-    #[bit(13, rw)]
-    j1: bool,
-    // bit 14: 1
-    // bit 15: 1
+#[derive(Clone, Copy)]
+struct BlHw2(u16);
+
+impl BlHw2 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm11`: bits 0..=10.
+    const fn with_imm11(self, v: u16) -> Self {
+        Self(put16(self.0, 0, 11, v as u32))
+    }
+
+    /// Sets `j2`: bit 11.
+    const fn with_j2(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `j1`: bit 13.
+    const fn with_j1(self, v: bool) -> Self {
+        Self(put16(self.0, 13, 1, v as u32))
+    }
 }
 
 /// B.W unconditional halfword 2: 1 0 J1 1 J2 imm11
-#[bitfield(u16)]
-struct BWUncondHw2 {
-    #[bits(0..=10, rw)]
-    imm11: u11,
-    #[bit(11, rw)]
-    j2: bool,
-    // bit 12: 1
-    #[bit(13, rw)]
-    j1: bool,
-    // bit 14: 0
-    // bit 15: 1
+#[derive(Clone, Copy)]
+struct BWUncondHw2(u16);
+
+impl BWUncondHw2 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm11`: bits 0..=10.
+    const fn with_imm11(self, v: u16) -> Self {
+        Self(put16(self.0, 0, 11, v as u32))
+    }
+
+    /// Sets `j2`: bit 11.
+    const fn with_j2(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `j1`: bit 13.
+    const fn with_j1(self, v: bool) -> Self {
+        Self(put16(self.0, 13, 1, v as u32))
+    }
 }
 
 /// B.W conditional halfword 2: 1 0 J1 0 J2 imm11
-#[bitfield(u16)]
-struct BWCondHw2 {
-    #[bits(0..=10, rw)]
-    imm11: u11,
-    #[bit(11, rw)]
-    j2: bool,
-    // bit 12: 0
-    #[bit(13, rw)]
-    j1: bool,
-    // bit 14: 0
-    // bit 15: 1
+#[derive(Clone, Copy)]
+struct BWCondHw2(u16);
+
+impl BWCondHw2 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm11`: bits 0..=10.
+    const fn with_imm11(self, v: u16) -> Self {
+        Self(put16(self.0, 0, 11, v as u32))
+    }
+
+    /// Sets `j2`: bit 11.
+    const fn with_j2(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `j1`: bit 13.
+    const fn with_j1(self, v: bool) -> Self {
+        Self(put16(self.0, 13, 1, v as u32))
+    }
 }
 
 /// T2 DP modified immediate hw1: 11110 i 0 op[3:0] S Rn[3:0]
-#[bitfield(u16)]
-struct T2DpModImmHw1 {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bit(4, rw)]
-    s: bool,
-    #[bits(5..=8, rw)]
-    opcode: u4,
-    // bit 9: 0
-    #[bit(10, rw)]
-    i: bool,
-    #[bits(11..=15, rw)]
-    prefix: u5, // 11110
+#[derive(Clone, Copy)]
+struct T2DpModImmHw1(u16);
+
+impl T2DpModImmHw1 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `s`: bit 4.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put16(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `opcode`: bits 5..=8.
+    const fn with_opcode(self, v: u8) -> Self {
+        Self(put16(self.0, 5, 4, v as u32))
+    }
+
+    /// Sets `i`: bit 10.
+    const fn with_i(self, v: bool) -> Self {
+        Self(put16(self.0, 10, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 11..=15 (11110).
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 11, 5, v as u32))
+    }
 }
 
 /// T2 DP shifted register hw1: 1110101 op[3:0] S Rn[3:0]
-#[bitfield(u16)]
-struct T2DpShiftRegHw1 {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bit(4, rw)]
-    s: bool,
-    #[bits(5..=8, rw)]
-    opcode: u4,
-    #[bits(9..=15, rw)]
-    prefix: u7, // 1110101
+#[derive(Clone, Copy)]
+struct T2DpShiftRegHw1(u16);
+
+impl T2DpShiftRegHw1 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `s`: bit 4.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put16(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `opcode`: bits 5..=8.
+    const fn with_opcode(self, v: u8) -> Self {
+        Self(put16(self.0, 5, 4, v as u32))
+    }
+
+    /// Sets `prefix`: bits 9..=15 (1110101).
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 9, 7, v as u32))
+    }
 }
 
 /// Generic T2 hw1: prefix[15:4] Rn[3:0]
 /// Used by many Thumb-2 instructions where hw1 = opcode | Rn
-#[bitfield(u16)]
-struct T2Hw1Rn {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bits(4..=15, rw)]
-    prefix: u12,
+#[derive(Clone, Copy)]
+struct T2Hw1Rn(u16);
+
+impl T2Hw1Rn {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `prefix`: bits 4..=15.
+    const fn with_prefix(self, v: u16) -> Self {
+        Self(put16(self.0, 4, 12, v as u32))
+    }
 }
 
 /// T2 LDRD/STRD hw1: 1110100 P U 1 W L Rn[3:0]
-#[bitfield(u16)]
-struct T2LdrdStrdHw1 {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bit(4, rw)]
-    load: bool,
-    #[bit(5, rw)]
-    w: bool,
-    // bit 6: 1 (set via fixed field)
-    #[bit(6, rw)]
-    fixed: bool,
-    #[bit(7, rw)]
-    u: bool,
-    #[bit(8, rw)]
-    p: bool,
-    #[bits(9..=15, rw)]
-    prefix: u7, // 1110100
+#[derive(Clone, Copy)]
+struct T2LdrdStrdHw1(u16);
+
+impl T2LdrdStrdHw1 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `load`: bit 4.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put16(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `w`: bit 5.
+    const fn with_w(self, v: bool) -> Self {
+        Self(put16(self.0, 5, 1, v as u32))
+    }
+
+    /// Sets `fixed`: bit 6.
+    const fn with_fixed(self, v: bool) -> Self {
+        Self(put16(self.0, 6, 1, v as u32))
+    }
+
+    /// Sets `u`: bit 7.
+    const fn with_u(self, v: bool) -> Self {
+        Self(put16(self.0, 7, 1, v as u32))
+    }
+
+    /// Sets `p`: bit 8.
+    const fn with_p(self, v: bool) -> Self {
+        Self(put16(self.0, 8, 1, v as u32))
+    }
+
+    /// Sets `prefix`: bits 9..=15 (1110100).
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 9, 7, v as u32))
+    }
 }
 
 /// T2 wide LDM/STM hw1: 1110100 dir[1:0] 0 W L Rn[3:0]
-#[bitfield(u16)]
-struct T2LdmStmHw1 {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bit(4, rw)]
-    load: bool,
-    #[bit(5, rw)]
-    w: bool,
-    // bit 6: 0
-    #[bits(7..=8, rw)]
-    dir: u2, // 01=IA, 10=DB
-    #[bits(9..=15, rw)]
-    prefix: u7, // 1110100
+#[derive(Clone, Copy)]
+struct T2LdmStmHw1(u16);
+
+impl T2LdmStmHw1 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `load`: bit 4.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put16(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `w`: bit 5.
+    const fn with_w(self, v: bool) -> Self {
+        Self(put16(self.0, 5, 1, v as u32))
+    }
+
+    /// Sets `dir`: bits 7..=8 (01=IA, 10=DB).
+    const fn with_dir(self, v: u8) -> Self {
+        Self(put16(self.0, 7, 2, v as u32))
+    }
+
+    /// Sets `prefix`: bits 9..=15 (1110100).
+    const fn with_prefix(self, v: u8) -> Self {
+        Self(put16(self.0, 9, 7, v as u32))
+    }
 }
 
 /// T2 DP imm hw2: 0 imm3[14:12] Rd[11:8] imm8[7:0]
 /// Also used by MOVW/MOVT hw2
-#[bitfield(u16)]
-struct T2DpImmHw2 {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=11, rw)]
-    rd: u4,
-    #[bits(12..=14, rw)]
-    imm3: u3,
-    // bit 15: 0
+#[derive(Clone, Copy)]
+struct T2DpImmHw2(u16);
+
+impl T2DpImmHw2 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `rd`: bits 8..=11.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `imm3`: bits 12..=14.
+    const fn with_imm3(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 3, v as u32))
+    }
 }
 
 /// T2 DP shifted reg hw2: 0 imm3[14:12] Rd[11:8] imm2[7:6] stype[5:4] Rm[3:0]
 /// Also used by PKHBT/PKHTB
-#[bitfield(u16)]
-struct T2DpRegHw2 {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    #[bits(4..=5, rw)]
-    stype: u2,
-    #[bits(6..=7, rw)]
-    imm2: u2,
-    #[bits(8..=11, rw)]
-    rd: u4,
-    #[bits(12..=14, rw)]
-    imm3: u3,
-    // bit 15: 0
+#[derive(Clone, Copy)]
+struct T2DpRegHw2(u16);
+
+impl T2DpRegHw2 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `stype`: bits 4..=5.
+    const fn with_stype(self, v: u8) -> Self {
+        Self(put16(self.0, 4, 2, v as u32))
+    }
+
+    /// Sets `imm2`: bits 6..=7.
+    const fn with_imm2(self, v: u8) -> Self {
+        Self(put16(self.0, 6, 2, v as u32))
+    }
+
+    /// Sets `rd`: bits 8..=11.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `imm3`: bits 12..=14.
+    const fn with_imm3(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 3, v as u32))
+    }
 }
 
 /// T2 multiply-style hw2: Ra[15:12] Rd[11:8] op[7:4] Rm[3:0]
 /// Used by MUL/MLA/MLS, DIV, DSP mul, parallel, sat arith, extend,
 /// CLZ/RBIT, shift-by-register, TBB/TBH
-#[bitfield(u16)]
-struct T2MulHw2 {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    #[bits(4..=7, rw)]
-    op: u4,
-    #[bits(8..=11, rw)]
-    rd: u4,
-    #[bits(12..=15, rw)]
-    ra: u4,
+#[derive(Clone, Copy)]
+struct T2MulHw2(u16);
+
+impl T2MulHw2 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `op`: bits 4..=7.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put16(self.0, 4, 4, v as u32))
+    }
+
+    /// Sets `rd`: bits 8..=11.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `ra`: bits 12..=15.
+    const fn with_ra(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// T2 LDR/STR T3 hw2 / preload: Rt[15:12] imm12[11:0]
-#[bitfield(u16)]
-struct T2RtImm12 {
-    #[bits(0..=11, rw)]
-    imm12: u12,
-    #[bits(12..=15, rw)]
-    rt: u4,
+#[derive(Clone, Copy)]
+struct T2RtImm12(u16);
+
+impl T2RtImm12 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm12`: bits 0..=11.
+    const fn with_imm12(self, v: u16) -> Self {
+        Self(put16(self.0, 0, 12, v as u32))
+    }
+
+    /// Sets `rt`: bits 12..=15.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// T2 LDR/STR T4 hw2: Rt[15:12] 1 P U W imm8[7:0]
 /// Also used by unprivileged load/store (with fixed P/U/W)
-#[bitfield(u16)]
-struct T2RtPuwImm8 {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bit(8, rw)]
-    w: bool,
-    #[bit(9, rw)]
-    u: bool,
-    #[bit(10, rw)]
-    p: bool,
-    #[bit(11, rw)]
-    fixed: bool, // always 1
-    #[bits(12..=15, rw)]
-    rt: u4,
+#[derive(Clone, Copy)]
+struct T2RtPuwImm8(u16);
+
+impl T2RtPuwImm8 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `w`: bit 8.
+    const fn with_w(self, v: bool) -> Self {
+        Self(put16(self.0, 8, 1, v as u32))
+    }
+
+    /// Sets `u`: bit 9.
+    const fn with_u(self, v: bool) -> Self {
+        Self(put16(self.0, 9, 1, v as u32))
+    }
+
+    /// Sets `p`: bit 10.
+    const fn with_p(self, v: bool) -> Self {
+        Self(put16(self.0, 10, 1, v as u32))
+    }
+
+    /// Sets `fixed`: bit 11 (always 1).
+    const fn with_fixed(self, v: bool) -> Self {
+        Self(put16(self.0, 11, 1, v as u32))
+    }
+
+    /// Sets `rt`: bits 12..=15.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// T2 dual-register + imm8 hw2: Rt[15:12] Rt2[11:8] imm8[7:0]
 /// Used by LDRD/STRD, LDREX/STREX
-#[bitfield(u16)]
-struct T2DualRegImm8 {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=11, rw)]
-    rt2: u4,
-    #[bits(12..=15, rw)]
-    rt: u4,
+#[derive(Clone, Copy)]
+struct T2DualRegImm8(u16);
+
+impl T2DualRegImm8 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `rt2`: bits 8..=11.
+    const fn with_rt2(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `rt`: bits 12..=15.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 4, v as u32))
+    }
 }
 
 /// T2 bit-field hw2: 0 imm3[14:12] Rd[11:8] imm2[7:6] 0 width5[4:0]
 /// Used by BFI, BFC, UBFX, SBFX, SSAT, USAT
-#[bitfield(u16)]
-struct T2BitFieldHw2 {
-    #[bits(0..=4, rw)]
-    width5: u5,
-    // bit 5: 0
-    #[bits(6..=7, rw)]
-    imm2: u2,
-    #[bits(8..=11, rw)]
-    rd: u4,
-    #[bits(12..=14, rw)]
-    imm3: u3,
-    // bit 15: 0
+#[derive(Clone, Copy)]
+struct T2BitFieldHw2(u16);
+
+impl T2BitFieldHw2 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u16 {
+        self.0
+    }
+
+    /// Sets `width5`: bits 0..=4.
+    const fn with_width5(self, v: u8) -> Self {
+        Self(put16(self.0, 0, 5, v as u32))
+    }
+
+    /// Sets `imm2`: bits 6..=7.
+    const fn with_imm2(self, v: u8) -> Self {
+        Self(put16(self.0, 6, 2, v as u32))
+    }
+
+    /// Sets `rd`: bits 8..=11.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put16(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `imm3`: bits 12..=14.
+    const fn with_imm3(self, v: u8) -> Self {
+        Self(put16(self.0, 12, 3, v as u32))
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -637,7 +1294,7 @@ fn single_register_multiple(inst: &Instruction) -> Option<Instruction> {
     if mask.count_ones() != 1 {
         return None;
     }
-    let rt = u4::new(mask.trailing_zeros() as u8);
+    let rt = mask.trailing_zeros() as u8;
     // Leave invalid lists (SP; PC in a store; the base with write-back) to
     // the multiple-register encoders, which reject them.
     let base_written_back = load && rt == rn && !matches!(inst.mnemonic, Push | Pop);
@@ -646,9 +1303,9 @@ fn single_register_multiple(inst: &Instruction) -> Option<Instruction> {
     }
     if !inst.wide {
         let narrow = match inst.mnemonic {
-            Push => rt.value() <= 7 || rt.value() == 14,
-            Pop => rt.value() <= 7 || rt.value() == 15,
-            Ldm | Ldmia | Ldmfd => rn.value() <= 7 && rt.value() <= 7 && rt != rn,
+            Push => rt <= 7 || rt == 14,
+            Pop => rt <= 7 || rt == 15,
+            Ldm | Ldmia | Ldmfd => rn <= 7 && rt <= 7 && rt != rn,
             _ => false,
         };
         if narrow {
@@ -680,10 +1337,10 @@ fn narrow_ldm_stm(inst: &Instruction) -> bool {
     let [Operand::Reg(rn), Operand::RegList(mask)] = inst.operands.as_slice() else {
         return false;
     };
-    if inst.wide || rn.value() > 7 || mask & 0xFF00 != 0 {
+    if inst.wide || *rn > 7 || mask & 0xFF00 != 0 {
         return false;
     }
-    let base_in_list = mask & (1 << rn.value()) != 0;
+    let base_in_list = mask & (1 << rn) != 0;
     match inst.mnemonic {
         Ldm | Ldmia | Ldmfd => inst.writeback != base_in_list,
         Stm | Stmia | Stmea => inst.writeback,
@@ -711,37 +1368,30 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
         Mov | Mvn | Add | Adc | Sub | Sbc | And | Orr | Eor | Bic | Cmp | Cmn | Tst => {
             match inst.operands.as_slice() {
                 // High register or large immediate -> wide
-                [Operand::Reg(rd), Operand::Imm(imm)]
-                    if rd.value() > 7 || *imm < 0 || *imm > 255 =>
-                {
-                    4
-                }
+                [Operand::Reg(rd), Operand::Imm(imm)] if *rd > 7 || *imm < 0 || *imm > 255 => 4,
                 // Rd, #imm without S flag (outside IT): narrow sets flags, need wide
                 // Applies to MOV, ADD, SUB, ADC, SBC (not CMP which always sets flags)
                 [Operand::Reg(rd), Operand::Imm(_)]
                     if !inst.set_flags
                         && !matches!(inst.mnemonic, Cmp | Cmn | Tst)
                         && inst.condition.is_none()
-                        && rd.value() <= 7 =>
+                        && *rd <= 7 =>
                 {
                     4
                 }
                 [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
-                    if rd.value() > 7 || rn.value() > 7 || *imm < 0 || *imm > 7 =>
+                    if *rd > 7 || *rn > 7 || *imm < 0 || *imm > 7 =>
                 {
                     if matches!(inst.mnemonic, Add | Sub) {
                         let v = *imm as u32;
-                        if rd.value() == 13 && rn.value() == 13 {
+                        if *rd == 13 && *rn == 13 {
                             // ADD/SUB SP, SP, #imm7*4 (Format 13: 0..508)
                             if v.is_multiple_of(4) && v <= 508 {
                                 2
                             } else {
                                 4
                             }
-                        } else if rn.value() == 13
-                            && rd.value() <= 7
-                            && matches!(inst.mnemonic, Add)
-                        {
+                        } else if *rn == 13 && *rd <= 7 && matches!(inst.mnemonic, Add) {
                             // ADD Rd, SP, #imm8*4 (Format 12: 0..1020)
                             if v.is_multiple_of(4) && v <= 1020 {
                                 2
@@ -749,7 +1399,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                                 4
                             }
                         } else if (inst.set_flags != inst.condition.is_some())
-                            && rd.value() <= 7
+                            && *rd <= 7
                             && rn == rd
                             && *imm >= 0
                             && *imm <= 255
@@ -759,7 +1409,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                         } else {
                             4
                         }
-                    } else if rd.value() <= 7
+                    } else if *rd <= 7
                         && rn == rd
                         && *imm >= 0
                         && *imm <= 255
@@ -773,15 +1423,14 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                 }
                 // 2-reg form: only MOV, ADD, CMP have hi-reg narrow (Format 5)
                 [Operand::Reg(rd), Operand::Reg(rm)]
-                    if (rd.value() > 7 || rm.value() > 7)
-                        && !matches!(inst.mnemonic, Mov | Add | Cmp) =>
+                    if (*rd > 7 || *rm > 7) && !matches!(inst.mnemonic, Mov | Add | Cmp) =>
                 {
                     4
                 }
                 // 3-reg form: only ADD/SUB have dedicated 3-reg narrow;
                 // ALU ops (AND, ORR, etc.) need Rd == Rn to collapse to 2-reg narrow
                 [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]
-                    if rd.value() > 7 || rn.value() > 7 || rm.value() > 7 =>
+                    if *rd > 7 || *rn > 7 || *rm > 7 =>
                 {
                     4
                 }
@@ -819,12 +1468,12 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                     offset: MemOffset::Reg(rm, false),
                     ..
                 },
-            ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => 2,
+            ] if *rt <= 7 && *base <= 7 && *rm <= 7 => 2,
             _ => 4,
         },
         Ldr | Str | Ldrb | Strb | Ldrh | Strh => match inst.operands.as_slice() {
             // Pool reference: narrow for low regs, wide for high regs
-            [Operand::Reg(rt), Operand::Pool(_)] if rt.value() <= 7 => 2,
+            [Operand::Reg(rt), Operand::Pool(_)] if *rt <= 7 => 2,
             [Operand::Reg(_), Operand::Pool(_)] => 4,
             [
                 Operand::Reg(rt),
@@ -834,11 +1483,11 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                     ..
                 },
             ] => {
-                if rt.value() > 7 || (base.value() > 7 && base.value() != 13) {
+                if *rt > 7 || (*base > 7 && *base != 13) {
                     return 4;
                 }
                 match inst.mnemonic {
-                    Ldr | Str if base.value() == 13 => {
+                    Ldr | Str if *base == 13 => {
                         if *imm < 0 || *imm > 1020 || !(*imm as u32).is_multiple_of(4) {
                             4
                         } else {
@@ -871,7 +1520,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
                     ..
                 },
             ] => {
-                if rt.value() > 7 || base.value() > 7 || rm.value() > 7 {
+                if *rt > 7 || *base > 7 || *rm > 7 {
                     4
                 } else {
                     2
@@ -890,7 +1539,7 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
             _ => 2,
         },
         Lsl | Lsr | Asr | Ror => match inst.operands.as_slice() {
-            [Operand::Reg(rd), Operand::Reg(rm), ..] if rd.value() > 7 || rm.value() > 7 => 4,
+            [Operand::Reg(rd), Operand::Reg(rm), ..] if *rd > 7 || *rm > 7 => 4,
             // Narrow shift encodings always set flags
             _ if inst.set_flags == inst.condition.is_some() => 4,
             _ => 2,
@@ -898,16 +1547,14 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
         Mul => match inst.operands.as_slice() {
             [Operand::Reg(rd), Operand::Reg(_), Operand::Reg(rd2)]
                 if (inst.set_flags != inst.condition.is_some())
-                    && rd.value() <= 7
-                    && rd2.value() <= 7
+                    && *rd <= 7
+                    && *rd2 <= 7
                     && rd == rd2 =>
             {
                 2
             }
             [Operand::Reg(rd), Operand::Reg(rm)]
-                if (inst.set_flags != inst.condition.is_some())
-                    && rd.value() <= 7
-                    && rm.value() <= 7 =>
+                if (inst.set_flags != inst.condition.is_some()) && *rd <= 7 && *rm <= 7 =>
             {
                 2
             }
@@ -919,17 +1566,17 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
             _ => 2,
         },
         Rev | Rev16 | Revsh | Sxth | Sxtb | Uxth | Uxtb => match inst.operands.as_slice() {
-            [Operand::Reg(rd), Operand::Reg(rm)] if rd.value() > 7 || rm.value() > 7 => 4,
+            [Operand::Reg(rd), Operand::Reg(rm)] if *rd > 7 || *rm > 7 => 4,
             _ => 2,
         },
         Neg => match inst.operands.as_slice() {
-            [Operand::Reg(rd), Operand::Reg(rm)] if rd.value() > 7 || rm.value() > 7 => 4,
+            [Operand::Reg(rd), Operand::Reg(rm)] if *rd > 7 || *rm > 7 => 4,
             // Narrow NEG always sets flags
             _ if inst.set_flags == inst.condition.is_some() => 4,
             _ => 2,
         },
         Adr => match inst.operands.as_slice() {
-            [Operand::Reg(rd), _] if rd.value() > 7 => 4,
+            [Operand::Reg(rd), _] if *rd > 7 => 4,
             _ => 2,
         },
         _ => 2,
@@ -1014,9 +1661,9 @@ pub fn encode_thumb(
         Cbz => encode_cbz_cbnz(inst, offset, symbols, equs, local_labels, section),
         Cbnz => encode_cbz_cbnz(inst, offset, symbols, equs, local_labels, section),
         It => encode_it(inst),
-        Dmb => encode_barrier_thumb(inst, u4::new(0x5)),
-        Dsb => encode_barrier_thumb(inst, u4::new(0x4)),
-        Isb => encode_barrier_thumb(inst, u4::new(0x6)),
+        Dmb => encode_barrier_thumb(inst, 0x5),
+        Dsb => encode_barrier_thumb(inst, 0x4),
+        Isb => encode_barrier_thumb(inst, 0x6),
         Ldm | Ldmia | Ldmfd => encode_ldm_narrow(inst),
         Stm | Stmia | Stmea | Stmdb | Stmfd => encode_stm_narrow(inst),
         Rsb => Err(AsmError::new(inst.line, "RSB requires wide encoding")),
@@ -1268,9 +1915,9 @@ fn encode_thumb_wide(
                 "UDF.W: immediate must be 0..65535",
             )),
         },
-        Dmb => encode_barrier_thumb(inst, u4::new(0x5)),
-        Dsb => encode_barrier_thumb(inst, u4::new(0x4)),
-        Isb => encode_barrier_thumb(inst, u4::new(0x6)),
+        Dmb => encode_barrier_thumb(inst, 0x5),
+        Dsb => encode_barrier_thumb(inst, 0x4),
+        Isb => encode_barrier_thumb(inst, 0x6),
         Dbg => encode_t2_dbg(inst),
         // Unprivileged load/store
         Ldrt | Ldrbt | Ldrht | Ldrsbt | Ldrsht | Strt | Strbt | Strht => {
@@ -1294,20 +1941,22 @@ fn emit16(hw: u16) -> EncodedInst {
     EncodedInst::W16(hw)
 }
 
-/// Convert a low register (R0-R7) to u3 for narrow Thumb encodings.
-/// Callers must ensure r <= 7 via match guards; panics in debug if not.
-fn lo(r: u4) -> u3 {
-    u3::new(r.value())
+/// Narrow Thumb encodings only have 3-bit register fields.  Callers must
+/// ensure r <= 7 via match guards (or `require_lo`); panics if not.
+#[track_caller]
+fn lo(r: Reg) -> u8 {
+    assert!(r <= 7, "low register expected");
+    r
 }
 
-fn require_lo(r: u4, line: usize, ctx: &str) -> Result<u3, AsmError> {
-    if r.value() > 7 {
+fn require_lo(r: Reg, line: usize, ctx: &str) -> Result<u8, AsmError> {
+    if r > 7 {
         Err(AsmError::new(
             line,
-            format!("{ctx}: register R{} must be R0-R7", r.value()),
+            format!("{ctx}: register R{} must be R0-R7", r),
         ))
     } else {
-        Ok(u3::new(r.value()))
+        Ok(r)
     }
 }
 
@@ -1331,11 +1980,11 @@ fn encode_mov(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         // MOVS Rd, #imm8 (Rd low) -- narrow only when S flag set or inside IT block
         [Operand::Reg(rd), Operand::Imm(imm)]
-            if rd.value() <= 7 && (inst.set_flags != inst.condition.is_some()) =>
+            if *rd <= 7 && (inst.set_flags != inst.condition.is_some()) =>
         {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
-                .with_op(u2::new(0b00))
+                .with_op(0b00)
                 .with_rd(require_lo(*rd, line, "MOVS")?)
                 .with_imm8(imm_u8(*imm, line)?);
             Ok(emit16(hw.raw_value()))
@@ -1343,8 +1992,8 @@ fn encode_mov(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         // MOV Rd, Rm (any registers, format 5); it never sets flags
         [Operand::Reg(rd), Operand::Reg(rm)] if !inst.set_flags => {
             let hw = HiRegOp::ZERO
-                .with_prefix(u6::new(0b010001))
-                .with_op(u2::new(0b10))
+                .with_prefix(0b010001)
+                .with_op(0b10)
                 .with_rd(*rd)
                 .with_rm(*rm);
             Ok(emit16(hw.raw_value()))
@@ -1352,11 +2001,11 @@ fn encode_mov(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         // MOVS Rd, Rm (low registers only, encoded as LSL Rd, Rm, #0, which
         // is not allowed inside an IT block)
         [Operand::Reg(rd), Operand::Reg(rm)]
-            if rd.value() <= 7 && rm.value() <= 7 && inst.condition.is_none() =>
+            if *rd <= 7 && *rm <= 7 && inst.condition.is_none() =>
         {
             let hw = ShiftImm::ZERO
-                .with_op(u2::new(0b00))
-                .with_imm5(u5::new(0))
+                .with_op(0b00)
+                .with_imm5(0)
                 .with_rm(require_lo(*rm, line, "MOVS")?)
                 .with_rd(require_lo(*rd, line, "MOVS")?);
             Ok(emit16(hw.raw_value()))
@@ -1376,9 +2025,7 @@ fn encode_add(
     let line = inst.line;
     match inst.operands.as_slice() {
         // ADD Rd, SP, #imm8 (Format 12); it never sets flags
-        [Operand::Reg(rd), Operand::Reg(SP), Operand::Imm(imm)]
-            if rd.value() <= 7 && !inst.set_flags =>
-        {
+        [Operand::Reg(rd), Operand::Reg(SP), Operand::Imm(imm)] if *rd <= 7 && !inst.set_flags => {
             let scaled = *imm as u32;
             if !scaled.is_multiple_of(4) || scaled > 1020 {
                 return Err(AsmError::new(
@@ -1387,7 +2034,7 @@ fn encode_add(
                 ));
             }
             let hw = LoadAddr::ZERO
-                .with_prefix(u4::new(0b1010))
+                .with_prefix(0b1010)
                 .with_sp(true)
                 .with_rd(require_lo(*rd, line, "ADD")?)
                 .with_imm8((scaled / 4) as u8);
@@ -1408,7 +2055,7 @@ fn encode_add(
             let hw = AdjustSp::ZERO
                 .with_prefix(0b10110000u8)
                 .with_sub(false)
-                .with_imm7(u7::new((scaled / 4) as u8));
+                .with_imm7((scaled / 4) as u8);
             Ok(emit16(hw.raw_value()))
         }
         // ADDS Rd, Rn, #imm8 (Format 3) when Rd == Rn
@@ -1416,14 +2063,14 @@ fn encode_add(
         // LLVM prefers the 3-bit immediate form (below) for #0..#7.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
             if (inst.set_flags != inst.condition.is_some())
-                && rd.value() <= 7
+                && *rd <= 7
                 && rd == rn
                 && *imm > 7
                 && *imm <= 255 =>
         {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
-                .with_op(u2::new(0b10))
+                .with_op(0b10)
                 .with_rd(require_lo(*rd, line, "ADDS")?)
                 .with_imm8(*imm as u8);
             Ok(emit16(hw.raw_value()))
@@ -1432,16 +2079,16 @@ fn encode_add(
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
             if (inst.set_flags != inst.condition.is_some())
-                && rd.value() <= 7
-                && rn.value() <= 7
+                && *rd <= 7
+                && *rn <= 7
                 && *imm >= 0
                 && *imm <= 7 =>
         {
             let hw = AddSubRegImm3::ZERO
-                .with_prefix(u2::new(0b11))
+                .with_prefix(0b11)
                 .with_rd(require_lo(*rd, line, "ADD")?)
                 .with_rn(require_lo(*rn, line, "ADD")?)
-                .with_rm_imm3(u3::new(*imm as u8))
+                .with_rm_imm3(*imm as u8)
                 .with_imm_flag(true)
                 .with_op(false);
             Ok(emit16(hw.raw_value()))
@@ -1449,13 +2096,10 @@ fn encode_add(
         // ADDS Rd, Rn, Rm (Format 2)
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]
-            if (inst.set_flags != inst.condition.is_some())
-                && rd.value() <= 7
-                && rn.value() <= 7
-                && rm.value() <= 7 =>
+            if (inst.set_flags != inst.condition.is_some()) && *rd <= 7 && *rn <= 7 && *rm <= 7 =>
         {
             let hw = AddSubRegImm3::ZERO
-                .with_prefix(u2::new(0b11))
+                .with_prefix(0b11)
                 .with_rd(require_lo(*rd, line, "ADD")?)
                 .with_rn(require_lo(*rn, line, "ADD")?)
                 .with_rm_imm3(require_lo(*rm, line, "ADD")?)
@@ -1466,21 +2110,19 @@ fn encode_add(
         // ADDS Rd, #imm8 (Format 3)
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Imm(imm)]
-            if (inst.set_flags != inst.condition.is_some()) && rd.value() <= 7 =>
+            if (inst.set_flags != inst.condition.is_some()) && *rd <= 7 =>
         {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
-                .with_op(u2::new(0b10))
+                .with_op(0b10)
                 .with_rd(require_lo(*rd, line, "ADDS")?)
                 .with_imm8(imm_u8(*imm, line)?);
             Ok(emit16(hw.raw_value()))
         }
         // ADDS Rdn, Rm (low registers, Format 2 with Rn = Rd)
-        [Operand::Reg(rd), Operand::Reg(rm)]
-            if inst.set_flags && rd.value() <= 7 && rm.value() <= 7 =>
-        {
+        [Operand::Reg(rd), Operand::Reg(rm)] if inst.set_flags && *rd <= 7 && *rm <= 7 => {
             let hw = AddSubRegImm3::ZERO
-                .with_prefix(u2::new(0b11))
+                .with_prefix(0b11)
                 .with_rd(lo(*rd))
                 .with_rn(lo(*rd))
                 .with_rm_imm3(lo(*rm))
@@ -1491,14 +2133,14 @@ fn encode_add(
         // ADD Rdn, Rm without flags (Format 5, any registers)
         [Operand::Reg(rd), Operand::Reg(rm)] if !inst.set_flags => {
             let hw = HiRegOp::ZERO
-                .with_prefix(u6::new(0b010001))
-                .with_op(u2::new(0b00))
+                .with_prefix(0b010001)
+                .with_op(0b00)
                 .with_rd(*rd)
                 .with_rm(*rm);
             Ok(emit16(hw.raw_value()))
         }
         // ADD Rd, PC, #imm (label, Format 12 = ADR)
-        [Operand::Reg(rd), Operand::Expr(expr)] if rd.value() <= 7 => {
+        [Operand::Reg(rd), Operand::Expr(expr)] if *rd <= 7 => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset.wrapping_add(4) & !3; // Thumb PC is aligned
@@ -1507,7 +2149,7 @@ fn encode_add(
                 return Err(AsmError::new(line, "ADD PC-relative: offset out of range"));
             }
             let hw = LoadAddr::ZERO
-                .with_prefix(u4::new(0b1010))
+                .with_prefix(0b1010)
                 .with_sp(false)
                 .with_rd(require_lo(*rd, line, "ADD")?)
                 .with_imm8((disp / 4) as u8);
@@ -1538,7 +2180,7 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
             let hw = AdjustSp::ZERO
                 .with_prefix(0b10110000u8)
                 .with_sub(true)
-                .with_imm7(u7::new((scaled / 4) as u8));
+                .with_imm7((scaled / 4) as u8);
             Ok(emit16(hw.raw_value()))
         }
         // SUBS Rd, Rn, #imm8 (Format 3) when Rd == Rn
@@ -1546,14 +2188,14 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         // LLVM prefers the 3-bit immediate form (below) for #0..#7.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
             if (inst.set_flags != inst.condition.is_some())
-                && rd.value() <= 7
+                && *rd <= 7
                 && rd == rn
                 && *imm > 7
                 && *imm <= 255 =>
         {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
-                .with_op(u2::new(0b11))
+                .with_op(0b11)
                 .with_rd(require_lo(*rd, line, "SUBS")?)
                 .with_imm8(*imm as u8);
             Ok(emit16(hw.raw_value()))
@@ -1562,16 +2204,16 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)]
             if (inst.set_flags != inst.condition.is_some())
-                && rd.value() <= 7
-                && rn.value() <= 7
+                && *rd <= 7
+                && *rn <= 7
                 && *imm >= 0
                 && *imm <= 7 =>
         {
             let hw = AddSubRegImm3::ZERO
-                .with_prefix(u2::new(0b11))
+                .with_prefix(0b11)
                 .with_rd(require_lo(*rd, line, "SUB")?)
                 .with_rn(require_lo(*rn, line, "SUB")?)
-                .with_rm_imm3(u3::new(*imm as u8))
+                .with_rm_imm3(*imm as u8)
                 .with_imm_flag(true)
                 .with_op(true);
             Ok(emit16(hw.raw_value()))
@@ -1579,13 +2221,10 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         // SUBS Rd, Rn, Rm
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]
-            if (inst.set_flags != inst.condition.is_some())
-                && rd.value() <= 7
-                && rn.value() <= 7
-                && rm.value() <= 7 =>
+            if (inst.set_flags != inst.condition.is_some()) && *rd <= 7 && *rn <= 7 && *rm <= 7 =>
         {
             let hw = AddSubRegImm3::ZERO
-                .with_prefix(u2::new(0b11))
+                .with_prefix(0b11)
                 .with_rd(require_lo(*rd, line, "SUB")?)
                 .with_rn(require_lo(*rn, line, "SUB")?)
                 .with_rm_imm3(require_lo(*rm, line, "SUB")?)
@@ -1596,11 +2235,11 @@ fn encode_sub(inst: &Instruction, _offset: u32) -> Result<EncodedInst, AsmError>
         // SUBS Rd, #imm8
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
         [Operand::Reg(rd), Operand::Imm(imm)]
-            if (inst.set_flags != inst.condition.is_some()) && rd.value() <= 7 =>
+            if (inst.set_flags != inst.condition.is_some()) && *rd <= 7 =>
         {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
-                .with_op(u2::new(0b11))
+                .with_op(0b11)
                 .with_rd(require_lo(*rd, line, "SUBS")?)
                 .with_imm8(imm_u8(*imm, line)?);
             Ok(emit16(hw.raw_value()))
@@ -1616,19 +2255,19 @@ fn encode_cmp(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         // CMP Rn, #imm8 (Format 3)
-        [Operand::Reg(rn), Operand::Imm(imm)] if rn.value() <= 7 => {
+        [Operand::Reg(rn), Operand::Imm(imm)] if *rn <= 7 => {
             let hw = DataImm8::ZERO
                 .with_prefix(true)
-                .with_op(u2::new(0b01))
+                .with_op(0b01)
                 .with_rd(require_lo(*rn, line, "CMP")?)
                 .with_imm8(imm_u8(*imm, line)?);
             Ok(emit16(hw.raw_value()))
         }
         // CMP Rn, Rm (low regs, Format 4)
-        [Operand::Reg(rn), Operand::Reg(rm)] if rn.value() <= 7 && rm.value() <= 7 => {
+        [Operand::Reg(rn), Operand::Reg(rm)] if *rn <= 7 && *rm <= 7 => {
             let hw = AluOp::ZERO
                 .with_prefix(true)
-                .with_op(u4::new(0b1010))
+                .with_op(0b1010)
                 .with_rm(require_lo(*rm, line, "CMP")?)
                 .with_rd(require_lo(*rn, line, "CMP")?);
             Ok(emit16(hw.raw_value()))
@@ -1636,8 +2275,8 @@ fn encode_cmp(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         // CMP Rn, Rm (high regs, Format 5)
         [Operand::Reg(rn), Operand::Reg(rm)] => {
             let hw = HiRegOp::ZERO
-                .with_prefix(u6::new(0b010001))
-                .with_op(u2::new(0b01))
+                .with_prefix(0b010001)
+                .with_op(0b01)
                 .with_rd(*rn)
                 .with_rm(*rm);
             Ok(emit16(hw.raw_value()))
@@ -1691,7 +2330,7 @@ fn encode_alu(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
     let hw = AluOp::ZERO
         .with_prefix(true)
-        .with_op(u4::new(opcode))
+        .with_op(opcode)
         .with_rm(require_lo(rm, line, "ALU")?)
         .with_rd(require_lo(rd, line, "ALU")?);
     Ok(emit16(hw.raw_value()))
@@ -1712,7 +2351,7 @@ fn encode_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 {
                     let hw = AluOp::ZERO
                         .with_prefix(true)
-                        .with_op(u4::new(0b0111))
+                        .with_op(0b0111)
                         .with_rm(require_lo(*rm, line, "ROR")?)
                         .with_rd(require_lo(*rd, line, "ROR")?);
                     Ok(emit16(hw.raw_value()))
@@ -1735,8 +2374,8 @@ fn encode_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             // ARM encodes LSR #32 and ASR #32 as imm5=0
             let imm5 = (*imm as u8) & 0x1F;
             let hw = ShiftImm::ZERO
-                .with_op(u2::new(op))
-                .with_imm5(u5::new(imm5))
+                .with_op(op)
+                .with_imm5(imm5)
                 .with_rm(require_lo(*rm, line, "shift")?)
                 .with_rd(require_lo(*rd, line, "shift")?);
             Ok(emit16(hw.raw_value()))
@@ -1752,7 +2391,7 @@ fn encode_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             };
             let hw = AluOp::ZERO
                 .with_prefix(true)
-                .with_op(u4::new(alu_op))
+                .with_op(alu_op)
                 .with_rm(require_lo(*rm, line, "shift")?)
                 .with_rd(require_lo(*rd, line, "shift")?);
             Ok(emit16(hw.raw_value()))
@@ -1771,15 +2410,15 @@ fn encode_ldrs_narrow(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Reg(rm, false),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 && *rm <= 7 => {
             let opcode = if inst.mnemonic == Mnemonic::Ldrsb {
                 0b011
             } else {
                 0b111
             };
             let hw = LdrStrRegOff::ZERO
-                .with_prefix(u4::new(0b0101))
-                .with_opcode(u3::new(opcode))
+                .with_prefix(0b0101)
+                .with_opcode(opcode)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
                 .with_rm(lo(*rm));
@@ -1810,7 +2449,7 @@ fn encode_ldr(
                 offset: MemOffset::Imm(imm),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && base.value() != 13 => {
+        ] if *rt <= 7 && *base <= 7 && *base != 13 => {
             let val = *imm as u32;
             if !val.is_multiple_of(4) || val > 124 {
                 return Err(AsmError::new(
@@ -1819,11 +2458,11 @@ fn encode_ldr(
                 ));
             }
             let hw = LdrStrImm::ZERO
-                .with_prefix(u3::new(0b011))
+                .with_prefix(0b011)
                 .with_load(true)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
-                .with_imm5(u5::new((val / 4) as u8));
+                .with_imm5((val / 4) as u8);
             Ok(emit16(hw.raw_value()))
         }
         // LDR Rt, [PC, #imm] (literal, Format 6)
@@ -1835,9 +2474,9 @@ fn encode_ldr(
                 pre_index: true,
                 writeback: false,
             },
-        ] if rt.value() <= 7 && (0..=1020).contains(imm) && imm % 4 == 0 => {
+        ] if *rt <= 7 && (0..=1020).contains(imm) && imm % 4 == 0 => {
             let hw = PcRelLdr::ZERO
-                .with_prefix(u5::new(0b01001))
+                .with_prefix(0b01001)
                 .with_rt(lo(*rt))
                 .with_imm8((*imm / 4) as u8);
             Ok(emit16(hw.raw_value()))
@@ -1850,7 +2489,7 @@ fn encode_ldr(
                 offset: MemOffset::Imm(imm),
                 ..
             },
-        ] if rt.value() <= 7 => {
+        ] if *rt <= 7 => {
             let val = *imm as u32;
             if !val.is_multiple_of(4) || val > 1020 {
                 return Err(AsmError::new(
@@ -1859,7 +2498,7 @@ fn encode_ldr(
                 ));
             }
             let hw = SpRelLdrStr::ZERO
-                .with_prefix(u4::new(0b1001))
+                .with_prefix(0b1001)
                 .with_load(true)
                 .with_rt(lo(*rt))
                 .with_imm8((val / 4) as u8);
@@ -1873,17 +2512,17 @@ fn encode_ldr(
                 offset: MemOffset::Reg(rm, _),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 && *rm <= 7 => {
             let hw = LdrStrRegOff::ZERO
-                .with_prefix(u4::new(0b0101))
-                .with_opcode(u3::new(0b100))
+                .with_prefix(0b0101)
+                .with_opcode(0b100)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
                 .with_rm(lo(*rm));
             Ok(emit16(hw.raw_value()))
         }
         // LDR Rt, label (PC-relative, Format 6)
-        [Operand::Reg(rt), Operand::Expr(expr)] if rt.value() <= 7 => {
+        [Operand::Reg(rt), Operand::Expr(expr)] if *rt <= 7 => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset.wrapping_add(4) & !3;
@@ -1895,7 +2534,7 @@ fn encode_ldr(
                 ));
             }
             let hw = PcRelLdr::ZERO
-                .with_prefix(u5::new(0b01001))
+                .with_prefix(0b01001)
                 .with_rt(lo(*rt))
                 .with_imm8((disp / 4) as u8);
             Ok(emit16(hw.raw_value()))
@@ -1918,7 +2557,7 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Imm(imm),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && base.value() != 13 => {
+        ] if *rt <= 7 && *base <= 7 && *base != 13 => {
             let val = *imm as u32;
             if !val.is_multiple_of(4) || val > 124 {
                 return Err(AsmError::new(
@@ -1927,10 +2566,10 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ));
             }
             let hw = LdrStrImm::ZERO
-                .with_prefix(u3::new(0b011))
+                .with_prefix(0b011)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
-                .with_imm5(u5::new((val / 4) as u8));
+                .with_imm5((val / 4) as u8);
             Ok(emit16(hw.raw_value()))
         }
         // STR Rt, [SP, #imm] (Format 11)
@@ -1941,7 +2580,7 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Imm(imm),
                 ..
             },
-        ] if rt.value() <= 7 => {
+        ] if *rt <= 7 => {
             let val = *imm as u32;
             if !val.is_multiple_of(4) || val > 1020 {
                 return Err(AsmError::new(
@@ -1950,7 +2589,7 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ));
             }
             let hw = SpRelLdrStr::ZERO
-                .with_prefix(u4::new(0b1001))
+                .with_prefix(0b1001)
                 .with_rt(lo(*rt))
                 .with_imm8((val / 4) as u8);
             Ok(emit16(hw.raw_value()))
@@ -1963,10 +2602,10 @@ fn encode_str(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Reg(rm, _),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 && *rm <= 7 => {
             let hw = LdrStrRegOff::ZERO
-                .with_prefix(u4::new(0b0101))
-                .with_opcode(u3::new(0b000))
+                .with_prefix(0b0101)
+                .with_opcode(0b000)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
                 .with_rm(lo(*rm));
@@ -1989,18 +2628,18 @@ fn encode_ldrb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Imm(imm),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 => {
             let val = *imm as u32;
             if val > 31 {
                 return Err(AsmError::new(line, "LDRB: offset must be 0..31"));
             }
             let hw = LdrStrImm::ZERO
-                .with_prefix(u3::new(0b011))
+                .with_prefix(0b011)
                 .with_load(true)
                 .with_byte(true)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
-                .with_imm5(u5::new(val as u8));
+                .with_imm5(val as u8);
             Ok(emit16(hw.raw_value()))
         }
         [
@@ -2010,10 +2649,10 @@ fn encode_ldrb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Reg(rm, _),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 && *rm <= 7 => {
             let hw = LdrStrRegOff::ZERO
-                .with_prefix(u4::new(0b0101))
-                .with_opcode(u3::new(0b110))
+                .with_prefix(0b0101)
+                .with_opcode(0b110)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
                 .with_rm(lo(*rm));
@@ -2033,17 +2672,17 @@ fn encode_strb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Imm(imm),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 => {
             let val = *imm as u32;
             if val > 31 {
                 return Err(AsmError::new(line, "STRB: offset must be 0..31"));
             }
             let hw = LdrStrImm::ZERO
-                .with_prefix(u3::new(0b011))
+                .with_prefix(0b011)
                 .with_byte(true)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
-                .with_imm5(u5::new(val as u8));
+                .with_imm5(val as u8);
             Ok(emit16(hw.raw_value()))
         }
         [
@@ -2053,10 +2692,10 @@ fn encode_strb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Reg(rm, _),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 && *rm <= 7 => {
             let hw = LdrStrRegOff::ZERO
-                .with_prefix(u4::new(0b0101))
-                .with_opcode(u3::new(0b010))
+                .with_prefix(0b0101)
+                .with_opcode(0b010)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
                 .with_rm(lo(*rm));
@@ -2076,7 +2715,7 @@ fn encode_ldrh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Imm(imm),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 => {
             let val = *imm as u32;
             if !val.is_multiple_of(2) || val > 62 {
                 return Err(AsmError::new(
@@ -2089,7 +2728,7 @@ fn encode_ldrh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_load(true)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
-                .with_imm5(u5::new((val / 2) as u8));
+                .with_imm5((val / 2) as u8);
             Ok(emit16(hw.raw_value()))
         }
         [
@@ -2099,10 +2738,10 @@ fn encode_ldrh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Reg(rm, _),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 && *rm <= 7 => {
             let hw = LdrStrRegOff::ZERO
-                .with_prefix(u4::new(0b0101))
-                .with_opcode(u3::new(0b101))
+                .with_prefix(0b0101)
+                .with_opcode(0b101)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
                 .with_rm(lo(*rm));
@@ -2122,7 +2761,7 @@ fn encode_strh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Imm(imm),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 => {
             let val = *imm as u32;
             if !val.is_multiple_of(2) || val > 62 {
                 return Err(AsmError::new(
@@ -2134,7 +2773,7 @@ fn encode_strh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_prefix(true)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
-                .with_imm5(u5::new((val / 2) as u8));
+                .with_imm5((val / 2) as u8);
             Ok(emit16(hw.raw_value()))
         }
         [
@@ -2144,10 +2783,10 @@ fn encode_strh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 offset: MemOffset::Reg(rm, _),
                 ..
             },
-        ] if rt.value() <= 7 && base.value() <= 7 && rm.value() <= 7 => {
+        ] if *rt <= 7 && *base <= 7 && *rm <= 7 => {
             let hw = LdrStrRegOff::ZERO
-                .with_prefix(u4::new(0b0101))
-                .with_opcode(u3::new(0b001))
+                .with_prefix(0b0101)
+                .with_opcode(0b001)
                 .with_rt(lo(*rt))
                 .with_rn(lo(*base))
                 .with_rm(lo(*rm));
@@ -2167,7 +2806,7 @@ fn encode_push(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 return Err(AsmError::new(line, "PUSH: only R0-R7 and LR allowed"));
             }
             let hw = PushPop::ZERO
-                .with_prefix(u4::new(0b1011))
+                .with_prefix(0b1011)
                 .with_fixed(true)
                 .with_reglist(lo_mask)
                 .with_extra_reg(lr);
@@ -2187,7 +2826,7 @@ fn encode_pop(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 return Err(AsmError::new(line, "POP: only R0-R7 and PC allowed"));
             }
             let hw = PushPop::ZERO
-                .with_prefix(u4::new(0b1011))
+                .with_prefix(0b1011)
                 .with_fixed(true)
                 .with_pop(true)
                 .with_reglist(lo_mask)
@@ -2229,7 +2868,7 @@ fn encode_branch(
             ));
         }
         let hw = CondBranch::ZERO
-            .with_prefix(u4::new(0b1101))
+            .with_prefix(0b1101)
             .with_cond(cond)
             .with_imm8(imm as u8);
         Ok(emit16(hw.raw_value()))
@@ -2247,8 +2886,8 @@ fn encode_branch(
             ));
         }
         let hw = UncondBranch::ZERO
-            .with_prefix(u5::new(0b11100))
-            .with_imm11(u11::new(imm as u16 & 0x7FF));
+            .with_prefix(0b11100)
+            .with_imm11(imm as u16 & 0x7FF);
         Ok(emit16(hw.raw_value()))
     }
 }
@@ -2290,14 +2929,14 @@ fn encode_bl(
     let j2 = (!(i2 ^ s)) & 1;
 
     let hw1 = BranchWHw1::ZERO
-        .with_prefix(u5::new(0b11110))
+        .with_prefix(0b11110)
         .with_s(s != 0)
-        .with_payload(u10::new(imm10 as u16));
+        .with_payload(imm10 as u16);
     // BL hw2: 1 1 J1 1 J2 imm11
     let hw2 = BlHw2::ZERO
         .with_j1(j1 != 0)
         .with_j2(j2 != 0)
-        .with_imm11(u11::new(imm11 as u16));
+        .with_imm11(imm11 as u16);
     let hw2_val = hw2.raw_value() | 0xD000; // set bits 15:14=11, bit 12=1
 
     Ok(emit32_thumb(hw1.raw_value(), hw2_val))
@@ -2308,8 +2947,8 @@ fn encode_bx(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [Operand::Reg(rm)] => {
             let hw = HiRegOp::ZERO
-                .with_prefix(u6::new(0b010001))
-                .with_op(u2::new(0b11))
+                .with_prefix(0b010001)
+                .with_op(0b11)
                 .with_rm(*rm);
             Ok(emit16(hw.raw_value()))
         }
@@ -2322,9 +2961,9 @@ fn encode_blx(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [Operand::Reg(rm)] => {
             let hw = HiRegOp::ZERO
-                .with_prefix(u6::new(0b010001))
-                .with_op(u2::new(0b11))
-                .with_rd(u4::new(0b1000))
+                .with_prefix(0b010001)
+                .with_op(0b11)
+                .with_rd(0b1000)
                 .with_rm(*rm);
             Ok(emit16(hw.raw_value()))
         }
@@ -2355,7 +2994,7 @@ fn encode_adr(
 ) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Expr(expr)] if rd.value() <= 7 => {
+        [Operand::Reg(rd), Operand::Expr(expr)] if *rd <= 7 => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset.wrapping_add(4) & !3;
@@ -2368,7 +3007,7 @@ fn encode_adr(
                 ));
             }
             let hw = LoadAddr::ZERO
-                .with_prefix(u4::new(0b1010))
+                .with_prefix(0b1010)
                 .with_rd(require_lo(*rd, line, "ADR")?)
                 .with_imm8((disp / 4) as u8);
             Ok(emit16(hw.raw_value()))
@@ -2406,7 +3045,7 @@ fn encode_adr_wide(
     let imm3 = (abs_disp >> 8) & 0x7;
     let imm8 = abs_disp & 0xFF;
     let hw1 = hw1_base | (i as u16) << 10;
-    let hw2 = (imm3 << 12) | ((rd.value() as u32) << 8) | imm8;
+    let hw2 = (imm3 << 12) | ((rd as u32) << 8) | imm8;
     Ok(emit32_thumb(hw1, hw2 as u16))
 }
 
@@ -2422,7 +3061,7 @@ fn encode_bkpt(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     }
 }
 
-fn encode_barrier_thumb(inst: &Instruction, barrier_op: u4) -> Result<EncodedInst, AsmError> {
+fn encode_barrier_thumb(inst: &Instruction, barrier_op: u8) -> Result<EncodedInst, AsmError> {
     let option: u16 = match inst.operands.as_slice() {
         [] => 0xF, // default SY
         [Operand::Expr(Expr::Symbol(s))] => match s.to_ascii_uppercase().as_str() {
@@ -2452,12 +3091,12 @@ fn encode_barrier_thumb(inst: &Instruction, barrier_op: u4) -> Result<EncodedIns
         _ => return Err(AsmError::new(inst.line, "barrier: need option")),
     };
     // base_lo has the barrier type in the high nibble (e.g. 0x50 for DMB)
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF3B)).with_rn(PC);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xF3B).with_rn(PC);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0x8))
-        .with_rd(u4::new(0xF))
+        .with_ra(0x8)
+        .with_rd(0xF)
         .with_op(barrier_op)
-        .with_rm(u4::new(option as u8));
+        .with_rm(option as u8);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -2467,10 +3106,10 @@ fn encode_misc_thumb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rm)] => (*rd, *rm),
         _ => return Err(AsmError::new(line, "expected two registers")),
     };
-    if rd.value() > 7 || rm.value() > 7 {
+    if rd > 7 || rm > 7 {
         return Err(AsmError::new(line, "narrow encoding requires R0-R7"));
     }
-    // Narrow misc format: opcode(10) Rm(3) Rd(3) — no single bitfield struct fits
+    // Narrow misc format: opcode(10) Rm(3) Rd(3)
     let opcode: u16 = match inst.mnemonic {
         Mnemonic::Rev => 0xBA00,
         Mnemonic::Rev16 => 0xBA40,
@@ -2502,7 +3141,7 @@ fn encode_cbz_cbnz(
         [Operand::Reg(rn), Operand::Expr(expr)] => (*rn, expr),
         _ => return Err(AsmError::new(line, "CBZ/CBNZ requires register and label")),
     };
-    if rn.value() > 7 {
+    if rn > 7 {
         return Err(AsmError::new(line, "CBZ/CBNZ: register must be R0-R7"));
     }
     let target = resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
@@ -2522,12 +3161,12 @@ fn encode_cbz_cbnz(
     let imm5 = (disp >> 1) & 0x1F;
     let i = (disp >> 6) & 1;
     let hw = CbzCbnz::ZERO
-        .with_prefix(u4::new(0b1011))
+        .with_prefix(0b1011)
         .with_fixed(true)
         .with_op(inst.mnemonic == Mnemonic::Cbnz)
         .with_i(i != 0)
-        .with_imm5(u5::new(imm5 as u8))
-        .with_rn(u3::new(rn.value()));
+        .with_imm5(imm5 as u8)
+        .with_rn(rn);
     Ok(emit16(hw.raw_value()))
 }
 
@@ -2542,8 +3181,8 @@ fn encode_it(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         .ok_or_else(|| AsmError::new(line, "IT: missing condition"))?;
     let hw = ItHint::ZERO
         .with_prefix(0xBF)
-        .with_firstcond(cond.raw_value())
-        .with_mask(u4::new(mask));
+        .with_firstcond(cond.bits())
+        .with_mask(mask);
     Ok(emit16(hw.raw_value()))
 }
 
@@ -2552,7 +3191,7 @@ fn encode_ldm_narrow(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [Operand::Reg(rn), Operand::RegList(mask)] if narrow_ldm_stm(inst) => {
             let hw = NarrowLdmStm::ZERO
-                .with_prefix(u4::new(0b1100))
+                .with_prefix(0b1100)
                 .with_load(true)
                 .with_rn(lo(*rn))
                 .with_reglist(*mask as u8);
@@ -2567,7 +3206,7 @@ fn encode_stm_narrow(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [Operand::Reg(rn), Operand::RegList(mask)] if narrow_ldm_stm(inst) => {
             let hw = NarrowLdmStm::ZERO
-                .with_prefix(u4::new(0b1100))
+                .with_prefix(0b1100)
                 .with_load(false)
                 .with_rn(lo(*rn))
                 .with_reglist(*mask as u8);
@@ -2675,15 +3314,15 @@ fn shift_encoding(st: ShiftType, amount: &Operand, line: usize) -> Result<(u8, u
 }
 
 /// Encode Thumb-2 DP modified immediate: 11110 i 0 op S Rn | 0 imm3 Rd imm8
-fn t2_dp_mod_imm(opcode: u8, s: bool, rn: u4, rd: u4, imm12: u16) -> EncodedInst {
+fn t2_dp_mod_imm(opcode: u8, s: bool, rn: u8, rd: u8, imm12: u16) -> EncodedInst {
     let hw1 = T2DpModImmHw1::ZERO
-        .with_prefix(u5::new(0b11110))
+        .with_prefix(0b11110)
         .with_i(((imm12 >> 11) & 1) != 0)
-        .with_opcode(u4::new(opcode))
+        .with_opcode(opcode)
         .with_s(s)
         .with_rn(rn);
     let hw2 = T2DpImmHw2::ZERO
-        .with_imm3(u3::new(((imm12 >> 8) & 7) as u8))
+        .with_imm3(((imm12 >> 8) & 7) as u8)
         .with_rd(rd)
         .with_imm8((imm12 & 0xFF) as u8);
     emit32_thumb(hw1.raw_value(), hw2.raw_value())
@@ -2693,22 +3332,22 @@ fn t2_dp_mod_imm(opcode: u8, s: bool, rn: u4, rd: u4, imm12: u16) -> EncodedInst
 fn t2_dp_shift_reg(
     opcode: u8,
     s: bool,
-    rn: u4,
-    rd: u4,
-    rm: u4,
+    rn: u8,
+    rd: u8,
+    rm: u8,
     stype: u8,
     simm: u8,
 ) -> EncodedInst {
     let hw1 = T2DpShiftRegHw1::ZERO
-        .with_prefix(u7::new(0b1110101))
-        .with_opcode(u4::new(opcode))
+        .with_prefix(0b1110101)
+        .with_opcode(opcode)
         .with_s(s)
         .with_rn(rn);
     let hw2 = T2DpRegHw2::ZERO
-        .with_imm3(u3::new((simm >> 2) & 7))
+        .with_imm3((simm >> 2) & 7)
         .with_rd(rd)
-        .with_imm2(u2::new(simm & 3))
-        .with_stype(u2::new(stype & 3))
+        .with_imm2(simm & 3)
+        .with_stype(stype & 3)
         .with_rm(rm);
     emit32_thumb(hw1.raw_value(), hw2.raw_value())
 }
@@ -2736,10 +3375,10 @@ fn encode_t2_addw_subw(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         0xF20
     };
     let hw1 = T2Hw1Rn::ZERO
-        .with_prefix(u12::new(base_prefix | ((i as u16) << 6)))
+        .with_prefix(base_prefix | ((i as u16) << 6))
         .with_rn(rn);
     let hw2 = T2DpImmHw2::ZERO
-        .with_imm3(u3::new(((imm >> 8) & 7) as u8))
+        .with_imm3(((imm >> 8) & 7) as u8)
         .with_rd(rd)
         .with_imm8((imm & 0xFF) as u8);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
@@ -2763,10 +3402,10 @@ fn encode_t2_movw_movt(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let top = inst.mnemonic == Mnemonic::Movt;
     let base_prefix: u16 = if top { 0xF2C } else { 0xF24 };
     let hw1 = T2Hw1Rn::ZERO
-        .with_prefix(u12::new(base_prefix | ((i as u16) << 6)))
-        .with_rn(u4::new(imm4 as u8));
+        .with_prefix(base_prefix | ((i as u16) << 6))
+        .with_rn(imm4 as u8);
     let hw2 = T2DpImmHw2::ZERO
-        .with_imm3(u3::new(imm3 as u8))
+        .with_imm3(imm3 as u8)
         .with_rd(rd)
         .with_imm8(imm8 as u8);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
@@ -2811,14 +3450,11 @@ fn encode_t2_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let s = inst.set_flags;
             // 11111010 0 stype S Rn | 1111 Rd 0000 Rs
             let hw1 = T2DpShiftRegHw1::ZERO
-                .with_prefix(u7::new(0b1111101))
-                .with_opcode(u4::new(stype))
+                .with_prefix(0b1111101)
+                .with_opcode(stype)
                 .with_s(s)
                 .with_rn(*rn);
-            let hw2 = T2MulHw2::ZERO
-                .with_ra(u4::new(0xF))
-                .with_rd(*rd)
-                .with_rm(*rs);
+            let hw2 = T2MulHw2::ZERO.with_ra(0xF).with_rd(*rd).with_rm(*rs);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         _ => Err(AsmError::new(line, "invalid operands for wide shift")),
@@ -2845,11 +3481,8 @@ fn encode_t2_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]
             if inst.mnemonic == Mnemonic::Mul =>
         {
-            let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xFB0)).with_rn(*rn);
-            let hw2 = T2MulHw2::ZERO
-                .with_ra(u4::new(0xF))
-                .with_rd(*rd)
-                .with_rm(*rm);
+            let hw1 = T2Hw1Rn::ZERO.with_prefix(0xFB0).with_rn(*rn);
+            let hw2 = T2MulHw2::ZERO.with_ra(0xF).with_rd(*rd).with_rm(*rm);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         // MLA Rd, Rn, Rm, Ra: 11111011 0000 Rn | Ra Rd 0000 Rm
@@ -2859,7 +3492,7 @@ fn encode_t2_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Reg(rm),
             Operand::Reg(ra),
         ] if inst.mnemonic == Mnemonic::Mla => {
-            let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xFB0)).with_rn(*rn);
+            let hw1 = T2Hw1Rn::ZERO.with_prefix(0xFB0).with_rn(*rn);
             let hw2 = T2MulHw2::ZERO.with_ra(*ra).with_rd(*rd).with_rm(*rm);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
@@ -2870,11 +3503,11 @@ fn encode_t2_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Reg(rm),
             Operand::Reg(ra),
         ] if inst.mnemonic == Mnemonic::Mls => {
-            let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xFB0)).with_rn(*rn);
+            let hw1 = T2Hw1Rn::ZERO.with_prefix(0xFB0).with_rn(*rn);
             let hw2 = T2MulHw2::ZERO
                 .with_ra(*ra)
                 .with_rd(*rd)
-                .with_op(u4::new(1))
+                .with_op(1)
                 .with_rm(*rm);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
@@ -2909,7 +3542,7 @@ fn encode_t2_long_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Umlal => 0xFBE,
         _ => unreachable!(),
     };
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(prefix)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
     let hw2 = T2MulHw2::ZERO.with_ra(rdlo).with_rd(rdhi).with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
@@ -2925,11 +3558,11 @@ fn encode_t2_div(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     } else {
         0xFBB
     };
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(prefix)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0xF))
+        .with_ra(0xF)
         .with_rd(rd)
-        .with_op(u4::new(0xF))
+        .with_op(0xF)
         .with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
@@ -2938,18 +3571,18 @@ fn encode_t2_div(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 // Load / Store (wide)
 // ---------------------------------------------------------------------------
 
-fn t2_ldr_str_opcode(m: Mnemonic, load: bool) -> (u12, u12) {
+fn t2_ldr_str_opcode(m: Mnemonic, load: bool) -> (u16, u16) {
     // Returns (T3 hw1 prefix, T4 hw1 prefix) — upper 12 bits, Rn in lower 4
     // T3 = positive imm12, T4 = imm8 with P/U/W
     match (m, load) {
-        (Mnemonic::Ldr, true) => (u12::new(0xF8D), u12::new(0xF85)),
-        (Mnemonic::Str, false) => (u12::new(0xF8C), u12::new(0xF84)),
-        (Mnemonic::Ldrb, true) => (u12::new(0xF89), u12::new(0xF81)),
-        (Mnemonic::Strb, false) => (u12::new(0xF88), u12::new(0xF80)),
-        (Mnemonic::Ldrh, true) => (u12::new(0xF8B), u12::new(0xF83)),
-        (Mnemonic::Strh, false) => (u12::new(0xF8A), u12::new(0xF82)),
-        (Mnemonic::Ldrsb, true) => (u12::new(0xF99), u12::new(0xF91)),
-        (Mnemonic::Ldrsh, true) => (u12::new(0xF9B), u12::new(0xF93)),
+        (Mnemonic::Ldr, true) => (0xF8D, 0xF85),
+        (Mnemonic::Str, false) => (0xF8C, 0xF84),
+        (Mnemonic::Ldrb, true) => (0xF89, 0xF81),
+        (Mnemonic::Strb, false) => (0xF88, 0xF80),
+        (Mnemonic::Ldrh, true) => (0xF8B, 0xF83),
+        (Mnemonic::Strh, false) => (0xF8A, 0xF82),
+        (Mnemonic::Ldrsb, true) => (0xF99, 0xF91),
+        (Mnemonic::Ldrsh, true) => (0xF9B, 0xF93),
         _ => unreachable!(),
     }
 }
@@ -3001,19 +3634,17 @@ fn encode_t2_ldr_str(
                         Mnemonic::Ldrsh => 0xF93,
                         _ => 0xF85,
                     };
-                let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(base_prefix)).with_rn(PC);
+                let hw1 = T2Hw1Rn::ZERO.with_prefix(base_prefix).with_rn(PC);
                 let hw2 = T2RtImm12::ZERO
                     .with_rt(*rt)
-                    .with_imm12(u12::new(imm_val.unsigned_abs() as u16));
+                    .with_imm12(imm_val.unsigned_abs() as u16);
                 return Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()));
             }
 
             if *pre_index && !*writeback && (0..=4095).contains(&imm_val) {
                 // T3 encoding: positive offset, imm12
                 let hw1 = T2Hw1Rn::ZERO.with_prefix(t3_prefix).with_rn(rn);
-                let hw2 = T2RtImm12::ZERO
-                    .with_rt(*rt)
-                    .with_imm12(u12::new(imm_val as u16));
+                let hw2 = T2RtImm12::ZERO.with_rt(*rt).with_imm12(imm_val as u16);
                 Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
             } else {
                 // T4 encoding: imm8 with P/U/W bits
@@ -3079,10 +3710,7 @@ fn encode_t2_ldr_str(
                 ));
             }
             let hw1 = T2Hw1Rn::ZERO.with_prefix(t4_prefix).with_rn(*base);
-            let hw2 = T2MulHw2::ZERO
-                .with_ra(*rt)
-                .with_op(u4::new(*shift & 3))
-                .with_rm(*rm);
+            let hw2 = T2MulHw2::ZERO.with_ra(*rt).with_op(*shift & 3).with_rm(*rm);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         // LDR Rt, label (PC-relative, wide)
@@ -3110,10 +3738,8 @@ fn encode_t2_ldr_str(
                     Mnemonic::Ldrsh => 0xF93,
                     _ => 0xF85,
                 };
-            let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(base_prefix)).with_rn(PC);
-            let hw2 = T2RtImm12::ZERO
-                .with_rt(*rt)
-                .with_imm12(u12::new(abs_disp as u16));
+            let hw1 = T2Hw1Rn::ZERO.with_prefix(base_prefix).with_rn(PC);
+            let hw2 = T2RtImm12::ZERO.with_rt(*rt).with_imm12(abs_disp as u16);
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         _ => Err(AsmError::new(
@@ -3162,7 +3788,7 @@ fn encode_t2_ldrd_strd(
             }
             // 1110100 PU1WL Rn | Rt Rt2 imm8
             let hw1 = T2LdrdStrdHw1::ZERO
-                .with_prefix(u7::new(0b1110100))
+                .with_prefix(0b1110100)
                 .with_p(*pre_index)
                 .with_u(add)
                 .with_fixed(true)
@@ -3191,7 +3817,7 @@ fn encode_t2_ldrd_strd(
             }
             // LDRD (literal): 1110100 PU1W1 1111
             let hw1 = T2LdrdStrdHw1::ZERO
-                .with_prefix(u7::new(0b1110100))
+                .with_prefix(0b1110100)
                 .with_p(true)
                 .with_u(add)
                 .with_fixed(true)
@@ -3214,7 +3840,7 @@ fn encode_t2_ldrd_strd(
 /// Register-list rules of the 32-bit LDM/STM/PUSH/POP encodings.
 fn check_t2_register_list(
     inst: &Instruction,
-    rn: u4,
+    rn: u8,
     mask: u16,
     load: bool,
 ) -> Result<(), AsmError> {
@@ -3231,7 +3857,7 @@ fn check_t2_register_list(
     if !load && mask & (1 << 15) != 0 {
         return Err(AsmError::new(line, "PC not allowed in register list"));
     }
-    if inst.writeback && mask & (1 << rn.value()) != 0 {
+    if inst.writeback && mask & (1 << rn) != 0 {
         return Err(AsmError::new(
             line,
             "writeback operator '!' not allowed when base register in register list",
@@ -3248,9 +3874,9 @@ fn encode_t2_ldm(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         _ => return Err(AsmError::new(line, "LDM: need Rn, {reglist}")),
     };
     check_t2_register_list(inst, rn, mask, true)?;
-    let dir = if db { u2::new(0b10) } else { u2::new(0b01) };
+    let dir = if db { 0b10 } else { 0b01 };
     let hw1 = T2LdmStmHw1::ZERO
-        .with_prefix(u7::new(0b1110100))
+        .with_prefix(0b1110100)
         .with_dir(dir)
         .with_w(inst.writeback)
         .with_load(true)
@@ -3266,9 +3892,9 @@ fn encode_t2_stm(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         _ => return Err(AsmError::new(line, "STM: need Rn, {reglist}")),
     };
     check_t2_register_list(inst, rn, mask, false)?;
-    let dir = if db { u2::new(0b10) } else { u2::new(0b01) };
+    let dir = if db { 0b10 } else { 0b01 };
     let hw1 = T2LdmStmHw1::ZERO
-        .with_prefix(u7::new(0b1110100))
+        .with_prefix(0b1110100)
         .with_dir(dir)
         .with_w(inst.writeback)
         .with_load(false)
@@ -3283,8 +3909,8 @@ fn encode_t2_push(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             check_t2_register_list(inst, SP, *mask, false)?;
             // PUSH = STMDB SP!, {reglist}
             let hw1 = T2LdmStmHw1::ZERO
-                .with_prefix(u7::new(0b1110100))
-                .with_dir(u2::new(0b10))
+                .with_prefix(0b1110100)
+                .with_dir(0b10)
                 .with_w(true)
                 .with_load(false)
                 .with_rn(SP);
@@ -3301,8 +3927,8 @@ fn encode_t2_pop(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             check_t2_register_list(inst, SP, *mask, true)?;
             // POP = LDMIA SP!, {reglist}
             let hw1 = T2LdmStmHw1::ZERO
-                .with_prefix(u7::new(0b1110100))
-                .with_dir(u2::new(0b01))
+                .with_prefix(0b1110100)
+                .with_dir(0b01)
                 .with_w(true)
                 .with_load(true)
                 .with_rn(SP);
@@ -3351,16 +3977,16 @@ fn encode_t2_branch(
         let imm11 = (offset_u >> 1) & 0x7FF;
         let j1 = (offset_u >> 19) & 1;
         let j2 = (offset_u >> 18) & 1;
-        let cond_val = cond.raw_value().value() as u16;
+        let cond_val = cond.bits() as u16;
         let hw1 = BranchWHw1::ZERO
-            .with_prefix(u5::new(0b11110))
+            .with_prefix(0b11110)
             .with_s(s != 0)
-            .with_payload(u10::new((cond_val << 6) | (imm6 as u16)));
+            .with_payload((cond_val << 6) | (imm6 as u16));
         // B.W conditional hw2: 1 0 J1 0 J2 imm11
         let hw2 = BWCondHw2::ZERO
             .with_j1(j1 != 0)
             .with_j2(j2 != 0)
-            .with_imm11(u11::new(imm11 as u16));
+            .with_imm11(imm11 as u16);
         let hw2_val = hw2.raw_value() | 0x8000; // set bit 15=1
         Ok(emit32_thumb(hw1.raw_value(), hw2_val))
     } else {
@@ -3378,14 +4004,14 @@ fn encode_t2_branch(
         let j1 = (!(i1 ^ s)) & 1;
         let j2 = (!(i2 ^ s)) & 1;
         let hw1 = BranchWHw1::ZERO
-            .with_prefix(u5::new(0b11110))
+            .with_prefix(0b11110)
             .with_s(s != 0)
-            .with_payload(u10::new(imm10 as u16));
+            .with_payload(imm10 as u16);
         // B.W unconditional hw2: 1 0 J1 1 J2 imm11
         let hw2 = BWUncondHw2::ZERO
             .with_j1(j1 != 0)
             .with_j2(j2 != 0)
-            .with_imm11(u11::new(imm11 as u16));
+            .with_imm11(imm11 as u16);
         let hw2_val = hw2.raw_value() | 0x9000; // set bits 15=1, 12=1
         Ok(emit32_thumb(hw1.raw_value(), hw2_val))
     }
@@ -3402,13 +4028,11 @@ fn encode_t2_clz_rbit(inst: &Instruction, op1: u8, op2: u8) -> Result<EncodedIns
         _ => return Err(AsmError::new(line, "CLZ/RBIT: need Rd, Rm")),
     };
     // 11111010 1 op1 Rm | 1111 Rd 1 op2 Rm
-    let hw1 = T2Hw1Rn::ZERO
-        .with_prefix(u12::new(0xFA8 | op1 as u16))
-        .with_rn(rm);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xFA8 | op1 as u16).with_rn(rm);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0xF))
+        .with_ra(0xF)
         .with_rd(rd)
-        .with_op(u4::new(0x8 | op2))
+        .with_op(0x8 | op2)
         .with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
@@ -3427,12 +4051,12 @@ fn encode_t2_bfi(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     };
     let (lsb, width) = super::bitfield(lsb, width, line)?;
     let msb = lsb + width - 1;
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF36)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xF36).with_rn(rn);
     let hw2 = T2BitFieldHw2::ZERO
-        .with_imm3(u3::new((lsb >> 2) & 7))
+        .with_imm3((lsb >> 2) & 7)
         .with_rd(rd)
-        .with_imm2(u2::new(lsb & 3))
-        .with_width5(u5::new(msb));
+        .with_imm2(lsb & 3)
+        .with_width5(msb);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -3446,12 +4070,12 @@ fn encode_t2_bfc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (lsb, width) = super::bitfield(lsb, width, line)?;
     let msb = lsb + width - 1;
     // BFC: Rn = 1111
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF36)).with_rn(PC);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xF36).with_rn(PC);
     let hw2 = T2BitFieldHw2::ZERO
-        .with_imm3(u3::new((lsb >> 2) & 7))
+        .with_imm3((lsb >> 2) & 7)
         .with_rd(rd)
-        .with_imm2(u2::new(lsb & 3))
-        .with_width5(u5::new(msb));
+        .with_imm2(lsb & 3)
+        .with_width5(msb);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -3469,12 +4093,12 @@ fn encode_t2_bfx(inst: &Instruction, signed: bool) -> Result<EncodedInst, AsmErr
     };
     let (lsb, width) = super::bitfield(lsb, width, line)?;
     let prefix: u16 = if signed { 0xF34 } else { 0xF3C };
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(prefix)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
     let hw2 = T2BitFieldHw2::ZERO
-        .with_imm3(u3::new((lsb >> 2) & 7))
+        .with_imm3((lsb >> 2) & 7)
         .with_rd(rd)
-        .with_imm2(u2::new(lsb & 3))
-        .with_width5(u5::new(width - 1));
+        .with_imm2(lsb & 3)
+        .with_width5(width - 1);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -3501,10 +4125,10 @@ fn encode_t2_ldrex(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             "LDREX: offset must be 0..1020, word-aligned",
         ));
     }
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xE85)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xE85).with_rn(rn);
     let hw2 = T2DualRegImm8::ZERO
         .with_rt(rt)
-        .with_rt2(u4::new(0xF))
+        .with_rt2(0xF)
         .with_imm8((imm / 4) as u8);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
@@ -3529,7 +4153,7 @@ fn encode_t2_strex(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             "STREX: offset must be 0..1020, word-aligned",
         ));
     }
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xE84)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xE84).with_rn(rn);
     let hw2 = T2DualRegImm8::ZERO
         .with_rt(rt)
         .with_rt2(rd)
@@ -3552,16 +4176,16 @@ fn encode_t2_ldrex_bh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         _ => return Err(AsmError::new(line, "LDREXB/H: need Rt, [Rn]")),
     };
     let op = if inst.mnemonic == Mnemonic::Ldrexb {
-        u4::new(4)
+        4
     } else {
-        u4::new(5)
+        5
     };
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xE8D)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xE8D).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
         .with_ra(rt)
-        .with_rd(u4::new(0xF))
+        .with_rd(0xF)
         .with_op(op)
-        .with_rm(u4::new(0xF));
+        .with_rm(0xF);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -3585,14 +4209,14 @@ fn encode_t2_strex_bh(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         _ => return Err(AsmError::new(line, "STREXB/H: need Rd, Rt, [Rn]")),
     };
     let op = if inst.mnemonic == Mnemonic::Strexb {
-        u4::new(4)
+        4
     } else {
-        u4::new(5)
+        5
     };
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xE8C)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xE8C).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
         .with_ra(rt)
-        .with_rd(u4::new(0xF))
+        .with_rd(0xF)
         .with_op(op)
         .with_rm(rd);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
@@ -3616,15 +4240,15 @@ fn encode_t2_mrs(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             return Err(AsmError::new(line, "MRS: CPSR/SPSR takes no field suffix"));
         }
         let hw1: u16 = if sysm & 0x10 != 0 { 0xF3FF } else { 0xF3EF };
-        return Ok(emit32_thumb(hw1, 0x8000 | (u16::from(rd.value()) << 8)));
+        return Ok(emit32_thumb(hw1, 0x8000 | (u16::from(rd) << 8)));
     }
     // MRS: hw1 = F3EF (fixed, Rn=PC), hw2 = 1000 Rd sysm[7:0]
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF3E)).with_rn(PC);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xF3E).with_rn(PC);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0x8))
+        .with_ra(0x8)
         .with_rd(rd)
-        .with_op(u4::new((sysm >> 4) as u8 & 0xF))
-        .with_rm(u4::new(sysm as u8 & 0xF));
+        .with_op((sysm >> 4) as u8 & 0xF)
+        .with_rm(sysm as u8 & 0xF);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -3640,18 +4264,15 @@ fn encode_t2_msr(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     if sysm & 0x80 != 0 {
         let mask = if sysm & 0x20 != 0 { 0x9 } else { sysm & 0x0F };
         let hw1: u16 = if sysm & 0x10 != 0 { 0xF390 } else { 0xF380 };
-        return Ok(emit32_thumb(
-            hw1 | u16::from(rn.value()),
-            0x8000 | (mask << 8),
-        ));
+        return Ok(emit32_thumb(hw1 | u16::from(rn), 0x8000 | (mask << 8)));
     }
     // MSR: hw1 = F380|Rn, hw2 = 1000 1000 sysm[7:0]
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF38)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xF38).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0x8))
-        .with_rd(u4::new(0x8))
-        .with_op(u4::new((sysm >> 4) as u8 & 0xF))
-        .with_rm(u4::new(sysm as u8 & 0xF));
+        .with_ra(0x8)
+        .with_rd(0x8)
+        .with_op((sysm >> 4) as u8 & 0xF)
+        .with_rm(sysm as u8 & 0xF);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -3680,11 +4301,8 @@ fn encode_t2_tb(inst: &Instruction, half: bool) -> Result<EncodedInst, AsmError>
         _ if half => return Err(AsmError::new(line, "TBH: need [Rn, Rm, LSL #1]")),
         _ => return Err(AsmError::new(line, "TBB: need [Rn, Rm]")),
     };
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xE8D)).with_rn(rn);
-    let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0xF))
-        .with_op(u4::new(half as u8))
-        .with_rm(rm);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xE8D).with_rn(rn);
+    let hw2 = T2MulHw2::ZERO.with_ra(0xF).with_op(half as u8).with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -3711,13 +4329,13 @@ fn encode_t2_ssat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // SSAT: 11110 0 11 00 sh 0 Rn | 0 imm3 Rd imm2 0 sat_imm
     let sh = shift_type == 1; // ASR=1, LSL=0
     let hw1 = T2Hw1Rn::ZERO
-        .with_prefix(u12::new(0xF30 | ((sh as u16) << 1)))
+        .with_prefix(0xF30 | ((sh as u16) << 1))
         .with_rn(rn);
     let hw2 = T2BitFieldHw2::ZERO
-        .with_imm3(u3::new((shift_amt >> 2) & 7))
+        .with_imm3((shift_amt >> 2) & 7)
         .with_rd(rd)
-        .with_imm2(u2::new(shift_amt & 3))
-        .with_width5(u5::new(sat - 1));
+        .with_imm2(shift_amt & 3)
+        .with_width5(sat - 1);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -3728,17 +4346,17 @@ fn encode_t2_usat(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // USAT: 11110 0 11 10 sh 0 Rn | 0 imm3 Rd imm2 0 sat_imm
     let sh = shift_type == 1;
     let hw1 = T2Hw1Rn::ZERO
-        .with_prefix(u12::new(0xF38 | ((sh as u16) << 1)))
+        .with_prefix(0xF38 | ((sh as u16) << 1))
         .with_rn(rn);
     let hw2 = T2BitFieldHw2::ZERO
-        .with_imm3(u3::new((shift_amt >> 2) & 7))
+        .with_imm3((shift_amt >> 2) & 7)
         .with_rd(rd)
-        .with_imm2(u2::new(shift_amt & 3))
-        .with_width5(u5::new(sat));
+        .with_imm2(shift_amt & 3)
+        .with_width5(sat);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
-fn parse_sat_operands(inst: &Instruction) -> Result<(u4, i64, u4, u8, u8), AsmError> {
+fn parse_sat_operands(inst: &Instruction) -> Result<(u8, i64, u8, u8, u8), AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         // SSAT/USAT Rd, #sat, Rn
@@ -3774,21 +4392,21 @@ fn encode_t2_extend(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rm)] => (*rd, *rm),
         _ => return Err(AsmError::new(line, "expected Rd, Rm")),
     };
-    let (prefix, rn_val, hw2_op): (u12, u4, u4) = match inst.mnemonic {
-        Mnemonic::Sxth => (u12::new(0xFA0), PC, u4::new(0x8)),
-        Mnemonic::Sxtb => (u12::new(0xFA4), PC, u4::new(0x8)),
-        Mnemonic::Uxth => (u12::new(0xFA1), PC, u4::new(0x8)),
-        Mnemonic::Uxtb => (u12::new(0xFA5), PC, u4::new(0x8)),
-        Mnemonic::Sxtb16 => (u12::new(0xFA2), PC, u4::new(0x8)),
-        Mnemonic::Uxtb16 => (u12::new(0xFA3), PC, u4::new(0x8)),
-        Mnemonic::Rev => (u12::new(0xFA9), rm, u4::new(0x8)),
-        Mnemonic::Rev16 => (u12::new(0xFA9), rm, u4::new(0x9)),
-        Mnemonic::Revsh => (u12::new(0xFA9), rm, u4::new(0xB)),
+    let (prefix, rn_val, hw2_op): (u16, u8, u8) = match inst.mnemonic {
+        Mnemonic::Sxth => (0xFA0, PC, 0x8),
+        Mnemonic::Sxtb => (0xFA4, PC, 0x8),
+        Mnemonic::Uxth => (0xFA1, PC, 0x8),
+        Mnemonic::Uxtb => (0xFA5, PC, 0x8),
+        Mnemonic::Sxtb16 => (0xFA2, PC, 0x8),
+        Mnemonic::Uxtb16 => (0xFA3, PC, 0x8),
+        Mnemonic::Rev => (0xFA9, rm, 0x8),
+        Mnemonic::Rev16 => (0xFA9, rm, 0x9),
+        Mnemonic::Revsh => (0xFA9, rm, 0xB),
         _ => unreachable!(),
     };
     let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn_val);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0xF))
+        .with_ra(0xF)
         .with_rd(rd)
         .with_op(hw2_op)
         .with_rm(rm);
@@ -3817,20 +4435,20 @@ fn encode_t2_extend_add(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => return Err(AsmError::new(line, "extend-add: need Rd, Rn, Rm")),
     };
-    let prefix: u12 = match inst.mnemonic {
-        Mnemonic::Sxtab => u12::new(0xFA4),
-        Mnemonic::Sxtah => u12::new(0xFA0),
-        Mnemonic::Uxtab => u12::new(0xFA5),
-        Mnemonic::Uxtah => u12::new(0xFA1),
-        Mnemonic::Sxtab16 => u12::new(0xFA2),
-        Mnemonic::Uxtab16 => u12::new(0xFA3),
+    let prefix: u16 = match inst.mnemonic {
+        Mnemonic::Sxtab => 0xFA4,
+        Mnemonic::Sxtah => 0xFA0,
+        Mnemonic::Uxtab => 0xFA5,
+        Mnemonic::Uxtah => 0xFA1,
+        Mnemonic::Sxtab16 => 0xFA2,
+        Mnemonic::Uxtab16 => 0xFA3,
         _ => unreachable!(),
     };
     let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0xF))
+        .with_ra(0xF)
         .with_rd(rd)
-        .with_op(u4::new(0x8 | (rot & 3)))
+        .with_op(0x8 | (rot & 3))
         .with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
@@ -3847,7 +4465,7 @@ fn encode_t2_dsp_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let (prefix, op) = dsp_mul_opcode_3(inst.mnemonic, line)?;
             let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(*rn);
             let hw2 = T2MulHw2::ZERO
-                .with_ra(u4::new(0xF))
+                .with_ra(0xF)
                 .with_rd(*rd)
                 .with_op(op)
                 .with_rm(*rm);
@@ -3872,31 +4490,31 @@ fn encode_t2_dsp_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     }
 }
 
-fn dsp_mul_opcode_3(m: Mnemonic, line: usize) -> Result<(u12, u4), AsmError> {
+fn dsp_mul_opcode_3(m: Mnemonic, line: usize) -> Result<(u16, u8), AsmError> {
     Ok(match m {
-        Mnemonic::Smmul => (u12::new(0xFB5), u4::new(0x0)), // Ra=1111
-        Mnemonic::Smuad => (u12::new(0xFB2), u4::new(0x0)),
-        Mnemonic::Smusd => (u12::new(0xFB4), u4::new(0x0)),
-        Mnemonic::Usad8 => (u12::new(0xFB7), u4::new(0x0)),
-        Mnemonic::Smulbb => (u12::new(0xFB1), u4::new(0x0)),
-        Mnemonic::Smulbt => (u12::new(0xFB1), u4::new(0x1)),
-        Mnemonic::Smultb => (u12::new(0xFB1), u4::new(0x2)),
-        Mnemonic::Smultt => (u12::new(0xFB1), u4::new(0x3)),
+        Mnemonic::Smmul => (0xFB5, 0x0), // Ra=1111
+        Mnemonic::Smuad => (0xFB2, 0x0),
+        Mnemonic::Smusd => (0xFB4, 0x0),
+        Mnemonic::Usad8 => (0xFB7, 0x0),
+        Mnemonic::Smulbb => (0xFB1, 0x0),
+        Mnemonic::Smulbt => (0xFB1, 0x1),
+        Mnemonic::Smultb => (0xFB1, 0x2),
+        Mnemonic::Smultt => (0xFB1, 0x3),
         _ => return Err(AsmError::new(line, "unexpected DSP mul mnemonic")),
     })
 }
 
-fn dsp_mul_opcode_4(m: Mnemonic, line: usize) -> Result<(u12, u4), AsmError> {
+fn dsp_mul_opcode_4(m: Mnemonic, line: usize) -> Result<(u16, u8), AsmError> {
     Ok(match m {
-        Mnemonic::Smmla => (u12::new(0xFB5), u4::new(0x0)),
-        Mnemonic::Smmls => (u12::new(0xFB6), u4::new(0x0)),
-        Mnemonic::Smlad => (u12::new(0xFB2), u4::new(0x0)),
-        Mnemonic::Smlsd => (u12::new(0xFB4), u4::new(0x0)),
-        Mnemonic::Usada8 => (u12::new(0xFB7), u4::new(0x0)),
-        Mnemonic::Smlabb => (u12::new(0xFB1), u4::new(0x0)),
-        Mnemonic::Smlabt => (u12::new(0xFB1), u4::new(0x1)),
-        Mnemonic::Smlatb => (u12::new(0xFB1), u4::new(0x2)),
-        Mnemonic::Smlatt => (u12::new(0xFB1), u4::new(0x3)),
+        Mnemonic::Smmla => (0xFB5, 0x0),
+        Mnemonic::Smmls => (0xFB6, 0x0),
+        Mnemonic::Smlad => (0xFB2, 0x0),
+        Mnemonic::Smlsd => (0xFB4, 0x0),
+        Mnemonic::Usada8 => (0xFB7, 0x0),
+        Mnemonic::Smlabb => (0xFB1, 0x0),
+        Mnemonic::Smlabt => (0xFB1, 0x1),
+        Mnemonic::Smlatb => (0xFB1, 0x2),
+        Mnemonic::Smlatt => (0xFB1, 0x3),
         _ => return Err(AsmError::new(line, "unexpected DSP mul mnemonic")),
     })
 }
@@ -3912,13 +4530,13 @@ fn encode_t2_dsp_long_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         ] => (*rdlo, *rdhi, *rn, *rm),
         _ => return Err(AsmError::new(line, "DSP long mul: need RdLo, RdHi, Rn, Rm")),
     };
-    let (prefix, hw2_op): (u12, u4) = match inst.mnemonic {
-        Mnemonic::Smlalbb => (u12::new(0xFBC), u4::new(0x8)),
-        Mnemonic::Smlalbt => (u12::new(0xFBC), u4::new(0x9)),
-        Mnemonic::Smlaltb => (u12::new(0xFBC), u4::new(0xA)),
-        Mnemonic::Smlaltt => (u12::new(0xFBC), u4::new(0xB)),
-        Mnemonic::Smlald => (u12::new(0xFBC), u4::new(0xC)),
-        Mnemonic::Smlsld => (u12::new(0xFBD), u4::new(0xC)),
+    let (prefix, hw2_op): (u16, u8) = match inst.mnemonic {
+        Mnemonic::Smlalbb => (0xFBC, 0x8),
+        Mnemonic::Smlalbt => (0xFBC, 0x9),
+        Mnemonic::Smlaltb => (0xFBC, 0xA),
+        Mnemonic::Smlaltt => (0xFBC, 0xB),
+        Mnemonic::Smlald => (0xFBC, 0xC),
+        Mnemonic::Smlsld => (0xFBD, 0xC),
         _ => return Err(AsmError::new(line, "unexpected DSP long mul")),
     };
     let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
@@ -3943,57 +4561,57 @@ fn encode_t2_parallel(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (prefix, op) = parallel_opcode(inst.mnemonic, line)?;
     let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0xF))
+        .with_ra(0xF)
         .with_rd(rd)
         .with_op(op)
         .with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
-fn parallel_opcode(m: Mnemonic, _line: usize) -> Result<(u12, u4), AsmError> {
+fn parallel_opcode(m: Mnemonic, _line: usize) -> Result<(u16, u8), AsmError> {
     Ok(match m {
         // Signed
-        Mnemonic::Sadd8 => (u12::new(0xFA8), u4::new(0x0)),
-        Mnemonic::Sadd16 => (u12::new(0xFA9), u4::new(0x0)),
-        Mnemonic::Ssub8 => (u12::new(0xFAC), u4::new(0x0)),
-        Mnemonic::Ssub16 => (u12::new(0xFAD), u4::new(0x0)),
-        Mnemonic::Sasx => (u12::new(0xFAA), u4::new(0x0)),
-        Mnemonic::Ssax => (u12::new(0xFAE), u4::new(0x0)),
+        Mnemonic::Sadd8 => (0xFA8, 0x0),
+        Mnemonic::Sadd16 => (0xFA9, 0x0),
+        Mnemonic::Ssub8 => (0xFAC, 0x0),
+        Mnemonic::Ssub16 => (0xFAD, 0x0),
+        Mnemonic::Sasx => (0xFAA, 0x0),
+        Mnemonic::Ssax => (0xFAE, 0x0),
         // Unsigned
-        Mnemonic::Uadd8 => (u12::new(0xFA8), u4::new(0x4)),
-        Mnemonic::Uadd16 => (u12::new(0xFA9), u4::new(0x4)),
-        Mnemonic::Usub8 => (u12::new(0xFAC), u4::new(0x4)),
-        Mnemonic::Usub16 => (u12::new(0xFAD), u4::new(0x4)),
-        Mnemonic::Uasx => (u12::new(0xFAA), u4::new(0x4)),
-        Mnemonic::Usax => (u12::new(0xFAE), u4::new(0x4)),
+        Mnemonic::Uadd8 => (0xFA8, 0x4),
+        Mnemonic::Uadd16 => (0xFA9, 0x4),
+        Mnemonic::Usub8 => (0xFAC, 0x4),
+        Mnemonic::Usub16 => (0xFAD, 0x4),
+        Mnemonic::Uasx => (0xFAA, 0x4),
+        Mnemonic::Usax => (0xFAE, 0x4),
         // Saturating
-        Mnemonic::Qadd8 => (u12::new(0xFA8), u4::new(0x1)),
-        Mnemonic::Qadd16 => (u12::new(0xFA9), u4::new(0x1)),
-        Mnemonic::Qsub8 => (u12::new(0xFAC), u4::new(0x1)),
-        Mnemonic::Qsub16 => (u12::new(0xFAD), u4::new(0x1)),
-        Mnemonic::Qasx => (u12::new(0xFAA), u4::new(0x1)),
-        Mnemonic::Qsax => (u12::new(0xFAE), u4::new(0x1)),
+        Mnemonic::Qadd8 => (0xFA8, 0x1),
+        Mnemonic::Qadd16 => (0xFA9, 0x1),
+        Mnemonic::Qsub8 => (0xFAC, 0x1),
+        Mnemonic::Qsub16 => (0xFAD, 0x1),
+        Mnemonic::Qasx => (0xFAA, 0x1),
+        Mnemonic::Qsax => (0xFAE, 0x1),
         // Signed halving
-        Mnemonic::Shadd8 => (u12::new(0xFA8), u4::new(0x2)),
-        Mnemonic::Shadd16 => (u12::new(0xFA9), u4::new(0x2)),
-        Mnemonic::Shsub8 => (u12::new(0xFAC), u4::new(0x2)),
-        Mnemonic::Shsub16 => (u12::new(0xFAD), u4::new(0x2)),
-        Mnemonic::Shasx => (u12::new(0xFAA), u4::new(0x2)),
-        Mnemonic::Shsax => (u12::new(0xFAE), u4::new(0x2)),
+        Mnemonic::Shadd8 => (0xFA8, 0x2),
+        Mnemonic::Shadd16 => (0xFA9, 0x2),
+        Mnemonic::Shsub8 => (0xFAC, 0x2),
+        Mnemonic::Shsub16 => (0xFAD, 0x2),
+        Mnemonic::Shasx => (0xFAA, 0x2),
+        Mnemonic::Shsax => (0xFAE, 0x2),
         // Unsigned halving
-        Mnemonic::Uhadd8 => (u12::new(0xFA8), u4::new(0x6)),
-        Mnemonic::Uhadd16 => (u12::new(0xFA9), u4::new(0x6)),
-        Mnemonic::Uhsub8 => (u12::new(0xFAC), u4::new(0x6)),
-        Mnemonic::Uhsub16 => (u12::new(0xFAD), u4::new(0x6)),
-        Mnemonic::Uhasx => (u12::new(0xFAA), u4::new(0x6)),
-        Mnemonic::Uhsax => (u12::new(0xFAE), u4::new(0x6)),
+        Mnemonic::Uhadd8 => (0xFA8, 0x6),
+        Mnemonic::Uhadd16 => (0xFA9, 0x6),
+        Mnemonic::Uhsub8 => (0xFAC, 0x6),
+        Mnemonic::Uhsub16 => (0xFAD, 0x6),
+        Mnemonic::Uhasx => (0xFAA, 0x6),
+        Mnemonic::Uhsax => (0xFAE, 0x6),
         // Unsigned saturating
-        Mnemonic::Uqadd8 => (u12::new(0xFA8), u4::new(0x5)),
-        Mnemonic::Uqadd16 => (u12::new(0xFA9), u4::new(0x5)),
-        Mnemonic::Uqsub8 => (u12::new(0xFAC), u4::new(0x5)),
-        Mnemonic::Uqsub16 => (u12::new(0xFAD), u4::new(0x5)),
-        Mnemonic::Uqasx => (u12::new(0xFAA), u4::new(0x5)),
-        Mnemonic::Uqsax => (u12::new(0xFAE), u4::new(0x5)),
+        Mnemonic::Uqadd8 => (0xFA8, 0x5),
+        Mnemonic::Uqadd16 => (0xFA9, 0x5),
+        Mnemonic::Uqsub8 => (0xFAC, 0x5),
+        Mnemonic::Uqsub16 => (0xFAD, 0x5),
+        Mnemonic::Uqasx => (0xFAA, 0x5),
+        Mnemonic::Uqsax => (0xFAE, 0x5),
         _ => unreachable!(),
     })
 }
@@ -4008,16 +4626,16 @@ fn encode_t2_sat_arith(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rm), Operand::Reg(rn)] => (*rd, *rm, *rn),
         _ => return Err(AsmError::new(line, "QADD/QSUB: need Rd, Rm, Rn")),
     };
-    let op: u4 = match inst.mnemonic {
-        Mnemonic::Qadd => u4::new(0x8),
-        Mnemonic::Qdadd => u4::new(0x9),
-        Mnemonic::Qsub => u4::new(0xA),
-        Mnemonic::Qdsub => u4::new(0xB),
+    let op: u8 = match inst.mnemonic {
+        Mnemonic::Qadd => 0x8,
+        Mnemonic::Qdadd => 0x9,
+        Mnemonic::Qsub => 0xA,
+        Mnemonic::Qdsub => 0xB,
         _ => unreachable!(),
     };
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xFA8)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xFA8).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0xF))
+        .with_ra(0xF)
         .with_rd(rd)
         .with_op(op)
         .with_rm(rm);
@@ -4047,12 +4665,12 @@ fn encode_t2_pkhbt(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     };
     let tb = inst.mnemonic == Mnemonic::Pkhtb;
     let stype = if tb { 0b10u8 } else { 0b00u8 }; // ASR for PKHTB, LSL for PKHBT
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xEAC)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xEAC).with_rn(rn);
     let hw2 = T2DpRegHw2::ZERO
-        .with_imm3(u3::new((shift_amt >> 2) & 7))
+        .with_imm3((shift_amt >> 2) & 7)
         .with_rd(rd)
-        .with_imm2(u2::new(shift_amt & 3))
-        .with_stype(u2::new(stype))
+        .with_imm2(shift_amt & 3)
+        .with_stype(stype)
         .with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
@@ -4063,11 +4681,11 @@ fn encode_t2_sel(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)] => (*rd, *rn, *rm),
         _ => return Err(AsmError::new(line, "SEL: need Rd, Rn, Rm")),
     };
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xFAA)).with_rn(rn);
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xFAA).with_rn(rn);
     let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0xF))
+        .with_ra(0xF)
         .with_rd(rd)
-        .with_op(u4::new(0x8))
+        .with_op(0x8)
         .with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
@@ -4083,11 +4701,8 @@ fn encode_t2_dbg(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         _ => return Err(AsmError::new(line, "DBG: need #option")),
     };
     // DBG: hw1 = F3AF (fixed), hw2 = 80F0 | option
-    let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(0xF3A)).with_rn(PC);
-    let hw2 = T2MulHw2::ZERO
-        .with_ra(u4::new(0x8))
-        .with_op(u4::new(0xF))
-        .with_rm(u4::new(opt as u8));
+    let hw1 = T2Hw1Rn::ZERO.with_prefix(0xF3A).with_rn(PC);
+    let hw2 = T2MulHw2::ZERO.with_ra(0x8).with_op(0xF).with_rm(opt as u8);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -4111,9 +4726,9 @@ fn encode_t2_cps(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     };
     // 16-bit CPS: 10110110011 im AIF 0
     let hw = CpsNarrow::ZERO
-        .with_prefix(u11::new(0b10110110011))
+        .with_prefix(0b10110110011)
         .with_im(!enable)
-        .with_flags(u3::new(flags));
+        .with_flags(flags);
     Ok(emit16(hw.raw_value()))
 }
 
@@ -4141,15 +4756,15 @@ fn encode_t2_ldr_str_unpriv(inst: &Instruction) -> Result<EncodedInst, AsmError>
             "unprivileged LDR/STR: offset must be 0..255",
         ));
     }
-    let prefix: u12 = match inst.mnemonic {
-        Mnemonic::Ldrt => u12::new(0xF85),
-        Mnemonic::Strt => u12::new(0xF84),
-        Mnemonic::Ldrbt => u12::new(0xF81),
-        Mnemonic::Strbt => u12::new(0xF80),
-        Mnemonic::Ldrht => u12::new(0xF83),
-        Mnemonic::Strht => u12::new(0xF82),
-        Mnemonic::Ldrsbt => u12::new(0xF91),
-        Mnemonic::Ldrsht => u12::new(0xF93),
+    let prefix: u16 = match inst.mnemonic {
+        Mnemonic::Ldrt => 0xF85,
+        Mnemonic::Strt => 0xF84,
+        Mnemonic::Ldrbt => 0xF81,
+        Mnemonic::Strbt => 0xF80,
+        Mnemonic::Ldrht => 0xF83,
+        Mnemonic::Strht => 0xF82,
+        Mnemonic::Ldrsbt => 0xF91,
+        Mnemonic::Ldrsht => 0xF93,
         _ => unreachable!(),
     };
     let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
@@ -4187,15 +4802,13 @@ fn encode_t2_preload(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         0xF91
     };
     if (0..=4095).contains(&imm) {
-        let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(pos_prefix)).with_rn(rn);
-        let hw2 = T2RtImm12::ZERO
-            .with_rt(u4::new(0xF))
-            .with_imm12(u12::new(imm as u16));
+        let hw1 = T2Hw1Rn::ZERO.with_prefix(pos_prefix).with_rn(rn);
+        let hw2 = T2RtImm12::ZERO.with_rt(0xF).with_imm12(imm as u16);
         Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
     } else if (-255..0).contains(&imm) {
-        let hw1 = T2Hw1Rn::ZERO.with_prefix(u12::new(neg_prefix)).with_rn(rn);
+        let hw1 = T2Hw1Rn::ZERO.with_prefix(neg_prefix).with_rn(rn);
         let hw2 = T2RtPuwImm8::ZERO
-            .with_rt(u4::new(0xF))
+            .with_rt(0xF)
             .with_fixed(true)
             .with_p(true)
             .with_imm8((-imm) as u8);

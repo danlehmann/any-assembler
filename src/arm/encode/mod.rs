@@ -1,10 +1,9 @@
 mod a32;
+mod bits;
 mod thumb;
 mod vfp;
 
 use std::collections::{HashMap, HashSet};
-
-use arbitrary_int::prelude::*;
 
 use crate::arm::ast::*;
 use crate::error::AsmError;
@@ -390,7 +389,7 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             ..inst.clone()
         })
     };
-    let reg_low = |operand: &Operand| matches!(operand, Operand::Reg(r) if r.value() <= 7);
+    let reg_low = |operand: &Operand| matches!(operand, Operand::Reg(r) if *r <= 7);
     let narrow_context = (inst.set_flags != inst.condition.is_some()) && !inst.wide;
 
     // Register forms.
@@ -446,7 +445,7 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             // MOVS Rd, Rm, <shift> #n is the 16-bit shift by immediate.
             (Mov, [rd, Operand::Shifted(rm, shift, amount)])
                 if reg_low(rd)
-                    && rm.value() <= 7
+                    && *rm <= 7
                     && matches!(shift, ShiftType::Lsl | ShiftType::Lsr | ShiftType::Asr) =>
             {
                 if let Operand::Imm(n) = amount.as_ref() {
@@ -521,7 +520,7 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             let wide_form = if mnemonic == Add { Addw } else { Subw };
             // ADD with PC is always ADR.W (ADDW); SUB with PC uses SUB.W
             // when the immediate allows.
-            if rn.value() == 15 && mnemonic == Add && inst.mnemonic == Add {
+            if rn == 15 && mnemonic == Add && inst.mnemonic == Add {
                 return with_imm(wide_form, imm);
             }
             let candidate = with_imm(mnemonic, imm)?;
@@ -591,7 +590,7 @@ fn nop_replacement(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction
     if inst.mnemonic != Mnemonic::Nop || has_v6t2(cpu) || !inst.operands.is_empty() {
         return None;
     }
-    let reg = Operand::Reg(u4::new(if isa == Isa::Thumb { 8 } else { 0 }));
+    let reg = Operand::Reg(if isa == Isa::Thumb { 8 } else { 0 });
     Some(Instruction {
         mnemonic: Mnemonic::Mov,
         set_flags: false,
@@ -623,7 +622,7 @@ fn ldr_constant_replacement(inst: &Instruction, state: &AsmState) -> Option<Inst
     let [Operand::Reg(rt), Operand::Pool(Expr::Num(value))] = inst.operands.as_slice() else {
         return None;
     };
-    if inst.mnemonic != Mnemonic::Ldr || matches!(rt.value(), 13 | 15) {
+    if inst.mnemonic != Mnemonic::Ldr || matches!(rt, 13 | 15) {
         return None;
     }
     // As in LLVM, only the low 32 bits of the constant count.
@@ -1260,7 +1259,7 @@ fn encode_instruction(
         let mut rewritten = inst.clone();
         rewritten.operands[1] = Operand::Expr(Expr::Num(pool_word_offset as i64));
         // Force wide in Thumb only for high registers (low regs use narrow 2-byte encoding)
-        if isa == Isa::Thumb && rt.value() > 7 {
+        if isa == Isa::Thumb && *rt > 7 {
             rewritten.wide = true;
         }
         return encode_instruction_inner(

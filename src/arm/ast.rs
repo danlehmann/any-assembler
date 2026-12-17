@@ -1,11 +1,13 @@
-use arbitrary_int::prelude::*;
-use bitbybit::bitenum;
+/// A core register number, `0..=15`.  The parser only ever produces values in
+/// that range (see `parse_register`), and the encoders place them into 4-bit
+/// fields, which assert the range.
+pub type Reg = u8;
 
 /// Well-known register constants for pattern matching.
-pub const SP: u4 = u4::new(13);
+pub const SP: Reg = 13;
 #[allow(dead_code)]
-pub const LR: u4 = u4::new(14);
-pub const PC: u4 = u4::new(15);
+pub const LR: Reg = 14;
+pub const PC: Reg = 15;
 
 /// Instruction set to encode for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,9 +62,9 @@ impl Cpu {
     }
 }
 
-/// ARM condition codes, usable directly in `#[bitfield]` structs as a `u4` field.
-#[bitenum(u4, exhaustive = true)]
-#[derive(Debug, PartialEq, Eq)]
+/// ARM condition codes.  The discriminant is the 4-bit `cond` field value.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Condition {
     Eq = 0,
     Ne = 1,
@@ -85,6 +87,11 @@ pub enum Condition {
 }
 
 impl Condition {
+    /// The 4-bit condition field value.
+    pub const fn bits(self) -> u8 {
+        self as u8
+    }
+
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
             "EQ" => Some(Self::Eq),
@@ -665,9 +672,9 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
 pub enum MemOffset {
     Imm(i32),
     /// Register offset with subtract flag (true = subtract, false = add).
-    Reg(u4, bool),
+    Reg(Reg, bool),
     /// Shifted register offset with subtract flag.
-    RegShift(u4, ShiftType, u8, bool),
+    RegShift(Reg, ShiftType, u8, bool),
 }
 
 /// An expression that may reference labels, resolved at encode time.
@@ -784,17 +791,17 @@ pub enum VcvtKind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Operand {
-    Reg(u4),
+    Reg(Reg),
     Imm(i64),
     Expr(Expr),
     RegList(u16),
     Memory {
-        base: u4,
+        base: Reg,
         offset: MemOffset,
         pre_index: bool,
         writeback: bool,
     },
-    Shifted(u4, ShiftType, Box<Operand>),
+    Shifted(Reg, ShiftType, Box<Operand>),
     SysReg(u8),
     /// Single-precision FP register S0-S31
     SReg(u8),

@@ -1,42 +1,67 @@
 use std::collections::HashMap;
 
-use arbitrary_int::prelude::*;
-use bitbybit::bitfield;
-
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
+use super::bits::put32;
 use super::{EncodedInst, resolve_expr_u32};
 
 // ---------------------------------------------------------------------------
-// Bitfield structs for A32 instruction formats
+// A32 instruction formats
 // ---------------------------------------------------------------------------
 
 /// Data processing - immediate operand
 /// cond 001 opcode S Rn Rd rotate imm8
-#[bitfield(u32)]
-struct DpImm {
-    #[bits(0..=7, rw)]
-    imm8: u8,
-    #[bits(8..=11, rw)]
-    rotate: u4,
-    #[bits(12..=15, rw)]
-    rd: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    s: bool,
-    #[bits(21..=24, rw)]
-    opcode: u4,
-    #[bit(25, rw)]
-    imm_flag: bool, // 1 for immediate operand
-    #[bits(26..=27, rw)]
-    class: u2, // 00 for data processing
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct DpImm(u32);
 
 impl DpImm {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `imm8`: bits 0..=7.
+    const fn with_imm8(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 8, v as u32))
+    }
+
+    /// Sets `rotate`: bits 8..=11.
+    const fn with_rotate(self, v: u8) -> Self {
+        Self(put32(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `rd`: bits 12..=15.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `s`: bit 20.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `opcode`: bits 21..=24.
+    const fn with_opcode(self, v: u8) -> Self {
+        Self(put32(self.0, 21, 4, v as u32))
+    }
+
+    /// Sets `imm_flag`: bit 25 (1 for immediate operand).
+    const fn with_imm_flag(self, v: bool) -> Self {
+        Self(put32(self.0, 25, 1, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO.with_imm_flag(true)
     }
@@ -44,29 +69,56 @@ impl DpImm {
 
 /// Data processing - register operand (immediate shift)
 /// cond 000 opcode S Rn Rd shift_imm shift_type 0 Rm
-#[bitfield(u32)]
-struct DpReg {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    // bit 4: 0 (register shift indicator)
-    #[bits(5..=6, rw)]
-    shift_type: u2,
-    #[bits(7..=11, rw)]
-    shift_imm: u5,
-    #[bits(12..=15, rw)]
-    rd: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    s: bool,
-    #[bits(21..=24, rw)]
-    opcode: u4,
-    // bits 25-27: 000 (all zero for register form)
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct DpReg(u32);
 
 impl DpReg {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `shift_type`: bits 5..=6.
+    const fn with_shift_type(self, v: u8) -> Self {
+        Self(put32(self.0, 5, 2, v as u32))
+    }
+
+    /// Sets `shift_imm`: bits 7..=11.
+    const fn with_shift_imm(self, v: u8) -> Self {
+        Self(put32(self.0, 7, 5, v as u32))
+    }
+
+    /// Sets `rd`: bits 12..=15.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `s`: bit 20.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `opcode`: bits 21..=24.
+    const fn with_opcode(self, v: u8) -> Self {
+        Self(put32(self.0, 21, 4, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO
     }
@@ -74,31 +126,61 @@ impl DpReg {
 
 /// Data processing - register operand (register-controlled shift)
 /// cond 000 opcode S Rn Rd Rs 0 shift_type 1 Rm
-#[bitfield(u32)]
-struct DpRegShift {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    #[bit(4, rw)]
-    fixed4: bool, // always 1 (register shift indicator)
-    #[bits(5..=6, rw)]
-    shift_type: u2,
-    // bit 7: 0
-    #[bits(8..=11, rw)]
-    rs: u4,
-    #[bits(12..=15, rw)]
-    rd: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    s: bool,
-    #[bits(21..=24, rw)]
-    opcode: u4,
-    // bits 25-27: 000
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct DpRegShift(u32);
 
 impl DpRegShift {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `fixed4`: bit 4, always 1 (register shift indicator).
+    const fn with_fixed4(self, v: bool) -> Self {
+        Self(put32(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `shift_type`: bits 5..=6.
+    const fn with_shift_type(self, v: u8) -> Self {
+        Self(put32(self.0, 5, 2, v as u32))
+    }
+
+    /// Sets `rs`: bits 8..=11.
+    const fn with_rs(self, v: u8) -> Self {
+        Self(put32(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `rd`: bits 12..=15.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `s`: bit 20.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `opcode`: bits 21..=24.
+    const fn with_opcode(self, v: u8) -> Self {
+        Self(put32(self.0, 21, 4, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO.with_fixed4(true)
     }
@@ -106,33 +188,66 @@ impl DpRegShift {
 
 /// Load/Store immediate offset
 /// cond 01 I P U B W L Rn Rt offset12
-#[bitfield(u32)]
-struct LdrStrImm {
-    #[bits(0..=11, rw)]
-    offset12: u12,
-    #[bits(12..=15, rw)]
-    rt: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    load: bool,
-    #[bit(21, rw)]
-    writeback: bool,
-    #[bit(22, rw)]
-    byte: bool,
-    #[bit(23, rw)]
-    add: bool,
-    #[bit(24, rw)]
-    pre: bool,
-    // bit 25: I (0=immediate)
-    #[bit(26, rw)]
-    class_bit: bool, // 1 for load/store
-    // bit 27: 0
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct LdrStrImm(u32);
 
 impl LdrStrImm {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `offset12`: bits 0..=11.
+    const fn with_offset12(self, v: u16) -> Self {
+        Self(put32(self.0, 0, 12, v as u32))
+    }
+
+    /// Sets `rt`: bits 12..=15.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `load`: bit 20.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `writeback`: bit 21.
+    const fn with_writeback(self, v: bool) -> Self {
+        Self(put32(self.0, 21, 1, v as u32))
+    }
+
+    /// Sets `byte`: bit 22.
+    const fn with_byte(self, v: bool) -> Self {
+        Self(put32(self.0, 22, 1, v as u32))
+    }
+
+    /// Sets `add`: bit 23.
+    const fn with_add(self, v: bool) -> Self {
+        Self(put32(self.0, 23, 1, v as u32))
+    }
+
+    /// Sets `pre`: bit 24.
+    const fn with_pre(self, v: bool) -> Self {
+        Self(put32(self.0, 24, 1, v as u32))
+    }
+
+    /// Sets `class_bit`: bit 26 (1 for load/store).
+    const fn with_class_bit(self, v: bool) -> Self {
+        Self(put32(self.0, 26, 1, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO.with_class_bit(true)
     }
@@ -140,60 +255,123 @@ impl LdrStrImm {
 
 /// Branch (B/BL)
 /// cond 101 L offset24
-#[bitfield(u32)]
-struct Branch {
-    #[bits(0..=23, rw)]
-    offset: u24,
-    #[bit(24, rw)]
-    link: bool,
-    #[bits(25..=27, rw)]
-    class: u3, // 101 for branch
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct Branch(u32);
 
 impl Branch {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `offset`: bits 0..=23.
+    const fn with_offset(self, v: u32) -> Self {
+        Self(put32(self.0, 0, 24, v))
+    }
+
+    /// Sets `link`: bit 24.
+    const fn with_link(self, v: bool) -> Self {
+        Self(put32(self.0, 24, 1, v as u32))
+    }
+
+    /// Sets `class`: bits 25..=27 (101 for branch).
+    const fn with_class(self, v: u8) -> Self {
+        Self(put32(self.0, 25, 3, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
-        Self::ZERO.with_class(u3::new(0b101))
+        Self::ZERO.with_class(0b101)
     }
 }
 
 /// Halfword/signed load/store - immediate offset
 /// cond 000P U1WL Rn Rt imm4H 1SH1 imm4L
-#[bitfield(u32)]
-struct HalfWordImm {
-    #[bits(0..=3, rw)]
-    imm4l: u4,
-    #[bit(4, rw)]
-    fixed4: bool, // always 1
-    #[bit(5, rw)]
-    h: bool,
-    #[bit(6, rw)]
-    s: bool,
-    #[bit(7, rw)]
-    fixed7: bool, // always 1
-    #[bits(8..=11, rw)]
-    imm4h: u4,
-    #[bits(12..=15, rw)]
-    rt: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    load: bool,
-    #[bit(21, rw)]
-    writeback: bool,
-    #[bit(22, rw)]
-    imm_flag: bool, // 1 for immediate offset
-    #[bit(23, rw)]
-    add: bool,
-    #[bit(24, rw)]
-    pre: bool,
-    // bits 25-27: 000
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct HalfWordImm(u32);
 
 impl HalfWordImm {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `imm4l`: bits 0..=3.
+    const fn with_imm4l(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `fixed4`: bit 4 (always 1).
+    const fn with_fixed4(self, v: bool) -> Self {
+        Self(put32(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `h`: bit 5.
+    const fn with_h(self, v: bool) -> Self {
+        Self(put32(self.0, 5, 1, v as u32))
+    }
+
+    /// Sets `s`: bit 6.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put32(self.0, 6, 1, v as u32))
+    }
+
+    /// Sets `fixed7`: bit 7 (always 1).
+    const fn with_fixed7(self, v: bool) -> Self {
+        Self(put32(self.0, 7, 1, v as u32))
+    }
+
+    /// Sets `imm4h`: bits 8..=11.
+    const fn with_imm4h(self, v: u8) -> Self {
+        Self(put32(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `rt`: bits 12..=15.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `load`: bit 20.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `writeback`: bit 21.
+    const fn with_writeback(self, v: bool) -> Self {
+        Self(put32(self.0, 21, 1, v as u32))
+    }
+
+    /// Sets `imm_flag`: bit 22 (1 for immediate offset).
+    const fn with_imm_flag(self, v: bool) -> Self {
+        Self(put32(self.0, 22, 1, v as u32))
+    }
+
+    /// Sets `add`: bit 23.
+    const fn with_add(self, v: bool) -> Self {
+        Self(put32(self.0, 23, 1, v as u32))
+    }
+
+    /// Sets `pre`: bit 24.
+    const fn with_pre(self, v: bool) -> Self {
+        Self(put32(self.0, 24, 1, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO
             .with_fixed4(true)
@@ -204,38 +382,76 @@ impl HalfWordImm {
 
 /// Halfword/signed load/store - register offset
 /// cond 000P U0WL Rn Rt 0000 1SH1 Rm
-#[bitfield(u32)]
-struct HalfWordReg {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    #[bit(4, rw)]
-    fixed4: bool, // always 1
-    #[bit(5, rw)]
-    h: bool,
-    #[bit(6, rw)]
-    s: bool,
-    #[bit(7, rw)]
-    fixed7: bool, // always 1
-    // bits 8-11: 0000
-    #[bits(12..=15, rw)]
-    rt: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    load: bool,
-    #[bit(21, rw)]
-    writeback: bool,
-    // bit 22: 0 (register offset)
-    #[bit(23, rw)]
-    add: bool,
-    #[bit(24, rw)]
-    pre: bool,
-    // bits 25-27: 000
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct HalfWordReg(u32);
 
 impl HalfWordReg {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `fixed4`: bit 4 (always 1).
+    const fn with_fixed4(self, v: bool) -> Self {
+        Self(put32(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `h`: bit 5.
+    const fn with_h(self, v: bool) -> Self {
+        Self(put32(self.0, 5, 1, v as u32))
+    }
+
+    /// Sets `s`: bit 6.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put32(self.0, 6, 1, v as u32))
+    }
+
+    /// Sets `fixed7`: bit 7 (always 1).
+    const fn with_fixed7(self, v: bool) -> Self {
+        Self(put32(self.0, 7, 1, v as u32))
+    }
+
+    /// Sets `rt`: bits 12..=15.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `load`: bit 20.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `writeback`: bit 21.
+    const fn with_writeback(self, v: bool) -> Self {
+        Self(put32(self.0, 21, 1, v as u32))
+    }
+
+    /// Sets `add`: bit 23.
+    const fn with_add(self, v: bool) -> Self {
+        Self(put32(self.0, 23, 1, v as u32))
+    }
+
+    /// Sets `pre`: bit 24.
+    const fn with_pre(self, v: bool) -> Self {
+        Self(put32(self.0, 24, 1, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO.with_fixed4(true).with_fixed7(true)
     }
@@ -243,96 +459,195 @@ impl HalfWordReg {
 
 /// Load/store register offset (with optional shift)
 /// cond 011P UBWL Rn Rt shift_imm type 0 Rm
-#[bitfield(u32)]
-struct LdrStrReg {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    // bit 4: 0
-    #[bits(5..=6, rw)]
-    shift_type: u2,
-    #[bits(7..=11, rw)]
-    shift_imm: u5,
-    #[bits(12..=15, rw)]
-    rt: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    load: bool,
-    #[bit(21, rw)]
-    writeback: bool,
-    #[bit(22, rw)]
-    byte: bool,
-    #[bit(23, rw)]
-    add: bool,
-    #[bit(24, rw)]
-    pre: bool,
-    #[bits(25..=27, rw)]
-    class: u3, // 011 for register offset load/store
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct LdrStrReg(u32);
 
 impl LdrStrReg {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `shift_type`: bits 5..=6.
+    const fn with_shift_type(self, v: u8) -> Self {
+        Self(put32(self.0, 5, 2, v as u32))
+    }
+
+    /// Sets `shift_imm`: bits 7..=11.
+    const fn with_shift_imm(self, v: u8) -> Self {
+        Self(put32(self.0, 7, 5, v as u32))
+    }
+
+    /// Sets `rt`: bits 12..=15.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `load`: bit 20.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `writeback`: bit 21.
+    const fn with_writeback(self, v: bool) -> Self {
+        Self(put32(self.0, 21, 1, v as u32))
+    }
+
+    /// Sets `byte`: bit 22.
+    const fn with_byte(self, v: bool) -> Self {
+        Self(put32(self.0, 22, 1, v as u32))
+    }
+
+    /// Sets `add`: bit 23.
+    const fn with_add(self, v: bool) -> Self {
+        Self(put32(self.0, 23, 1, v as u32))
+    }
+
+    /// Sets `pre`: bit 24.
+    const fn with_pre(self, v: bool) -> Self {
+        Self(put32(self.0, 24, 1, v as u32))
+    }
+
+    /// Sets `class`: bits 25..=27 (011 for register offset load/store).
+    const fn with_class(self, v: u8) -> Self {
+        Self(put32(self.0, 25, 3, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
-        Self::ZERO.with_class(u3::new(0b011))
+        Self::ZERO.with_class(0b011)
     }
 }
 
 /// Load/store multiple
 /// cond 100P U0WL Rn reglist
-#[bitfield(u32)]
-struct LdmStm {
-    #[bits(0..=15, rw)]
-    reglist: u16,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    load: bool,
-    #[bit(21, rw)]
-    writeback: bool,
-    // bit 22: 0
-    #[bit(23, rw)]
-    add: bool,
-    #[bit(24, rw)]
-    pre: bool,
-    #[bits(25..=27, rw)]
-    class: u3, // 100 for load/store multiple
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct LdmStm(u32);
 
 impl LdmStm {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `reglist`: bits 0..=15.
+    const fn with_reglist(self, v: u16) -> Self {
+        Self(put32(self.0, 0, 16, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `load`: bit 20.
+    const fn with_load(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `writeback`: bit 21.
+    const fn with_writeback(self, v: bool) -> Self {
+        Self(put32(self.0, 21, 1, v as u32))
+    }
+
+    /// Sets `add`: bit 23.
+    const fn with_add(self, v: bool) -> Self {
+        Self(put32(self.0, 23, 1, v as u32))
+    }
+
+    /// Sets `pre`: bit 24.
+    const fn with_pre(self, v: bool) -> Self {
+        Self(put32(self.0, 24, 1, v as u32))
+    }
+
+    /// Sets `class`: bits 25..=27 (100 for load/store multiple).
+    const fn with_class(self, v: u8) -> Self {
+        Self(put32(self.0, 25, 3, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
-        Self::ZERO.with_class(u3::new(0b100))
+        Self::ZERO.with_class(0b100)
     }
 }
 
 /// Multiply accumulate: MUL/MLA/MLS/long multiply
 /// cond 0000 opcode S RdHi RdLo Rm 1001 Rn
-#[bitfield(u32)]
-struct MulLong {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bit(4, rw)]
-    fixed4: bool, // always 1
-    // bits 5-6: 00
-    #[bit(7, rw)]
-    fixed7: bool, // always 1
-    #[bits(8..=11, rw)]
-    rm: u4,
-    #[bits(12..=15, rw)]
-    rdlo: u4,
-    #[bits(16..=19, rw)]
-    rdhi: u4,
-    #[bit(20, rw)]
-    s: bool,
-    #[bits(21..=27, rw)]
-    op: u7,
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct MulLong(u32);
 
 impl MulLong {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `fixed4`: bit 4 (always 1).
+    const fn with_fixed4(self, v: bool) -> Self {
+        Self(put32(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `fixed7`: bit 7 (always 1).
+    const fn with_fixed7(self, v: bool) -> Self {
+        Self(put32(self.0, 7, 1, v as u32))
+    }
+
+    /// Sets `rm`: bits 8..=11.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `rdlo`: bits 12..=15.
+    const fn with_rdlo(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rdhi`: bits 16..=19.
+    const fn with_rdhi(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `s`: bit 20.
+    const fn with_s(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `op`: bits 21..=27.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put32(self.0, 21, 7, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO.with_fixed4(true).with_fixed7(true)
     }
@@ -340,50 +655,109 @@ impl MulLong {
 
 /// Media multiply instructions (SMMUL, SMMLA, SMMLS, SMUAD, SMUSD, SMLAD, SMLSD, USAD8, etc.)
 /// cond op1[27:20] Rd Ra Rm op2[7:4] Rn
-#[bitfield(u32)]
-struct MediaMul {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bits(4..=7, rw)]
-    op2: u4,
-    #[bits(8..=11, rw)]
-    rm: u4,
-    #[bits(12..=15, rw)]
-    ra: u4,
-    #[bits(16..=19, rw)]
-    rd: u4,
-    #[bits(20..=27, rw)]
-    op1: u8,
-    #[bits(28..=31, rw)]
-    cond: Condition,
+#[derive(Clone, Copy)]
+struct MediaMul(u32);
+
+impl MediaMul {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `op2`: bits 4..=7.
+    const fn with_op2(self, v: u8) -> Self {
+        Self(put32(self.0, 4, 4, v as u32))
+    }
+
+    /// Sets `rm`: bits 8..=11.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `ra`: bits 12..=15.
+    const fn with_ra(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rd`: bits 16..=19.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `op1`: bits 20..=27.
+    const fn with_op1(self, v: u8) -> Self {
+        Self(put32(self.0, 20, 8, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
 }
 
 /// Halfword multiply (SMULxy, SMLAxy, SMULWy, SMLAWy)
 /// cond op[27:20] Rd Rn/Ra Rs/Rm 1 y x 0 Rm/Rn
-#[bitfield(u32)]
-struct HalfMul {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    // bit 4: 0
-    #[bit(5, rw)]
-    x: bool,
-    #[bit(6, rw)]
-    y: bool,
-    #[bit(7, rw)]
-    fixed7: bool, // always 1
-    #[bits(8..=11, rw)]
-    rs: u4,
-    #[bits(12..=15, rw)]
-    ra: u4,
-    #[bits(16..=19, rw)]
-    rd: u4,
-    #[bits(20..=27, rw)]
-    op: u8,
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct HalfMul(u32);
 
 impl HalfMul {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `x`: bit 5.
+    const fn with_x(self, v: bool) -> Self {
+        Self(put32(self.0, 5, 1, v as u32))
+    }
+
+    /// Sets `y`: bit 6.
+    const fn with_y(self, v: bool) -> Self {
+        Self(put32(self.0, 6, 1, v as u32))
+    }
+
+    /// Sets `fixed7`: bit 7 (always 1).
+    const fn with_fixed7(self, v: bool) -> Self {
+        Self(put32(self.0, 7, 1, v as u32))
+    }
+
+    /// Sets `rs`: bits 8..=11.
+    const fn with_rs(self, v: u8) -> Self {
+        Self(put32(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `ra`: bits 12..=15.
+    const fn with_ra(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rd`: bits 16..=19.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `op`: bits 20..=27.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put32(self.0, 20, 8, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO.with_fixed7(true)
     }
@@ -391,121 +765,193 @@ impl HalfMul {
 
 /// SWP / SWPB
 /// cond 0001 0B00 Rn Rt 0000 1001 Rm
-#[bitfield(u32)]
-struct Swp {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    #[bits(4..=7, rw)]
-    fixed_low: u4, // 1001
-    // bits 8-11: 0000
-    #[bits(12..=15, rw)]
-    rt: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    // bit 20: 0
-    // bit 21: 0
-    #[bit(22, rw)]
-    byte: bool,
-    #[bits(23..=27, rw)]
-    fixed_hi: u5, // 00010
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct Swp(u32);
 
 impl Swp {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `fixed_low`: bits 4..=7 (1001).
+    const fn with_fixed_low(self, v: u8) -> Self {
+        Self(put32(self.0, 4, 4, v as u32))
+    }
+
+    /// Sets `rt`: bits 12..=15.
+    const fn with_rt(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `byte`: bit 22.
+    const fn with_byte(self, v: bool) -> Self {
+        Self(put32(self.0, 22, 1, v as u32))
+    }
+
+    /// Sets `fixed_hi`: bits 23..=27 (00010).
+    const fn with_fixed_hi(self, v: u8) -> Self {
+        Self(put32(self.0, 23, 5, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
-        Self::ZERO
-            .with_fixed_low(u4::new(0b1001))
-            .with_fixed_hi(u5::new(0b00010))
+        Self::ZERO.with_fixed_low(0b1001).with_fixed_hi(0b00010)
     }
 }
 
 /// Preload data/instruction (PLD, PLDW, PLI)
 /// 1111 01 I D U R 01 Rn 1111 offset12
-#[bitfield(u32)]
-struct Preload {
-    #[bits(0..=11, rw)]
-    offset12: u12,
-    #[bits(12..=15, rw)]
-    fixed_f: u4, // 1111
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bit(20, rw)]
-    fixed_1: bool, // 1
-    #[bit(21, rw)]
-    is_write: bool, // 0=read/PLD, 1=write/PLDW... actually inverted
-    #[bit(22, rw)]
-    is_data: bool, // 1=data (PLD/PLDW), 0=instruction (PLI)
-    #[bit(23, rw)]
-    add: bool,
-    #[bit(24, rw)]
-    is_pld: bool, // 1 for PLD/PLDW, 0 for PLI ... combined with bit 22
-    #[bit(25, rw)]
-    reg_offset: bool, // I bit: 0=immediate, 1=register
-    #[bits(26..=31, rw)]
-    fixed_hi: u6, // 111101
-}
+#[derive(Clone, Copy)]
+struct Preload(u32);
 
 impl Preload {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `offset12`: bits 0..=11.
+    const fn with_offset12(self, v: u16) -> Self {
+        Self(put32(self.0, 0, 12, v as u32))
+    }
+
+    /// Sets `fixed_f`: bits 12..=15 (1111).
+    const fn with_fixed_f(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `fixed_1`: bit 20 (1).
+    const fn with_fixed_1(self, v: bool) -> Self {
+        Self(put32(self.0, 20, 1, v as u32))
+    }
+
+    /// Sets `is_data`: bit 22 (1=data (PLD/PLDW), 0=instruction (PLI)).
+    const fn with_is_data(self, v: bool) -> Self {
+        Self(put32(self.0, 22, 1, v as u32))
+    }
+
+    /// Sets `add`: bit 23.
+    const fn with_add(self, v: bool) -> Self {
+        Self(put32(self.0, 23, 1, v as u32))
+    }
+
+    /// Sets `is_pld`: bit 24 (1 for PLD/PLDW, 0 for PLI ... combined with bit 22).
+    const fn with_is_pld(self, v: bool) -> Self {
+        Self(put32(self.0, 24, 1, v as u32))
+    }
+
+    /// Sets `fixed_hi`: bits 26..=31 (111101).
+    const fn with_fixed_hi(self, v: u8) -> Self {
+        Self(put32(self.0, 26, 6, v as u32))
+    }
+
     fn pld() -> Self {
         Self::ZERO
-            .with_fixed_f(u4::new(0xF))
+            .with_fixed_f(0xF)
             .with_fixed_1(true)
             .with_is_data(true)
             .with_is_pld(true)
-            .with_fixed_hi(u6::new(0b111101))
+            .with_fixed_hi(0b111101)
     }
 
     fn pldw() -> Self {
         Self::ZERO
-            .with_fixed_f(u4::new(0xF))
+            .with_fixed_f(0xF)
             .with_fixed_1(true)
             .with_is_pld(true)
-            .with_fixed_hi(u6::new(0b111101))
+            .with_fixed_hi(0b111101)
     }
 
     fn pli() -> Self {
         Self::ZERO
-            .with_fixed_f(u4::new(0xF))
+            .with_fixed_f(0xF)
             .with_fixed_1(true)
             .with_is_pld(false)
             .with_is_data(true)
-            .with_fixed_hi(u6::new(0b111101))
+            .with_fixed_hi(0b111101)
     }
 }
 
 /// Saturation 16-bit (SSAT16, USAT16)
 /// cond 0110 1x10 sat_imm Rd 1111 0011 Rn
-#[bitfield(u32)]
-struct Sat16 {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bits(4..=7, rw)]
-    fixed_low: u4, // 0011
-    #[bits(8..=11, rw)]
-    fixed_f: u4, // 1111
-    #[bits(12..=15, rw)]
-    rd: u4,
-    #[bits(16..=19, rw)]
-    sat_imm: u4,
-    #[bits(20..=27, rw)]
-    op: u8,
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct Sat16(u32);
 
 impl Sat16 {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `fixed_low`: bits 4..=7 (0011).
+    const fn with_fixed_low(self, v: u8) -> Self {
+        Self(put32(self.0, 4, 4, v as u32))
+    }
+
+    /// Sets `fixed_f`: bits 8..=11 (1111).
+    const fn with_fixed_f(self, v: u8) -> Self {
+        Self(put32(self.0, 8, 4, v as u32))
+    }
+
+    /// Sets `rd`: bits 12..=15.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `sat_imm`: bits 16..=19.
+    const fn with_sat_imm(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `op`: bits 20..=27.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put32(self.0, 20, 8, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn ssat16() -> Self {
         Self::ZERO
-            .with_fixed_low(u4::new(0b0011))
-            .with_fixed_f(u4::new(0xF))
+            .with_fixed_low(0b0011)
+            .with_fixed_f(0xF)
             .with_op(0x6A) // 0110 1010
     }
 
     fn usat16() -> Self {
         Self::ZERO
-            .with_fixed_low(u4::new(0b0011))
-            .with_fixed_f(u4::new(0xF))
+            .with_fixed_low(0b0011)
+            .with_fixed_f(0xF)
             .with_op(0x6E) // 0110 1110
     }
 }
@@ -513,84 +959,165 @@ impl Sat16 {
 /// BFI / BFC / UBFX / SBFX bit field operations
 /// cond 0111 1x0 msb Rd lsb 001 Rn  (BFI/BFC)
 /// cond 0111 1x1 widthm1 Rd lsb 101 Rn  (UBFX/SBFX)
-#[bitfield(u32)]
-struct BitField {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    #[bits(4..=6, rw)]
-    op2: u3,
-    #[bits(7..=11, rw)]
-    lsb: u5,
-    #[bits(12..=15, rw)]
-    rd: u4,
-    #[bits(16..=20, rw)]
-    msb_or_width: u5,
-    #[bits(21..=27, rw)]
-    op1: u7,
-    #[bits(28..=31, rw)]
-    cond: Condition,
+#[derive(Clone, Copy)]
+struct BitField(u32);
+
+impl BitField {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `op2`: bits 4..=6.
+    const fn with_op2(self, v: u8) -> Self {
+        Self(put32(self.0, 4, 3, v as u32))
+    }
+
+    /// Sets `lsb`: bits 7..=11.
+    const fn with_lsb(self, v: u8) -> Self {
+        Self(put32(self.0, 7, 5, v as u32))
+    }
+
+    /// Sets `rd`: bits 12..=15.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `msb_or_width`: bits 16..=20.
+    const fn with_msb_or_width(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 5, v as u32))
+    }
+
+    /// Sets `op1`: bits 21..=27.
+    const fn with_op1(self, v: u8) -> Self {
+        Self(put32(self.0, 21, 7, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
 }
 
 /// SSAT / USAT
 /// cond 0110 1x1 sat_imm Rd shift_imm sh 01 Rn
-#[bitfield(u32)]
-struct SatShift {
-    #[bits(0..=3, rw)]
-    rn: u4,
-    // bits 4-5: 01
-    #[bit(4, rw)]
-    fixed4: bool,
-    #[bit(5, rw)]
-    fixed5: bool,
-    #[bit(6, rw)]
-    sh: bool,
-    #[bits(7..=11, rw)]
-    shift_imm: u5,
-    #[bits(12..=15, rw)]
-    rd: u4,
-    #[bits(16..=20, rw)]
-    sat_imm: u5,
-    #[bits(21..=27, rw)]
-    op: u7,
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct SatShift(u32);
 
 impl SatShift {
-    fn ssat() -> Self {
-        Self::ZERO.with_fixed4(true).with_op(u7::new(0x35)) // 0110 101 -> bits 27:21
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
     }
+
+    /// Sets `rn`: bits 0..=3.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `fixed4`: bit 4.
+    const fn with_fixed4(self, v: bool) -> Self {
+        Self(put32(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `sh`: bit 6.
+    const fn with_sh(self, v: bool) -> Self {
+        Self(put32(self.0, 6, 1, v as u32))
+    }
+
+    /// Sets `shift_imm`: bits 7..=11.
+    const fn with_shift_imm(self, v: u8) -> Self {
+        Self(put32(self.0, 7, 5, v as u32))
+    }
+
+    /// Sets `rd`: bits 12..=15.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `sat_imm`: bits 16..=20.
+    const fn with_sat_imm(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 5, v as u32))
+    }
+
+    /// Sets `op`: bits 21..=27.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put32(self.0, 21, 7, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
+    fn ssat() -> Self {
+        Self::ZERO.with_fixed4(true).with_op(0x35) // 0110 101 -> bits 27:21
+    }
+
     fn usat() -> Self {
-        Self::ZERO.with_fixed4(true).with_op(u7::new(0x37)) // 0110 111 -> bits 27:21
+        Self::ZERO.with_fixed4(true).with_op(0x37) // 0110 111 -> bits 27:21
     }
 }
 
 /// PKHBT / PKHTB
 /// cond 0110 1000 Rn Rd shift_imm tb 01 Rm
-#[bitfield(u32)]
-struct Pkh {
-    #[bits(0..=3, rw)]
-    rm: u4,
-    // bits 4-5: 01
-    #[bit(4, rw)]
-    fixed4: bool,
-    #[bit(5, rw)]
-    fixed5: bool,
-    #[bit(6, rw)]
-    tb: bool,
-    #[bits(7..=11, rw)]
-    shift_imm: u5,
-    #[bits(12..=15, rw)]
-    rd: u4,
-    #[bits(16..=19, rw)]
-    rn: u4,
-    #[bits(20..=27, rw)]
-    op: u8,
-    #[bits(28..=31, rw)]
-    cond: Condition,
-}
+#[derive(Clone, Copy)]
+struct Pkh(u32);
 
 impl Pkh {
+    const ZERO: Self = Self(0);
+
+    const fn raw_value(self) -> u32 {
+        self.0
+    }
+
+    /// Sets `rm`: bits 0..=3.
+    const fn with_rm(self, v: u8) -> Self {
+        Self(put32(self.0, 0, 4, v as u32))
+    }
+
+    /// Sets `fixed4`: bit 4.
+    const fn with_fixed4(self, v: bool) -> Self {
+        Self(put32(self.0, 4, 1, v as u32))
+    }
+
+    /// Sets `tb`: bit 6.
+    const fn with_tb(self, v: bool) -> Self {
+        Self(put32(self.0, 6, 1, v as u32))
+    }
+
+    /// Sets `shift_imm`: bits 7..=11.
+    const fn with_shift_imm(self, v: u8) -> Self {
+        Self(put32(self.0, 7, 5, v as u32))
+    }
+
+    /// Sets `rd`: bits 12..=15.
+    const fn with_rd(self, v: u8) -> Self {
+        Self(put32(self.0, 12, 4, v as u32))
+    }
+
+    /// Sets `rn`: bits 16..=19.
+    const fn with_rn(self, v: u8) -> Self {
+        Self(put32(self.0, 16, 4, v as u32))
+    }
+
+    /// Sets `op`: bits 20..=27.
+    const fn with_op(self, v: u8) -> Self {
+        Self(put32(self.0, 20, 8, v as u32))
+    }
+
+    /// Sets `cond`: bits 28..=31.
+    const fn with_cond(self, v: Condition) -> Self {
+        Self(put32(self.0, 28, 4, v.bits() as u32))
+    }
+
     fn new() -> Self {
         Self::ZERO.with_fixed4(true).with_op(0x68) // 0110 1000
     }
@@ -676,8 +1203,8 @@ pub fn encode_a32(
             let enc = DpImm::new()
                 .with_cond(cond_val(inst))
                 .with_opcode(dp_opcode(Mnemonic::Teq))
-                .with_rn(u4::new(0))
-                .with_rd(u4::new(0xF));
+                .with_rn(0)
+                .with_rd(0xF);
             Ok(emit32(enc.raw_value()))
         }
         Svc => encode_svc_a32(inst),
@@ -751,11 +1278,11 @@ fn cond_val(inst: &Instruction) -> Condition {
 }
 
 fn cond_bits(inst: &Instruction) -> u32 {
-    cond_val(inst).raw_value().value() as u32
+    cond_val(inst).bits() as u32
 }
 
-fn dp_opcode(m: Mnemonic) -> u4 {
-    u4::new(match m {
+fn dp_opcode(m: Mnemonic) -> u8 {
+    match m {
         Mnemonic::And => 0b0000,
         Mnemonic::Eor => 0b0001,
         Mnemonic::Sub => 0b0010,
@@ -773,7 +1300,7 @@ fn dp_opcode(m: Mnemonic) -> u4 {
         Mnemonic::Bic => 0b1110,
         Mnemonic::Mvn => 0b1111,
         _ => panic!("not a data processing mnemonic"),
-    })
+    }
 }
 
 /// Encode a 32-bit immediate as (imm8, rotate) or return None if not representable.
@@ -810,9 +1337,9 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_opcode(opcode)
                 .with_s(s)
-                .with_rn(u4::new(0))
+                .with_rn(0)
                 .with_rd(*rd)
-                .with_rotate(u4::new(rot))
+                .with_rotate(rot)
                 .with_imm8(imm8);
             Ok(emit32(enc.raw_value()))
         }
@@ -822,7 +1349,7 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_opcode(opcode)
                 .with_s(s)
-                .with_rn(u4::new(0))
+                .with_rn(0)
                 .with_rd(*rd)
                 .with_rm(*rm);
             Ok(emit32(enc.raw_value()))
@@ -833,11 +1360,11 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_cond(cond_val(inst))
                     .with_opcode(opcode)
                     .with_s(s)
-                    .with_rn(u4::new(0))
+                    .with_rn(0)
                     .with_rd(*rd)
                     .with_rm(*rm)
-                    .with_shift_type(u2::new(st.encoding() as u8))
-                    .with_shift_imm(u5::new((*n as u8) & 0x1F));
+                    .with_shift_type(st.encoding() as u8)
+                    .with_shift_imm((*n as u8) & 0x1F);
                 Ok(emit32(enc.raw_value()))
             }
             Operand::Reg(rs) => {
@@ -845,10 +1372,10 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_cond(cond_val(inst))
                     .with_opcode(opcode)
                     .with_s(s)
-                    .with_rn(u4::new(0))
+                    .with_rn(0)
                     .with_rd(*rd)
                     .with_rs(*rs)
-                    .with_shift_type(u2::new(st.encoding() as u8))
+                    .with_shift_type(st.encoding() as u8)
                     .with_rm(*rm);
                 Ok(emit32(enc.raw_value()))
             }
@@ -866,8 +1393,8 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_opcode(opcode)
                 .with_s(true)
                 .with_rn(*rn)
-                .with_rd(u4::new(0))
-                .with_rotate(u4::new(rot))
+                .with_rd(0)
+                .with_rotate(rot)
                 .with_imm8(imm8);
             Ok(emit32(enc.raw_value()))
         }
@@ -878,7 +1405,7 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_opcode(opcode)
                 .with_s(true)
                 .with_rn(*rn)
-                .with_rd(u4::new(0))
+                .with_rd(0)
                 .with_rm(*rm);
             Ok(emit32(enc.raw_value()))
         }
@@ -890,10 +1417,10 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_opcode(opcode)
                     .with_s(true)
                     .with_rn(*rn)
-                    .with_rd(u4::new(0))
+                    .with_rd(0)
                     .with_rm(*rm)
-                    .with_shift_type(u2::new(st.encoding() as u8))
-                    .with_shift_imm(u5::new((*n as u8) & 0x1F));
+                    .with_shift_type(st.encoding() as u8)
+                    .with_shift_imm((*n as u8) & 0x1F);
                 Ok(emit32(enc.raw_value()))
             }
             Operand::Reg(rs) => {
@@ -903,7 +1430,7 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_s(true)
                     .with_rn(*rn)
                     .with_rs(*rs)
-                    .with_shift_type(u2::new(st.encoding() as u8))
+                    .with_shift_type(st.encoding() as u8)
                     .with_rm(*rm);
                 Ok(emit32(enc.raw_value()))
             }
@@ -919,7 +1446,7 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_s(s)
                 .with_rn(*rn)
                 .with_rd(*rd)
-                .with_rotate(u4::new(rot))
+                .with_rotate(rot)
                 .with_imm8(imm8);
             Ok(emit32(enc.raw_value()))
         }
@@ -948,8 +1475,8 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_rn(*rn)
                     .with_rd(*rd)
                     .with_rm(*rm)
-                    .with_shift_type(u2::new(st.encoding() as u8))
-                    .with_shift_imm(u5::new((*n as u8) & 0x1F));
+                    .with_shift_type(st.encoding() as u8)
+                    .with_shift_imm((*n as u8) & 0x1F);
                 Ok(emit32(enc.raw_value()))
             }
             Operand::Reg(rs) => {
@@ -960,7 +1487,7 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_rn(*rn)
                     .with_rd(*rd)
                     .with_rs(*rs)
-                    .with_shift_type(u2::new(st.encoding() as u8))
+                    .with_shift_type(st.encoding() as u8)
                     .with_rm(*rm);
                 Ok(emit32(enc.raw_value()))
             }
@@ -979,7 +1506,7 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_s(s)
                 .with_rn(*rd)
                 .with_rd(*rd)
-                .with_rotate(u4::new(rot))
+                .with_rotate(rot)
                 .with_imm8(imm8);
             Ok(emit32(enc.raw_value()))
         }
@@ -1033,7 +1560,7 @@ fn encode_ldr_a32(
                 .with_writeback(*pre_index && *writeback) // W=1 only for pre-index writeback
                 .with_rn(*base)
                 .with_rt(*rt)
-                .with_offset12(u12::new(abs_imm as u16));
+                .with_offset12(abs_imm as u16);
             Ok(emit32(enc.raw_value()))
         }
         // LDR Rt, [Rn, Rm] / [Rn, -Rm] / [Rn], Rm
@@ -1077,8 +1604,8 @@ fn encode_ldr_a32(
                 .with_load(true)
                 .with_rn(*base)
                 .with_rt(*rt)
-                .with_shift_imm(u5::masked_new(*amt))
-                .with_shift_type(u2::new(st.encoding() as u8))
+                .with_shift_imm(*amt & 0x1F)
+                .with_shift_type(st.encoding() as u8)
                 .with_rm(*rm);
             Ok(emit32(enc.raw_value()))
         }
@@ -1102,9 +1629,9 @@ fn encode_ldr_a32(
                 .with_byte(byte)
                 .with_add(add)
                 .with_pre(true)
-                .with_rn(u4::new(15)) // PC
+                .with_rn(15) // PC
                 .with_rt(*rt)
-                .with_offset12(u12::new(abs_disp as u16));
+                .with_offset12(abs_disp as u16);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "invalid operands for LDR")),
@@ -1142,7 +1669,7 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_writeback(*pre_index && *writeback)
                 .with_rn(*base)
                 .with_rt(*rt)
-                .with_offset12(u12::new(abs_imm as u16));
+                .with_offset12(abs_imm as u16);
             Ok(emit32(enc.raw_value()))
         }
         // STR Rt, [Rn, Rm] / [Rn, -Rm] / [Rn], Rm
@@ -1186,8 +1713,8 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_load(false)
                 .with_rn(*base)
                 .with_rt(*rt)
-                .with_shift_imm(u5::masked_new(*amt))
-                .with_shift_type(u2::new(st.encoding() as u8))
+                .with_shift_imm(*amt & 0x1F)
+                .with_shift_type(st.encoding() as u8)
                 .with_rm(*rm);
             Ok(emit32(enc.raw_value()))
         }
@@ -1230,7 +1757,7 @@ fn encode_branch_a32(
     let enc = Branch::new()
         .with_cond(cond_val(inst))
         .with_link(link)
-        .with_offset(u24::new(imm as u32 & 0x00FF_FFFF));
+        .with_offset(imm as u32 & 0x00FF_FFFF);
     Ok(emit32(enc.raw_value()))
 }
 
@@ -1243,7 +1770,7 @@ fn encode_bx_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [Operand::Reg(rm)] => {
             let c = cond_bits(inst);
-            let enc: u32 = (c << 28) | 0x012F_FF10 | (rm.value() as u32);
+            let enc: u32 = (c << 28) | 0x012F_FF10 | (*rm as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "BX requires one register")),
@@ -1265,9 +1792,9 @@ fn encode_push_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_cond(cond_val(inst))
                     .with_pre(true)
                     .with_writeback(true)
-                    .with_rn(u4::new(13))
-                    .with_rt(u4::new(rt))
-                    .with_offset12(u12::new(4));
+                    .with_rn(13)
+                    .with_rt(rt)
+                    .with_offset12(4);
                 Ok(emit32(enc.raw_value()))
             } else {
                 // Multiple registers: PUSH = STMDB SP!, {reglist}
@@ -1275,7 +1802,7 @@ fn encode_push_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_cond(cond_val(inst))
                     .with_pre(true)
                     .with_writeback(true)
-                    .with_rn(u4::new(13))
+                    .with_rn(13)
                     .with_reglist(*mask);
                 Ok(emit32(enc.raw_value()))
             }
@@ -1295,9 +1822,9 @@ fn encode_pop_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_cond(cond_val(inst))
                     .with_add(true)
                     .with_load(true)
-                    .with_rn(u4::new(13))
-                    .with_rt(u4::new(rt))
-                    .with_offset12(u12::new(4));
+                    .with_rn(13)
+                    .with_rt(rt)
+                    .with_offset12(4);
                 Ok(emit32(enc.raw_value()))
             } else {
                 // Multiple registers: POP = LDMIA SP!, {reglist}
@@ -1306,7 +1833,7 @@ fn encode_pop_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_add(true)
                     .with_writeback(true)
                     .with_load(true)
-                    .with_rn(u4::new(13))
+                    .with_rn(13)
                     .with_reglist(*mask);
                 Ok(emit32(enc.raw_value()))
             }
@@ -1371,11 +1898,11 @@ fn encode_shift_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                     .with_cond(cond_val(inst))
                     .with_opcode(dp_opcode(Mnemonic::Mov))
                     .with_s(inst.set_flags)
-                    .with_rn(u4::new(0))
+                    .with_rn(0)
                     .with_rd(*rd)
                     .with_rm(*rm)
-                    .with_shift_type(u2::new(ShiftType::Ror.encoding() as u8))
-                    .with_shift_imm(u5::new(0));
+                    .with_shift_type(ShiftType::Ror.encoding() as u8)
+                    .with_shift_imm(0);
                 Ok(emit32(enc.raw_value()))
             }
             _ => Err(AsmError::new(line, "RRX: need Rd, Rm")),
@@ -1400,11 +1927,11 @@ fn encode_shift_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_opcode(dp_opcode(Mnemonic::Mov))
                 .with_s(s)
-                .with_rn(u4::new(0))
+                .with_rn(0)
                 .with_rd(*rd)
                 .with_rm(*rm)
-                .with_shift_type(u2::new(shift_type.encoding() as u8))
-                .with_shift_imm(u5::new(imm5));
+                .with_shift_type(shift_type.encoding() as u8)
+                .with_shift_imm(imm5);
             Ok(emit32(enc.raw_value()))
         }
         // LSL Rd, Rm, Rs -> MOV Rd, Rm, LSL Rs  (register shift)
@@ -1414,10 +1941,10 @@ fn encode_shift_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_opcode(dp_opcode(Mnemonic::Mov))
                 .with_s(s)
-                .with_rn(u4::new(0))
+                .with_rn(0)
                 .with_rd(*rd)
                 .with_rs(*rs)
-                .with_shift_type(u2::new(shift_type.encoding() as u8))
+                .with_shift_type(shift_type.encoding() as u8)
                 .with_rm(*rm);
             Ok(emit32(enc.raw_value()))
         }
@@ -1447,8 +1974,7 @@ fn encode_movw_movt_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // cond 0011 0x00 imm4 Rd imm12
     let imm4 = (imm16 >> 12) & 0xF;
     let imm12 = imm16 & 0xFFF;
-    let enc: u32 =
-        (c << 28) | 0x0300_0000 | top | (imm4 << 16) | ((rd.value() as u32) << 12) | imm12;
+    let enc: u32 = (c << 28) | 0x0300_0000 | top | (imm4 << 16) | ((rd as u32) << 12) | imm12;
     Ok(emit32(enc))
 }
 
@@ -1503,8 +2029,8 @@ fn encode_ldr_half_a32(
                 .with_rt(*rt)
                 .with_s(s_bit)
                 .with_h(h_bit)
-                .with_imm4h(u4::new((abs >> 4) as u8))
-                .with_imm4l(u4::new((abs & 0xF) as u8));
+                .with_imm4h((abs >> 4) as u8)
+                .with_imm4l((abs & 0xF) as u8);
             Ok(emit32(enc.raw_value()))
         }
         [
@@ -1550,12 +2076,12 @@ fn encode_ldr_half_a32(
                 .with_pre(true)
                 .with_add(add)
                 .with_load(true)
-                .with_rn(u4::new(15)) // PC
+                .with_rn(15) // PC
                 .with_rt(*rt)
                 .with_s(s_bit)
                 .with_h(h_bit)
-                .with_imm4h(u4::new((abs >> 4) as u8))
-                .with_imm4l(u4::new((abs & 0xF) as u8));
+                .with_imm4h((abs >> 4) as u8)
+                .with_imm4l((abs & 0xF) as u8);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "invalid operands for halfword load")),
@@ -1592,8 +2118,8 @@ fn encode_strh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rt(*rt)
                 .with_s(false)
                 .with_h(true)
-                .with_imm4h(u4::new((abs >> 4) as u8))
-                .with_imm4l(u4::new((abs & 0xF) as u8));
+                .with_imm4h((abs >> 4) as u8)
+                .with_imm4l((abs & 0xF) as u8);
             Ok(emit32(enc.raw_value()))
         }
         [
@@ -1658,8 +2184,8 @@ fn encode_ldrd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rt(*rt)
                 .with_s(true)
                 .with_h(false)
-                .with_imm4h(u4::new((abs >> 4) as u8))
-                .with_imm4l(u4::new((abs & 0xF) as u8));
+                .with_imm4h((abs >> 4) as u8)
+                .with_imm4l((abs & 0xF) as u8);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "LDRD: need Rt, Rt2, [Rn, #imm]")),
@@ -1698,8 +2224,8 @@ fn encode_strd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rt(*rt)
                 .with_s(true)
                 .with_h(true)
-                .with_imm4h(u4::new((abs >> 4) as u8))
-                .with_imm4l(u4::new((abs & 0xF) as u8));
+                .with_imm4h((abs >> 4) as u8)
+                .with_imm4l((abs & 0xF) as u8);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "STRD: need Rt, Rt2, [Rn, #imm]")),
@@ -1775,7 +2301,7 @@ fn encode_blx_a32(
     match inst.operands.as_slice() {
         [Operand::Reg(rm)] => {
             let c = cond_bits(inst);
-            let enc: u32 = (c << 28) | 0x012F_FF30 | (rm.value() as u32);
+            let enc: u32 = (c << 28) | 0x012F_FF30 | (*rm as u32);
             Ok(emit32(enc))
         }
         // BLX label (unconditional, switches to Thumb)
@@ -1817,7 +2343,7 @@ fn encode_mla_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             // MLA: op=0000001
             let enc = MulLong::new()
                 .with_cond(cond_val(inst))
-                .with_op(u7::new(0b0000001))
+                .with_op(0b0000001)
                 .with_s(inst.set_flags)
                 .with_rdhi(*rd)
                 .with_rdlo(*ra)
@@ -1841,7 +2367,7 @@ fn encode_mls_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             // MLS: op=0000011
             let enc = MulLong::new()
                 .with_cond(cond_val(inst))
-                .with_op(u7::new(0b0000011))
+                .with_op(0b0000011)
                 .with_rdhi(*rd)
                 .with_rdlo(*ra)
                 .with_rm(*rm)
@@ -1874,7 +2400,7 @@ fn encode_long_mul_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             };
             let enc = MulLong::new()
                 .with_cond(cond_val(inst))
-                .with_op(u7::new(op))
+                .with_op(op)
                 .with_s(inst.set_flags)
                 .with_rdhi(*rdhi)
                 .with_rdlo(*rdlo)
@@ -1905,10 +2431,10 @@ fn encode_div_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             };
             let enc: u32 = (c << 28)
                 | op
-                | ((rd.value() as u32) << 16)
+                | ((*rd as u32) << 16)
                 | (0xF << 12)
-                | ((rm.value() as u32) << 8)
-                | (rn.value() as u32);
+                | ((*rm as u32) << 8)
+                | (*rn as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "DIV: need Rd, Rn, Rm")),
@@ -1925,8 +2451,7 @@ fn encode_clz_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rm)] => {
             let c = cond_bits(inst);
             // cond 0001 0110 1111 Rd 1111 0001 Rm
-            let enc: u32 =
-                (c << 28) | 0x016F_0F10 | ((rd.value() as u32) << 12) | (rm.value() as u32);
+            let enc: u32 = (c << 28) | 0x016F_0F10 | ((*rd as u32) << 12) | (*rm as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "CLZ: need Rd, Rm")),
@@ -1939,8 +2464,7 @@ fn encode_rbit_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rm)] => {
             let c = cond_bits(inst);
             // cond 0110 1111 1111 Rd 1111 0011 Rm
-            let enc: u32 =
-                (c << 28) | 0x06FF_0F30 | ((rd.value() as u32) << 12) | (rm.value() as u32);
+            let enc: u32 = (c << 28) | 0x06FF_0F30 | ((*rd as u32) << 12) | (*rm as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "RBIT: need Rd, Rm")),
@@ -1964,11 +2488,11 @@ fn encode_bfi_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let msb = lsb + width - 1;
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
-                .with_op1(u7::new(0b011_1110))
-                .with_msb_or_width(u5::new(msb))
+                .with_op1(0b011_1110)
+                .with_msb_or_width(msb)
                 .with_rd(*rd)
-                .with_lsb(u5::new(lsb))
-                .with_op2(u3::new(0b001))
+                .with_lsb(lsb)
+                .with_op2(0b001)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
@@ -1984,12 +2508,12 @@ fn encode_bfc_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let msb = lsb + width - 1;
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
-                .with_op1(u7::new(0b011_1110))
-                .with_msb_or_width(u5::new(msb))
+                .with_op1(0b011_1110)
+                .with_msb_or_width(msb)
                 .with_rd(*rd)
-                .with_lsb(u5::new(lsb))
-                .with_op2(u3::new(0b001))
-                .with_rn(u4::new(0xF));
+                .with_lsb(lsb)
+                .with_op2(0b001)
+                .with_rn(0xF);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "BFC: need Rd, #lsb, #width")),
@@ -2014,11 +2538,11 @@ fn encode_bfx_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             };
             let enc = BitField::ZERO
                 .with_cond(inst.condition.unwrap_or(Condition::Al))
-                .with_op1(u7::new(op1))
-                .with_msb_or_width(u5::new(widthm1))
+                .with_op1(op1)
+                .with_msb_or_width(widthm1)
                 .with_rd(*rd)
-                .with_lsb(u5::new(lsb))
-                .with_op2(u3::new(0b101))
+                .with_lsb(lsb)
+                .with_op2(0b101)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
@@ -2057,7 +2581,7 @@ fn encode_extend_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Uxtb16 => 0x06CF_0070,
         _ => unreachable!(),
     };
-    let enc: u32 = (c << 28) | op | ((rd.value() as u32) << 12) | (rot << 10) | (rm.value() as u32);
+    let enc: u32 = (c << 28) | op | ((rd as u32) << 12) | (rot << 10) | (rm as u32);
     Ok(emit32(enc))
 }
 
@@ -2097,12 +2621,8 @@ fn encode_extend_add_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Uxtab16 => 0x06C0_0070,
         _ => unreachable!(),
     };
-    let enc: u32 = (c << 28)
-        | op
-        | ((rn.value() as u32) << 16)
-        | ((rd.value() as u32) << 12)
-        | (rot << 10)
-        | (rm.value() as u32);
+    let enc: u32 =
+        (c << 28) | op | ((rn as u32) << 16) | ((rd as u32) << 12) | (rot << 10) | (rm as u32);
     Ok(emit32(enc))
 }
 
@@ -2121,7 +2641,7 @@ fn encode_rev_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 Mnemonic::Revsh => 0x06FF_0FB0,
                 _ => unreachable!(),
             };
-            let enc: u32 = (c << 28) | op | ((rd.value() as u32) << 12) | (rm.value() as u32);
+            let enc: u32 = (c << 28) | op | ((*rd as u32) << 12) | (*rm as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "REV: need Rd, Rm")),
@@ -2145,10 +2665,7 @@ fn encode_ldrex_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         ] => {
             let c = cond_bits(inst);
             // cond 0001 1001 Rn Rt 1111 1001 1111
-            let enc: u32 = (c << 28)
-                | 0x0190_0F9F
-                | ((base.value() as u32) << 16)
-                | ((rt.value() as u32) << 12);
+            let enc: u32 = (c << 28) | 0x0190_0F9F | ((*base as u32) << 16) | ((*rt as u32) << 12);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "LDREX: need Rt, [Rn]")),
@@ -2171,9 +2688,9 @@ fn encode_strex_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             // cond 0001 1000 Rn Rd 1111 1001 Rt
             let enc: u32 = (c << 28)
                 | 0x0180_0F90
-                | ((base.value() as u32) << 16)
-                | ((rd.value() as u32) << 12)
-                | (rt.value() as u32);
+                | ((*base as u32) << 16)
+                | ((*rd as u32) << 12)
+                | (*rt as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "STREX: need Rd, Rt, [Rn]")),
@@ -2210,7 +2727,7 @@ fn encode_ldrex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Ldrexd => 0x01B0_0F9F,
         _ => unreachable!(),
     };
-    let enc: u32 = (c << 28) | op | ((base.value() as u32) << 16) | ((rt.value() as u32) << 12);
+    let enc: u32 = (c << 28) | op | ((base as u32) << 16) | ((rt as u32) << 12);
     Ok(emit32(enc))
 }
 
@@ -2246,11 +2763,7 @@ fn encode_strex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Strexd => 0x01A0_0F90,
         _ => unreachable!(),
     };
-    let enc: u32 = (c << 28)
-        | op
-        | ((base.value() as u32) << 16)
-        | ((rd.value() as u32) << 12)
-        | (rt.value() as u32);
+    let enc: u32 = (c << 28) | op | ((base as u32) << 16) | ((rd as u32) << 12) | (rt as u32);
     Ok(emit32(enc))
 }
 
@@ -2266,7 +2779,7 @@ fn encode_mrs_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     };
     let c = cond_bits(inst);
     // cond 0001 0R00 1111 Rd 0000 0000 0000
-    let mut enc: u32 = (c << 28) | 0x010F_0000 | ((rd.value() as u32) << 12);
+    let mut enc: u32 = (c << 28) | 0x010F_0000 | ((rd as u32) << 12);
     // MRS reads the whole register: no field suffix.
     if sysm & 0x80 != 0 && sysm & 0x0F != 0x0F {
         return Err(AsmError::new(line, "MRS: CPSR/SPSR takes no field suffix"));
@@ -2300,7 +2813,7 @@ fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         // M-profile: APSR → flags only
         (0, if sysm == 0 { 0x8 } else { 0xF })
     };
-    let enc: u32 = (c << 28) | 0x0120_F000 | (r_bit << 22) | (mask << 16) | (rn.value() as u32);
+    let enc: u32 = (c << 28) | 0x0120_F000 | (r_bit << 22) | (mask << 16) | (rn as u32);
     Ok(emit32(enc))
 }
 
@@ -2313,9 +2826,9 @@ fn encode_ssat_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let sat = super::saturate_bits(sat, 1, 32, inst.line)?;
     let enc = SatShift::ssat()
         .with_cond(inst.condition.unwrap_or(Condition::Al))
-        .with_sat_imm(u5::new(sat - 1))
+        .with_sat_imm(sat - 1)
         .with_rd(rd)
-        .with_shift_imm(u5::masked_new(sh_amt))
+        .with_shift_imm(sh_amt & 0x1F)
         .with_sh(sh != 0)
         .with_rn(rn);
     Ok(emit32(enc.raw_value()))
@@ -2326,15 +2839,15 @@ fn encode_usat_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let sat = super::saturate_bits(sat, 0, 31, inst.line)?;
     let enc = SatShift::usat()
         .with_cond(inst.condition.unwrap_or(Condition::Al))
-        .with_sat_imm(u5::new(sat))
+        .with_sat_imm(sat)
         .with_rd(rd)
-        .with_shift_imm(u5::masked_new(sh_amt))
+        .with_shift_imm(sh_amt & 0x1F)
         .with_sh(sh != 0)
         .with_rn(rn);
     Ok(emit32(enc.raw_value()))
 }
 
-fn parse_sat_ops_a32(inst: &Instruction) -> Result<(u4, i64, u4, u8, u8), AsmError> {
+fn parse_sat_ops_a32(inst: &Instruction) -> Result<(u8, i64, u8, u8, u8), AsmError> {
     let line = inst.line;
     match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => Ok((*rd, *sat, *rn, 0, 0)),
@@ -2374,11 +2887,8 @@ fn encode_sat_arith_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 Mnemonic::Qdsub => 0x0160_0050,
                 _ => unreachable!(),
             };
-            let enc: u32 = (c << 28)
-                | op
-                | ((rn.value() as u32) << 16)
-                | ((rd.value() as u32) << 12)
-                | (rm.value() as u32);
+            let enc: u32 =
+                (c << 28) | op | ((*rn as u32) << 16) | ((*rd as u32) << 12) | (*rm as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "QADD/etc: need Rd, Rm, Rn")),
@@ -2410,7 +2920,7 @@ fn encode_pkh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         .with_cond(inst.condition.unwrap_or(Condition::Al))
         .with_rn(rn)
         .with_rd(rd)
-        .with_shift_imm(u5::masked_new(sh_amt))
+        .with_shift_imm(sh_amt & 0x1F)
         .with_tb(inst.mnemonic == Mnemonic::Pkhtb)
         .with_rm(rm);
     Ok(emit32(enc.raw_value()))
@@ -2428,9 +2938,9 @@ fn encode_sel_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             // cond 0110 1000 Rn Rd 1111 1011 Rm
             let enc: u32 = (c << 28)
                 | 0x0680_0FB0
-                | ((rn.value() as u32) << 16)
-                | ((rd.value() as u32) << 12)
-                | (rm.value() as u32);
+                | ((*rn as u32) << 16)
+                | ((*rd as u32) << 12)
+                | (*rm as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "SEL: need Rd, Rn, Rm")),
@@ -2457,7 +2967,7 @@ fn encode_smulxy_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_op(0x16)
                 .with_rd(*rd)
-                .with_ra(u4::new(0))
+                .with_ra(0)
                 .with_rs(*rm)
                 .with_x(x)
                 .with_y(y)
@@ -2553,9 +3063,9 @@ fn encode_smmul_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_op1(0x75)
                 .with_rd(*rd)
-                .with_ra(u4::new(0xF))
+                .with_ra(0xF)
                 .with_rm(*rm)
-                .with_op2(u4::new(op2))
+                .with_op2(op2)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
@@ -2566,11 +3076,11 @@ fn encode_smmul_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Reg(ra),
         ] => {
             let op2 = match inst.mnemonic {
-                Mnemonic::Smmla => u4::new(0x1),
-                Mnemonic::Smmlar => u4::new(0x3),
-                Mnemonic::Smmls => u4::new(0xD),
-                Mnemonic::Smmlsr => u4::new(0xF),
-                _ => unreachable!(),
+                Mnemonic::Smmla => 0x1,
+                Mnemonic::Smmlar => 0x3,
+                Mnemonic::Smmls => 0xD,
+                Mnemonic::Smmlsr => 0xF,
+                _ => return Err(AsmError::new(line, "SMMUL/SMMLA/SMMLS: invalid operands")),
             };
             let enc = MediaMul::ZERO
                 .with_cond(cond_val(inst))
@@ -2609,9 +3119,9 @@ fn encode_smuad_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_op1(0x70)
                 .with_rd(*rd)
-                .with_ra(u4::new(0xF))
+                .with_ra(0xF)
                 .with_rm(*rm)
-                .with_op2(u4::new(op2))
+                .with_op2(op2)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
@@ -2633,7 +3143,7 @@ fn encode_smuad_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rd(*rd)
                 .with_ra(*ra)
                 .with_rm(*rm)
-                .with_op2(u4::new(op2))
+                .with_op2(op2)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
@@ -2667,7 +3177,7 @@ fn encode_smlald_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rd(*rdhi)
                 .with_ra(*rdlo)
                 .with_rm(*rm)
-                .with_op2(u4::new(op2))
+                .with_op2(op2)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
@@ -2693,9 +3203,9 @@ fn encode_usad8_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_op1(0x78)
                 .with_rd(*rd)
-                .with_ra(u4::new(0xF))
+                .with_ra(0xF)
                 .with_rm(*rm)
-                .with_op2(u4::new(0x1))
+                .with_op2(0x1)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
@@ -2712,7 +3222,7 @@ fn encode_usad8_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_rd(*rd)
                 .with_ra(*ra)
                 .with_rm(*rm)
-                .with_op2(u4::new(0x1))
+                .with_op2(0x1)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
         }
@@ -2730,11 +3240,8 @@ fn encode_parallel_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)] => {
             let c = cond_bits(inst);
             let op = parallel_opcode_a32(inst.mnemonic);
-            let enc: u32 = (c << 28)
-                | op
-                | ((rn.value() as u32) << 16)
-                | ((rd.value() as u32) << 12)
-                | (rm.value() as u32);
+            let enc: u32 =
+                (c << 28) | op | ((*rn as u32) << 16) | ((*rd as u32) << 12) | (*rm as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(line, "parallel arith: need Rd, Rn, Rm")),
@@ -2841,7 +3348,7 @@ fn encode_adr_a32(
         .ok_or_else(|| AsmError::new(line, "ADR: offset not representable as immediate"))?;
     let enc: u32 = (c << 28) | 0x0200_0000 | (opcode << 21)
         | (15 << 16) // Rn = PC
-        | ((rd.value() as u32) << 12)
+        | ((rd as u32) << 12)
         | ((rot as u32) << 8)
         | (imm8 as u32);
     Ok(emit32(enc))
@@ -2886,7 +3393,7 @@ fn encode_ldr_unpriv_a32(
             let enc: u32 = (c << 28) | (0x04 << 24) // bits 27:26 = 01
                 | (u << 23) | ((byte as u32) << 22) | (1 << 21) // W=1
                 | ((load as u32) << 20)
-                | ((base.value() as u32) << 16) | ((rt.value() as u32) << 12)
+                | ((*base as u32) << 16) | ((*rt as u32) << 12)
                 | abs;
             Ok(emit32(enc))
         }
@@ -2905,7 +3412,7 @@ fn encode_ldr_unpriv_a32(
                 | (1 << 23) // U=1 for +0
                 | ((byte as u32) << 22) | (1 << 21)
                 | ((load as u32) << 20)
-                | ((base.value() as u32) << 16) | ((rt.value() as u32) << 12);
+                | ((*base as u32) << 16) | ((*rt as u32) << 12);
             Ok(emit32(enc))
         }
         // [Rn], Rm  (post-index register)
@@ -2924,8 +3431,8 @@ fn encode_ldr_unpriv_a32(
             let enc: u32 = (c << 28) | (0x06 << 24) // bits 27:25 = 011
                 | (u << 23) | ((byte as u32) << 22) | (1 << 21)
                 | ((load as u32) << 20)
-                | ((base.value() as u32) << 16) | ((rt.value() as u32) << 12)
-                | (rm.value() as u32);
+                | ((*base as u32) << 16) | ((*rt as u32) << 12)
+                | (*rm as u32);
             Ok(emit32(enc))
         }
         // [Rn], Rm, shift #amt  (post-index shifted register)
@@ -2947,8 +3454,8 @@ fn encode_ldr_unpriv_a32(
                 .with_load(load)
                 .with_rn(*base)
                 .with_rt(*rt)
-                .with_shift_imm(u5::masked_new(*amt))
-                .with_shift_type(u2::new(st.encoding() as u8))
+                .with_shift_imm(*amt & 0x1F)
+                .with_shift_type(st.encoding() as u8)
                 .with_rm(*rm);
             Ok(emit32(enc.raw_value()))
         }
@@ -3006,8 +3513,8 @@ fn encode_ldrh_unpriv_a32(
                 | (1 << 22)
                 | (1 << 21)
                 | ((load as u32) << 20)
-                | ((base.value() as u32) << 16)
-                | ((rt.value() as u32) << 12)
+                | ((*base as u32) << 16)
+                | ((*rt as u32) << 12)
                 | ((abs >> 4) << 8)
                 | (1 << 7)
                 | ((signed as u32) << 6)
@@ -3031,8 +3538,8 @@ fn encode_ldrh_unpriv_a32(
                 | (1 << 22)
                 | (1 << 21)
                 | ((load as u32) << 20)
-                | ((base.value() as u32) << 16)
-                | ((rt.value() as u32) << 12)
+                | ((*base as u32) << 16)
+                | ((*rt as u32) << 12)
                 | (1 << 7)
                 | ((signed as u32) << 6)
                 | ((half as u32) << 5)
@@ -3071,7 +3578,7 @@ fn encode_pld_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let enc = Preload::pld()
                 .with_add(add)
                 .with_rn(*base)
-                .with_offset12(u12::new(abs as u16));
+                .with_offset12(abs as u16);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "PLD: need [Rn, #offset]")),
@@ -3103,7 +3610,7 @@ fn encode_pli_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let enc = Preload::pli()
                 .with_add(add)
                 .with_rn(*base)
-                .with_offset12(u12::new(abs as u16));
+                .with_offset12(abs as u16);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "PLI: need [Rn, #offset]")),
@@ -3212,7 +3719,7 @@ fn encode_umaal_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             // cond 0000 0100 RdHi RdLo Rm 1001 Rn
             let enc = MulLong::new()
                 .with_cond(cond_val(inst))
-                .with_op(u7::new(0b0000010))
+                .with_op(0b0000010)
                 .with_rdhi(*rdhi)
                 .with_rdlo(*rdlo)
                 .with_rm(*rm)
@@ -3237,7 +3744,7 @@ fn encode_smulwy_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_cond(cond_val(inst))
                 .with_op(0x12)
                 .with_rd(*rd)
-                .with_ra(u4::new(0))
+                .with_ra(0)
                 .with_rs(*rm)
                 .with_x(true) // bit 5 = 1 for SMULWy
                 .with_y(y)
@@ -3284,7 +3791,7 @@ fn encode_ssat16_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => {
             let enc = Sat16::ssat16()
                 .with_cond(cond_val(inst))
-                .with_sat_imm(u4::new(super::saturate_bits(*sat, 1, 16, line)? - 1))
+                .with_sat_imm(super::saturate_bits(*sat, 1, 16, line)? - 1)
                 .with_rd(*rd)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
@@ -3299,7 +3806,7 @@ fn encode_usat16_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [Operand::Reg(rd), Operand::Imm(sat), Operand::Reg(rn)] => {
             let enc = Sat16::usat16()
                 .with_cond(cond_val(inst))
-                .with_sat_imm(u4::new(super::saturate_bits(*sat, 0, 15, line)?))
+                .with_sat_imm(super::saturate_bits(*sat, 0, 15, line)?)
                 .with_rd(*rd)
                 .with_rn(*rn);
             Ok(emit32(enc.raw_value()))
@@ -3333,7 +3840,7 @@ fn encode_pldw_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             let enc = Preload::pldw()
                 .with_add(add)
                 .with_rn(*base)
-                .with_offset12(u12::new(abs as u16));
+                .with_offset12(abs as u16);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "PLDW: need [Rn, #offset]")),
