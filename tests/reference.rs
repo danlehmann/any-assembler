@@ -5279,3 +5279,181 @@ fn sp_pc_loads_and_two_operand_mul_match_llvm() {
     batch.check();
     check_rejected_like_llvm("mul r0, r1", Cpu::Arm7Tdmi, Isa::A32);
 }
+
+/// Round-2 review: the commuted 16-bit `add Rd, pc, Rd`, shifted and rotated
+/// operands, exception-return forms, literal pools across sections, IT
+/// masks and the remaining spellings LLVM accepts.
+#[test]
+fn commuted_add_and_shifted_operands_match_llvm() {
+    for cpu in [Cpu::CortexA7, Cpu::Arm7Tdmi] {
+        let mut batch = Batch::new(Isa::Thumb);
+        for source in [
+            "add r0, pc, r0",
+            "add r1, pc, r1",
+            "add r8, pc, r8",
+            "add pc, pc, r1",
+            "add sp, pc, sp",
+        ] {
+            batch.add(source, cpu);
+        }
+        batch.check();
+        check_rejected_like_llvm("add r0, pc, r1", cpu, Isa::Thumb);
+    }
+    for source in [
+        "sxtah r0, pc, r2, ror #8",
+        "sxtab16 r0, pc, r2, ror #8",
+        "uxtab16 r0, pc, r2, ror #16",
+        "uxtah r0, pc, r2, ror #8",
+        "uxtab r0, pc, r2, ror #8",
+        "add.w r0, pc, r1, lsl #2",
+        "add r0, r1, pc, lsl #2",
+        "orr r0, r1, pc, lsr #1",
+        "cmp pc, r1, lsl #2",
+        "tst r0, pc, lsl #2",
+        "ssat r0, #8, pc, lsl #2",
+        "pkhbt r0, r1, pc, lsl #4",
+        "uxtah r0, r1, pc, ror #8",
+        "vmsr fpscr, pc",
+        "vmrs pc, fpscr",
+        "vmsr fpscr, sp",
+        "msr apsr_nzcvq, pc",
+        "adr pc, l\nl:",
+        "adr sp, l\nl:",
+        "mov sp, r5, lsl r9",
+        "sxtb16 r0, r1, ror #4",
+        "movs r0, sp, lsl #2",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
+    for source in [
+        "uxtah r0, r1, r2, ror #4",
+        "sxtb r0, r1, ror #4",
+        "uxtab16 r0, r1, r2, ror #1",
+        "cmp pc, r1, lsl r2",
+        "pkhbt r0, r1, pc, lsl #4",
+        "ssat r0, #8, pc, lsl #2",
+        "vmsr fpscr, pc",
+        "vmrs pc, fpscr",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::A32);
+    }
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "add r0, sp, r1, lsl #2",
+        "add sp, sp, r1, lsl #2",
+        "sub r0, sp, r1, lsl #2",
+        "cmp sp, r1, lsl #2",
+        "sxtah r0, r1, r2, ror #8",
+        "sxth r0, r1, ror #8",
+        "sxtb r0, r1, ror #16",
+        "uxth r0, r8, ror #8",
+        "sxtb16 r0, r1, ror #8",
+        "uxtb16 r0, r1, ror #24",
+        "mov r4, sp, lsl r9",
+        "mov r4, r5, lsl r9",
+        "mov r4, r5, ror r9",
+        "movs r4, r5, asr r9",
+        "movs r0, r0, lsl r2",
+        "it eq\nmoveq r0, r0, lsl r2",
+        "pop {sp}",
+        "pop {r0, sp}",
+        "pop {sp, pc}",
+        "ldr.w r3, [r2, #-4294967296]!",
+        "str.w r3, [r2, #-0]!",
+        "ldrh.w r2, [pc, #-0]",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "add r0, r1, pc, lsl r2",
+        "mov r0, pc, lsl r1",
+        "cmp sp, r1, lsl r2",
+        "sxtah r0, pc, r2, ror #8",
+        "vmsr fpscr, sp",
+        "vmrs sp, fpscr",
+        "msr apsr_nzcvq, pc",
+        "adr pc, l\nl:",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    check_rejected_like_llvm("pop {sp}", Cpu::CortexM4, Isa::Thumb);
+    check_rejected_like_llvm("pop {r0, sp}", Cpu::CortexM4, Isa::Thumb);
+    check_rejected_like_llvm("pop.w {sp}", Cpu::CortexA7, Isa::Thumb);
+}
+
+#[test]
+fn exception_returns_and_it_masks_match_llvm() {
+    check_rejected_like_llvm("subs pc, lr, #4", Cpu::CortexM4, Isa::Thumb);
+    check_rejected_like_llvm("subs pc, lr, #0", Cpu::CortexM4, Isa::Thumb);
+    check_rejected_like_llvm("subs.w pc, lr, #0", Cpu::CortexA7, Isa::Thumb);
+    check_rejected_like_llvm("subs.w pc, lr, #4", Cpu::CortexM4, Isa::Thumb);
+    for source in [
+        "itte al\nnop\nnop\nnop",
+        "ITte al\nnop\nnop\nnop",
+        "itet al\nnop\nnop\nnop",
+        "itee al\nnop\nnop\nnop",
+        "ittte al\nnop\nnop\nnop\nnop",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
+    let mut batch = Batch::new(Isa::Thumb);
+    batch.add("ittt al\nnop\nnop\nnop", Cpu::CortexA7);
+    batch.add("itttt al\nnop\nnop\nnop\nnop", Cpu::CortexA7);
+    batch.check();
+    for source in [
+        "ldrb.w r1, [r2, #-4294967296]!",
+        "ldrh.w r1, [r2, #-4294967296]!",
+        "ldrsb.w r1, [r2, #-4294967296]!",
+        "strb.w r1, [r2, #-4294967296]!",
+        "strb.w r1, [r2, #-0]!",
+        "str.w r3, [pc], #-4294967296",
+        "ldr.w r3, [pc], #-0",
+        "ldrb.w r3, [r2], #-0",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
+    // IT in ARM state emits nothing and keeps its conditions.
+    for cpu in [Cpu::CortexA7, Cpu::CortexR5, Cpu::Arm7Tdmi] {
+        let mut batch = Batch::new(Isa::A32);
+        for source in [
+            "it eq\nnopeq",
+            "it eq\naddeq r0, r1, r2",
+            "it al\nnop",
+            "itt ne\nmovne r0, r1\nmovne r0, r1",
+            "ite eq\nmoveq r0, r1\nmovne r0, r1",
+            "it eq\naddeq r0, r1, r2\nit ne\naddne r0, r1, r2",
+        ] {
+            batch.add(source, cpu);
+        }
+        batch.check();
+    }
+    check_rejected_like_llvm("it eq\nnop", Cpu::CortexA7, Isa::A32);
+}
+
+/// Literal pools belong to their section: a section switch does not flush
+/// them (LLVM emits a pool at `.ltorg` or at the end of its own section).
+#[test]
+fn literal_pools_across_sections_match_llvm() {
+    for isa in [Isa::A32, Isa::Thumb] {
+        for source in [
+            ".data\n.word 5\n.text\nldr r1, =0x12345678",
+            ".section .data\n.text\nldr r1, =0x12345678",
+            ".text\nnop\nldr r1, =0x12345678\n.data\n.word 5\n.text\nnop\nldr r2, =0x1234567",
+            ".text\nldr r1, =0x12345678\n.data\n.word 5\n.text\nnop\n.ltorg\nnop",
+            ".text\nldr r1, =0x12345678\n.section .foo,\"aw\"\n.word 1\n.text\nldr r2, =0x12345678\nnop",
+            ".text\nnop\n.data\n.word 1\n.text\nldr r1, =0x12345678\n.bss\n.text\nnop",
+        ] {
+            check(isa, source, Cpu::CortexA7, 0, &[]);
+        }
+        check(
+            isa,
+            ".data\nsym: .word 1\n.text\nldr r1, =sym\n.data\n.word 2\n.text\nldr r2, =sym\n.ltorg\nnop",
+            Cpu::CortexA7,
+            0x0800_0000,
+            &[(".data", 0x2000_0000)],
+        );
+    }
+}

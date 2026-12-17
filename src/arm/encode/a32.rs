@@ -2563,7 +2563,10 @@ fn encode_extend_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Shifted(rm, ShiftType::Ror, amount),
         ] => {
             let rot = match amount.as_ref() {
-                Operand::Imm(n) => (*n as u32 / 8) & 3,
+                Operand::Imm(n @ (0 | 8 | 16 | 24)) => *n as u32 / 8,
+                Operand::Imm(_) => {
+                    return Err(AsmError::new(line, "rotate amount must be 8, 16, or 24"));
+                }
                 _ => return Err(AsmError::new(line, "extend: rotation must be immediate")),
             };
             (*rd, *rm, rot)
@@ -2599,7 +2602,10 @@ fn encode_extend_add_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Shifted(rm, ShiftType::Ror, amount),
         ] => {
             let rot = match amount.as_ref() {
-                Operand::Imm(n) => (*n as u32 / 8) & 3,
+                Operand::Imm(n @ (0 | 8 | 16 | 24)) => *n as u32 / 8,
+                Operand::Imm(_) => {
+                    return Err(AsmError::new(line, "rotate amount must be 8, 16, or 24"));
+                }
                 _ => {
                     return Err(AsmError::new(
                         line,

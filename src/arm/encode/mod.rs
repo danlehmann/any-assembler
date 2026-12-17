@@ -55,6 +55,8 @@ struct AsmState {
     local_labels: HashMap<u32, Vec<(usize, u32)>>,
     /// Pending literal pool entries not yet flushed.
     pending_pool: Vec<PendingPoolEntry>,
+    /// Index of the statement being processed.
+    stmt_index: usize,
     /// Maps (section_index, ldr_instruction_offset) → pool_word_offset.
     pool_map: HashMap<(usize, u32), u32>,
     /// Flushed pools ready for pass2 emission.
@@ -71,6 +73,9 @@ struct PendingPoolEntry {
 }
 
 struct PoolEmission {
+    /// The `.ltorg` statement that emits it, or `None` for the end of the
+    /// assembly.
+    at: Option<usize>,
     section: usize,
     padding: u32,
     entries: Vec<(Expr, usize, u32)>, // (expr, line, ldr_offset for label resolution)
@@ -164,6 +169,7 @@ pub fn assemble(
             equs: HashMap::new(),
             local_labels: HashMap::new(),
             pending_pool: Vec::new(),
+            stmt_index: 0,
             pool_map: HashMap::new(),
             pool_emissions: Vec::new(),
             next_pool_emission: 0,
@@ -392,6 +398,7 @@ fn pass1(
     widened: &HashSet<usize>,
 ) -> Result<(), AsmError> {
     for (index, stmt) in stmts.iter().enumerate() {
+        state.stmt_index = index;
         match stmt {
             Statement::Label(name, line) => {
                 let sec = &state.sections[state.current_section];
@@ -462,6 +469,12 @@ fn pass1(
                     let inst = effective_instruction(inst, index, state, widened);
                     instruction_size(&inst, state.isa)
                 };
+                // In ARM state IT assembles to nothing.
+                let size = if state.isa == Isa::A32 && inst.mnemonic == Mnemonic::It {
+                    0
+                } else {
+                    size
+                };
                 state.sections[state.current_section].grow(size, inst.line)?;
             }
             Statement::Directive(dir, line) => {
@@ -470,7 +483,7 @@ fn pass1(
         }
     }
     // Auto-flush remaining pool entries at end of assembly
-    flush_pool(state, 0)
+    flush_pool(state, 0, false)
 }
 
 /// Reject an instruction set the CPU does not have (M-profile cores have no
@@ -504,7 +517,44 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             ..inst.clone()
         });
     }
+    // `mov Rd, Rm, lsl Rs` is `lsl Rd, Rm, Rs` (and likewise for the other
+    // shifts).
+    if isa == Isa::Thumb
+        && inst.mnemonic == Mov
+        && let [Operand::Reg(rd), Operand::Shifted(rm, shift, amount)] = inst.operands.as_slice()
+        && let Operand::Reg(rs) = amount.as_ref()
+        && let Some(mnemonic) = match shift {
+            ShiftType::Lsl => Some(Lsl),
+            ShiftType::Lsr => Some(Lsr),
+            ShiftType::Asr => Some(Asr),
+            ShiftType::Ror => Some(Ror),
+            ShiftType::Rrx => None,
+        }
+    {
+        let shift = Instruction {
+            mnemonic,
+            operands: vec![Operand::Reg(*rd), Operand::Reg(*rm), Operand::Reg(*rs)],
+            ..inst.clone()
+        };
+        return llvm_alias(&shift, isa, cpu).or(Some(shift));
+    }
     if isa == Isa::Thumb && !has_v6t2(cpu) {
+        // The 16-bit ADD (register) with a high register, whose Rd may be
+        // either source.
+        if let (Add, [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]) =
+            (inst.mnemonic, inst.operands.as_slice())
+            && !inst.set_flags
+            && !inst.wide
+            && inst.condition.is_none()
+            && (*rd > 7 || *rn > 7 || *rm > 7)
+            && (rd == rn || rd == rm)
+        {
+            let other = if rd == rn { rm } else { rn };
+            return Some(Instruction {
+                operands: vec![Operand::Reg(*rd), Operand::Reg(*other)],
+                ..inst.clone()
+            });
+        }
         return None;
     }
     let replace = |mnemonic: Mnemonic, operands: Vec<Operand>| {
@@ -812,43 +862,57 @@ fn ldr_constant_replacement(inst: &Instruction, state: &AsmState) -> Option<Inst
     })
 }
 
-/// Flush pending literal pool entries, assigning offsets and recording for pass2.
-fn flush_pool(state: &mut AsmState, line: usize) -> Result<(), AsmError> {
-    if state.pending_pool.is_empty() {
-        return Ok(());
+/// Flush the pending literal pool entries of one section (`.ltorg`), or of
+/// all of them at the end of the assembly (`section` is `None`).  As in
+/// LLVM, a pool is placed at an `.ltorg` or at the end of its own section.
+fn flush_pool(state: &mut AsmState, line: usize, ltorg: bool) -> Result<(), AsmError> {
+    let mut order: Vec<usize> = Vec::new();
+    for entry in &state.pending_pool {
+        if !order.contains(&entry.section) {
+            order.push(entry.section);
+        }
     }
-    let sec_idx = state.current_section;
-    let sec = &mut state.sections[sec_idx];
+    for sec_idx in order {
+        if ltorg && sec_idx != state.current_section {
+            continue;
+        }
+        let sec = &mut state.sections[sec_idx];
 
-    // Align pool to 4 bytes
-    let padding = (4 - (sec.offset % 4)) % 4;
-    sec.grow(padding, line)?;
+        // Align pool to 4 bytes
+        let padding = (4 - (sec.offset % 4)) % 4;
+        sec.grow(padding, line)?;
 
-    let base = sec.base.wrapping_add(sec.offset);
-    // As in LLVM, loads of the same constant or the same symbol share one
-    // pool entry.
-    let mut entries: Vec<(Expr, usize, u32)> = Vec::new();
-    for entry in state.pending_pool.drain(..) {
-        let shared = matches!(entry.expr, Expr::Num(_) | Expr::Symbol(_))
-            .then(|| entries.iter().position(|(expr, _, _)| *expr == entry.expr))
-            .flatten();
-        let index = shared.unwrap_or_else(|| {
-            entries.push((entry.expr, entry.line, entry.ldr_offset));
-            entries.len() - 1
+        let base = sec.base.wrapping_add(sec.offset);
+        // As in LLVM, loads of the same constant or the same symbol share one
+        // pool entry.
+        let mut entries: Vec<(Expr, usize, u32)> = Vec::new();
+        let (mine, others): (Vec<_>, Vec<_>) = std::mem::take(&mut state.pending_pool)
+            .into_iter()
+            .partition(|entry| entry.section == sec_idx);
+        state.pending_pool = others;
+        for entry in mine {
+            let shared = matches!(entry.expr, Expr::Num(_) | Expr::Symbol(_))
+                .then(|| entries.iter().position(|(expr, _, _)| *expr == entry.expr))
+                .flatten();
+            let index = shared.unwrap_or_else(|| {
+                entries.push((entry.expr, entry.line, entry.ldr_offset));
+                entries.len() - 1
+            });
+            state.pool_map.insert(
+                (entry.section, entry.ldr_offset),
+                base.wrapping_add(index as u32 * 4),
+            );
+        }
+
+        let sec = &mut state.sections[sec_idx];
+        sec.grow((entries.len() as u32).saturating_mul(4), line)?;
+        state.pool_emissions.push(PoolEmission {
+            at: ltorg.then_some(state.stmt_index),
+            section: sec_idx,
+            padding,
+            entries,
         });
-        state.pool_map.insert(
-            (entry.section, entry.ldr_offset),
-            base.wrapping_add(index as u32 * 4),
-        );
     }
-
-    let sec = &mut state.sections[sec_idx];
-    sec.grow((entries.len() as u32).saturating_mul(4), line)?;
-    state.pool_emissions.push(PoolEmission {
-        section: sec_idx,
-        padding,
-        entries,
-    });
     Ok(())
 }
 
@@ -864,9 +928,13 @@ fn pass2(
 ) -> Result<Vec<usize>, AsmError> {
     let mut widen = Vec::new();
     for (index, stmt) in stmts.iter().enumerate() {
+        state.stmt_index = index;
         match stmt {
             Statement::Label(_, _) => {}
             Statement::Instruction(inst) => {
+                if state.isa == Isa::A32 && inst.mnemonic == Mnemonic::It {
+                    continue;
+                }
                 let inst = effective_instruction(inst, index, state, widened);
                 let inst = &inst;
                 let offset = state.sections[state.current_section].addr();
@@ -920,15 +988,16 @@ fn pass2(
         }
     }
     // Emit any remaining pools at end of assembly
-    emit_pool(state)?;
+    emit_pool(state, None)?;
     Ok(widen)
 }
 
-/// Emit the next pending pool emission in pass2.
-fn emit_pool(state: &mut AsmState) -> Result<(), AsmError> {
+/// Emit the pool emissions placed at the current statement (`.ltorg`), or
+/// those at the end of the assembly (`at` is `None`).
+fn emit_pool(state: &mut AsmState, at: Option<usize>) -> Result<(), AsmError> {
     while state.next_pool_emission < state.pool_emissions.len() {
         let emission = &state.pool_emissions[state.next_pool_emission];
-        if emission.section != state.current_section {
+        if emission.at != at {
             break;
         }
         // Clone data to avoid borrow conflict
@@ -1128,8 +1197,6 @@ fn handle_directive_pass1(
     let current = state.current_section;
     match dir {
         Directive::Section { name, code } => {
-            // Flush pool before switching sections
-            flush_pool(state, line)?;
             if let Some(idx) = state.sections.iter().position(|s| s.name == *name) {
                 state.current_section = idx;
             } else {
@@ -1216,7 +1283,7 @@ fn handle_directive_pass1(
             }
         }
         Directive::Pool => {
-            flush_pool(state, line)?;
+            flush_pool(state, line, true)?;
         }
         Directive::Ignored => {}
     }
@@ -1273,8 +1340,6 @@ fn handle_directive_pass2(
 ) -> Result<(), AsmError> {
     match dir {
         Directive::Section { name, .. } => {
-            // Emit pool before switching sections
-            emit_pool(state)?;
             if let Some(idx) = state.sections.iter().position(|s| s.name == *name) {
                 state.current_section = idx;
             }
@@ -1353,7 +1418,8 @@ fn handle_directive_pass2(
             state.equs.insert(name.clone(), resolved);
         }
         Directive::Pool => {
-            emit_pool(state)?;
+            let at = Some(state.stmt_index);
+            emit_pool(state, at)?;
         }
         Directive::Global(_) | Directive::Ignored => {}
     }

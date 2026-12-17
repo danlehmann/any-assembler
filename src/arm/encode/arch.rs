@@ -85,6 +85,13 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
     {
         return fail("instruction is not predicable, but a condition code was specified");
     }
+    // `vmsr fpscr, pc`, and `vmrs pc, fpscr` (which is `vmrs apsr_nzcv, fpscr`).
+    match (inst.mnemonic, inst.operands.as_slice()) {
+        (Vmsr, [Operand::Fpscr, Operand::Reg(15)]) | (Vmrs, [Operand::Reg(15), Operand::Fpscr]) => {
+            return fail("PC is not a valid operand here");
+        }
+        _ => {}
+    }
     if isa == Isa::A32 {
         let strict_lists = cpu != Cpu::Arm7Tdmi;
         // Before ARMv6 the destination of MUL had to differ from Rm, so
@@ -112,6 +119,31 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
         }
     }
     if isa == Isa::Thumb {
+        // SUBS PC, LR, #imm is exception return, which v7-M does not have
+        // (MOVS PC, LR assembles there), and it has no `.w` spelling.
+        if inst.mnemonic == Sub
+            && super::thumb::exception_return(inst).is_some()
+            && (inst.wide || cpu == Cpu::CortexM4)
+        {
+            return fail("SUBS PC, LR, #imm is not available in this form");
+        }
+        // SP and PC are not valid operands of these in Thumb state.
+        match (inst.mnemonic, inst.operands.as_slice()) {
+            (Vmsr, [Operand::Fpscr, Operand::Reg(13)])
+            | (Vmrs, [Operand::Reg(13), Operand::Fpscr])
+            | (Msr, [_, Operand::Reg(13 | 15)])
+            | (Adr, [Operand::Reg(13 | 15), _]) => {
+                return fail("SP and PC are not valid operands of this instruction");
+            }
+            _ => {}
+        }
+        // v7-M does not take SP in a POP list.
+        if inst.mnemonic == Pop
+            && cpu == Cpu::CortexM4
+            && matches!(inst.operands.as_slice(), [Operand::RegList(mask)] if mask & (1 << 13) != 0)
+        {
+            return fail("SP not allowed in register list");
+        }
         // The 16-bit UDF takes an 8-bit immediate; `udf.w` the full 16 bits.
         if inst.mnemonic == Udf
             && !inst.wide
@@ -218,6 +250,7 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
             );
         if register_form
             && register_last
+            && !is_commuted_pc_add(inst)
             && match inst.mnemonic {
                 Cmn | Sub | Subw => true,
                 Add => {
@@ -230,6 +263,7 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
             return fail("SP and PC are not valid operands of this instruction");
         }
         if matches!(inst.mnemonic, Add | Sub)
+            && !is_commuted_pc_add(inst)
             && matches!(
                 inst.operands.as_slice(),
                 [Operand::Reg(_), Operand::Reg(15), Operand::Reg(_)]
@@ -240,9 +274,15 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
         // A shifted register of MOV or MVN is a shift instruction, which has
         // no SP or PC form.
         if matches!(inst.mnemonic, Mov | Mvn)
-            && matches!(inst.operands.as_slice(), [Operand::Reg(rd), Operand::Shifted(rm, ..)] if [*rd, *rm].iter().any(|r| *r == 13 || *r == 15))
+            && matches!(inst.operands.as_slice(), [Operand::Reg(rd), Operand::Shifted(rm, _, amount)] if matches!(**amount, Operand::Imm(_)) && [*rd, *rm].iter().any(|r| *r == 13 || *r == 15))
         {
             return fail("SP and PC are not valid operands of a shifted move");
+        }
+        // The destination of a register-shifted MOV is neither SP nor PC.
+        if inst.mnemonic == Mov
+            && matches!(inst.operands.as_slice(), [Operand::Reg(13 | 15), Operand::Shifted(_, _, amount)] if matches!(**amount, Operand::Reg(_)))
+        {
+            return fail("SP and PC are not valid destinations of a shifted move");
         }
         // MOVS and MVNS with SP or PC would be other (unpredictable) forms.
         if matches!(inst.mnemonic, Mov | Mvn)
@@ -319,6 +359,8 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
             Dmb | Dsb | Isb | Dbg | Pli => Some("ARMv7"),
             Sdiv | Udiv => Some("hardware integer division"),
             Pldw => Some("the multiprocessing extensions"),
+            // In ARM state IT is accepted (and emits nothing) on every core.
+            It if isa == Isa::A32 => None,
             It | Cbz | Cbnz => Some("ARMv6T2"),
             m if super::vfp::is_vfp(m) => Some("a floating-point unit"),
             _ => None,
@@ -406,6 +448,12 @@ fn form_signature(inst: &Instruction) -> Option<String> {
         match operand {
             Operand::Reg(_) => signature.push('R'),
             Operand::Imm(_) => signature.push('I'),
+            Operand::Shifted(_, ShiftType::Rrx, _) => return None,
+            Operand::Shifted(_, shift, amount) => signature.push(match (&**amount, shift) {
+                (Operand::Reg(_), _) => 'X',
+                (_, ShiftType::Ror) => 'T',
+                _ => 'S',
+            }),
             Operand::Memory {
                 base,
                 offset,
@@ -437,6 +485,17 @@ fn form_signature(inst: &Instruction) -> Option<String> {
 
 /// Rejects SP and PC where LLVM does not accept them for this form of
 /// instruction (see `regrules.rs`).
+/// `add Rd, pc, Rd`: the 16-bit ADD (register) with its operands commuted.
+fn is_commuted_pc_add(inst: &Instruction) -> bool {
+    inst.mnemonic == Mnemonic::Add
+        && !inst.set_flags
+        && !inst.wide
+        && matches!(
+            inst.operands.as_slice(),
+            [Operand::Reg(rd), Operand::Reg(15), Operand::Reg(rm)] if rd == rm || *rd == 15
+        )
+}
+
 fn check_register_rules(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
     let table = match isa {
         Isa::Thumb => regrules::THUMB,
@@ -498,7 +557,9 @@ fn check_register_rules(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
     for (index, operand) in inst.operands.iter().enumerate() {
         let index = index as u32;
         let bad = match operand {
-            Operand::Reg(register) => forbidden(*register, index, 4 + index),
+            Operand::Reg(register) | Operand::Shifted(register, ..) => {
+                forbidden(*register, index, 4 + index)
+            }
             Operand::Memory { base, offset, .. } => {
                 let index_register = match offset {
                     MemOffset::Reg(register, _) | MemOffset::RegShift(register, ..) => {

@@ -3684,8 +3684,14 @@ fn encode_t2_ldr_str(
             if !(inst.wide && byte_or_half) {
                 check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             }
-            // A `-0` offset has no .w encoding except with writeback.
-            if inst.wide && *imm == i32::MIN && *base != PC && !(*pre_index && *writeback) {
+            // A `-0` offset has no .w encoding except a word load or store
+            // with writeback, or a PC-relative one.
+            let minus_zero_ok = if *base == PC {
+                *pre_index && !*writeback
+            } else {
+                *pre_index && *writeback && !byte_or_half
+            };
+            if inst.wide && *imm == i32::MIN && !minus_zero_ok {
                 return Err(AsmError::new(line, "invalid offset for a .w load or store"));
             }
             let rn = *base;
@@ -3918,7 +3924,9 @@ fn check_t2_register_list(
     load: bool,
 ) -> Result<(), AsmError> {
     let line = inst.line;
-    if mask & (1 << 13) != 0 {
+    // A bare POP may list SP (LLVM encodes it as an LDM with writeback).
+    let pop_sp = inst.mnemonic == Mnemonic::Pop && !inst.wide;
+    if mask & (1 << 13) != 0 && !pop_sp {
         return Err(AsmError::new(line, "SP not allowed in register list"));
     }
     if load && mask & 0xC000 == 0xC000 {
@@ -3998,6 +4006,10 @@ fn encode_t2_pop(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [Operand::RegList(mask)] => {
             check_t2_register_list(inst, SP, *mask, true)?;
+            // LLVM takes a bare `pop {sp}` as `ldr.w sp, [sp], #4`.
+            if *mask == 1 << 13 {
+                return Ok(emit32_thumb(0xF85D, 0xDB04));
+            }
             // POP = LDMIA SP!, {reglist}
             let hw1 = T2LdmStmHw1::ZERO
                 .with_prefix(0b1110100)
@@ -4457,8 +4469,20 @@ fn parse_sat_operands(inst: &Instruction) -> Result<(u8, i64, u8, u8, u8), AsmEr
 
 fn encode_t2_extend(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
-    let (rd, rm) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Reg(rm)] => (*rd, *rm),
+    let (rd, rm, rotate) = match inst.operands.as_slice() {
+        [Operand::Reg(rd), Operand::Reg(rm)] => (*rd, *rm, 0),
+        // SXTB Rd, Rm, ROR #8/16/24 (the byte reversals have no rotation)
+        [Operand::Reg(rd), Operand::Shifted(rm, shift, amount)]
+            if !matches!(
+                inst.mnemonic,
+                Mnemonic::Rev | Mnemonic::Rev16 | Mnemonic::Revsh
+            ) && (*shift == ShiftType::Ror
+            // `ror #0` reads as RRX; the 16-bit forms have no spelling for it.
+            || (*shift == ShiftType::Rrx
+                && matches!(inst.mnemonic, Mnemonic::Sxtb16 | Mnemonic::Uxtb16))) =>
+        {
+            (*rd, *rm, rotation_field(amount, line)?)
+        }
         _ => return Err(AsmError::new(line, "expected Rd, Rm")),
     };
     let (prefix, rn_val, hw2_op): (u16, u8, u8) = match inst.mnemonic {
@@ -4477,9 +4501,17 @@ fn encode_t2_extend(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let hw2 = T2MulHw2::ZERO
         .with_ra(0xF)
         .with_rd(rd)
-        .with_op(hw2_op)
+        .with_op(hw2_op | rotate)
         .with_rm(rm);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
+}
+
+/// The rotation field (0..=3) of an extend's `ror #8/16/24` operand.
+fn rotation_field(amount: &Operand, line: usize) -> Result<u8, AsmError> {
+    match amount {
+        Operand::Imm(n @ (0 | 8 | 16 | 24)) => Ok((*n / 8) as u8),
+        _ => Err(AsmError::new(line, "rotate amount must be 8, 16, or 24")),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -4494,14 +4526,8 @@ fn encode_t2_extend_add(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [
             Operand::Reg(rd),
             Operand::Reg(rn),
-            Operand::Shifted(rm, ShiftType::Ror, amt),
-        ] => {
-            let r = match amt.as_ref() {
-                Operand::Imm(n) => (*n as u8) / 8,
-                _ => return Err(AsmError::new(line, "expected ROR #8/16/24")),
-            };
-            (*rd, *rn, *rm, r)
-        }
+            Operand::Shifted(rm, ShiftType::Ror | ShiftType::Rrx, amt),
+        ] => (*rd, *rn, *rm, rotation_field(amt, line)?),
         _ => return Err(AsmError::new(line, "extend-add: need Rd, Rn, Rm")),
     };
     let prefix: u16 = match inst.mnemonic {

@@ -577,6 +577,12 @@ impl<'a> Parser<'a> {
                 AsmError::new(line, format!("IT: unknown condition '{cond_str}'"))
             })?;
 
+            if cond == Condition::Al && it_pattern.contains('E') {
+                return Err(AsmError::new(
+                    line,
+                    "IT: unpredictable IT predicate sequence",
+                ));
+            }
             let firstcond = cond.bits();
             let n = it_pattern.len();
             let mut mask: u8 = 0;
