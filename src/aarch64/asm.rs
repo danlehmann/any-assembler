@@ -14,8 +14,6 @@ use crate::{AsmConfig, AsmError, AsmOutput, MAX_SECTION_SIZE, Section, Symbol};
 
 /// Rounds of layout tried when a size depends on labels defined later.
 const MAX_LAYOUT_ROUNDS: usize = 16;
-/// Most `.skip` sizes that may depend on labels defined later.
-const MAX_DEFERRED: usize = 32;
 
 const NOP: u32 = 0xd503_201f;
 /// Upper bound on statements after `.rept` expansion.
@@ -180,48 +178,9 @@ pub fn assemble(
             hints = next;
             continue;
         }
-        // Stable: find which sizes move when one size is perturbed, and reject a cycle.
-        let keys: Vec<usize> = next.keys().copied().collect();
-        if keys.len() > MAX_DEFERRED {
+        // Stable: the sizes must not depend on each other in a cycle.
+        if a.size_cycle(&stmts) {
             return Err(circular());
-        }
-        let mut deps: HashMap<usize, Vec<usize>> = HashMap::new();
-        for &j in &keys {
-            for d in [1u64, 3, 4, 16, 64] {
-                let mut h = next.clone();
-                *h.get_mut(&j).unwrap() += d;
-                let Ok((_, n2)) = layout(&h) else {
-                    return Err(circular());
-                };
-                for &k in &keys {
-                    if n2[&k] != next[&k] && !deps.entry(k).or_default().contains(&j) {
-                        deps.entry(k).or_default().push(j);
-                    }
-                }
-            }
-        }
-        // `k` depends on `j`: the sizes must form a chain, not a cycle.
-        fn depth(
-            k: usize,
-            deps: &HashMap<usize, Vec<usize>>,
-            on_path: &mut Vec<usize>,
-        ) -> Option<usize> {
-            if on_path.contains(&k) {
-                return None;
-            }
-            on_path.push(k);
-            let mut best = 0;
-            for &j in deps.get(&k).map_or(&[][..], |v| &v[..]) {
-                best = best.max(1 + depth(j, deps, on_path)?);
-            }
-            on_path.pop();
-            Some(best)
-        }
-        for &k in &keys {
-            match depth(k, &deps, &mut Vec::new()) {
-                Some(_) => {}
-                None => return Err(circular()),
-            }
         }
         return a.pass2(&stmts, target.features);
     }
@@ -762,6 +721,162 @@ impl Asm<'_> {
             }
             _ => false,
         }
+    }
+
+    /// Statement indices of the labels (and `.`) that `e` refers to; false when one cannot be
+    /// placed.
+    fn label_stmts(
+        &self,
+        e: &Expr,
+        idx: usize,
+        stmts: &[Stmt],
+        out: &mut Vec<usize>,
+        depth: u32,
+    ) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        match e {
+            Expr::Const(_) | Expr::Lit(..) => true,
+            Expr::Dot => {
+                out.push(idx);
+                true
+            }
+            Expr::Symbol(n) => {
+                if let Some(defs) = self.equs.get(n) {
+                    let (di, eq) = defs
+                        .iter()
+                        .rev()
+                        .find(|(i, _)| *i < idx)
+                        .unwrap_or(&defs[0]);
+                    return self.label_stmts(eq, *di, stmts, out, depth + 1);
+                }
+                match stmts
+                    .iter()
+                    .position(|s| matches!(&s.kind, Kind::Label(l) if l == n))
+                {
+                    Some(i) => {
+                        out.push(i);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Expr::Local(n, fwd) => {
+                let Some(list) = self.locals.get(n) else {
+                    return false;
+                };
+                let hit = if *fwd {
+                    list.iter().find(|(i, _)| *i > idx)
+                } else {
+                    list.iter().rev().find(|(i, _)| *i < idx)
+                };
+                match hit {
+                    Some((i, _)) => {
+                        out.push(*i);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Expr::Unary(_, x) => self.label_stmts(x, idx, stmts, out, depth + 1),
+            Expr::Binary(_, x, y) => {
+                self.label_stmts(x, idx, stmts, out, depth + 1)
+                    && self.label_stmts(y, idx, stmts, out, depth + 1)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the sizes of the `.skip`s that name later labels depend on one another in a
+    /// cycle. A size `k` depends on `j` when the statement of `j`, or a fragment whose size
+    /// follows from `j`'s size (an alignment or a pool flush after it), lies between the
+    /// labels `k` refers to.
+    fn size_cycle(&self, stmts: &[Stmt]) -> bool {
+        let n = self.deferred.len();
+        let mut spans = Vec::new();
+        for (idx, e) in &self.deferred {
+            let mut at = Vec::new();
+            if !self.label_stmts(e, *idx, stmts, &mut at, 0) || at.is_empty() {
+                return true;
+            }
+            spans.push((*at.iter().min().unwrap(), *at.iter().max().unwrap()));
+        }
+        // The statements whose size or position follows from the size of deferred `.skip` `j`.
+        let deferred_at: HashSet<usize> = self.deferred.iter().map(|(i, _)| *i).collect();
+        let moved: Vec<HashSet<usize>> = (0..n)
+            .map(|j| {
+                let jdx = self.deferred[j].0;
+                let mut set = HashSet::from([jdx]);
+                // Alignment already guaranteed at this point: a later alignment no larger than
+                // it pads the same whatever the size was.
+                let mut known = 1u64;
+                for (s, st) in stmts.iter().enumerate().skip(jdx + 1) {
+                    if self.places[s].sec != self.places[jdx].sec {
+                        continue;
+                    }
+                    if deferred_at.contains(&s) {
+                        known = 1;
+                        continue;
+                    }
+                    let Kind::Directive(d, toks) = &st.kind else {
+                        continue;
+                    };
+                    match d.as_str() {
+                        ".align" | ".p2align" | ".balign" | ".p2alignw" | ".p2alignl"
+                        | ".balignw" | ".balignl" => {
+                            // `.p2align n, fill, max` pads only up to `max` bytes.
+                            let commas = toks.iter().filter(|t| t.tok == Tok::Punct(',')).count();
+                            let mut cur = Cursor::new(toks, st.line);
+                            let bytes = cur
+                                .parse_expr()
+                                .ok()
+                                .and_then(|e| const_eval(&e))
+                                .and_then(|v| align_bytes(d, v).ok());
+                            match bytes {
+                                Some(b) if commas < 2 => {
+                                    if b > known {
+                                        set.insert(s);
+                                        known = b;
+                                    }
+                                }
+                                _ => {
+                                    set.insert(s);
+                                }
+                            }
+                        }
+                        ".ltorg" | ".pool" => {
+                            if known < 8 {
+                                set.insert(s);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                set
+            })
+            .collect();
+        let moves = |j: usize, s: usize| moved[j].contains(&s);
+        let mut dep = vec![vec![false; n]; n];
+        for (k, row) in dep.iter_mut().enumerate() {
+            let (lo, hi) = spans[k];
+            for (j, d) in row.iter_mut().enumerate() {
+                *d = (lo..=hi).any(|s| moves(j, s));
+            }
+        }
+        // Transitive closure; a size that reaches itself is in a cycle.
+        for m in 0..n {
+            for i in 0..n {
+                if dep[i][m] {
+                    for j in 0..n {
+                        if dep[m][j] {
+                            dep[i][j] = true;
+                        }
+                    }
+                }
+            }
+        }
+        (0..n).any(|i| dep[i][i])
     }
 
     /// Whether `e`, which evaluated to `v`, keeps that value when the load address moves: a

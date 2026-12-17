@@ -64,7 +64,8 @@ struct Pre {
 
 /// Bounds on the work and the output of the expansion.
 const MAX_WORK: u64 = 1 << 24;
-const MAX_NEST: usize = 200;
+const MAX_NEST: usize = 1500;
+const STACK_BYTES: usize = 512 << 20;
 const MAX_BYTES: usize = 256 << 20;
 const MAX_STMT_LEN: usize = 1 << 20;
 
@@ -83,6 +84,20 @@ fn is_trigger(stmt: &str) -> bool {
 
 /// Expand the directives. Returns `None` when the source has none of them.
 pub fn expand(src: &str) -> Result<Option<(String, Vec<usize>)>, AsmError> {
+    // Nested blocks recurse; give deep nesting a large stack of its own.
+    let owned = src.to_string();
+    let spawned = std::thread::Builder::new()
+        .stack_size(STACK_BYTES)
+        .spawn(move || expand_inner(&owned));
+    match spawned {
+        Ok(h) => h
+            .join()
+            .unwrap_or_else(|_| Err(AsmError::new(1, "preprocessing failed"))),
+        Err(_) => expand_inner(src),
+    }
+}
+
+fn expand_inner(src: &str) -> Result<Option<(String, Vec<usize>)>, AsmError> {
     let mut lines = Vec::new();
     for (i, l) in src.lines().enumerate() {
         for s in split_statements(l) {
@@ -500,6 +515,14 @@ impl Pre {
                     }
                 }
                 _ if w == ".endr" => return Err(err(line, "unexpected '.endr' in file")),
+                // An upper-case `.ENDR` is not a block terminator, but when it is executed it
+                // ends the repetition (or macro) it is in, as in LLVM.
+                _ if w.eq_ignore_ascii_case(".endr") => {
+                    if depth == 0 && self.nest == 0 {
+                        return Err(err(line, "unmatched '.endr' directive"));
+                    }
+                    return Ok(Flow::ExitMacro);
+                }
                 ".set" | ".equ" | ".equiv" | ".eqv" => {
                     let parts = split_commas(args);
                     if parts.len() == 2 {

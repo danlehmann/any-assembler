@@ -253,7 +253,9 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
     let is_ext = match &ext {
         // LLVM reads `adds x0, x1, w2, lsl #n` as an extended register (`uxtw`).
         Some((k, _)) => {
-            k.is_extend() || (*k == ExtKind::Lsl && (has_sp || (s && !rn_g.wide && rm_g.wide)))
+            // With SP only `lsl` and the extends exist (a shift would encode register 31 as
+            // the zero register).
+            k.is_extend() || has_sp || (*k == ExtKind::Lsl && s && !rn_g.wide && rm_g.wide)
         }
         None => has_sp,
     };

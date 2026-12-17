@@ -1536,8 +1536,9 @@ fn macro_and_skip_corner_cases() {
     );
 }
 
-/// Sizes that depend on themselves are rejected here (LLVM evaluates them against stale
-/// offsets and gives up after a few rounds, so its result is arbitrary).
+/// Sizes that depend on themselves are rejected here, also through the alignment padding or
+/// literal pool between the labels (LLVM evaluates them against stale offsets and gives up
+/// after a few rounds, so its result is arbitrary or, for a few, only coincides with ours).
 #[test]
 fn self_referential_space_sizes_are_rejected() {
     for src in [
@@ -1546,7 +1547,16 @@ fn self_referential_space_sizes_are_rejected() {
         "start: nop\n.skip (16 - ((end - start) & 15)) & 15\nend: nop\n",
         "start: .word 1\n.skip ((end-start) % 8)\nend: nop\n",
         "a: .skip 4 - (b-a)\nb:\n",
+        "s: .skip (e - s)\ne: nop\n",
+        ".skip (e - s)\ns: .skip (e - s)\ne: nop\n",
+        "nop\n.skip 1f - .\n1: nop\n",
         "s: nop\n.skip (e - s) / 2\ne: nop\n",
+        "nop\nL3:\n.skip ((L0 - L3) & 256)\nL0:\nnop\n",
+        ".skip c-b\nb: ldr x0, =0x1122334455\n.ltorg\nc: nop\n",
+        ".skip c-b\n.p2align 4,,4\nb: .byte 1\n.p2align 3\nc: nop\n",
+        ".skip c-b\nb: .fill 3,1,0xaa\n.p2align 2\nc: nop\n",
+        ".skip c-b\nb: nop\n.p2align 3\nc: nop\n.p2align 3\nd: nop\n",
+        ".skip c-b\nb: .hword 2\n.ltorg\nc: nop\n",
     ] {
         let e = assemble(src, &config(None, 0)).unwrap_err();
         assert!(e.message.contains("depends on itself"), "{src}: {e}");
@@ -1582,5 +1592,39 @@ fn chained_space_sizes() {
     corpus_programs(
         include_str!("aarch64/gaps_skip4.s"),
         include_str!("aarch64/gaps_skip4.err.s"),
+    );
+}
+
+#[test]
+fn deeply_nested_repetition_does_not_overflow_the_stack() {
+    // LLVM accepts 300 levels; 1000 must work here too, and far deeper nesting is an error.
+    let n = 1000;
+    let src = ".rept 1\n".repeat(n) + "nop\n" + &".endr\n".repeat(n);
+    assert_eq!(
+        assemble(&src, &config(None, 0)).unwrap().text_bytes(),
+        [0x1f, 0x20, 0x03, 0xd5]
+    );
+    let n = 3000;
+    let src = ".rept 1\n".repeat(n) + "nop\n" + &".endr\n".repeat(n);
+    assert!(assemble(&src, &config(None, 0)).is_err());
+}
+
+#[test]
+fn shifted_register_with_sp_only_takes_lsl() {
+    corpus_sections(
+        include_str!("aarch64/gaps_sp_shift.s"),
+        include_str!("aarch64/gaps_sp_shift.err.s"),
+    );
+    corpus_programs(
+        include_str!("aarch64/gaps_directives4.s"),
+        include_str!("aarch64/gaps_directives4.err.s"),
+    );
+}
+
+#[test]
+fn acyclic_space_sizes_match_llvm() {
+    corpus_programs(
+        include_str!("aarch64/gaps_skip5.s"),
+        include_str!("aarch64/gaps_skip5.err.s"),
     );
 }

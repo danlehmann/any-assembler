@@ -71,7 +71,8 @@
 //! is always on; `.org` is not supported; an `.if` condition that depends on an address
 //! (not on `.set` values) is an error, where LLVM folds some of those; a `.space`/`.skip`
 //! size that depends on itself or on a cycle of such sizes (`s: nop; .skip (e - s); e:`,
-//! `.skip (16 - ((end - start) & 15)) & 15`) is an error, where LLVM evaluates it against stale
+//! `.skip (16 - ((end - start) & 15)) & 15`), including through an alignment or literal pool
+//! between the labels it names (`.skip c-b; b: nop; .p2align 3; c:`), is an error, where LLVM evaluates it against stale
 //! offsets and emits whatever that gives (chains of sizes that depend on each other without
 //! a cycle are fine); a label difference as the shift
 //! amount of `ext` or `scvtf` is rejected (LLVM encodes garbage); in macros, `.irp r, 1 2 3`
