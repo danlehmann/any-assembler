@@ -221,6 +221,16 @@ def _mulo_zero(F):
         mnemonic(t) == 'beq' and operands(t)[0] == '$0' for t in F.ldis)
 
 
+@rule('unsupported', 'saa/saad with a symbolic address: LLVM emits a relocated address sequence, '
+      'which a linked-bytes assembler cannot reproduce; an error here', kinds=('reject',))
+def _saa_symbol(F):
+    if F.m not in ('saa', 'saad') or not F.ldis:
+        return False
+    if not any(c.isalpha() or c == '%' for c in ' '.join(F.args).replace('$', '')):
+        return False
+    return F.m in mnemonics(F.ldis)  # LLVM's sequence ends in the real saa/saad
+
+
 @rule('llvm-bug', 'add/sub/dadd/dsub with a constant over 16 bits and $zero as destination: LLVM uses '
       '$zero as the temporary for the constant, so the constant is lost and the overflow trap '
       'tests rs + 0 (the trap is the only effect of the instruction); $at is the temporary here',

@@ -1272,7 +1272,7 @@ mtp2 $6
             check(source, v, cpu);
         }
         check(
-            "saa $4, ($5)\nsaad $4, ($5)\nsaa $4, 4($5)\nsaa $4, -4($5)\nsaad $4, 32768($5)\nsaa $4, 70000($5)",
+            "saa $4, ($5)\nsaa $4, 5\nsaad $4, 4\nsaad $4, ($5)\nsaa $4, 4($5)\nsaa $4, -4($5)\nsaad $4, 32768($5)\nsaa $4, 70000($5)",
             v,
             "octeon+",
         );

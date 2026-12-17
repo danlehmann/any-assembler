@@ -229,6 +229,9 @@ impl Asm<'_> {
                 ("saa" | "saad", [Gpr(t), Mem { offset, base }]) => {
                     return self.saa(m, *t, *base, offset);
                 }
+                ("saa" | "saad", [Gpr(t), Expr(e)]) => {
+                    return self.saa(m, *t, 0, e);
+                }
                 _ => {}
             }
         }

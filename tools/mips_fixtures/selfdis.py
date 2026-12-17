@@ -196,13 +196,15 @@ def _check(line, odis):
             return 'macro'
         odis = non_nop
     dm = mnemonic(odis[0])
-    if dm.startswith('bbit') and sm in ('lwc3', 'swc3', 'ldc3', 'sdc3'):
-        return None  # the cnMIPS decoder reads the coprocessor 3 opcodes as bbit*
+    if dm.startswith('bbit') and sm in ('lwc2', 'swc2', 'ldc2', 'sdc2', 'lwc3', 'swc3', 'ldc3', 'sdc3'):
+        return None  # the cnMIPS decoder reads the coprocessor 2 and 3 load/store opcodes as bbit*
     if dm in ('mftr', 'mttr') and sm.startswith(('mft', 'mtt', 'cft', 'ctt')):
         return None  # the MT mnemonics are aliases of mftr/mttr with fixed fields
     ok_mn = fam(dm) == fam(sm) or dm in ALIAS.get(sm, ()) or fam(dm) in ALIAS.get(fam(sm), ())
     if not ok_mn:
         return 'mnemonic %s decodes as %s' % (sm, odis[0])
+    if sm in ('dmfc2', 'dmtc2') and dm == sm:
+        return None  # cnMIPS reads the 16-bit selector field as an immediate
     sr, sn, ssym = regs_nums(src)
     dr, dn, dsym = regs_nums(odis[0])
     if sm in ('bbit0', 'bbit1') and dm == sm + '32' and dn:
