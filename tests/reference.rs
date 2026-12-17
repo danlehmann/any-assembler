@@ -5074,3 +5074,58 @@ fn register_lists_and_pc_sp_operands_match_llvm() {
     }
     batch.check();
 }
+
+/// The M-profile system registers assembled on the A and R profiles to a
+/// CPSR access, and the A-profile CPSR and SPSR forms on the Cortex-M4.
+#[test]
+fn system_registers_are_gated_by_profile_like_llvm() {
+    for (cpu, isa) in [
+        (Cpu::CortexA7, Isa::A32),
+        (Cpu::CortexA7, Isa::Thumb),
+        (Cpu::CortexR5, Isa::A32),
+    ] {
+        for source in [
+            "msr primask, r7",
+            "mrs r0, psp",
+            "msr basepri, r0",
+            "msr control, r0",
+            "mrs r0, ipsr",
+            "mrs r0, cpsr_fsxc",
+        ] {
+            check_rejected_like_llvm(source, cpu, isa);
+        }
+        let mut batch = Batch::new(isa);
+        for source in [
+            "mrs r0, apsr",
+            "mrs r0, cpsr",
+            "mrs r0, spsr",
+            "msr cpsr_c, r0",
+            "msr apsr_nzcvq, r0",
+            "msr spsr, r1",
+        ] {
+            batch.add(source, cpu);
+        }
+        batch.check();
+    }
+    for source in [
+        "msr cpsr_c, r3",
+        "mrs r2, spsr",
+        "msr cpsr, r0",
+        "msr spsr, r0",
+        "mrs r0, cpsr_fsxc",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexM4, Isa::Thumb);
+    }
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "msr primask, r7",
+        "mrs r0, psp",
+        "msr basepri_max, r0",
+        "mrs r0, apsr",
+        "mrs r0, cpsr",
+    ] {
+        batch.add(source, Cpu::CortexM4);
+    }
+    batch.check();
+    check_rejected_like_llvm("mrs pc, apsr", Cpu::CortexA7, Isa::A32);
+}

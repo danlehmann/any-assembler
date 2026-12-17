@@ -15,7 +15,51 @@ use crate::error::AsmError;
 /// Rejects `inst` if `cpu` does not implement it in `isa`.
 pub(super) fn check_architecture(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
     check_instruction_set(inst, isa, cpu)?;
+    check_system_register(inst, isa, cpu)?;
     check_conditions_and_forms(inst, isa)
+}
+
+/// MRS and MSR: the M-profile registers (PRIMASK, PSP, ...) exist only on
+/// the Cortex-M4, whose CPSR and SPSR forms are in turn those of the A and R
+/// profiles.  Where the others would encode them as CPSR accesses.
+fn check_system_register(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
+    use Mnemonic::*;
+    if !matches!(inst.mnemonic, Mrs | Msr) {
+        return Ok(());
+    }
+    let fail = |message: &str| {
+        Err(AsmError::new(
+            inst.line,
+            format!("{}: {message}", inst.mnemonic.name()),
+        ))
+    };
+    if isa == Isa::A32
+        && inst.mnemonic == Mrs
+        && matches!(inst.operands.first(), Some(Operand::Reg(15)))
+    {
+        return fail("PC is not a valid destination");
+    }
+    let Some(Operand::SysReg(code)) = inst
+        .operands
+        .iter()
+        .find(|o| matches!(o, Operand::SysReg(_)))
+    else {
+        return Ok(());
+    };
+    let m_profile_register = *code < 0x80 && *code != 0;
+    match cpu {
+        Cpu::CortexM4 => {
+            // CPSR is only readable (as APSR), and SPSR not at all.
+            if *code >= 0x80 && (inst.mnemonic == Msr || code & 0x10 != 0) {
+                return fail("CPSR and SPSR are not available on this CPU");
+            }
+        }
+        _ if m_profile_register => {
+            return fail("M-profile system register on a CPU without the M profile");
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Instructions that have no condition field, or no flag-setting form, in the

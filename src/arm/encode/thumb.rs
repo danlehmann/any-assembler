@@ -4281,7 +4281,7 @@ fn encode_t2_mrs(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // A-profile CPSR/SPSR (bit 7 set, bit 4 = SPSR): MRS Rd, CPSR is
     // F3EF 8000|Rd<<8, SPSR F3FF.  It reads the whole register.
     if sysm & 0x80 != 0 {
-        if sysm & 0x0F != 0x0F {
+        if sysm & 0x0F != 0x0F || sysm & 0x20 == 0 {
             return Err(AsmError::new(line, "MRS: CPSR/SPSR takes no field suffix"));
         }
         let hw1: u16 = if sysm & 0x10 != 0 { 0xF3FF } else { 0xF3EF };

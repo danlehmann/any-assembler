@@ -2783,7 +2783,7 @@ fn encode_mrs_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // cond 0001 0R00 1111 Rd 0000 0000 0000
     let mut enc: u32 = (c << 28) | 0x010F_0000 | ((rd as u32) << 12);
     // MRS reads the whole register: no field suffix.
-    if sysm & 0x80 != 0 && sysm & 0x0F != 0x0F {
+    if sysm & 0x80 != 0 && (sysm & 0x0F != 0x0F || sysm & 0x20 == 0) {
         return Err(AsmError::new(line, "MRS: CPSR/SPSR takes no field suffix"));
     }
     // A-profile CPSR/SPSR: bit 7 set, bit 4 = R (SPSR)
