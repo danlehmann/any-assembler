@@ -70,11 +70,14 @@
 //! are rejected, and `ttbr0_el2`/`vttbr_el2` are accepted under `+v8r` because `el2vmsa`
 //! is always on; `.org` is not supported; an `.if` condition that depends on an address
 //! (not on `.set` values) is an error, where LLVM folds some of those; a `.space`/`.skip`
-//! size that depends on itself or on a cycle of such sizes (`s: nop; .skip (e - s); e:`,
-//! `.skip (16 - ((end - start) & 15)) & 15`), including through an alignment or literal pool
-//! between the labels it names (`.skip c-b; b: nop; .p2align 3; c:`), is an error, where LLVM evaluates it against stale
-//! offsets and emits whatever that gives (chains of sizes that depend on each other without
-//! a cycle are fine); a label difference as the shift
+//! size that names a label defined later is accepted only when it is a plain distance: every
+//! statement between the labels (or between `.` and the label) must have a size that does not
+//! depend on its address, namely instructions, data directives, `.skip`/`.space`/`.zero`/`.fill`
+//! with absolute sizes, labels, or another such `.skip` that is itself resolvable (so
+//! `.skip (e - s)` with `s` and `e` after it, and chains of them, work).  Alignments, `.ltorg`,
+//! sizes computed from `.` or labels, a `.skip` inside its own span (`s: nop; .skip (e - s);
+//! e:`) and a span that crosses into another section are rejected, where LLVM evaluates
+//! them against stale offsets and emits whatever that gives; a label difference as the shift
 //! amount of `ext` or `scvtf` is rejected (LLVM encodes garbage); in macros, `.irp r, 1 2 3`
 //! (white-space separated values), `.macro m a="x y"` (a quoted default with a space),
 //! `.arch armv8-r`, a forward count in `.fill` and `sve-aes`/`sve-sha3`/`sve-sm4` implying

@@ -88,6 +88,8 @@ struct Pre {
     instances: u64,
     /// Iterations and instantiations so far (bounds the total work).
     work: u64,
+    /// An upper-case `.ENDR`/`.ENDM` left a conditional open.
+    unmatched: bool,
     /// Bytes emitted.
     bytes: usize,
 }
@@ -129,10 +131,11 @@ pub fn expand(src: &str) -> Result<Option<(String, Vec<usize>)>, AsmError> {
         conds: Vec::new(),
         instances: 0,
         work: 0,
+        unmatched: false,
         bytes: 0,
     };
     p.run(&lines, 0)?;
-    if !p.conds.is_empty() {
+    if !p.conds.is_empty() || p.unmatched {
         return Err(AsmError::new(
             lines.last().map_or(1, |l| l.1),
             "unmatched .ifs or .elses",
@@ -520,6 +523,9 @@ impl Pre {
                 continue;
             }
             let upper_endr = w != ".endr" && w.eq_ignore_ascii_case(".endr");
+            let upper_endm = w != ".endm"
+                && w != ".endmacro"
+                && (w.eq_ignore_ascii_case(".endm") || w.eq_ignore_ascii_case(".endmacro"));
             match lw.as_str() {
                 ".macro" => {
                     let end = Self::block_end(
@@ -540,9 +546,18 @@ impl Pre {
                 }
                 // `.exitm`, and an upper-case `.ENDR` (not a block terminator), end the
                 // innermost repetition, or else the macro they are in.
-                _ if lw == ".exitm" || upper_endr => {
-                    if let Some(p) = frames.iter().rposition(|f| f.rep.is_some()) {
-                        self.conds.truncate(frames[p].open);
+                _ if lw == ".exitm" || upper_endr || upper_endm => {
+                    let upper = upper_endr || upper_endm;
+                    let target = frames.iter().rposition(|f| f.rep.is_some());
+                    if upper && self.conds.len() > target.map_or(frames[0].open, |p| frames[p].open)
+                    {
+                        // LLVM leaves the conditional open and reports it at the end.
+                        self.unmatched = true;
+                    }
+                    if let Some(p) = target {
+                        if !upper {
+                            self.conds.truncate(frames[p].open);
+                        }
                         frames.truncate(p);
                         continue;
                     }
@@ -550,9 +565,11 @@ impl Pre {
                         return Err(err(
                             line,
                             if upper_endr {
-                                "unmatched '.endr' directive"
+                                "unmatched '.endr' directive".to_string()
+                            } else if upper_endm {
+                                format!("unexpected '{w}' in file, no current macro definition")
                             } else {
-                                "unexpected '.exitm' outside of a macro"
+                                "unexpected '.exitm' outside of a macro".to_string()
                             },
                         ));
                     }

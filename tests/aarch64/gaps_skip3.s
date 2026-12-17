@@ -17,12 +17,6 @@ s: nop
 nop
 e: nop
 //## -
-.skip (e - s)
-.balign 16
-s: nop
-.balign 8
-e: nop
-//## -
 nop
 .skip 12
 .skip (e - s)

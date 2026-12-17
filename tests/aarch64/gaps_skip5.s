@@ -9,13 +9,6 @@ nop
 b: nop
 c: nop
 //## -
-.skip d-c
-b: nop
-.p2align 3
-c: nop
-.p2align 3
-d: nop
-//## -
 .skip e-d
 .skip d-c
 c: nop

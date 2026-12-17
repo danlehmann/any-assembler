@@ -1557,6 +1557,9 @@ fn self_referential_space_sizes_are_rejected() {
         ".skip c-b\nb: .fill 3,1,0xaa\n.p2align 2\nc: nop\n",
         ".skip c-b\nb: nop\n.p2align 3\nc: nop\n.p2align 3\nd: nop\n",
         ".skip c-b\nb: .hword 2\n.ltorg\nc: nop\n",
+        ".skip (e - s)\n.balign 16\ns: nop\n.balign 8\ne: nop\n",
+        ".skip d-c\nb: nop\n.p2align 3\nc: nop\n.p2align 3\nd: nop\n",
+        "X: nop\n.word 7\n.skip (c - b)&8\n.word 7\nb: nop\n.skip ((. - X)&8)\nc: nop\n",
     ] {
         let e = assemble(src, &config(None, 0)).unwrap_err();
         assert!(e.message.contains("depends on itself"), "{src}: {e}");
@@ -1669,5 +1672,13 @@ fn add_sub_cmp_sp_zr_width_and_modifier_sweep() {
     corpus_sections(
         include_str!("aarch64/gaps_add_sweep.s"),
         include_str!("aarch64/gaps_add_sweep.err.s"),
+    );
+}
+
+#[test]
+fn upper_case_block_terminators_end_the_instantiation() {
+    corpus_programs(
+        include_str!("aarch64/gaps_directives5.s"),
+        include_str!("aarch64/gaps_directives5.err.s"),
     );
 }

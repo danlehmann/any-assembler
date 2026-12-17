@@ -273,7 +273,11 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
         }
         let opt = if kind == ExtKind::Lsl {
             // `adds x0, x1, w2, lsl #n` is `uxtw` (an explicit `lsl` only).
-            if rn_g.wide || (explicit && s && rm_g.wide) { 2 } else { 3 }
+            if rn_g.wide || (explicit && s && rm_g.wide) {
+                2
+            } else {
+                3
+            }
         } else if matches!(
             kind,
             ExtKind::Lsr | ExtKind::Asr | ExtKind::Ror | ExtKind::Msl

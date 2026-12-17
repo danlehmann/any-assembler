@@ -178,8 +178,8 @@ pub fn assemble(
             hints = next;
             continue;
         }
-        // Stable: the sizes must not depend on each other in a cycle.
-        if a.size_cycle(&stmts) {
+        // Stable: the sizes must be plain constants resolvable in dependency order.
+        if !a.sizes_resolvable(&stmts) {
             return Err(circular());
         }
         return a.pass2(&stmts, target.features);
@@ -788,93 +788,81 @@ impl Asm<'_> {
         }
     }
 
-    /// Whether the sizes of the `.skip`s that name later labels depend on one another in a
-    /// cycle. A size `k` depends on `j` when the statement of `j`, or a fragment whose size
-    /// follows from `j`'s size (an alignment or a pool flush after it), lies between the
-    /// labels `k` refers to.
-    fn size_cycle(&self, stmts: &[Stmt]) -> bool {
+    /// Whether every `.space`/`.skip`/`.zero` that names a label defined later can be resolved
+    /// in dependency order. Such a size is the distance between labels (or `.`), so it is only
+    /// a plain constant when every statement between them has a size that does not depend on
+    /// its address: instructions, data, and `.skip`/`.space`/`.zero`/`.fill` with absolute
+    /// sizes; or another such `.skip` that is resolved first. Alignments, literal pool flushes,
+    /// sizes computed from `.` or labels, and anything in another section are not allowed
+    /// between the labels.
+    fn sizes_resolvable(&self, stmts: &[Stmt]) -> bool {
         let n = self.deferred.len();
         let mut spans = Vec::new();
         for (idx, e) in &self.deferred {
             let mut at = Vec::new();
             if !self.label_stmts(e, *idx, stmts, &mut at, 0) || at.is_empty() {
-                return true;
+                return false;
             }
             spans.push((*at.iter().min().unwrap(), *at.iter().max().unwrap()));
         }
-        // The statements whose size or position follows from the size of deferred `.skip` `j`.
-        let deferred_at: HashSet<usize> = self.deferred.iter().map(|(i, _)| *i).collect();
-        let moved: Vec<HashSet<usize>> = (0..n)
-            .map(|j| {
-                let jdx = self.deferred[j].0;
-                let mut set = HashSet::from([jdx]);
-                // Alignment already guaranteed at this point: a later alignment no larger than
-                // it pads the same whatever the size was.
-                let mut known = 1u64;
-                for (s, st) in stmts.iter().enumerate().skip(jdx + 1) {
-                    if self.places[s].sec != self.places[jdx].sec {
-                        continue;
-                    }
-                    if deferred_at.contains(&s) {
-                        known = 1;
-                        continue;
-                    }
-                    let Kind::Directive(d, toks) = &st.kind else {
-                        continue;
-                    };
-                    match d.as_str() {
-                        ".align" | ".p2align" | ".balign" | ".p2alignw" | ".p2alignl"
-                        | ".balignw" | ".balignl" => {
-                            // `.p2align n, fill, max` pads only up to `max` bytes.
-                            let commas = toks.iter().filter(|t| t.tok == Tok::Punct(',')).count();
-                            let mut cur = Cursor::new(toks, st.line);
-                            let bytes = cur
-                                .parse_expr()
-                                .ok()
-                                .and_then(|e| const_eval(&e))
-                                .and_then(|v| align_bytes(d, v).ok());
-                            match bytes {
-                                Some(b) if commas < 2 => {
-                                    if b > known {
-                                        set.insert(s);
-                                        known = b;
-                                    }
-                                }
-                                _ => {
-                                    set.insert(s);
-                                }
-                            }
-                        }
-                        ".ltorg" | ".pool" if known < 8 => {
-                            set.insert(s);
-                        }
-                        _ => {}
-                    }
-                }
-                set
-            })
+        let deferred_at: HashMap<usize, usize> = self
+            .deferred
+            .iter()
+            .enumerate()
+            .map(|(j, (i, _))| (*i, j))
             .collect();
-        let moves = |j: usize, s: usize| moved[j].contains(&s);
-        let mut dep = vec![vec![false; n]; n];
-        for (k, row) in dep.iter_mut().enumerate() {
-            let (lo, hi) = spans[k];
-            for (j, d) in row.iter_mut().enumerate() {
-                *d = (lo..=hi).any(|s| moves(j, s));
-            }
-        }
-        // Transitive closure; a size that reaches itself is in a cycle.
-        for m in 0..n {
-            for i in 0..n {
-                if dep[i][m] {
-                    for j in 0..n {
-                        if dep[m][j] {
-                            dep[i][j] = true;
-                        }
-                    }
+        let absolute = |toks: &[Token], line: usize, idx: usize, count: usize| {
+            let mut cur = Cursor::new(toks, line);
+            for k in 0..count {
+                if k > 0 && !cur.eat(',') {
+                    break;
+                }
+                match cur.parse_expr() {
+                    Ok(e) if self.abs_value(&e, idx).is_some() => {}
+                    _ => return false,
                 }
             }
+            true
+        };
+        let span_ok = |k: usize, resolved: &[bool]| {
+            let (lo, hi) = spans[k];
+            let sec = self.places[self.deferred[k].0].sec;
+            (lo..hi).all(|s| {
+                if self.places[s].sec != sec {
+                    return false;
+                }
+                if let Some(&j) = deferred_at.get(&s) {
+                    return j != k && resolved[j];
+                }
+                match &stmts[s].kind {
+                    Kind::Label(_) | Kind::LocalLabel(_) | Kind::Insn(_) => true,
+                    Kind::Directive(d, toks) => match d.as_str() {
+                        ".space" | ".skip" | ".zero" => absolute(toks, stmts[s].line, s, 1),
+                        ".fill" => absolute(toks, stmts[s].line, s, 2),
+                        ".byte" | ".2byte" | ".hword" | ".short" | ".half" | ".word" | ".4byte"
+                        | ".long" | ".int" | ".dword" | ".inst" | ".8byte" | ".quad" | ".xword"
+                        | ".ascii" | ".asciz" | ".string" | ".float" | ".single" | ".double"
+                        | ".global" | ".globl" | ".weak" | ".equ" | ".set" | ".arch"
+                        | ".arch_extension" | ".cpu" => true,
+                        _ => false,
+                    },
+                }
+            })
+        };
+        let mut resolved = vec![false; n];
+        loop {
+            let mut progress = false;
+            for k in 0..n {
+                if !resolved[k] && span_ok(k, &resolved) {
+                    resolved[k] = true;
+                    progress = true;
+                }
+            }
+            if !progress {
+                break;
+            }
         }
-        (0..n).any(|i| dep[i][i])
+        resolved.iter().all(|r| *r)
     }
 
     /// Whether `e`, which evaluated to `v`, keeps that value when the load address moves: a
