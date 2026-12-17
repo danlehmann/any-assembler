@@ -354,6 +354,26 @@ pub enum Mnemonic {
     Msr,
     Cpsie,
     Cpsid,
+    Cps,
+    /// RFE and SRS in their four addressing modes; the stack-style names
+    /// (`rfefd`, `srsdb`, ...) are aliases of these.
+    Rfe,
+    Rfeia,
+    Rfeib,
+    Rfeda,
+    Rfedb,
+    Srs,
+    Srsia,
+    Srsib,
+    Srsda,
+    Srsdb,
+    Hvc,
+    Smc,
+    Eret,
+    Bxj,
+    Ssbb,
+    Pssbb,
+    Csdb,
     Nop,
     Yield,
     Bkpt,
@@ -455,16 +475,17 @@ impl Mnemonic {
     pub fn max_operands(self) -> Option<usize> {
         use Mnemonic::*;
         Some(match self {
-            Nop | Yield | Wfe | Wfi | Sev | Clrex => 0,
+            Nop | Yield | Wfe | Wfi | Sev | Clrex | Eret | Ssbb | Pssbb | Csdb => 0,
             Bx | Blx | B | Bl | Svc | Bkpt | Udf | Dmb | Dsb | Isb | Dbg | Setend | Pld | Pldw
-            | Pli | Push | Pop | Tbb | Tbh | Vpush | Vpop => 1,
+            | Pli | Push | Pop | Tbb | Tbh | Vpush | Vpop | Cps | Rfe | Rfeia | Rfeib | Rfeda
+            | Rfedb | Hvc | Smc | Bxj => 1,
             Mov | Mvn | Cmp | Cmn | Tst | Teq | Rrx | Neg | Movw | Movt | Clz | Rbit | Rev
             | Rev16 | Revsh | Sxth | Sxtb | Uxth | Uxtb | Sxtb16 | Uxtb16 | Adr | Cbz | Cbnz
-            | Cpsie | Cpsid | Ldr | Ldrb | Ldrh | Ldrsb | Ldrsh | Str | Strb | Strh | Ldm
-            | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea | Stm | Stmia | Stmea | Stmib
-            | Stmda | Stmdb | Stmfd | Ldrex | Ldrexb | Ldrexh | Ldrt | Strt | Ldrbt | Strbt
-            | Ldrht | Strht | Ldrsbt | Ldrsht | Vsqrt | Vabs | Vneg | Vcmp | Vcmpe | Vcvtr
-            | Vldr | Vstr => 2,
+            | Cpsie | Cpsid | Srs | Srsia | Srsib | Srsda | Srsdb | Ldr | Ldrb | Ldrh | Ldrsb
+            | Ldrsh | Str | Strb | Strh | Ldm | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea
+            | Stm | Stmia | Stmea | Stmib | Stmda | Stmdb | Stmfd | Ldrex | Ldrexb | Ldrexh
+            | Ldrt | Strt | Ldrbt | Strbt | Ldrht | Strht | Ldrsbt | Ldrsht | Vsqrt | Vabs
+            | Vneg | Vcmp | Vcmpe | Vcvtr | Vldr | Vstr => 2,
             Add | Adc | Sub | Sbc | Rsb | Rsc | And | Orr | Orn | Eor | Bic | Lsl | Lsr | Asr
             | Ror | Addw | Subw | Mul | Sdiv | Udiv | Smulbb | Smulbt | Smultb | Smultt
             | Smulwb | Smulwt | Smuad | Smuadx | Smusd | Smusdx | Usad8 | Ldrd | Strd | Strex
@@ -603,6 +624,32 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("QDADD", Mnemonic::Qdadd),
     ("QDSUB", Mnemonic::Qdsub),
     ("CPSIE", Mnemonic::Cpsie),
+    ("SRSIA", Mnemonic::Srsia),
+    ("SRSIB", Mnemonic::Srsib),
+    ("SRSDA", Mnemonic::Srsda),
+    ("SRSDB", Mnemonic::Srsdb),
+    ("SRSFD", Mnemonic::Srsdb),
+    ("SRSEA", Mnemonic::Srsia),
+    ("SRSFA", Mnemonic::Srsib),
+    ("SRSED", Mnemonic::Srsda),
+    ("RFEIA", Mnemonic::Rfeia),
+    ("RFEIB", Mnemonic::Rfeib),
+    ("RFEDA", Mnemonic::Rfeda),
+    ("RFEDB", Mnemonic::Rfedb),
+    ("RFEFD", Mnemonic::Rfeia),
+    ("RFEEA", Mnemonic::Rfedb),
+    ("RFEFA", Mnemonic::Rfeda),
+    ("RFEED", Mnemonic::Rfeib),
+    ("PSSBB", Mnemonic::Pssbb),
+    ("SSBB", Mnemonic::Ssbb),
+    ("CSDB", Mnemonic::Csdb),
+    ("ERET", Mnemonic::Eret),
+    ("SRS", Mnemonic::Srs),
+    ("RFE", Mnemonic::Rfe),
+    ("HVC", Mnemonic::Hvc),
+    ("SMC", Mnemonic::Smc),
+    ("BXJ", Mnemonic::Bxj),
+    ("CPS", Mnemonic::Cps),
     ("CPSID", Mnemonic::Cpsid),
     ("SHASX", Mnemonic::Shasx),
     ("SHSAX", Mnemonic::Shsax),

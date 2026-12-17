@@ -19,6 +19,18 @@ pub fn encode_vfp(
     _local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     _section: usize,
 ) -> Result<EncodedInst, AsmError> {
+    // `vmov dD, dM` with no data type is the NEON `vorr dD, dM, dM`.
+    if let (Mnemonic::Vmov, None, [Operand::DReg(d), Operand::DReg(m)]) =
+        (inst.mnemonic, inst.fp_size, inst.operands.as_slice())
+    {
+        let mut word: u32 = 0xF220_0110 | (u32::from(*m & 0xF) << 16) | (u32::from(*m >> 4) << 7);
+        word = set_vd(word, *d, true);
+        word = set_vm(word, *m, true);
+        return Ok(match isa {
+            Isa::A32 => emit32(word),
+            Isa::Thumb => emit32_thumb(0xEF00 | ((word >> 16) & 0xFF) as u16, word as u16),
+        });
+    }
     let word = encode_vfp_a32(inst)?;
     match isa {
         Isa::A32 => Ok(emit32(word)),
@@ -442,7 +454,12 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         }
         // VMOV Sd, #imm  (FP immediate, single)
         [Operand::SReg(d), Operand::FpImm(val)] => {
-            let fp_size = inst.fp_size.unwrap_or(FpSize::F32);
+            let Some(fp_size) = inst.fp_size else {
+                return Err(AsmError::new(
+                    line,
+                    "VMOV: a floating-point immediate needs a data type",
+                ));
+            };
             let imm8 = encode_vfp_imm(*val, fp_size)
                 .ok_or_else(|| AsmError::new(line, "VMOV: float not representable as VFP imm8"))?;
             let imm4h = ((imm8 >> 4) & 0xF) as u32;
@@ -459,7 +476,12 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         }
         // VMOV Dd, #imm  (FP immediate, double)
         [Operand::DReg(d), Operand::FpImm(val)] => {
-            let fp_size = inst.fp_size.unwrap_or(FpSize::F64);
+            let Some(fp_size) = inst.fp_size else {
+                return Err(AsmError::new(
+                    line,
+                    "VMOV: a floating-point immediate needs a data type",
+                ));
+            };
             let imm8 = encode_vfp_imm(*val, fp_size)
                 .ok_or_else(|| AsmError::new(line, "VMOV: float not representable as VFP imm8"))?;
             let imm4h = ((imm8 >> 4) & 0xF) as u32;

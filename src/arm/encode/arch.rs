@@ -7,6 +7,24 @@
 //! multiprocessing extensions that only the Cortex-A7 of the supported CPUs
 //! has.  Differences in which *forms* of an instruction a CPU accepts, rather
 //! than whether it has the instruction at all, are the encoders' business.
+//!
+//! # Known differences from LLVM
+//!
+//! Where LLVM's bytes are wrong or its acceptance is an accident, this crate
+//! does something else on purpose:
+//!
+//! * `#-0` of a Thumb modified immediate (`add r0, #-0`) is 0.  LLVM reads it
+//!   as 0x80000000 in Thumb state (and as 0 in ARM state).  Range-checked
+//!   fields (shift amounts, `movw`, `svc`, ...) accept `#-0` as 0, where LLVM
+//!   rejects it.
+//! * `cpsie i, #mode` in Thumb state with a mode outside 0..31 is an error;
+//!   LLVM masks the mode to five bits.  `cpsie.w`/`cpsid.w` with a mode are
+//!   not accepted for the Cortex-M4 (LLVM emits an encoding ARMv7-M does not
+//!   have), and nor is `srs #mode` there (it is undefined in ARMv7-M).
+//! * `b`/`bl`/`blx` with an immediate (or with a register name, which LLVM
+//!   reads as a symbol) are not accepted.
+//! * Coprocessor instructions and NEON are not covered (apart from
+//!   `vmov dD, dM`, which is NEON's VORR).
 
 use super::regrules;
 use crate::arm::ast::*;
@@ -80,7 +98,32 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
         && conditional
         && matches!(
             inst.mnemonic,
-            Clrex | Dmb | Dsb | Isb | Pld | Pldw | Pli | Bkpt | Setend
+            Clrex
+                | Dmb
+                | Dsb
+                | Isb
+                | Pld
+                | Pldw
+                | Pli
+                | Bkpt
+                | Setend
+                | Cps
+                | Cpsie
+                | Cpsid
+                | Rfe
+                | Rfeia
+                | Rfeib
+                | Rfeda
+                | Rfedb
+                | Srs
+                | Srsia
+                | Srsib
+                | Srsda
+                | Srsdb
+                | Hvc
+                | Ssbb
+                | Pssbb
+                | Csdb
         )
     {
         return fail("instruction is not predicable, but a condition code was specified");
@@ -305,7 +348,7 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
 
 fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
     use Mnemonic::*;
-    let requirement = match cpu {
+    let requirement = system_requirement(inst, isa, cpu).or(match cpu {
         Cpu::Arm7Tdmi => match inst.mnemonic {
             Blx | Clz => Some("ARMv5T"),
             Smlabb | Smlabt | Smlatb | Smlatt | Smlawb | Smlawt | Smlalbb | Smlalbt | Smlaltb
@@ -316,6 +359,16 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
                 Some("ARMv6")
             }
             Sxtb | Sxth | Uxtb | Uxth if isa == Isa::Thumb => Some("ARMv6"),
+            // The ARM-state extends are accepted without a rotation only.
+            Sxtb | Sxth | Uxtb | Uxth | Sxtb16 | Uxtb16 | Sxtab | Sxtah | Uxtab | Uxtah
+            | Sxtab16 | Uxtab16
+                if inst
+                    .operands
+                    .iter()
+                    .any(|operand| matches!(operand, Operand::Shifted(..))) =>
+            {
+                Some("ARMv6")
+            }
             // LLVM only rejects the offset-addressed dual-register transfers:
             // the indexed forms (`!` and post-indexed) assemble on any core.
             Ldrd | Strd
@@ -378,7 +431,7 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
                 .then_some("the 32 double-precision registers of VFPv3-D32")
         }),
         Cpu::CortexA7 => None,
-    };
+    });
     match requirement {
         Some(requirement) => Err(AsmError::new(
             inst.line,
@@ -389,6 +442,47 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
             ),
         )),
         None => Ok(()),
+    }
+}
+
+/// The system instructions (`cps`, `rfe`, `srs`, `eret`, ...) and which CPUs
+/// and instruction sets have them.
+fn system_requirement(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<&'static str> {
+    use Mnemonic::*;
+    let thumb = isa == Isa::Thumb;
+    match inst.mnemonic {
+        Eret | Hvc | Smc if cpu != Cpu::CortexA7 => {
+            Some("the virtualization or security extensions")
+        }
+        Ssbb | Pssbb | Csdb if cpu == Cpu::Arm7Tdmi => Some("ARMv8"),
+        Bxj if thumb && cpu != Cpu::CortexA7 && cpu != Cpu::CortexR5 => Some("ARMv5TEJ"),
+        Rfe | Rfeia | Rfedb | Rfeda | Rfeib
+            if cpu == Cpu::CortexM4 || (thumb && cpu == Cpu::Arm7Tdmi) =>
+        {
+            Some("ARMv6")
+        }
+        Rfeda | Rfeib | Srsda | Srsib if thumb => {
+            Some("ARM state (Thumb has only the IA and DB modes)")
+        }
+        // LLVM assembles `srs #mode` (not `srs sp, #mode`) for the Cortex-M4,
+        // which has no SRS (it is undefined in ARMv7-M); this rejects it.
+        Srs | Srsia | Srsdb | Srsda | Srsib
+            if thumb && matches!(cpu, Cpu::Arm7Tdmi | Cpu::CortexM4) =>
+        {
+            Some("ARMv6 outside the M profile")
+        }
+        // Only the narrow flag forms of CPS exist on the M profile and ARMv4T.
+        Cps | Cpsie | Cpsid
+            if thumb
+                && matches!(cpu, Cpu::CortexM4 | Cpu::Arm7Tdmi)
+                && (inst.mnemonic == Cps
+                    || inst.wide
+                    || !matches!(inst.operands.as_slice(), [Operand::Expr(_)])) =>
+        {
+            Some("ARMv6T2 (the CPS forms with a mode or .w)")
+        }
+        Setend if thumb && cpu == Cpu::CortexM4 => Some("ARMv6"),
+        _ => None,
     }
 }
 
@@ -496,11 +590,69 @@ fn is_commuted_pc_add(inst: &Instruction) -> bool {
         )
 }
 
+/// One letter per register operand of `inst`: `g` for any register but SP
+/// and PC, `s` for SP and `p` for PC (see `regrules::THUMB_REJECT`).
+fn register_classes(inst: &Instruction) -> String {
+    let class = |register: u8| match register {
+        13 => 's',
+        15 => 'p',
+        _ => 'g',
+    };
+    let mut classes = String::new();
+    for operand in &inst.operands {
+        match operand {
+            Operand::Reg(register) => classes.push(class(*register)),
+            Operand::Shifted(register, _, amount) => {
+                classes.push(class(*register));
+                if let Operand::Reg(shift) = **amount {
+                    classes.push(class(shift));
+                }
+            }
+            Operand::Memory { base, offset, .. } => {
+                classes.push(class(*base));
+                if let MemOffset::Reg(index, _) | MemOffset::RegShift(index, ..) = offset {
+                    classes.push(class(*index));
+                }
+            }
+            _ => {}
+        }
+    }
+    classes
+}
+
+/// Rejects the forms and register combinations listed in `THUMB_REJECT` and
+/// `A32_REJECT`.
+fn check_reject_rules(inst: &Instruction, isa: Isa, signature: &str) -> Result<(), AsmError> {
+    let table = match isa {
+        Isa::Thumb => regrules::THUMB_REJECT,
+        Isa::A32 => regrules::A32_REJECT,
+    };
+    let name = inst.mnemonic.name();
+    let classes = register_classes(inst);
+    for (rule_name, s, wide, rule_signature, rejected) in table {
+        if rule_name.eq_ignore_ascii_case(name)
+            && *s == inst.set_flags
+            && *wide == inst.wide
+            && *rule_signature == signature
+            && rejected.iter().any(|r| *r == "*" || *r == classes)
+        {
+            return Err(AsmError::new(
+                inst.line,
+                format!("{name}: this operand form does not exist"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn check_register_rules(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
     let table = match isa {
         Isa::Thumb => regrules::THUMB,
         Isa::A32 => regrules::A32,
     };
+    if let Some(signature) = form_signature(inst) {
+        check_reject_rules(inst, isa, &signature)?;
+    }
     // `lsl Rd, Rm, #0` is `mov.w`, which has its own register rules.
     if inst.mnemonic == Mnemonic::Lsl && matches!(inst.operands.last(), Some(Operand::Imm(0))) {
         return Ok(());

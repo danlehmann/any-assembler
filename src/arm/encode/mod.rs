@@ -2,6 +2,7 @@ mod a32;
 mod arch;
 mod bits;
 mod regrules;
+mod system;
 mod thumb;
 mod vfp;
 
@@ -244,6 +245,46 @@ pub fn assemble(
     }
 }
 
+/// The two-operand spellings of the three-operand instructions, where the
+/// destination is also the first source: `add r1, r2` is `add r1, r1, r2`.
+/// Thumb's encoders already take most of these; ARM state takes none, and
+/// neither takes the shifted register.
+fn expand_two_operand(inst: &Instruction, isa: Isa) -> Option<Instruction> {
+    use Mnemonic::*;
+    let [Operand::Reg(rd), source] = inst.operands.as_slice() else {
+        return None;
+    };
+    let accepted = match inst.mnemonic {
+        Add | Adc | Sub | Sbc | Rsb | Rsc | And | Orr | Eor | Bic => {
+            matches!(
+                source,
+                Operand::Reg(_) | Operand::Imm(_) | Operand::Shifted(..)
+            )
+        }
+        Orn => matches!(source, Operand::Shifted(..)),
+        Lsl | Lsr | Asr | Ror => matches!(source, Operand::Reg(_) | Operand::Imm(_)),
+        Sdiv | Udiv => matches!(source, Operand::Reg(_)),
+        _ => false,
+    };
+    // Thumb's encoders handle the plain register and immediate spellings.
+    let thumb_handles = isa == Isa::Thumb
+        && !matches!(source, Operand::Shifted(..))
+        && !matches!(inst.mnemonic, Sdiv | Udiv);
+    // LLVM has no two-operand shifted `add.w`, `sub.w` or `rsb.w` (nor, in
+    // Thumb, any RSC).
+    let no_wide_spelling = isa == Isa::Thumb
+        && inst.wide
+        && matches!(inst.mnemonic, Add | Sub | Rsb)
+        && matches!(source, Operand::Shifted(..));
+    if !accepted || thumb_handles || no_wide_spelling || (isa == Isa::Thumb && inst.mnemonic == Rsc)
+    {
+        return None;
+    }
+    let mut expanded = inst.clone();
+    expanded.operands.insert(1, Operand::Reg(*rd));
+    Some(expanded)
+}
+
 /// The instruction as assembled: LLVM's replacement if there is one, forced
 /// to its 32-bit Thumb form if relaxation widened it.
 fn effective_instruction(
@@ -252,7 +293,13 @@ fn effective_instruction(
     state: &AsmState,
     widened: &HashSet<usize>,
 ) -> Instruction {
-    let mut inst = state.replacements.get(&index).unwrap_or(inst).clone();
+    let expanded = expand_two_operand(inst, state.isa);
+    let mut inst = state
+        .replacements
+        .get(&index)
+        .or(expanded.as_ref())
+        .unwrap_or(inst)
+        .clone();
     if widened.contains(&index) {
         inst.wide = true;
     }
@@ -424,6 +471,8 @@ fn pass1(
                 }
             }
             Statement::Instruction(inst) => {
+                let expanded = expand_two_operand(inst, state.isa);
+                let inst = expanded.as_ref().unwrap_or(inst);
                 check_shift_instruction(inst, state.isa)?;
                 arch::check_architecture(inst, state.isa, state.cpu)?;
                 // An IT block carries over a switch to ARM state, where its
@@ -450,6 +499,22 @@ fn pass1(
                 let replacement = ldr_constant_replacement(inst, state)
                     .or_else(|| nop_replacement(inst, state.isa, state.cpu))
                     .or_else(|| llvm_alias(inst, state.isa, state.cpu));
+                // LLVM has no wide `ldr.w pc, =value`: only the narrow
+                // spelling (or a constant that becomes a move) assembles.
+                if replacement.is_none()
+                    && state.isa == Isa::Thumb
+                    && inst.wide
+                    && inst.mnemonic == Mnemonic::Ldr
+                    && matches!(
+                        inst.operands.as_slice(),
+                        [Operand::Reg(15), Operand::Pool(_)]
+                    )
+                {
+                    return Err(AsmError::new(
+                        inst.line,
+                        "LDR: `ldr.w pc, =value` is not an instruction",
+                    ));
+                }
                 let size = if let Some(replacement) = replacement {
                     state.replacements.insert(index, replacement);
                     let inst = effective_instruction(inst, index, state, widened);

@@ -702,8 +702,33 @@ impl<'a> Parser<'a> {
 
             // Check for ! (writeback) after a register operand (for LDM/STM)
             if let Some(&Operand::Reg(_)) = operands.last()
-                && self.eat(&TokenKind::Bang)
+                && matches!(self.peek_kind(), TokenKind::Bang)
             {
+                // Only the base register of a block transfer takes `!`.
+                if operands.len() != 1 || !accepts_base_writeback(mnemonic) {
+                    return Err(AsmError::new(
+                        line,
+                        format!("{}: unexpected `!` after a register", mnemonic.name()),
+                    ));
+                }
+                self.advance();
+                writeback = true;
+            }
+
+            // `srs #mode!` writes back to the banked SP.
+            if matches!(self.peek_kind(), TokenKind::Bang)
+                && operands.len() == 1
+                && matches!(operands.last(), Some(Operand::Imm(_)))
+                && matches!(
+                    mnemonic,
+                    Mnemonic::Srs
+                        | Mnemonic::Srsia
+                        | Mnemonic::Srsib
+                        | Mnemonic::Srsda
+                        | Mnemonic::Srsdb
+                )
+            {
+                self.advance();
                 writeback = true;
             }
 
@@ -712,7 +737,7 @@ impl<'a> Parser<'a> {
                 && self.peek_is_comma_shift()
             {
                 self.advance(); // consume comma
-                let shifted = self.parse_shift(reg)?;
+                let shifted = self.parse_shift(reg, is_extend(mnemonic))?;
                 *operands.last_mut().unwrap() = shifted;
             }
         }
@@ -724,6 +749,20 @@ impl<'a> Parser<'a> {
                 line,
                 format!("{}: too many operands", mnemonic.name()),
             ));
+        }
+        // `srs sp!, #mode` is `srs #mode!`; only SP can be named.
+        if matches!(
+            mnemonic,
+            Mnemonic::Srs | Mnemonic::Srsia | Mnemonic::Srsib | Mnemonic::Srsda | Mnemonic::Srsdb
+        ) && let [Operand::Reg(base), Operand::Imm(_)] = operands.as_slice()
+        {
+            if *base != 13 {
+                return Err(AsmError::new(
+                    line,
+                    format!("{}: the base must be SP", mnemonic.name()),
+                ));
+            }
+            operands.remove(0);
         }
         check_operand_forms(mnemonic, &operands, line)?;
 
@@ -763,7 +802,7 @@ impl<'a> Parser<'a> {
         false
     }
 
-    fn parse_shift(&mut self, reg: Reg) -> Result<Operand, AsmError> {
+    fn parse_shift(&mut self, reg: Reg, keep_ror_zero: bool) -> Result<Operand, AsmError> {
         let shift_str = match self.advance().kind.clone() {
             TokenKind::Ident(s) => s,
             _ => return Err(AsmError::new(self.line(), "expected shift type")),
@@ -786,7 +825,17 @@ impl<'a> Parser<'a> {
         // Parse shift amount: #imm or register
         if self.eat(&TokenKind::Hash) {
             let line = self.line();
-            let (shift_type, amount) = check_shift(shift_type, self.parse_number()?, line)?;
+            let number = self.parse_number()?;
+            // The extend instructions take `ror #0` (no rotation) as it is;
+            // everywhere else it is a plain register.
+            if keep_ror_zero && shift_type == ShiftType::Ror && number == 0 {
+                return Ok(Operand::Shifted(
+                    reg,
+                    ShiftType::Ror,
+                    Box::new(Operand::Imm(0)),
+                ));
+            }
+            let (shift_type, amount) = check_shift(shift_type, number, line)?;
             Ok(Operand::Shifted(
                 reg,
                 shift_type,
@@ -1445,6 +1494,56 @@ fn parse_register(s: &str) -> Option<Reg> {
         "R15" | "PC" => Some(15),
         _ => None,
     }
+}
+
+/// The sign- and zero-extend instructions, whose rotation is `ror #n`.
+fn is_extend(mnemonic: Mnemonic) -> bool {
+    use Mnemonic::*;
+    matches!(
+        mnemonic,
+        Sxth | Sxtb
+            | Uxth
+            | Uxtb
+            | Sxtb16
+            | Uxtb16
+            | Sxtah
+            | Sxtab
+            | Uxtah
+            | Uxtab
+            | Sxtab16
+            | Uxtab16
+    )
+}
+
+/// Mnemonics whose first register operand can carry a `!` (write-back).
+fn accepts_base_writeback(mnemonic: Mnemonic) -> bool {
+    use Mnemonic::*;
+    matches!(
+        mnemonic,
+        Rfe | Rfeia
+            | Rfeib
+            | Rfeda
+            | Rfedb
+            | Srs
+            | Srsia
+            | Srsib
+            | Srsda
+            | Srsdb
+            | Ldm
+            | Ldmia
+            | Ldmfd
+            | Ldmib
+            | Ldmda
+            | Ldmdb
+            | Ldmea
+            | Stm
+            | Stmia
+            | Stmea
+            | Stmib
+            | Stmda
+            | Stmdb
+            | Stmfd
+    )
 }
 
 fn is_shift_type(s: &str) -> bool {

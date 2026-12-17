@@ -1238,7 +1238,7 @@ pub fn encode_a32(
         Pldw => encode_pldw_a32(inst),
         Pli => encode_pli_a32(inst),
         Swp | Swpb => encode_swp_a32(inst),
-        Cpsie | Cpsid => encode_cps_a32(inst),
+        m if super::system::is_system(m) && m != Setend => super::system::encode(inst, Isa::A32),
         Setend => encode_setend_a32(inst),
         Dbg => encode_dbg_a32(inst),
         Dmb => encode_barrier_a32(inst, 0xF57FF050),
@@ -3622,89 +3622,17 @@ fn encode_pli_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 }
 
 // ---------------------------------------------------------------------------
-// CPSIE / CPSID
-// ---------------------------------------------------------------------------
-
-fn encode_cps_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
-    let line = inst.line;
-    // CPSIE/CPSID takes interrupt flags as identifiers (i, f, a, or combinations)
-    // CPSIE if -> 1111 0001 0000 1000 0000 0000 1100 0000 = F1080 0C0
-    // CPSID if -> 1111 0001 0000 1100 0000 0000 1100 0000 = F10C00C0
-    let imod = if inst.mnemonic == Mnemonic::Cpsie {
-        0b10u32
-    } else {
-        0b11u32
-    };
-
-    // Parse flag operand - it's parsed as an identifier like "if", "i", "f", "a", "aif"
-    let flags_val = match inst.operands.as_slice() {
-        [Operand::Expr(Expr::Symbol(s))] => {
-            let mut f = 0u32;
-            for ch in s.to_ascii_lowercase().chars() {
-                match ch {
-                    'a' => f |= 4,
-                    'i' => f |= 2,
-                    'f' => f |= 1,
-                    _ => return Err(AsmError::new(line, format!("CPS: unknown flag '{ch}'"))),
-                }
-            }
-            f
-        }
-        _ => return Err(AsmError::new(line, "CPSIE/CPSID: need flags (a, i, f)")),
-    };
-
-    // 1111 0001 0000 imod 0 0000 000 0 A I F 0 00000
-    let enc: u32 = 0xF100_0000 | (imod << 18) | (flags_val << 6);
-    Ok(emit32(enc))
-}
-
-// ---------------------------------------------------------------------------
 // DBG
 // ---------------------------------------------------------------------------
 
 fn encode_barrier_a32(inst: &Instruction, base: u32) -> Result<EncodedInst, AsmError> {
-    let option = match inst.operands.as_slice() {
-        [] => 0xF, // default SY
-        [Operand::Expr(Expr::Symbol(s))] => match s.to_ascii_uppercase().as_str() {
-            "SY" => 0xF,
-            "ST" => 0xE,
-            "LD" => 0xD,
-            "ISH" => 0xB,
-            "ISHST" => 0xA,
-            "ISHLD" => 0x9,
-            "NSH" => 0x7,
-            "NSHST" => 0x6,
-            "NSHLD" => 0x5,
-            "OSH" => 0x3,
-            "OSHST" => 0x2,
-            "OSHLD" => 0x1,
-            _ => {
-                return Err(AsmError::new(
-                    inst.line,
-                    format!("unknown barrier option: {s}"),
-                ));
-            }
-        },
-        [Operand::Imm(n)] if (0..=15).contains(n) => *n as u32,
-        [Operand::Imm(_)] => {
-            return Err(AsmError::new(inst.line, "barrier option must be 0..15"));
-        }
-        _ => return Err(AsmError::new(inst.line, "barrier: need option")),
-    };
-    Ok(emit32(base | option))
+    Ok(emit32(base | super::system::barrier_option(inst)?))
 }
 
 fn encode_dbg_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
-    let line = inst.line;
-    match inst.operands.as_slice() {
-        [Operand::Imm(opt)] => {
-            let c = cond_bits(inst);
-            // cond 0011 0010 0000 1111 0000 1111 opt
-            let enc: u32 = (c << 28) | 0x0320_F0F0 | (*opt as u32 & 0xF);
-            Ok(emit32(enc))
-        }
-        _ => Err(AsmError::new(line, "DBG: need #option")),
-    }
+    // cond 0011 0010 0000 1111 0000 1111 opt
+    let enc: u32 = (cond_bits(inst) << 28) | 0x0320_F0F0 | super::system::dbg_option(inst)?;
+    Ok(emit32(enc))
 }
 
 // ---------------------------------------------------------------------------
