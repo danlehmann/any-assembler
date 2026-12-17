@@ -102,6 +102,8 @@ struct Asm<'a> {
     size_hints: HashMap<usize, u64>,
     /// Statements whose size operand was not yet computable: index and expression.
     deferred: Vec<(usize, Expr)>,
+    /// Statements laid out so far (in pass 1).
+    places_done: usize,
 }
 
 fn err(s: &Stmt, m: impl Into<String>) -> AsmError {
@@ -147,9 +149,7 @@ pub fn assemble(
             let v = a
                 .eval_expr(e, *idx, dot)
                 .map_err(|m| err(st, format!("{m} (a value known at this point is required)")))?;
-            if !a.is_address_independent(e, *idx, dot, v) {
-                return Err(err(st, "expected assembly-time absolute expression"));
-            }
+            a.require_absolute(e, *idx).map_err(|m| err(st, m))?;
             let v = u64::try_from(v).map_err(|_| err(st, "negative size"))?;
             if v > MAX_SECTION_SIZE {
                 return Err(err(st, "size exceeds the maximum section size"));
@@ -215,6 +215,7 @@ impl<'a> Asm<'a> {
             places: vec![Place::default(); stmts],
             size_hints,
             deferred: Vec::new(),
+            places_done: 0,
         }
     }
 }
@@ -668,6 +669,7 @@ impl Asm<'_> {
 
     fn const_arg(&self, cur: &mut Cursor, s: &Stmt, idx: usize) -> Result<i128, AsmError> {
         let e = cur.parse_expr()?;
+        self.require_absolute(&e, idx).map_err(|m| err(s, m))?;
         self.eval_expr(&e, idx, self.dot())
             .map_err(|m| err(s, format!("{m} (a value known at this point is required)")))
     }
@@ -865,13 +867,100 @@ impl Asm<'_> {
         resolved.iter().all(|r| *r)
     }
 
-    /// Whether `e`, which evaluated to `v`, keeps that value when the load address moves: a
-    /// difference of labels does, a label does not.
-    fn is_address_independent(&self, e: &Expr, idx: usize, dot: u64, v: i128) -> bool {
-        self.shift.set(0x1000_0000);
-        let moved = self.eval_expr(e, idx, dot.wrapping_add(0x1000_0000));
-        self.shift.set(0);
-        moved.is_ok_and(|w| w == v)
+    /// The section-relative terms of `e`, as a coefficient per section; an empty result (after
+    /// cancelling) means `e` is absolute in LLVM's sense. `Err(true)` is a value that cannot
+    /// be absolute (a label under `&`, `*`, ... or a relocation); `Err(false)` a symbol that is
+    /// not defined yet.
+    fn rel_terms(&self, e: &Expr, idx: usize, depth: u32) -> Result<HashMap<usize, i128>, bool> {
+        fn merge(
+            mut a: HashMap<usize, i128>,
+            b: HashMap<usize, i128>,
+            sign: i128,
+        ) -> HashMap<usize, i128> {
+            for (k, v) in b {
+                *a.entry(k).or_insert(0) += sign * v;
+            }
+            a.retain(|_, v| *v != 0);
+            a
+        }
+        if depth > 64 {
+            return Err(true);
+        }
+        let one = |sec: usize| Ok(HashMap::from([(sec, 1)]));
+        match e {
+            Expr::Const(_) | Expr::Lit(..) => Ok(HashMap::new()),
+            Expr::Dot => one(self.places[idx].sec),
+            Expr::Symbol(n) => {
+                if let Some(defs) = self.equs.get(n) {
+                    let (di, eq) = defs
+                        .iter()
+                        .rev()
+                        .find(|(i, _)| *i < idx)
+                        .unwrap_or(&defs[0]);
+                    return self.rel_terms(eq, *di, depth + 1);
+                }
+                match self.labels.get(n) {
+                    Some((sec, _)) => one(*sec),
+                    None => Err(false),
+                }
+            }
+            Expr::Local(n, fwd) => {
+                let Some(list) = self.locals.get(n) else {
+                    return Err(false);
+                };
+                let hit = if *fwd {
+                    list.iter().find(|(i, _)| *i > idx)
+                } else {
+                    list.iter().rev().find(|(i, _)| *i < idx)
+                };
+                match hit {
+                    Some((i, _)) if *i < self.places.len() && self.placed(*i) => {
+                        one(self.places[*i].sec)
+                    }
+                    _ => Err(false),
+                }
+            }
+            Expr::Unary('-', x) => Ok(merge(
+                HashMap::new(),
+                self.rel_terms(x, idx, depth + 1)?,
+                -1,
+            )),
+            Expr::Unary('+', x) => self.rel_terms(x, idx, depth + 1),
+            Expr::Unary(_, x) => {
+                if self.rel_terms(x, idx, depth + 1)?.is_empty() {
+                    Ok(HashMap::new())
+                } else {
+                    Err(true)
+                }
+            }
+            Expr::Binary(op, x, y) => {
+                let (a, b) = (
+                    self.rel_terms(x, idx, depth + 1)?,
+                    self.rel_terms(y, idx, depth + 1)?,
+                );
+                match op {
+                    Bin::Add => Ok(merge(a, b, 1)),
+                    Bin::Sub => Ok(merge(a, b, -1)),
+                    _ if a.is_empty() && b.is_empty() => Ok(HashMap::new()),
+                    _ => Err(true),
+                }
+            }
+            _ => Err(true),
+        }
+    }
+
+    /// Whether the statement at `i` has been laid out (its place is meaningful).
+    fn placed(&self, i: usize) -> bool {
+        self.places_done > i
+    }
+
+    /// `e` must be absolute (a constant, or a difference of labels of one section).
+    fn require_absolute(&self, e: &Expr, idx: usize) -> Result<(), String> {
+        match self.rel_terms(e, idx, 0) {
+            Ok(t) if t.is_empty() => Ok(()),
+            Err(false) => Ok(()),
+            _ => Err("expected assembly-time absolute expression".into()),
+        }
     }
 
     /// Like `const_arg`, but the value must not depend on label addresses (alignments).
@@ -899,6 +988,7 @@ impl Asm<'_> {
 
     fn pass1(&mut self, stmts: &[Stmt]) -> Result<(), AsmError> {
         for (idx, s) in stmts.iter().enumerate() {
+            self.places_done = idx + 1;
             self.places[idx] = Place {
                 sec: self.cur,
                 off: self.secs[self.cur].size,
@@ -1278,9 +1368,9 @@ impl Asm<'_> {
             ".space" | ".skip" | ".zero" => {
                 let e = cur.parse_expr()?;
                 let n = match self.eval_expr(&e, idx, self.dot()) {
-                    Ok(n) if self.is_address_independent(&e, idx, self.dot(), n) => n,
-                    Ok(_) => {
-                        return Err(err(s, "expected assembly-time absolute expression"));
+                    Ok(n) => {
+                        self.require_absolute(&e, idx).map_err(|m| err(s, m))?;
+                        n
                     }
                     // A label defined later: assume the size of the previous layout round and
                     // check it once every label is known.
@@ -1299,7 +1389,8 @@ impl Asm<'_> {
                     }
                 };
                 if cur.eat(',') {
-                    cur.parse_expr()?;
+                    let v = cur.parse_expr()?;
+                    self.require_absolute(&v, idx).map_err(|m| err(s, m))?;
                 }
                 cur.expect_end()?;
                 size = u64::try_from(n).map_err(|_| err(s, "negative size"))?;
@@ -1314,7 +1405,8 @@ impl Asm<'_> {
                 if cur.eat(',') {
                     unit = self.const_arg(&mut cur, s, idx)?;
                     if cur.eat(',') {
-                        cur.parse_expr()?;
+                        let v = cur.parse_expr()?;
+                        self.require_absolute(&v, idx).map_err(|m| err(s, m))?;
                     }
                 }
                 cur.expect_end()?;
@@ -1640,6 +1732,7 @@ impl Asm<'_> {
                 cur.parse_expr()?;
                 if cur.eat(',') {
                     let e = cur.parse_expr()?;
+                    self.require_absolute(&e, idx).map_err(|m| err(s, m))?;
                     let v = self.eval_expr(&e, idx, dot).map_err(|m| err(s, m))?;
                     for i in 0..p.size {
                         d[(p.off + i) as usize] = v as u8;
@@ -1655,6 +1748,7 @@ impl Asm<'_> {
                     unit = self.eval_expr(&e, idx, dot).map_err(|m| err(s, m))? as u64;
                     if cur.eat(',') {
                         let e = cur.parse_expr()?;
+                        self.require_absolute(&e, idx).map_err(|m| err(s, m))?;
                         value = self.eval_expr(&e, idx, dot).map_err(|m| err(s, m))?;
                     }
                 }

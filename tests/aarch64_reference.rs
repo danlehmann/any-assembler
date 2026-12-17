@@ -1682,3 +1682,14 @@ fn upper_case_block_terminators_end_the_instantiation() {
         include_str!("aarch64/gaps_directives5.err.s"),
     );
 }
+
+#[test]
+fn space_and_fill_operands_must_be_absolute() {
+    // A section-relative value (a label, `.`) through any operator but a difference of labels
+    // of one section is not absolute, whether the label comes before or after the directive.
+    // (`.rept`/`.if` with a label difference are folded by LLVM and are an error here.)
+    corpus_programs(
+        include_str!("aarch64/gaps_absolute.s"),
+        include_str!("aarch64/gaps_absolute.err.s"),
+    );
+}
