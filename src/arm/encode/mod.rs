@@ -252,7 +252,9 @@ fn effective_instruction(
     }
     // Inside an IT block the condition of a branch comes from the IT
     // instruction, so it uses the unconditional B encodings (T2/T4).
-    if let Some(&required) = state.in_it_block.get(&index) {
+    if state.isa == Isa::A32 {
+        // (A32 has conditions of its own.)
+    } else if let Some(&required) = state.in_it_block.get(&index) {
         if inst.mnemonic == Mnemonic::B {
             inst.condition = None;
         } else if inst.condition.is_none() && required == Condition::Al.bits() {
@@ -417,8 +419,11 @@ fn pass1(
             Statement::Instruction(inst) => {
                 check_shift_instruction(inst, state.isa)?;
                 arch::check_architecture(inst, state.isa, state.cpu)?;
-                if state.isa == Isa::Thumb {
-                    check_it_condition(inst, state.in_it_block.get(&index).copied(), state.cpu)?;
+                // An IT block carries over a switch to ARM state, where its
+                // instructions still need their slot's condition.
+                let slot = state.in_it_block.get(&index).copied();
+                if state.isa == Isa::Thumb || slot.is_some() {
+                    check_it_condition(inst, slot, state.cpu)?;
                 }
                 // An `al` outside an IT block is no condition at all.
                 let unconditional;
@@ -952,6 +957,12 @@ fn emit_pool(state: &mut AsmState) -> Result<(), AsmError> {
                 *ldr_offset,
                 *line,
             )?;
+            if !(i64::from(i32::MIN)..=i64::from(u32::MAX)).contains(&val) {
+                return Err(AsmError::new(
+                    *line,
+                    format!("value evaluated as {val} is out of range"),
+                ));
+            }
             let sec = &mut state.sections[sec_idx];
             sec.data.extend_from_slice(&(val as u32).to_le_bytes());
             sec.offset += 4;
@@ -1168,12 +1179,27 @@ fn handle_directive_pass1(
                 .map_err(|_| AsmError::new(line, "string data is too large"))?;
             state.sections[current].grow(len, line)?;
         }
+        // As in LLVM, `.thumb` and `.arm` align the code to the new
+        // instruction set's instruction size.
         Directive::Thumb => {
             state.isa = Isa::Thumb;
+            let sec = &mut state.sections[current];
+            let padding = align_padding(sec.offset, 2, None);
+            sec.grow(padding, line)?;
+        }
+        Directive::CodeThumb => {
+            state.isa = Isa::Thumb;
+        }
+        Directive::CodeArm => {
+            check_isa(state.cpu, Isa::A32, line)?;
+            state.isa = Isa::A32;
         }
         Directive::Arm => {
             check_isa(state.cpu, Isa::A32, line)?;
             state.isa = Isa::A32;
+            let sec = &mut state.sections[current];
+            let padding = align_padding(sec.offset, 4, None);
+            sec.grow(padding, line)?;
         }
         Directive::Equ(name, val) => {
             // Try to resolve; in pass1 some symbols may not exist yet, so ignore errors
@@ -1294,11 +1320,24 @@ fn handle_directive_pass2(
             sec.data.extend_from_slice(bytes);
             sec.offset += bytes.len() as u32;
         }
-        Directive::Thumb => {
-            state.isa = Isa::Thumb;
-        }
-        Directive::Arm => {
-            state.isa = Isa::A32;
+        Directive::CodeThumb => state.isa = Isa::Thumb,
+        Directive::CodeArm => state.isa = Isa::A32,
+        Directive::Thumb | Directive::Arm => {
+            let (isa, alignment) = if matches!(dir, Directive::Thumb) {
+                (Isa::Thumb, 2)
+            } else {
+                (Isa::A32, 4)
+            };
+            state.isa = isa;
+            let cpu = state.cpu;
+            let sec = &mut state.sections[state.current_section];
+            let padding = align_padding(sec.offset, alignment, None);
+            if sec.code {
+                code_padding(&mut sec.data, padding, isa, cpu);
+            } else {
+                sec.data.extend(std::iter::repeat_n(0, padding as usize));
+            }
+            sec.offset += padding;
         }
         Directive::Equ(name, val) => {
             let offset = state.sections[state.current_section].addr();

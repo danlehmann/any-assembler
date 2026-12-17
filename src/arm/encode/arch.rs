@@ -85,7 +85,33 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmErr
     {
         return fail("instruction is not predicable, but a condition code was specified");
     }
+    if isa == Isa::A32 {
+        if inst.narrow {
+            return fail("the .n (narrow) qualifier is not allowed in ARM mode");
+        }
+        // A load that writes back to a base register it also loads, and a
+        // POP that loads SP, are unpredictable.
+        if let (Ldm | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea, true) =
+            (inst.mnemonic, inst.writeback)
+            && let [Operand::Reg(base), Operand::RegList(mask)] = inst.operands.as_slice()
+            && mask & (1 << base) != 0
+        {
+            return fail("the writeback register is in the register list");
+        }
+        if inst.mnemonic == Pop
+            && matches!(inst.operands.as_slice(), [Operand::RegList(mask)] if mask & (1 << 13) != 0)
+        {
+            return fail("the writeback register is in the register list");
+        }
+    }
     if isa == Isa::Thumb {
+        // The 16-bit UDF takes an 8-bit immediate; `udf.w` the full 16 bits.
+        if inst.mnemonic == Udf
+            && !inst.wide
+            && matches!(inst.operands.as_slice(), [Operand::Imm(imm)] if !(0..=255).contains(imm))
+        {
+            return fail("immediate must be 0..255 without .w");
+        }
         // The Thumb long multiplies and MLA cannot set the flags.
         if inst.set_flags && matches!(inst.mnemonic, Umull | Smull | Umlal | Smlal | Mla) {
             return fail("instruction cannot set flags, but an `s` suffix was specified");

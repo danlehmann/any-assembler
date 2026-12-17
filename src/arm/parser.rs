@@ -428,11 +428,13 @@ impl<'a> Parser<'a> {
                 }
                 Ok(Directive::Bytes(bytes))
             }
-            ".thumb" | ".code16" | ".force_thumb" => Ok(Directive::Thumb),
-            ".arm" | ".code32" => Ok(Directive::Arm),
+            ".thumb" => Ok(Directive::Thumb),
+            ".code16" | ".force_thumb" => Ok(Directive::CodeThumb),
+            ".arm" => Ok(Directive::Arm),
+            ".code32" => Ok(Directive::CodeArm),
             ".code" => match self.parse_number()? {
-                16 => Ok(Directive::Thumb),
-                32 => Ok(Directive::Arm),
+                16 => Ok(Directive::CodeThumb),
+                32 => Ok(Directive::CodeArm),
                 _ => Err(AsmError::new(line, ".code expects 16 or 32")),
             },
             ".syntax" => {
@@ -544,6 +546,7 @@ impl<'a> Parser<'a> {
 
         let (mnemonic, condition, set_flags, wide, fp_size, vcvt_kind) =
             parse_mnemonic(&raw, line)?;
+        let narrow = raw.to_ascii_lowercase().ends_with(".n");
         if set_flags && !mnemonic.accepts_flag_suffix() {
             return Err(AsmError::new(
                 line,
@@ -594,6 +597,7 @@ impl<'a> Parser<'a> {
                 condition: Some(cond),
                 set_flags: false,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![Operand::Imm(mask as i64)],
                 line,
@@ -612,6 +616,7 @@ impl<'a> Parser<'a> {
                 condition,
                 set_flags,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![Operand::Reg(rd), Operand::SysReg(sysm)],
                 line,
@@ -628,6 +633,7 @@ impl<'a> Parser<'a> {
                 condition,
                 set_flags,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![Operand::SysReg(sysm), Operand::Reg(rn)],
                 line,
@@ -647,6 +653,7 @@ impl<'a> Parser<'a> {
                 condition,
                 set_flags,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![first, second],
                 line,
@@ -664,6 +671,7 @@ impl<'a> Parser<'a> {
                 condition,
                 set_flags,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![first, second],
                 line,
@@ -728,6 +736,7 @@ impl<'a> Parser<'a> {
             condition,
             set_flags,
             wide,
+            narrow,
             writeback,
             operands,
             line,

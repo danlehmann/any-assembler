@@ -898,6 +898,8 @@ pub struct Instruction {
     pub condition: Option<Condition>,
     pub set_flags: bool,
     pub wide: bool,
+    /// Written with a `.n` suffix (which only Thumb has).
+    pub narrow: bool,
     pub writeback: bool,
     pub operands: Vec<Operand>,
     pub line: usize,
@@ -938,8 +940,12 @@ pub enum Directive {
     },
     /// Literal bytes from `.ascii`/`.asciz`/`.string`.
     Bytes(Vec<u8>),
+    /// `.thumb` and `.arm` align the code; `.code 16` and `.code 32` (and
+    /// the spellings LLVM does not have) only switch.
     Thumb,
     Arm,
+    CodeThumb,
+    CodeArm,
     Equ(String, Expr),
     Pool,
     /// Accepted for compatibility; has no effect on the output.

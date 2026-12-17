@@ -1204,6 +1204,17 @@ fn emit32_thumb(hw1: u16, hw2: u16) -> EncodedInst {
 
 /// Encode a 32-bit value into the Thumb modified immediate constant (12-bit encoding).
 /// Returns the 12-bit value (i:imm3:imm8) or None if not representable.
+/// The modified-immediate encoding of a user immediate.  As in LLVM, a
+/// negative multiple of 2^32 (the spelling of "-0" for these) is 0x80000000.
+fn thumb_modified_imm(imm: i64) -> Option<u16> {
+    let value = if imm < 0 && imm as u32 == 0 {
+        0x8000_0000
+    } else {
+        imm as u32
+    };
+    thumb_expand_imm_encoding(value)
+}
+
 pub(super) fn thumb_expand_imm_encoding(value: u32) -> Option<u16> {
     // Case 1: plain 8-bit
     if value <= 255 {
@@ -3264,7 +3275,7 @@ fn encode_t2_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         _ if m == Mnemonic::Neg => Err(AsmError::new(line, "NEG: need Rd, Rm")),
         // MOV/MVN Rd, #imm
         [Operand::Reg(rd), Operand::Imm(imm)] if is_move => {
-            let imm12 = thumb_expand_imm_encoding(*imm as u32).ok_or_else(|| {
+            let imm12 = thumb_modified_imm(*imm).ok_or_else(|| {
                 AsmError::new(
                     line,
                     format!("immediate {imm} not encodable as Thumb modified immediate"),
@@ -3282,7 +3293,7 @@ fn encode_t2_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         // CMP/CMN/TST/TEQ Rn, #imm
         [Operand::Reg(rn), Operand::Imm(imm)] if is_test => {
-            let imm12 = thumb_expand_imm_encoding(*imm as u32)
+            let imm12 = thumb_modified_imm(*imm)
                 .ok_or_else(|| AsmError::new(line, format!("immediate {imm} not encodable")))?;
             Ok(t2_dp_mod_imm(opcode, true, *rn, PC, imm12))
         }
@@ -3296,7 +3307,7 @@ fn encode_t2_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         // Normal: OP Rd, Rn, #imm
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Imm(imm)] => {
-            let imm12 = thumb_expand_imm_encoding(*imm as u32)
+            let imm12 = thumb_modified_imm(*imm)
                 .ok_or_else(|| AsmError::new(line, format!("immediate {imm} not encodable")))?;
             Ok(t2_dp_mod_imm(opcode, s, *rn, *rd, imm12))
         }
@@ -3314,7 +3325,7 @@ fn encode_t2_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         // Two-operand: OP Rd, #imm (Rd is both dest and first source)
         [Operand::Reg(rd), Operand::Imm(imm)] if !is_test && !is_move => {
-            let imm12 = thumb_expand_imm_encoding(*imm as u32)
+            let imm12 = thumb_modified_imm(*imm)
                 .ok_or_else(|| AsmError::new(line, format!("immediate {imm} not encodable")))?;
             Ok(t2_dp_mod_imm(opcode, s, *rd, *rd, imm12))
         }
@@ -3412,7 +3423,10 @@ fn encode_t2_addw_subw(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_t2_movw_movt(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, imm) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Imm(imm)] => (*rd, *imm as u32),
+        [Operand::Reg(rd), Operand::Imm(imm)] if (0..=0xFFFF).contains(imm) => (*rd, *imm as u32),
+        [Operand::Reg(_), Operand::Imm(_)] => {
+            return Err(AsmError::new(line, "MOVW/MOVT: immediate must be 0..65535"));
+        }
         _ => return Err(AsmError::new(line, "MOVW/MOVT: expected Rd, #imm16")),
     };
     if imm > 0xFFFF {

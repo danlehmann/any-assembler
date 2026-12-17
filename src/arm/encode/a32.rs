@@ -1957,7 +1957,10 @@ fn encode_shift_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_movw_movt_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, imm16) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Imm(imm)] => (*rd, *imm as u32),
+        [Operand::Reg(rd), Operand::Imm(imm)] if (0..=0xFFFF).contains(imm) => (*rd, *imm as u32),
+        [Operand::Reg(_), Operand::Imm(_)] => {
+            return Err(AsmError::new(line, "MOVW/MOVT: immediate out of range"));
+        }
         _ => return Err(AsmError::new(line, "MOVW/MOVT: need Rd, #imm16")),
     };
     if imm16 > 0xFFFF {

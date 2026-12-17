@@ -5129,3 +5129,82 @@ fn system_registers_are_gated_by_profile_like_llvm() {
     batch.check();
     check_rejected_like_llvm("mrs pc, apsr", Cpu::CortexA7, Isa::A32);
 }
+
+/// Mode switches align the code, IT blocks carry over them, Thumb modified
+/// immediates treat a negative multiple of 2^32 as 0x80000000, and some
+/// out-of-range values and unpredictable forms that used to assemble.
+#[test]
+fn mode_switches_and_wrapped_values_match_llvm() {
+    for source in [
+        "nop\n.arm\nnop",
+        ".byte 1\n.arm\nnop",
+        ".byte 1\n.thumb\nnop",
+        "nop\n.arm\n.thumb\nnop",
+        "nop\n.arm\n.arm\nnop",
+        "nop\n.arm\n.align 3\nnop",
+        ".arm\nnop\n.thumb\n.byte 1\n.thumb\nnop",
+        "it eq\n.arm\naddeq r0, r1, r2",
+        "itt eq\n.arm\nmoveq r0, r1\nmoveq r0, r1",
+        "it eq\n.arm\nbeq l\nl:",
+        "mov r0, #-4294967296",
+        "mvn r0, #-4294967296",
+        "add r0, r1, #-4294967296",
+        "cmp r0, #-4294967296",
+        "orr r0, r1, #-4294967296",
+        "movs r0, #-8589934592",
+        "mov r0, #-4294967297",
+        "mov r0, #4294967296",
+        "udf.w #0xabcd",
+        "udf #255",
+    ] {
+        let mut batch = Batch::new(Isa::Thumb);
+        batch.add(source, Cpu::CortexA7);
+        batch.check();
+    }
+    for (source, isa) in [
+        ("itee ls\nlslsls r1, r1\n.arm\nnop", Isa::Thumb),
+        ("it eq\n.arm\nnop", Isa::Thumb),
+        ("it eq\n.code 32\nnop", Isa::Thumb),
+        ("ittt eq\nmoveq r0, r1\n.arm\nmovne r0, r1", Isa::Thumb),
+        ("movw r0, #-4294967296", Isa::Thumb),
+        ("movw r0, #4294967296", Isa::A32),
+        ("movt r0, #-4294967295", Isa::Thumb),
+        ("udf #0xabcd", Isa::Thumb),
+        ("udf #256", Isa::Thumb),
+        ("udf.n #256", Isa::Thumb),
+        ("udf.n #5", Isa::A32),
+        ("nop.n", Isa::A32),
+        ("add.n r0, r1, r2", Isa::A32),
+        ("ldm r0!, {r0, r1}", Isa::A32),
+        ("ldmdb r0!, {r0, r1}", Isa::A32),
+        ("pop {sp}", Isa::A32),
+        ("pop {r0, sp}", Isa::A32),
+        ("ldr r0, =0x1234abcd1", Isa::A32),
+        ("ldr r0, =0x1234abcd1", Isa::Thumb),
+        ("ldr r0, =0x123456789abc", Isa::A32),
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, isa);
+    }
+    for source in [
+        "ldr r0, =0x100000000",
+        "ldr r0, =-2147483649",
+        "ldr r0, =-4294967296",
+        "ldr r0, =0x1234abcd1",
+        "nop.n",
+    ] {
+        let isa = Isa::Thumb;
+        if source != "nop.n" {
+            check_rejected_like_llvm(source, Cpu::Arm7Tdmi, isa);
+        }
+    }
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "udf #0xabcd",
+        "ldm r0!, {r1, r2}",
+        "stm r0!, {r0, r1}",
+        "push {sp}",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+}
