@@ -25,6 +25,10 @@
 //!   reads as a symbol) are not accepted.
 //! * NEON is not covered (apart from `vmov dD, dM`, which is NEON's VORR).
 //! * The `label` form of `ldc` and `stc` is not accepted.
+//! * `mrs r0, apsr_nzcvq` is accepted (LLVM rejects it); `msr apsr_g, r0` and
+//!   `mrs r0, apsr_g` are rejected on the Cortex-M4 (LLVM accepts them);
+//!   banked registers (`r8_usr`) and `pld`/`pldw` register forms are not
+//!   covered.
 
 use super::regrules;
 use crate::arm::ast::*;
@@ -33,6 +37,15 @@ use crate::error::AsmError;
 /// Rejects `inst` if `cpu` does not implement it in `isa`.
 pub(super) fn check_architecture(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
     check_instruction_set(inst, isa, cpu)?;
+    if isa == Isa::Thumb
+        && inst.set_flags
+        && matches!(inst.operands.last(), Some(Operand::RegList(_)))
+    {
+        return Err(AsmError::new(
+            inst.line,
+            format!("{}: `^` exists only in ARM state", inst.mnemonic.name()),
+        ));
+    }
     check_system_register(inst, isa, cpu)?;
     check_conditions_and_forms(inst, isa, cpu)
 }
@@ -195,6 +208,32 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
             && matches!(inst.operands.as_slice(), [Operand::RegList(mask)] if mask & (1 << 13) != 0)
         {
             return fail("SP not allowed in register list");
+        }
+        // These have only a 32-bit encoding, and LLVM knows no `.w` spelling.
+        if inst.wide
+            && matches!(
+                inst.mnemonic,
+                Smlaldx
+                    | Smlsldx
+                    | Smulwb
+                    | Smulwt
+                    | Smlawb
+                    | Smlawt
+                    | Smuadx
+                    | Smusdx
+                    | Smladx
+                    | Smlsdx
+                    | Smmulr
+                    | Smmlar
+                    | Smmlsr
+                    | Umaal
+                    | Ssat16
+                    | Usat16
+                    | Ldrexd
+                    | Strexd
+            )
+        {
+            return fail("there is no .w spelling of this instruction");
         }
         // The 16-bit UDF takes an 8-bit immediate; `udf.w` the full 16 bits.
         if inst.mnemonic == Udf
@@ -437,6 +476,8 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
         Cpu::CortexR5 => match inst.mnemonic {
             Pldw => Some("the multiprocessing extensions"),
             Vmov if untyped_double_move(inst) => Some("NEON"),
+            // The fused multiply-accumulates came with VFPv4.
+            Vfma | Vfms | Vfnma | Vfnms => Some("VFPv4"),
             m if super::vfp::is_vfp(m) && uses_upper_double_registers(inst) => {
                 Some("the 32 double-precision registers of VFPv3-D32")
             }
@@ -542,7 +583,8 @@ fn double_precision_requirement(inst: &Instruction) -> Option<&'static str> {
         .iter()
         .any(|operand| matches!(operand, Operand::Reg(_)));
     match inst.mnemonic {
-        Vadd | Vsub | Vmul | Vdiv | Vsqrt | Vabs | Vneg | Vcmp | Vcmpe | Vcvt | Vcvtr
+        Vadd | Vsub | Vmul | Vdiv | Vmla | Vmls | Vnmla | Vnmls | Vnmul | Vfma | Vfms | Vfnma
+        | Vfnms | Vsqrt | Vabs | Vneg | Vcmp | Vcmpe | Vcvt | Vcvtr
             if double_operand || inst.fp_size == Some(FpSize::F64) =>
         {
             Some("double-precision floating point")

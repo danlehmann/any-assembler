@@ -1842,6 +1842,7 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Uxtb16
             // VFP (always 32-bit)
             | Vadd | Vsub | Vmul | Vdiv
+            | Vmla | Vmls | Vnmla | Vnmls | Vnmul | Vfma | Vfms | Vfnma | Vfnms
             | Vsqrt | Vabs | Vneg
             | Vmov | Vcmp | Vcmpe
             | Vcvt | Vcvtr

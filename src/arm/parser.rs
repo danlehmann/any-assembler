@@ -547,7 +547,7 @@ impl<'a> Parser<'a> {
             _ => return Err(AsmError::new(line, "expected instruction mnemonic")),
         };
 
-        let (mnemonic, condition, set_flags, wide, fp_size, vcvt_kind) =
+        let (mnemonic, condition, mut set_flags, wide, fp_size, vcvt_kind) =
             parse_mnemonic(&raw, line)?;
         let narrow = raw.to_ascii_lowercase().ends_with(".n");
         if set_flags && !mnemonic.accepts_flag_suffix() {
@@ -630,7 +630,12 @@ impl<'a> Parser<'a> {
         if mnemonic == Mnemonic::Msr {
             let sysm = self.parse_sysreg()?;
             self.expect(&TokenKind::Comma)?;
-            let rn = self.parse_reg()?;
+            // ARM state also writes a constant (`msr cpsr_c, #0x13`).
+            let source = if self.eat(&TokenKind::Hash) {
+                Operand::Imm(self.parse_number()?)
+            } else {
+                Operand::Reg(self.parse_reg()?)
+            };
             return Ok(Instruction {
                 mnemonic,
                 condition,
@@ -638,7 +643,7 @@ impl<'a> Parser<'a> {
                 wide,
                 narrow,
                 writeback: false,
-                operands: vec![Operand::SysReg(sysm), Operand::Reg(rn)],
+                operands: vec![Operand::SysReg(sysm), source],
                 line,
                 fp_size,
                 vcvt_kind,
@@ -728,6 +733,29 @@ impl<'a> Parser<'a> {
                 }
                 self.advance();
                 writeback = true;
+            }
+
+            // `ldm Rn, {list}^`: the user-mode registers or an exception
+            // return.  It travels in `set_flags`, which these never otherwise use.
+            if matches!(operands.last(), Some(Operand::RegList(_)))
+                && matches!(self.peek_kind(), TokenKind::Caret)
+                && accepts_base_writeback(mnemonic)
+                && !matches!(
+                    mnemonic,
+                    Mnemonic::Rfe
+                        | Mnemonic::Rfeia
+                        | Mnemonic::Rfeib
+                        | Mnemonic::Rfeda
+                        | Mnemonic::Rfedb
+                        | Mnemonic::Srs
+                        | Mnemonic::Srsia
+                        | Mnemonic::Srsib
+                        | Mnemonic::Srsda
+                        | Mnemonic::Srsdb
+                )
+            {
+                self.advance();
+                set_flags = true;
             }
 
             // `srs #mode!` writes back to the banked SP.
@@ -1339,6 +1367,18 @@ impl<'a> Parser<'a> {
                 } else if upper == "APSR_NZCV" {
                     self.advance();
                     Ok(Operand::ApsrNzcv)
+                } else if let Some(selector) = match upper.as_str() {
+                    "FPSID" => Some(0),
+                    "MVFR1" => Some(6),
+                    "MVFR0" => Some(7),
+                    "FPEXC" => Some(8),
+                    "FPINST" => Some(9),
+                    "FPINST2" => Some(10),
+                    _ => None,
+                } {
+                    // The other VFP system registers, by their selector.
+                    self.advance();
+                    Ok(Operand::SysReg(selector))
                 } else if let Some(reg) = parse_register(&s) {
                     self.advance();
                     Ok(Operand::Reg(reg))
@@ -1477,6 +1517,14 @@ impl<'a> Parser<'a> {
         // A-profile CPSR/SPSR with optional field mask suffix
         if let Some(code) = parse_cpsr_spsr(&full) {
             return Ok(code);
+        }
+
+        // The APSR spellings of CPSR_s and CPSR_fs (the DSP extension's
+        // GE flags, with and without the arithmetic flags).
+        match full.as_str() {
+            "APSR_G" => return Ok(0x84),
+            "APSR_NZCVQG" => return Ok(0x8C),
+            _ => {}
         }
 
         // M-profile system registers
@@ -1809,7 +1857,7 @@ fn parse_cpsr_spsr(name: &str) -> Option<u8> {
     Some(base | mask)
 }
 
-/// Whether a mnemonic is a VFP instruction (uses FP register operands).
+/// Whether a mnemonic is a coprocessor instruction.
 fn is_coprocessor_mnemonic(m: Mnemonic) -> bool {
     use Mnemonic::*;
     matches!(
@@ -1855,6 +1903,7 @@ fn coprocessor_name(operand: &Operand, line: usize) -> Result<Operand, AsmError>
     }
 }
 
+/// Whether a mnemonic is a VFP instruction (uses FP register operands).
 fn is_vfp_mnemonic(m: Mnemonic) -> bool {
     matches!(
         m,
@@ -1862,6 +1911,15 @@ fn is_vfp_mnemonic(m: Mnemonic) -> bool {
             | Mnemonic::Vsub
             | Mnemonic::Vmul
             | Mnemonic::Vdiv
+            | Mnemonic::Vmla
+            | Mnemonic::Vmls
+            | Mnemonic::Vnmla
+            | Mnemonic::Vnmls
+            | Mnemonic::Vnmul
+            | Mnemonic::Vfma
+            | Mnemonic::Vfms
+            | Mnemonic::Vfnma
+            | Mnemonic::Vfnms
             | Mnemonic::Vsqrt
             | Mnemonic::Vabs
             | Mnemonic::Vneg

@@ -271,11 +271,11 @@ fn expand_two_operand(inst: &Instruction, isa: Isa) -> Option<Instruction> {
     let thumb_handles = isa == Isa::Thumb
         && !matches!(source, Operand::Shifted(..))
         && !matches!(inst.mnemonic, Sdiv | Udiv);
-    // LLVM has no two-operand shifted `add.w`, `sub.w` or `rsb.w` (nor, in
+    // LLVM has no two-operand shifted `add.w`, `sub.w`, `rsb.w` or `orn.w` (nor, in
     // Thumb, any RSC).
     let no_wide_spelling = isa == Isa::Thumb
         && inst.wide
-        && matches!(inst.mnemonic, Add | Sub | Rsb)
+        && matches!(inst.mnemonic, Add | Sub | Rsb | Orn)
         && matches!(source, Operand::Shifted(..));
     if !accepted || thumb_handles || no_wide_spelling || (isa == Isa::Thumb && inst.mnemonic == Rsc)
     {
@@ -719,6 +719,18 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
                 ..inst.clone()
             });
         }
+        // SUBS Rd, #-imm is the 16-bit ADDS.
+        if let (Sub, [Operand::Reg(rd @ 0..=7), Operand::Imm(imm @ -255..=-1)]) =
+            (inst.mnemonic, inst.operands.as_slice())
+            && inst.set_flags
+            && thumb::thumb_expand_imm_encoding(*imm as u32).is_none()
+        {
+            return Some(Instruction {
+                mnemonic: Add,
+                operands: vec![Operand::Reg(*rd), Operand::Imm(-imm)],
+                ..inst.clone()
+            });
+        }
         return None;
     }
     let replace = |mnemonic: Mnemonic, operands: Vec<Operand>| {
@@ -836,9 +848,24 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
     let negated = bits.wrapping_neg();
     let inverted = !bits;
 
-    if isa == Isa::Thumb && matches!(inst.mnemonic, Addw | Subw) && (-4095..=-1).contains(&signed) {
+    if isa == Isa::Thumb
+        && matches!(inst.mnemonic, Addw | Subw)
+        && (-4095..=-1).contains(&signed)
+        && !(inst.mnemonic == Subw && inst.operands.len() == 2)
+    {
         let other = if inst.mnemonic == Addw { Subw } else { Addw };
         return with_imm(other, negated);
+    }
+    // LLVM has no negated-immediate alias for the two-operand `sub rd, #imm`
+    // (only the flag-setting 16-bit form turns into `adds`, and only when the
+    // immediate is no modified immediate as it stands).
+    if isa == Isa::Thumb
+        && inst.mnemonic == Sub
+        && matches!(inst.operands.as_slice(), [Operand::Reg(_), Operand::Imm(_)])
+        && signed < 0
+        && (!inst.set_flags || fits(bits))
+    {
+        return None;
     }
     if isa == Isa::Thumb && matches!(inst.mnemonic, Add | Sub) {
         let rn = match inst.operands.as_slice() {
@@ -884,7 +911,11 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         {
             return with_imm(flip(inst.mnemonic), negated);
         }
-        if !encodes(inst, isa) && fits(negated) {
+        // (Not for the two-operand SUBS, which has no wide alias.)
+        if !encodes(inst, isa)
+            && fits(negated)
+            && !(inst.mnemonic == Sub && inst.operands.len() == 2)
+        {
             return with_imm(flip(inst.mnemonic), negated);
         }
         return None;
@@ -1233,6 +1264,9 @@ fn instruction_size(inst: &Instruction, isa: Isa) -> u32 {
                 | Mnemonic::Dbg | Mnemonic::Rrx
                 // VFP (always 32-bit)
                 | Mnemonic::Vadd | Mnemonic::Vsub | Mnemonic::Vmul | Mnemonic::Vdiv
+                | Mnemonic::Vmla | Mnemonic::Vmls | Mnemonic::Vnmla | Mnemonic::Vnmls
+                | Mnemonic::Vnmul | Mnemonic::Vfma | Mnemonic::Vfms | Mnemonic::Vfnma
+                | Mnemonic::Vfnms
                 | Mnemonic::Vsqrt | Mnemonic::Vabs | Mnemonic::Vneg
                 | Mnemonic::Vmov | Mnemonic::Vcmp | Mnemonic::Vcmpe
                 | Mnemonic::Vcvt | Mnemonic::Vcvtr
@@ -1748,6 +1782,8 @@ pub fn resolve_expr(
     let r = |e: &Expr| resolve_expr(e, symbols, equs, local_labels, section, offset, line);
     match expr {
         Expr::Num(n) => Ok(*n),
+        // `.` is the address of the instruction or directive itself.
+        Expr::Symbol(name) if name == "." => Ok(i64::from(offset)),
         Expr::Symbol(name) => resolve_label(name, symbols, equs, line).map(|v| v as i64),
         Expr::LocalLabel(n, forward) => {
             resolve_local_label(*n, *forward, local_labels, section, offset, line).map(|v| v as i64)

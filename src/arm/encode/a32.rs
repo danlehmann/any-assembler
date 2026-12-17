@@ -2300,6 +2300,14 @@ fn encode_ldm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Ldmdb | Mnemonic::Ldmea => (true, false),
         _ => unreachable!(),
     };
+    // `^` (the parser's `set_flags`): the user-mode registers, or the
+    // exception return when PC is loaded; it writes back only with PC.
+    if inst.set_flags && inst.writeback && mask & (1 << 15) == 0 {
+        return Err(AsmError::new(
+            line,
+            "LDM: `^` with writeback needs PC in the register list",
+        ));
+    }
     let enc = LdmStm::new()
         .with_cond(cond_val(inst))
         .with_pre(pre)
@@ -2308,7 +2316,7 @@ fn encode_ldm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         .with_load(true)
         .with_rn(rn)
         .with_reglist(mask);
-    Ok(emit32(enc.raw_value()))
+    Ok(emit32(enc.raw_value() | (u32::from(inst.set_flags) << 22)))
 }
 
 fn encode_stm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
@@ -2324,6 +2332,9 @@ fn encode_stm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Stmdb | Mnemonic::Stmfd => (true, false),
         _ => unreachable!(),
     };
+    if inst.set_flags && inst.writeback {
+        return Err(AsmError::new(line, "STM: `^` cannot write back"));
+    }
     let enc = LdmStm::new()
         .with_cond(cond_val(inst))
         .with_pre(pre)
@@ -2332,7 +2343,7 @@ fn encode_stm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         .with_load(false)
         .with_rn(rn)
         .with_reglist(mask);
-    Ok(emit32(enc.raw_value()))
+    Ok(emit32(enc.raw_value() | (u32::from(inst.set_flags) << 22)))
 }
 
 // ---------------------------------------------------------------------------
@@ -2861,8 +2872,9 @@ fn encode_mrs_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
-    let (sysm, rn) = match inst.operands.as_slice() {
-        [Operand::SysReg(s), Operand::Reg(rn)] => (*s, *rn),
+    let (sysm, source) = match inst.operands.as_slice() {
+        [Operand::SysReg(s), Operand::Reg(rn)] => (*s, Ok(*rn as u32)),
+        [Operand::SysReg(s), Operand::Imm(value)] => (*s, Err(*value)),
         _ => return Err(AsmError::new(line, "MSR: need sysreg, Rn")),
     };
     let c = cond_bits(inst);
@@ -2881,8 +2893,26 @@ fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         // M-profile: APSR → flags only
         (0, if sysm == 0 { 0x8 } else { 0xF })
     };
-    let enc: u32 = (c << 28) | 0x0120_F000 | (r_bit << 22) | (mask << 16) | (rn as u32);
-    Ok(emit32(enc))
+    match source {
+        Ok(rn) => Ok(emit32(
+            (c << 28) | 0x0120_F000 | (r_bit << 22) | (mask << 16) | rn,
+        )),
+        // MSR CPSR_<fields>, #imm: cond 0011 0R10 mask 1111 imm12
+        Err(value) => {
+            let (imm8, rotation) = u32::try_from(value)
+                .ok()
+                .and_then(encode_imm12)
+                .ok_or_else(|| AsmError::new(line, "MSR: immediate not encodable"))?;
+            Ok(emit32(
+                (c << 28)
+                    | 0x0320_F000
+                    | (r_bit << 22)
+                    | (mask << 16)
+                    | (u32::from(rotation) << 8)
+                    | u32::from(imm8),
+            ))
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -3606,6 +3636,29 @@ fn encode_ldrh_unpriv_a32(
                 | ((signed as u32) << 6)
                 | ((half as u32) << 5)
                 | (1 << 4);
+            Ok(emit32(enc))
+        }
+        // The post-indexed register form: no immediate, Rm in its place.
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, subtract),
+                pre_index: false,
+                ..
+            },
+        ] => {
+            let enc: u32 = (cond_bits(inst) << 28)
+                | (u32::from(!*subtract) << 23)
+                | (1 << 21)
+                | ((load as u32) << 20)
+                | ((*base as u32) << 16)
+                | ((*rt as u32) << 12)
+                | (1 << 7)
+                | ((signed as u32) << 6)
+                | ((half as u32) << 5)
+                | (1 << 4)
+                | (*rm as u32);
             Ok(emit32(enc))
         }
         _ => Err(AsmError::new(

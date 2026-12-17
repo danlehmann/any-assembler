@@ -419,6 +419,15 @@ pub enum Mnemonic {
     Vsub,
     Vmul,
     Vdiv,
+    Vmla,
+    Vmls,
+    Vnmla,
+    Vnmls,
+    Vnmul,
+    Vfma,
+    Vfms,
+    Vfnma,
+    Vfnms,
     Vsqrt,
     Vabs,
     Vneg,
@@ -514,7 +523,8 @@ impl Mnemonic {
             | Qadd16 | Qadd8 | Qsub16 | Qsub8 | Shadd16 | Shadd8 | Shsub16 | Shsub8 | Uhadd16
             | Uhadd8 | Uhsub16 | Uhsub8 | Uqadd16 | Uqadd8 | Uqsub16 | Uqsub8 | Sasx | Ssax
             | Uasx | Usax | Qasx | Qsax | Shasx | Shsax | Uhasx | Uhsax | Uqasx | Uqsax | Swp
-            | Swpb | Vadd | Vsub | Vmul | Vdiv | Vcvt => 3,
+            | Swpb | Vadd | Vsub | Vmul | Vdiv | Vcvt | Vmla | Vmls | Vnmla | Vnmls | Vnmul
+            | Vfma | Vfms | Vfnma | Vfnms => 3,
             Mla | Mls | Umull | Smull | Umlal | Smlal | Umaal | Smmla | Smmlar | Smmls | Smmlsr
             | Smlabb | Smlabt | Smlatb | Smlatt | Smlawb | Smlawt | Smlalbb | Smlalbt | Smlaltb
             | Smlaltt | Smlad | Smladx | Smlsd | Smlsdx | Smlald | Smlaldx | Smlsld | Smlsldx
@@ -775,6 +785,7 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("MLS", Mnemonic::Mls),
     ("BLX", Mnemonic::Blx),
     ("SVC", Mnemonic::Svc),
+    ("SWI", Mnemonic::Svc),
     ("NOP", Mnemonic::Nop),
     ("WFI", Mnemonic::Wfi),
     ("WFE", Mnemonic::Wfe),
@@ -810,6 +821,15 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("VSUB", Mnemonic::Vsub),
     ("VMUL", Mnemonic::Vmul),
     ("VDIV", Mnemonic::Vdiv),
+    ("VMLA", Mnemonic::Vmla),
+    ("VMLS", Mnemonic::Vmls),
+    ("VNMLA", Mnemonic::Vnmla),
+    ("VNMLS", Mnemonic::Vnmls),
+    ("VNMUL", Mnemonic::Vnmul),
+    ("VFMA", Mnemonic::Vfma),
+    ("VFMS", Mnemonic::Vfms),
+    ("VFNMA", Mnemonic::Vfnma),
+    ("VFNMS", Mnemonic::Vfnms),
     ("VABS", Mnemonic::Vabs),
     ("VNEG", Mnemonic::Vneg),
     ("VMOV", Mnemonic::Vmov),

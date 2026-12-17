@@ -52,6 +52,15 @@ pub fn is_vfp(m: Mnemonic) -> bool {
         Vadd | Vsub
             | Vmul
             | Vdiv
+            | Vmla
+            | Vmls
+            | Vnmla
+            | Vnmls
+            | Vnmul
+            | Vfma
+            | Vfms
+            | Vfnma
+            | Vfnms
             | Vsqrt
             | Vabs
             | Vneg
@@ -289,7 +298,8 @@ fn encode_vfp_a32(inst: &Instruction) -> Result<u32, AsmError> {
     use Mnemonic::*;
     let line = inst.line;
     match inst.mnemonic {
-        Vadd | Vsub | Vmul | Vdiv => encode_binary_dp(inst),
+        Vadd | Vsub | Vmul | Vdiv | Vmla | Vmls | Vnmla | Vnmls | Vnmul | Vfma | Vfms | Vfnma
+        | Vfnms => encode_binary_dp(inst),
         Vabs | Vneg | Vsqrt => encode_unary_dp(inst),
         Vmov => encode_vmov(inst),
         Vcmp | Vcmpe => encode_vcmp(inst),
@@ -326,6 +336,12 @@ fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
             let m = get_fp_reg(src2, double, line, "Vm")?;
             (d, n, m)
         }
+        // `vadd.f32 s0, s1` is `vadd.f32 s0, s0, s1` (for the plain arithmetic).
+        [dest, src] if matches!(inst.mnemonic, Vadd | Vsub | Vmul | Vdiv | Vnmul) => {
+            let d = get_fp_reg(dest, double, line, "Vd")?;
+            let m = get_fp_reg(src, double, line, "Vm")?;
+            (d, d, m)
+        }
         _ => return Err(AsmError::new(line, "VFP binary op: need Vd, Vn, Vm")),
     };
 
@@ -356,6 +372,16 @@ fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
             // cond 1110 1D00 Vn Vd 101z N0M0 Vm
             word |= 1 << 23;
         }
+        // The multiply-accumulate family: (bit 23, bits 21:20, bit 6).
+        Vmla => {}
+        Vmls => word |= 1 << 6,
+        Vnmls => word |= 0b01 << 20,
+        Vnmla => word |= (0b01 << 20) | (1 << 6),
+        Vnmul => word |= (0b10 << 20) | (1 << 6),
+        Vfnms => word |= (1 << 23) | (0b01 << 20),
+        Vfnma => word |= (1 << 23) | (0b01 << 20) | (1 << 6),
+        Vfma => word |= (1 << 23) | (0b10 << 20),
+        Vfms => word |= (1 << 23) | (0b10 << 20) | (1 << 6),
         _ => unreachable!(),
     }
 
@@ -940,9 +966,10 @@ fn encode_vpush_vpop(inst: &Instruction) -> Result<u32, AsmError> {
 fn encode_vmrs(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
     // VMRS Rt, FPSCR  or  VMRS APSR_nzcv, FPSCR
-    let rt_val: u32 = match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Fpscr] => *rt as u32,
-        [Operand::ApsrNzcv, Operand::Fpscr] => 15,
+    let (rt_val, selector): (u32, u32) = match inst.operands.as_slice() {
+        [Operand::Reg(rt), Operand::Fpscr] => (*rt as u32, 1),
+        [Operand::ApsrNzcv, Operand::Fpscr] => (15, 1),
+        [Operand::Reg(rt), Operand::SysReg(selector)] => (*rt as u32, u32::from(*selector)),
         _ => {
             return Err(AsmError::new(
                 line,
@@ -953,7 +980,7 @@ fn encode_vmrs(inst: &Instruction) -> Result<u32, AsmError> {
     // cond 1110 1111 0001 Rt 1010 0001 0000
     let word: u32 = (cond_bits(inst) << 28)
         | (0b1_1101111 << 20)
-        | (0b0001 << 16)
+        | (selector << 16)
         | (rt_val << 12)
         | (0b1010 << 8)
         | (0b0001 << 4);
@@ -963,14 +990,18 @@ fn encode_vmrs(inst: &Instruction) -> Result<u32, AsmError> {
 fn encode_vmsr(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
     // VMSR FPSCR, Rt
-    let rt_val: u32 = match inst.operands.as_slice() {
-        [Operand::Fpscr, Operand::Reg(rt)] => *rt as u32,
+    let (rt_val, selector): (u32, u32) = match inst.operands.as_slice() {
+        [Operand::Fpscr, Operand::Reg(rt)] => (*rt as u32, 1),
+        // MVFR0 and MVFR1 are read-only.
+        [Operand::SysReg(selector @ (0 | 8..=10)), Operand::Reg(rt)] => {
+            (*rt as u32, u32::from(*selector))
+        }
         _ => return Err(AsmError::new(line, "VMSR: need FPSCR, Rt")),
     };
     // cond 1110 1110 0001 Rt 1010 0001 0000
     let word: u32 = (cond_bits(inst) << 28)
         | (0b1_1101110 << 20)
-        | (0b0001 << 16)
+        | (selector << 16)
         | (rt_val << 12)
         | (0b1010 << 8)
         | (0b0001 << 4);
