@@ -10,18 +10,20 @@
 #reason	8	[llvm-bug] li.s/li.d: the floating-point constant LLVM loads is not the one in the source
 #reason	9	[llvm-bug] load into $zero through a temporary: LLVM uses $zero as the temporary, so the address is wrong
 #reason	10	[llvm-bug] load or store with a base register that the address computation overwrites, or a lui address that sign-extends wrongly: LLVM computes another address
-#reason	11	[llvm-bug] mulo/dmulo into $zero: LLVM keeps the low word of the product in $zero, so the overflow check compares the high word with zero and the trap fires on the wrong products
-#reason	12	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)
-#reason	13	[llvm-bug] the instruction does not exist before this ISA revision: LLVM emits an invalid word
-#reason	14	[stricter] a 64-bit instruction on a 32-bit CPU, or fields beyond the register width: LLVM encodes it, but the architecture does not define it
-#reason	15	[stricter] an immediate outside 32 bits: LLVM wraps it around silently
-#reason	16	[stricter] jic/jialc offset outside -0x8000..0xffff: LLVM keeps the low 16 bits (its bytes decode with another offset)
-#reason	17	[stricter] ldpc/lwpc of a label that is not suitably aligned: LLVM floors the offset and loads from another address
-#reason	18	[stricter] nested relocation operators: LLVM folds them, this assembler reports an error
-#reason	19	[stricter] pos+size beyond the register width: LLVM encodes it anyway
-#reason	20	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool
-#reason	21	[unsupported] release 6 ll/sc with a symbol or an offset beyond 9 bits: LLVM forms the address in the destination register
-#reason	22	[unsupported] saa/saad with a symbolic address: LLVM emits a relocated address sequence, which a linked-bytes assembler cannot reproduce; an error here
+#reason	11	[llvm-bug] lwc2/ldc2/swc2/sdc2 on cnMIPS, where these opcodes are bbit0/bbit032/bbit1/bbit132: LLVM emits the word that the cnMIPS decoder reads as a branch
+#reason	12	[llvm-bug] mulo/dmulo into $zero: LLVM keeps the low word of the product in $zero, so the overflow check compares the high word with zero and the trap fires on the wrong products
+#reason	13	[llvm-bug] slt/sltu with a constant over 16 bits and a destination other than the source: LLVM compares the constant with the source (operands swapped)
+#reason	14	[llvm-bug] sub with the constant -2^31: LLVM adds 0x80000000, which tests the opposite overflow condition (and is not a sign-extended operand on 64-bit CPUs); sub with the constant is used
+#reason	15	[llvm-bug] the instruction does not exist before this ISA revision: LLVM emits an invalid word
+#reason	16	[stricter] a 64-bit instruction on a 32-bit CPU, or fields beyond the register width: LLVM encodes it, but the architecture does not define it
+#reason	17	[stricter] an immediate outside 32 bits: LLVM wraps it around silently
+#reason	18	[stricter] jic/jialc offset outside -0x8000..0xffff: LLVM keeps the low 16 bits (its bytes decode with another offset)
+#reason	19	[stricter] ldpc/lwpc of a label that is not suitably aligned: LLVM floors the offset and loads from another address
+#reason	20	[stricter] nested relocation operators: LLVM folds them, this assembler reports an error
+#reason	21	[stricter] pos+size beyond the register width: LLVM encodes it anyway
+#reason	22	[unsupported] li.s/li.d of a constant that LLVM loads from a literal pool
+#reason	23	[unsupported] release 6 ll/sc with a symbol or an offset beyond 9 bits: LLVM forms the address in the destination register
+#reason	24	[unsupported] saa/saad with a symbolic address: LLVM emits a relocated address sequence, which a linked-bytes assembler cannot reproduce; an error here
 accept	0	fff	seq $4, 2147483648
 accept	0	fff	sne $4, 2147483648
 accept	0	fff	seq $4, 2147483649
@@ -44,7 +46,6 @@ differ	4	37bf	sub $0, $5, -32768
 differ	4	37bf	add $0, $5, -32769
 differ	4	37bf	sub $0, $5, -32769
 differ	4	37bf	add $0, $5, -2147483648
-differ	4	37bf	sub $0, $5, -2147483648
 differ	4	37bf	sub $0, $5, -2147483649
 differ	4	3784	sub $0, $5, 2147483649
 differ	4	3784	sub $0, $5, 4294967294
@@ -256,6 +257,16 @@ differ	10	3f84	lwu $4, 2147483647($4)
 differ	10	3f84	lwu $4, 2147483647
 differ	10	3f84	ld $0, 4886718345($4)
 differ	10	3f84	lwu $0, 4886718345($4)
+differ	14	37bf	sub $4, $5, -0x80000000
+differ	14	37bf	sub $4, $4, -0x80000000
+differ	14	37bf	sub $4, $5, -2147483648
+differ	14	37bf	sub $4, $4, -2147483648
+differ	14	37bf	sub $0, $5, -2147483648
+differ	14	37bf	sub $4, $0, -2147483648
+differ	14	37bf	sub $1, $5, -2147483648
+differ	14	37bf	sub $4, $1, -2147483648
+differ	14	37bf	sub $0, $0, -2147483648
+differ	14	37bf	sub $4, -2147483648
 reject	1	7b	sd $6, 0x7ffc($6)
 reject	1	87	rol $4, $5, 3
 reject	1	87	ror $4, $5, 3
@@ -729,608 +740,620 @@ reject	8	3fff	li.s $5, 9007199254740992
 reject	8	3fff	li.s $31, 9007199254740992
 reject	8	3fff	li.d $f2, 9007199254740992
 reject	8	3fff	li.d $f4, 9007199254740992
-reject	11	37bf	mulo $0, $5, $6
-reject	11	37bf	mulo $0, $5
-reject	11	3784	dmulo $0, $5, $6
-reject	12	3fff	slt $4, $5, 32768
-reject	12	3fff	slt $0, $5, 32768
-reject	12	3fff	slt $4, $0, 32768
-reject	12	3fff	slt $1, $5, 32768
-reject	12	3fff	slt $4, $1, 32768
-reject	12	3fff	sltu $4, $5, 32768
-reject	12	3fff	sltu $0, $5, 32768
-reject	12	3fff	sltu $4, $0, 32768
-reject	12	3fff	sltu $1, $5, 32768
-reject	12	3fff	sltu $4, $1, 32768
-reject	12	3fff	slt $4, $5, 65535
-reject	12	3fff	slt $0, $5, 65535
-reject	12	3fff	slt $4, $0, 65535
-reject	12	3fff	slt $1, $5, 65535
-reject	12	3fff	slt $4, $1, 65535
-reject	12	3fff	sltu $4, $5, 65535
-reject	12	3fff	sltu $0, $5, 65535
-reject	12	3fff	sltu $4, $0, 65535
-reject	12	3fff	sltu $1, $5, 65535
-reject	12	3fff	sltu $4, $1, 65535
-reject	12	3fff	slt $4, $5, 65536
-reject	12	3fff	slt $0, $5, 65536
-reject	12	3fff	slt $4, $0, 65536
-reject	12	3fff	slt $1, $5, 65536
-reject	12	3fff	slt $4, $1, 65536
-reject	12	3fff	sltu $4, $5, 65536
-reject	12	3fff	sltu $0, $5, 65536
-reject	12	3fff	sltu $4, $0, 65536
-reject	12	3fff	sltu $1, $5, 65536
-reject	12	3fff	sltu $4, $1, 65536
-reject	12	3fff	slt $4, $5, 2147483647
-reject	12	3fff	slt $0, $5, 2147483647
-reject	12	3fff	slt $4, $0, 2147483647
-reject	12	3fff	slt $1, $5, 2147483647
-reject	12	3fff	slt $4, $1, 2147483647
-reject	12	3fff	sltu $4, $5, 2147483647
-reject	12	3fff	sltu $0, $5, 2147483647
-reject	12	3fff	sltu $4, $0, 2147483647
-reject	12	3fff	sltu $1, $5, 2147483647
-reject	12	3fff	sltu $4, $1, 2147483647
-reject	12	3fff	slt $4, $5, 2147483648
-reject	12	3fff	slt $0, $5, 2147483648
-reject	12	3fff	slt $4, $0, 2147483648
-reject	12	3fff	slt $1, $5, 2147483648
-reject	12	3fff	slt $4, $1, 2147483648
-reject	12	3fff	sltu $4, $5, 2147483648
-reject	12	3fff	sltu $0, $5, 2147483648
-reject	12	3fff	sltu $4, $0, 2147483648
-reject	12	3fff	sltu $1, $5, 2147483648
-reject	12	3fff	sltu $4, $1, 2147483648
-reject	12	3fff	slt $4, $5, 2147483649
-reject	12	3fff	slt $0, $5, 2147483649
-reject	12	3fff	slt $4, $0, 2147483649
-reject	12	3fff	slt $1, $5, 2147483649
-reject	12	3fff	slt $4, $1, 2147483649
-reject	12	3fff	sltu $4, $5, 2147483649
-reject	12	3fff	sltu $0, $5, 2147483649
-reject	12	3fff	sltu $4, $0, 2147483649
-reject	12	3fff	sltu $1, $5, 2147483649
-reject	12	3fff	sltu $4, $1, 2147483649
-reject	12	3fff	slt $4, $5, 4886718345
-reject	12	3fff	slt $0, $5, 4886718345
-reject	12	3fff	slt $4, $0, 4886718345
-reject	12	3fff	slt $1, $5, 4886718345
-reject	12	3fff	slt $4, $1, 4886718345
-reject	12	3fff	sltu $4, $5, 4886718345
-reject	12	3fff	sltu $0, $5, 4886718345
-reject	12	3fff	sltu $4, $0, 4886718345
-reject	12	3fff	sltu $1, $5, 4886718345
-reject	12	3fff	sltu $4, $1, 4886718345
-reject	12	3fff	slt $4, $5, -32769
-reject	12	3fff	slt $0, $5, -32769
-reject	12	3fff	slt $4, $0, -32769
-reject	12	3fff	slt $1, $5, -32769
-reject	12	3fff	slt $4, $1, -32769
-reject	12	3fff	sltu $4, $5, -32769
-reject	12	3fff	sltu $0, $5, -32769
-reject	12	3fff	sltu $4, $0, -32769
-reject	12	3fff	sltu $1, $5, -32769
-reject	12	3fff	sltu $4, $1, -32769
-reject	12	3fff	slt $4, $5, -2147483648
-reject	12	3fff	slt $0, $5, -2147483648
-reject	12	3fff	slt $4, $0, -2147483648
-reject	12	3fff	slt $1, $5, -2147483648
-reject	12	3fff	slt $4, $1, -2147483648
-reject	12	3fff	sltu $4, $5, -2147483648
-reject	12	3fff	sltu $0, $5, -2147483648
-reject	12	3fff	sltu $4, $0, -2147483648
-reject	12	3fff	sltu $1, $5, -2147483648
-reject	12	3fff	sltu $4, $1, -2147483648
-reject	12	3fff	slt $4, $5, -2147483649
-reject	12	3fff	slt $0, $5, -2147483649
-reject	12	3fff	slt $4, $0, -2147483649
-reject	12	3fff	slt $1, $5, -2147483649
-reject	12	3fff	slt $4, $1, -2147483649
-reject	12	3fff	sltu $4, $5, -2147483649
-reject	12	3fff	sltu $0, $5, -2147483649
-reject	12	3fff	sltu $4, $0, -2147483649
-reject	12	3fff	sltu $1, $5, -2147483649
-reject	12	3fff	sltu $4, $1, -2147483649
-reject	12	3f84	slt $4, $5, 4294967294
-reject	12	3f84	slt $0, $5, 4294967294
-reject	12	3f84	slt $4, $0, 4294967294
-reject	12	3f84	slt $1, $5, 4294967294
-reject	12	3f84	slt $4, $1, 4294967294
-reject	12	3f84	sltu $4, $5, 4294967294
-reject	12	3f84	sltu $0, $5, 4294967294
-reject	12	3f84	sltu $4, $0, 4294967294
-reject	12	3f84	sltu $1, $5, 4294967294
-reject	12	3f84	sltu $4, $1, 4294967294
-reject	12	3f84	slt $4, $5, 4294967295
-reject	12	3f84	slt $0, $5, 4294967295
-reject	12	3f84	slt $4, $0, 4294967295
-reject	12	3f84	slt $1, $5, 4294967295
-reject	12	3f84	slt $4, $1, 4294967295
-reject	12	3f84	sltu $4, $5, 4294967295
-reject	12	3f84	sltu $0, $5, 4294967295
-reject	12	3f84	sltu $4, $0, 4294967295
-reject	12	3f84	sltu $1, $5, 4294967295
-reject	12	3f84	sltu $4, $1, 4294967295
-reject	12	3f84	slt $4, $5, 4294967296
-reject	12	3f84	slt $0, $5, 4294967296
-reject	12	3f84	slt $4, $0, 4294967296
-reject	12	3f84	slt $1, $5, 4294967296
-reject	12	3f84	slt $4, $1, 4294967296
-reject	12	3f84	sltu $4, $5, 4294967296
-reject	12	3f84	sltu $0, $5, 4294967296
-reject	12	3f84	sltu $4, $0, 4294967296
-reject	12	3f84	sltu $1, $5, 4294967296
-reject	12	3f84	sltu $4, $1, 4294967296
-reject	12	3f84	slt $4, $5, 9223372036854775807
-reject	12	3f84	slt $0, $5, 9223372036854775807
-reject	12	3f84	slt $4, $0, 9223372036854775807
-reject	12	3f84	slt $1, $5, 9223372036854775807
-reject	12	3f84	slt $4, $1, 9223372036854775807
-reject	12	3f84	sltu $4, $5, 9223372036854775807
-reject	12	3f84	sltu $0, $5, 9223372036854775807
-reject	12	3f84	sltu $4, $0, 9223372036854775807
-reject	12	3f84	sltu $1, $5, 9223372036854775807
-reject	12	3f84	sltu $4, $1, 9223372036854775807
-reject	13	7b	dmfc0 $6, $5
-reject	13	7b	dmfc0 $9, $8
-reject	13	7b	dmfc2 $6, $5
-reject	13	7b	dmfc2 $9, $8
-reject	13	7b	dmtc0 $6, $5
-reject	13	7b	dmtc0 $9, $8
-reject	13	7b	dmtc2 $6, $5
-reject	13	7b	dmtc2 $9, $8
-reject	13	7b	dmfc0 $4, $12
-reject	13	840	bnezl $4, foo
-reject	13	840	beqzl $4, foo
-reject	14	40	scd $6, -8($4)
-reject	14	40	scd $6, 0($5)
-reject	14	40	scd $9, -256($7)
-reject	14	40	scd $9, 0x7ffc($6)
-reject	14	40	scd $4, 8($5)
-reject	15	3fff	li.d $4, 9007199254740992
-reject	15	3fff	li.d $5, 9007199254740992
-reject	15	7b	li.d $31, 4294967296
-reject	15	3fff	li.d $31, 9007199254740992
-reject	15	7b	li.d $31, 9223372036854775808
-reject	15	3fff	addu $4, $5, 4294967296
-reject	15	3fff	addu $4, $4, 4294967296
-reject	15	3fff	addu $0, $5, 4294967296
-reject	15	3fff	addu $4, $0, 4294967296
-reject	15	3fff	addu $1, $5, 4294967296
-reject	15	3fff	addu $4, $1, 4294967296
-reject	15	3fff	addu $0, $0, 4294967296
-reject	15	3fff	addu $4, 4294967296
-reject	15	37bf	add $4, $5, 4294967296
-reject	15	37bf	add $4, $4, 4294967296
-reject	15	37bf	add $0, $5, 4294967296
-reject	15	37bf	add $4, $0, 4294967296
-reject	15	37bf	add $1, $5, 4294967296
-reject	15	37bf	add $4, $1, 4294967296
-reject	15	37bf	add $0, $0, 4294967296
-reject	15	37bf	add $4, 4294967296
-reject	15	7b	and $4, $5, 4294967296
-reject	15	7b	and $4, $4, 4294967296
-reject	15	7b	and $0, $5, 4294967296
-reject	15	7b	and $4, $0, 4294967296
-reject	15	7b	and $1, $5, 4294967296
-reject	15	7b	and $4, $1, 4294967296
-reject	15	7b	and $0, $0, 4294967296
-reject	15	7b	and $4, 4294967296
-reject	15	7b	or $4, $5, 4294967296
-reject	15	7b	or $4, $4, 4294967296
-reject	15	7b	or $0, $5, 4294967296
-reject	15	7b	or $4, $0, 4294967296
-reject	15	7b	or $1, $5, 4294967296
-reject	15	7b	or $4, $1, 4294967296
-reject	15	7b	or $0, $0, 4294967296
-reject	15	7b	or $4, 4294967296
-reject	15	7b	xor $4, $5, 4294967296
-reject	15	7b	xor $4, $4, 4294967296
-reject	15	7b	xor $0, $5, 4294967296
-reject	15	7b	xor $4, $0, 4294967296
-reject	15	7b	xor $1, $5, 4294967296
-reject	15	7b	xor $4, $1, 4294967296
-reject	15	7b	xor $0, $0, 4294967296
-reject	15	7b	xor $4, 4294967296
-reject	15	7b	nor $4, $5, 4294967296
-reject	15	7b	nor $4, $4, 4294967296
-reject	15	7b	nor $0, $5, 4294967296
-reject	15	7b	nor $4, $0, 4294967296
-reject	15	7b	nor $1, $5, 4294967296
-reject	15	7b	nor $4, $1, 4294967296
-reject	15	7b	nor $0, $0, 4294967296
-reject	15	7b	nor $4, 4294967296
-reject	15	7b	slt $4, $5, 4294967296
-reject	15	7b	slt $4, $4, 4294967296
-reject	15	7b	slt $0, $5, 4294967296
-reject	15	7b	slt $4, $0, 4294967296
-reject	15	7b	slt $1, $5, 4294967296
-reject	15	7b	slt $4, $1, 4294967296
-reject	15	7b	slt $0, $0, 4294967296
-reject	15	7b	slt $4, 4294967296
-reject	15	7b	sltu $4, $5, 4294967296
-reject	15	7b	sltu $4, $4, 4294967296
-reject	15	7b	sltu $0, $5, 4294967296
-reject	15	7b	sltu $4, $0, 4294967296
-reject	15	7b	sltu $1, $5, 4294967296
-reject	15	7b	sltu $4, $1, 4294967296
-reject	15	7b	sltu $0, $0, 4294967296
-reject	15	7b	sltu $4, 4294967296
-reject	15	fff	seq $4, $5, 4294967296
-reject	15	fff	seq $4, $4, 4294967296
-reject	15	fff	seq $0, $5, 4294967296
-reject	15	fff	seq $4, $0, 4294967296
-reject	15	fff	seq $1, $5, 4294967296
-reject	15	fff	seq $4, $1, 4294967296
-reject	15	fff	seq $0, $0, 4294967296
-reject	15	fff	sne $4, $5, 4294967296
-reject	15	fff	sne $4, $4, 4294967296
-reject	15	fff	sne $0, $5, 4294967296
-reject	15	fff	sne $4, $0, 4294967296
-reject	15	fff	sne $1, $5, 4294967296
-reject	15	fff	sne $4, $1, 4294967296
-reject	15	fff	sne $0, $0, 4294967296
-reject	15	37bf	rem $4, $5, 4294967296
-reject	15	37bf	rem $4, $4, 4294967296
-reject	15	37bf	rem $0, $5, 4294967296
-reject	15	37bf	rem $4, $0, 4294967296
-reject	15	37bf	rem $1, $5, 4294967296
-reject	15	37bf	rem $4, $1, 4294967296
-reject	15	37bf	rem $0, $0, 4294967296
-reject	15	37bf	rem $4, 4294967296
-reject	15	37bf	remu $4, $5, 4294967296
-reject	15	37bf	remu $4, $4, 4294967296
-reject	15	37bf	remu $0, $5, 4294967296
-reject	15	37bf	remu $4, $0, 4294967296
-reject	15	37bf	remu $1, $5, 4294967296
-reject	15	37bf	remu $4, $1, 4294967296
-reject	15	37bf	remu $0, $0, 4294967296
-reject	15	37bf	remu $4, 4294967296
-reject	15	37bf	mul $4, $5, 4294967296
-reject	15	37bf	mul $4, $4, 4294967296
-reject	15	37bf	mul $0, $5, 4294967296
-reject	15	37bf	mul $4, $0, 4294967296
-reject	15	37bf	mul $1, $5, 4294967296
-reject	15	37bf	mul $4, $1, 4294967296
-reject	15	37bf	mul $0, $0, 4294967296
-reject	15	3fff	addu $4, $5, 4886718345
-reject	15	3fff	addu $4, $4, 4886718345
-reject	15	3fff	addu $0, $5, 4886718345
-reject	15	3fff	addu $4, $0, 4886718345
-reject	15	3fff	addu $1, $5, 4886718345
-reject	15	3fff	addu $4, $1, 4886718345
-reject	15	3fff	addu $0, $0, 4886718345
-reject	15	3fff	addu $4, 4886718345
-reject	15	37bf	add $4, $5, 4886718345
-reject	15	37bf	add $4, $4, 4886718345
-reject	15	37bf	add $0, $5, 4886718345
-reject	15	37bf	add $4, $0, 4886718345
-reject	15	37bf	add $1, $5, 4886718345
-reject	15	37bf	add $4, $1, 4886718345
-reject	15	37bf	add $0, $0, 4886718345
-reject	15	37bf	add $4, 4886718345
-reject	15	7b	and $4, $5, 4886718345
-reject	15	7b	and $4, $4, 4886718345
-reject	15	7b	and $0, $5, 4886718345
-reject	15	7b	and $4, $0, 4886718345
-reject	15	7b	and $1, $5, 4886718345
-reject	15	7b	and $4, $1, 4886718345
-reject	15	7b	and $0, $0, 4886718345
-reject	15	7b	and $4, 4886718345
-reject	15	7b	or $4, $5, 4886718345
-reject	15	7b	or $4, $4, 4886718345
-reject	15	7b	or $0, $5, 4886718345
-reject	15	7b	or $4, $0, 4886718345
-reject	15	7b	or $1, $5, 4886718345
-reject	15	7b	or $4, $1, 4886718345
-reject	15	7b	or $0, $0, 4886718345
-reject	15	7b	or $4, 4886718345
-reject	15	7b	xor $4, $5, 4886718345
-reject	15	7b	xor $4, $4, 4886718345
-reject	15	7b	xor $0, $5, 4886718345
-reject	15	7b	xor $4, $0, 4886718345
-reject	15	7b	xor $1, $5, 4886718345
-reject	15	7b	xor $4, $1, 4886718345
-reject	15	7b	xor $0, $0, 4886718345
-reject	15	7b	xor $4, 4886718345
-reject	15	7b	nor $4, $5, 4886718345
-reject	15	7b	nor $4, $4, 4886718345
-reject	15	7b	nor $0, $5, 4886718345
-reject	15	7b	nor $4, $0, 4886718345
-reject	15	7b	nor $1, $5, 4886718345
-reject	15	7b	nor $4, $1, 4886718345
-reject	15	7b	nor $0, $0, 4886718345
-reject	15	7b	nor $4, 4886718345
-reject	15	7b	slt $4, $4, 4886718345
-reject	15	7b	slt $0, $0, 4886718345
-reject	15	7b	slt $4, 4886718345
-reject	15	7b	sltu $4, $4, 4886718345
-reject	15	7b	sltu $0, $0, 4886718345
-reject	15	7b	sltu $4, 4886718345
-reject	15	fff	seq $4, $5, 4886718345
-reject	15	fff	seq $4, $4, 4886718345
-reject	15	fff	seq $0, $5, 4886718345
-reject	15	fff	seq $4, $0, 4886718345
-reject	15	fff	seq $1, $5, 4886718345
-reject	15	fff	seq $4, $1, 4886718345
-reject	15	fff	seq $0, $0, 4886718345
-reject	15	fff	sne $4, $5, 4886718345
-reject	15	fff	sne $4, $4, 4886718345
-reject	15	fff	sne $0, $5, 4886718345
-reject	15	fff	sne $4, $0, 4886718345
-reject	15	fff	sne $1, $5, 4886718345
-reject	15	fff	sne $4, $1, 4886718345
-reject	15	fff	sne $0, $0, 4886718345
-reject	15	37bf	rem $4, $5, 4886718345
-reject	15	37bf	rem $4, $4, 4886718345
-reject	15	37bf	rem $0, $5, 4886718345
-reject	15	37bf	rem $4, $0, 4886718345
-reject	15	37bf	rem $1, $5, 4886718345
-reject	15	37bf	rem $4, $1, 4886718345
-reject	15	37bf	rem $0, $0, 4886718345
-reject	15	37bf	rem $4, 4886718345
-reject	15	37bf	remu $4, $5, 4886718345
-reject	15	37bf	remu $4, $4, 4886718345
-reject	15	37bf	remu $0, $5, 4886718345
-reject	15	37bf	remu $4, $0, 4886718345
-reject	15	37bf	remu $1, $5, 4886718345
-reject	15	37bf	remu $4, $1, 4886718345
-reject	15	37bf	remu $0, $0, 4886718345
-reject	15	37bf	remu $4, 4886718345
-reject	15	37bf	mul $4, $5, 4886718345
-reject	15	37bf	mul $4, $4, 4886718345
-reject	15	37bf	mul $0, $5, 4886718345
-reject	15	37bf	mul $4, $0, 4886718345
-reject	15	37bf	mul $1, $5, 4886718345
-reject	15	37bf	mul $4, $1, 4886718345
-reject	15	37bf	mul $0, $0, 4886718345
-reject	15	3fff	addu $4, $5, -2147483649
-reject	15	3fff	addu $4, $4, -2147483649
-reject	15	3fff	addu $0, $5, -2147483649
-reject	15	3fff	addu $4, $0, -2147483649
-reject	15	3fff	addu $1, $5, -2147483649
-reject	15	3fff	addu $4, $1, -2147483649
-reject	15	3fff	addu $0, $0, -2147483649
-reject	15	3fff	addu $4, -2147483649
-reject	15	37bf	add $4, $5, -2147483649
-reject	15	37bf	add $4, $4, -2147483649
-reject	15	37bf	add $0, $5, -2147483649
-reject	15	37bf	add $4, $0, -2147483649
-reject	15	37bf	add $1, $5, -2147483649
-reject	15	37bf	add $4, $1, -2147483649
-reject	15	37bf	add $0, $0, -2147483649
-reject	15	37bf	add $4, -2147483649
-reject	15	7b	and $4, $5, -2147483649
-reject	15	7b	and $4, $4, -2147483649
-reject	15	7b	and $0, $5, -2147483649
-reject	15	7b	and $4, $0, -2147483649
-reject	15	7b	and $1, $5, -2147483649
-reject	15	7b	and $4, $1, -2147483649
-reject	15	7b	and $0, $0, -2147483649
-reject	15	7b	and $4, -2147483649
-reject	15	7b	or $4, $5, -2147483649
-reject	15	7b	or $4, $4, -2147483649
-reject	15	7b	or $0, $5, -2147483649
-reject	15	7b	or $4, $0, -2147483649
-reject	15	7b	or $1, $5, -2147483649
-reject	15	7b	or $4, $1, -2147483649
-reject	15	7b	or $0, $0, -2147483649
-reject	15	7b	or $4, -2147483649
-reject	15	7b	xor $4, $5, -2147483649
-reject	15	7b	xor $4, $4, -2147483649
-reject	15	7b	xor $0, $5, -2147483649
-reject	15	7b	xor $4, $0, -2147483649
-reject	15	7b	xor $1, $5, -2147483649
-reject	15	7b	xor $4, $1, -2147483649
-reject	15	7b	xor $0, $0, -2147483649
-reject	15	7b	xor $4, -2147483649
-reject	15	7b	nor $4, $5, -2147483649
-reject	15	7b	nor $4, $4, -2147483649
-reject	15	7b	nor $0, $5, -2147483649
-reject	15	7b	nor $4, $0, -2147483649
-reject	15	7b	nor $1, $5, -2147483649
-reject	15	7b	nor $4, $1, -2147483649
-reject	15	7b	nor $0, $0, -2147483649
-reject	15	7b	nor $4, -2147483649
-reject	15	7b	slt $4, $4, -2147483649
-reject	15	7b	slt $0, $0, -2147483649
-reject	15	7b	slt $4, -2147483649
-reject	15	7b	sltu $4, $4, -2147483649
-reject	15	7b	sltu $0, $0, -2147483649
-reject	15	7b	sltu $4, -2147483649
-reject	15	fff	seq $4, $5, -2147483649
-reject	15	fff	seq $4, $4, -2147483649
-reject	15	fff	seq $0, $5, -2147483649
-reject	15	fff	seq $4, $0, -2147483649
-reject	15	fff	seq $1, $5, -2147483649
-reject	15	fff	seq $4, $1, -2147483649
-reject	15	fff	seq $0, $0, -2147483649
-reject	15	fff	sne $4, $5, -2147483649
-reject	15	fff	sne $4, $4, -2147483649
-reject	15	fff	sne $0, $5, -2147483649
-reject	15	fff	sne $4, $0, -2147483649
-reject	15	fff	sne $1, $5, -2147483649
-reject	15	fff	sne $4, $1, -2147483649
-reject	15	fff	sne $0, $0, -2147483649
-reject	15	7b	sgeu $4, $5, -2147483649
-reject	15	7b	sgeu $4, $4, -2147483649
-reject	15	7b	sgeu $0, $5, -2147483649
-reject	15	7b	sgeu $4, $0, -2147483649
-reject	15	7b	sgeu $1, $5, -2147483649
-reject	15	7b	sgeu $4, $1, -2147483649
-reject	15	7b	sgeu $0, $0, -2147483649
-reject	15	7b	sgeu $4, -2147483649
-reject	15	7b	sgtu $4, $5, -2147483649
-reject	15	7b	sgtu $4, $4, -2147483649
-reject	15	7b	sgtu $0, $5, -2147483649
-reject	15	7b	sgtu $4, $0, -2147483649
-reject	15	7b	sgtu $1, $5, -2147483649
-reject	15	7b	sgtu $4, $1, -2147483649
-reject	15	7b	sgtu $0, $0, -2147483649
-reject	15	7b	sgtu $4, -2147483649
-reject	15	7b	sleu $4, $5, -2147483649
-reject	15	7b	sleu $4, $4, -2147483649
-reject	15	7b	sleu $0, $5, -2147483649
-reject	15	7b	sleu $4, $0, -2147483649
-reject	15	7b	sleu $1, $5, -2147483649
-reject	15	7b	sleu $4, $1, -2147483649
-reject	15	7b	sleu $0, $0, -2147483649
-reject	15	7b	sleu $4, -2147483649
-reject	15	37bf	rem $4, $5, -2147483649
-reject	15	37bf	rem $4, $4, -2147483649
-reject	15	37bf	rem $0, $5, -2147483649
-reject	15	37bf	rem $4, $0, -2147483649
-reject	15	37bf	rem $1, $5, -2147483649
-reject	15	37bf	rem $4, $1, -2147483649
-reject	15	37bf	rem $0, $0, -2147483649
-reject	15	37bf	rem $4, -2147483649
-reject	15	37bf	remu $4, $5, -2147483649
-reject	15	37bf	remu $4, $4, -2147483649
-reject	15	37bf	remu $0, $5, -2147483649
-reject	15	37bf	remu $4, $0, -2147483649
-reject	15	37bf	remu $1, $5, -2147483649
-reject	15	37bf	remu $4, $1, -2147483649
-reject	15	37bf	remu $0, $0, -2147483649
-reject	15	37bf	remu $4, -2147483649
-reject	15	37bf	mul $4, $5, -2147483649
-reject	15	37bf	mul $4, $4, -2147483649
-reject	15	37bf	mul $0, $5, -2147483649
-reject	15	37bf	mul $4, $0, -2147483649
-reject	15	37bf	mul $1, $5, -2147483649
-reject	15	37bf	mul $4, $1, -2147483649
-reject	15	37bf	mul $0, $0, -2147483649
-reject	15	3fff	li $4, -2147483649
-reject	15	3fff	li $0, -2147483649
-reject	15	3784	dmul $4,$5,0x100000000
-reject	15	3784	drem $4, $5, 4294967296
-reject	15	3784	drem $4, $4, 4294967296
-reject	15	3784	drem $0, $5, 4294967296
-reject	15	3784	drem $4, $0, 4294967296
-reject	15	3784	drem $1, $5, 4294967296
-reject	15	3784	drem $4, $1, 4294967296
-reject	15	3784	drem $0, $0, 4294967296
-reject	15	3784	drem $4, 4294967296
-reject	15	3784	dremu $4, $5, 4294967296
-reject	15	3784	dremu $4, $4, 4294967296
-reject	15	3784	dremu $0, $5, 4294967296
-reject	15	3784	dremu $4, $0, 4294967296
-reject	15	3784	dremu $1, $5, 4294967296
-reject	15	3784	dremu $4, $1, 4294967296
-reject	15	3784	dremu $0, $0, 4294967296
-reject	15	3784	dremu $4, 4294967296
-reject	15	3784	dmul $4, $5, 4294967296
-reject	15	3784	dmul $4, $4, 4294967296
-reject	15	3784	dmul $0, $5, 4294967296
-reject	15	3784	dmul $4, $0, 4294967296
-reject	15	3784	dmul $1, $5, 4294967296
-reject	15	3784	dmul $4, $1, 4294967296
-reject	15	3784	dmul $0, $0, 4294967296
-reject	15	3784	drem $4, $5, 4886718345
-reject	15	3784	drem $4, $4, 4886718345
-reject	15	3784	drem $0, $5, 4886718345
-reject	15	3784	drem $4, $0, 4886718345
-reject	15	3784	drem $1, $5, 4886718345
-reject	15	3784	drem $4, $1, 4886718345
-reject	15	3784	drem $0, $0, 4886718345
-reject	15	3784	drem $4, 4886718345
-reject	15	3784	dremu $4, $5, 4886718345
-reject	15	3784	dremu $4, $4, 4886718345
-reject	15	3784	dremu $0, $5, 4886718345
-reject	15	3784	dremu $4, $0, 4886718345
-reject	15	3784	dremu $1, $5, 4886718345
-reject	15	3784	dremu $4, $1, 4886718345
-reject	15	3784	dremu $0, $0, 4886718345
-reject	15	3784	dremu $4, 4886718345
-reject	15	3784	dmul $4, $5, 4886718345
-reject	15	3784	dmul $4, $4, 4886718345
-reject	15	3784	dmul $0, $5, 4886718345
-reject	15	3784	dmul $4, $0, 4886718345
-reject	15	3784	dmul $1, $5, 4886718345
-reject	15	3784	dmul $4, $1, 4886718345
-reject	15	3784	dmul $0, $0, 4886718345
-reject	15	3784	drem $4, $5, -2147483649
-reject	15	3784	drem $4, $4, -2147483649
-reject	15	3784	drem $0, $5, -2147483649
-reject	15	3784	drem $4, $0, -2147483649
-reject	15	3784	drem $1, $5, -2147483649
-reject	15	3784	drem $4, $1, -2147483649
-reject	15	3784	drem $0, $0, -2147483649
-reject	15	3784	drem $4, -2147483649
-reject	15	3784	dremu $4, $5, -2147483649
-reject	15	3784	dremu $4, $4, -2147483649
-reject	15	3784	dremu $0, $5, -2147483649
-reject	15	3784	dremu $4, $0, -2147483649
-reject	15	3784	dremu $1, $5, -2147483649
-reject	15	3784	dremu $4, $1, -2147483649
-reject	15	3784	dremu $0, $0, -2147483649
-reject	15	3784	dremu $4, -2147483649
-reject	15	3784	dmul $4, $5, -2147483649
-reject	15	3784	dmul $4, $4, -2147483649
-reject	15	3784	dmul $0, $5, -2147483649
-reject	15	3784	dmul $4, $0, -2147483649
-reject	15	3784	dmul $1, $5, -2147483649
-reject	15	3784	dmul $4, $1, -2147483649
-reject	15	3784	dmul $0, $0, -2147483649
-reject	16	840	jic $4, 0x10000
-reject	16	840	jic $4, -0x8001
-reject	17	800	ldpc $5, foo
-reject	17	800	ldpc $8, foo
-reject	17	800	ldpc $4, foo
-reject	18	3fff	ori $4,$4,%lo(%hi(foo))
-reject	19	3e70	ext $4, $5, 1, 32
-reject	20	3fff	li.s $f2, 3.14159
-reject	20	3fff	li.d $f2, 3.14159
-reject	20	3fff	li.d $f2,-1
-reject	20	3fff	li.s $f2,1e300
-reject	20	3fff	li.s $f2,0.1
-reject	20	3fff	li.s $f2, 1e300
-reject	20	3fff	li.d $f2, -1
-reject	20	3fff	li.d $f2, 0.1
-reject	20	3fff	li.s $f2, 2147483647
-reject	20	3fff	li.s $f2, 4294967295
-reject	20	3fff	li.s $f2, -1
-reject	20	3fff	li.s $f2, -2
-reject	20	3fff	li.s $f2, -256
-reject	20	3fff	li.s $f4, 2147483647
-reject	20	3fff	li.s $f4, 4294967295
-reject	20	3fff	li.s $f4, -1
-reject	20	3fff	li.s $f4, -2
-reject	20	3fff	li.s $f4, -256
-reject	20	3fff	li.d $f2, 255
-reject	20	3fff	li.d $f2, 0xff
-reject	20	3fff	li.d $f2, 65535
-reject	20	3fff	li.d $f2, 1065353216
-reject	20	3fff	li.d $f2, 2147483647
-reject	20	3fff	li.d $f2, 4294967295
-reject	20	3fff	li.d $f2, -2
-reject	20	3fff	li.d $f2, -256
-reject	20	3fff	li.d $f4, 255
-reject	20	3fff	li.d $f4, 0xff
-reject	20	3fff	li.d $f4, 65535
-reject	20	3fff	li.d $f4, 1065353216
-reject	20	3fff	li.d $f4, 2147483647
-reject	20	3fff	li.d $f4, 4294967295
-reject	20	3fff	li.d $f4, -1
-reject	20	3fff	li.d $f4, -2
-reject	20	3fff	li.d $f4, -256
-reject	20	3fff	li.d $4, 2147483647
-reject	20	3fff	li.d $4, 4294967295
-reject	20	3fff	li.d $4, -1
-reject	20	3fff	li.d $4, -2
-reject	20	3fff	li.d $4, -256
-reject	20	3fff	li.d $5, 2147483647
-reject	20	3fff	li.d $5, 4294967295
-reject	20	3fff	li.d $5, -1
-reject	20	3fff	li.d $5, -2
-reject	20	3fff	li.d $5, -256
-reject	20	3fff	li.d $31, 2147483647
-reject	20	3fff	li.d $31, 4294967295
-reject	20	3fff	li.d $31, -1
-reject	20	3fff	li.d $31, -2
-reject	20	3fff	li.d $31, -256
-reject	21	840	ll $4, foo
-reject	22	2000	saa $4,foo($5)
-reject	22	2000	saa $4,%lo(foo)($5)
-reject	22	2000	saad $4,foo($5)
-reject	22	2000	saad $4,%lo(foo)($5)
+reject	11	3000	ldc2 $6, -0x8000($7)
+reject	11	3000	ldc2 $9, 0($5)
+reject	11	3000	lwc2 $6, 0x7ffc($6)
+reject	11	3000	lwc2 $9, 8
+reject	11	3000	sdc2 $6, 0($5)
+reject	11	3000	sdc2 $9, 4($29)
+reject	11	3000	swc2 $6, -8($4)
+reject	11	3000	swc2 $9, 0x7ffc($6)
+reject	11	3000	lwc2 $4, 8($5)
+reject	11	3000	swc2 $4, 8($5)
+reject	11	3000	ldc2 $4, 8($5)
+reject	11	3000	sdc2 $4, 8($5)
+reject	12	37bf	mulo $0, $5, $6
+reject	12	37bf	mulo $0, $5
+reject	12	3784	dmulo $0, $5, $6
+reject	13	3fff	slt $4, $5, 32768
+reject	13	3fff	slt $0, $5, 32768
+reject	13	3fff	slt $4, $0, 32768
+reject	13	3fff	slt $1, $5, 32768
+reject	13	3fff	slt $4, $1, 32768
+reject	13	3fff	sltu $4, $5, 32768
+reject	13	3fff	sltu $0, $5, 32768
+reject	13	3fff	sltu $4, $0, 32768
+reject	13	3fff	sltu $1, $5, 32768
+reject	13	3fff	sltu $4, $1, 32768
+reject	13	3fff	slt $4, $5, 65535
+reject	13	3fff	slt $0, $5, 65535
+reject	13	3fff	slt $4, $0, 65535
+reject	13	3fff	slt $1, $5, 65535
+reject	13	3fff	slt $4, $1, 65535
+reject	13	3fff	sltu $4, $5, 65535
+reject	13	3fff	sltu $0, $5, 65535
+reject	13	3fff	sltu $4, $0, 65535
+reject	13	3fff	sltu $1, $5, 65535
+reject	13	3fff	sltu $4, $1, 65535
+reject	13	3fff	slt $4, $5, 65536
+reject	13	3fff	slt $0, $5, 65536
+reject	13	3fff	slt $4, $0, 65536
+reject	13	3fff	slt $1, $5, 65536
+reject	13	3fff	slt $4, $1, 65536
+reject	13	3fff	sltu $4, $5, 65536
+reject	13	3fff	sltu $0, $5, 65536
+reject	13	3fff	sltu $4, $0, 65536
+reject	13	3fff	sltu $1, $5, 65536
+reject	13	3fff	sltu $4, $1, 65536
+reject	13	3fff	slt $4, $5, 2147483647
+reject	13	3fff	slt $0, $5, 2147483647
+reject	13	3fff	slt $4, $0, 2147483647
+reject	13	3fff	slt $1, $5, 2147483647
+reject	13	3fff	slt $4, $1, 2147483647
+reject	13	3fff	sltu $4, $5, 2147483647
+reject	13	3fff	sltu $0, $5, 2147483647
+reject	13	3fff	sltu $4, $0, 2147483647
+reject	13	3fff	sltu $1, $5, 2147483647
+reject	13	3fff	sltu $4, $1, 2147483647
+reject	13	3fff	slt $4, $5, 2147483648
+reject	13	3fff	slt $0, $5, 2147483648
+reject	13	3fff	slt $4, $0, 2147483648
+reject	13	3fff	slt $1, $5, 2147483648
+reject	13	3fff	slt $4, $1, 2147483648
+reject	13	3fff	sltu $4, $5, 2147483648
+reject	13	3fff	sltu $0, $5, 2147483648
+reject	13	3fff	sltu $4, $0, 2147483648
+reject	13	3fff	sltu $1, $5, 2147483648
+reject	13	3fff	sltu $4, $1, 2147483648
+reject	13	3fff	slt $4, $5, 2147483649
+reject	13	3fff	slt $0, $5, 2147483649
+reject	13	3fff	slt $4, $0, 2147483649
+reject	13	3fff	slt $1, $5, 2147483649
+reject	13	3fff	slt $4, $1, 2147483649
+reject	13	3fff	sltu $4, $5, 2147483649
+reject	13	3fff	sltu $0, $5, 2147483649
+reject	13	3fff	sltu $4, $0, 2147483649
+reject	13	3fff	sltu $1, $5, 2147483649
+reject	13	3fff	sltu $4, $1, 2147483649
+reject	13	3fff	slt $4, $5, 4886718345
+reject	13	3fff	slt $0, $5, 4886718345
+reject	13	3fff	slt $4, $0, 4886718345
+reject	13	3fff	slt $1, $5, 4886718345
+reject	13	3fff	slt $4, $1, 4886718345
+reject	13	3fff	sltu $4, $5, 4886718345
+reject	13	3fff	sltu $0, $5, 4886718345
+reject	13	3fff	sltu $4, $0, 4886718345
+reject	13	3fff	sltu $1, $5, 4886718345
+reject	13	3fff	sltu $4, $1, 4886718345
+reject	13	3fff	slt $4, $5, -32769
+reject	13	3fff	slt $0, $5, -32769
+reject	13	3fff	slt $4, $0, -32769
+reject	13	3fff	slt $1, $5, -32769
+reject	13	3fff	slt $4, $1, -32769
+reject	13	3fff	sltu $4, $5, -32769
+reject	13	3fff	sltu $0, $5, -32769
+reject	13	3fff	sltu $4, $0, -32769
+reject	13	3fff	sltu $1, $5, -32769
+reject	13	3fff	sltu $4, $1, -32769
+reject	13	3fff	slt $4, $5, -2147483648
+reject	13	3fff	slt $0, $5, -2147483648
+reject	13	3fff	slt $4, $0, -2147483648
+reject	13	3fff	slt $1, $5, -2147483648
+reject	13	3fff	slt $4, $1, -2147483648
+reject	13	3fff	sltu $4, $5, -2147483648
+reject	13	3fff	sltu $0, $5, -2147483648
+reject	13	3fff	sltu $4, $0, -2147483648
+reject	13	3fff	sltu $1, $5, -2147483648
+reject	13	3fff	sltu $4, $1, -2147483648
+reject	13	3fff	slt $4, $5, -2147483649
+reject	13	3fff	slt $0, $5, -2147483649
+reject	13	3fff	slt $4, $0, -2147483649
+reject	13	3fff	slt $1, $5, -2147483649
+reject	13	3fff	slt $4, $1, -2147483649
+reject	13	3fff	sltu $4, $5, -2147483649
+reject	13	3fff	sltu $0, $5, -2147483649
+reject	13	3fff	sltu $4, $0, -2147483649
+reject	13	3fff	sltu $1, $5, -2147483649
+reject	13	3fff	sltu $4, $1, -2147483649
+reject	13	3f84	slt $4, $5, 4294967294
+reject	13	3f84	slt $0, $5, 4294967294
+reject	13	3f84	slt $4, $0, 4294967294
+reject	13	3f84	slt $1, $5, 4294967294
+reject	13	3f84	slt $4, $1, 4294967294
+reject	13	3f84	sltu $4, $5, 4294967294
+reject	13	3f84	sltu $0, $5, 4294967294
+reject	13	3f84	sltu $4, $0, 4294967294
+reject	13	3f84	sltu $1, $5, 4294967294
+reject	13	3f84	sltu $4, $1, 4294967294
+reject	13	3f84	slt $4, $5, 4294967295
+reject	13	3f84	slt $0, $5, 4294967295
+reject	13	3f84	slt $4, $0, 4294967295
+reject	13	3f84	slt $1, $5, 4294967295
+reject	13	3f84	slt $4, $1, 4294967295
+reject	13	3f84	sltu $4, $5, 4294967295
+reject	13	3f84	sltu $0, $5, 4294967295
+reject	13	3f84	sltu $4, $0, 4294967295
+reject	13	3f84	sltu $1, $5, 4294967295
+reject	13	3f84	sltu $4, $1, 4294967295
+reject	13	3f84	slt $4, $5, 4294967296
+reject	13	3f84	slt $0, $5, 4294967296
+reject	13	3f84	slt $4, $0, 4294967296
+reject	13	3f84	slt $1, $5, 4294967296
+reject	13	3f84	slt $4, $1, 4294967296
+reject	13	3f84	sltu $4, $5, 4294967296
+reject	13	3f84	sltu $0, $5, 4294967296
+reject	13	3f84	sltu $4, $0, 4294967296
+reject	13	3f84	sltu $1, $5, 4294967296
+reject	13	3f84	sltu $4, $1, 4294967296
+reject	13	3f84	slt $4, $5, 9223372036854775807
+reject	13	3f84	slt $0, $5, 9223372036854775807
+reject	13	3f84	slt $4, $0, 9223372036854775807
+reject	13	3f84	slt $1, $5, 9223372036854775807
+reject	13	3f84	slt $4, $1, 9223372036854775807
+reject	13	3f84	sltu $4, $5, 9223372036854775807
+reject	13	3f84	sltu $0, $5, 9223372036854775807
+reject	13	3f84	sltu $4, $0, 9223372036854775807
+reject	13	3f84	sltu $1, $5, 9223372036854775807
+reject	13	3f84	sltu $4, $1, 9223372036854775807
+reject	15	7b	dmfc0 $6, $5
+reject	15	7b	dmfc0 $9, $8
+reject	15	7b	dmfc2 $6, $5
+reject	15	7b	dmfc2 $9, $8
+reject	15	7b	dmtc0 $6, $5
+reject	15	7b	dmtc0 $9, $8
+reject	15	7b	dmtc2 $6, $5
+reject	15	7b	dmtc2 $9, $8
+reject	15	7b	dmfc0 $4, $12
+reject	15	840	bnezl $4, foo
+reject	15	840	beqzl $4, foo
+reject	16	40	scd $6, -8($4)
+reject	16	40	scd $6, 0($5)
+reject	16	40	scd $9, -256($7)
+reject	16	40	scd $9, 0x7ffc($6)
+reject	16	40	scd $4, 8($5)
+reject	17	3fff	li.d $4, 9007199254740992
+reject	17	3fff	li.d $5, 9007199254740992
+reject	17	7b	li.d $31, 4294967296
+reject	17	3fff	li.d $31, 9007199254740992
+reject	17	7b	li.d $31, 9223372036854775808
+reject	17	3fff	addu $4, $5, 4294967296
+reject	17	3fff	addu $4, $4, 4294967296
+reject	17	3fff	addu $0, $5, 4294967296
+reject	17	3fff	addu $4, $0, 4294967296
+reject	17	3fff	addu $1, $5, 4294967296
+reject	17	3fff	addu $4, $1, 4294967296
+reject	17	3fff	addu $0, $0, 4294967296
+reject	17	3fff	addu $4, 4294967296
+reject	17	37bf	add $4, $5, 4294967296
+reject	17	37bf	add $4, $4, 4294967296
+reject	17	37bf	add $0, $5, 4294967296
+reject	17	37bf	add $4, $0, 4294967296
+reject	17	37bf	add $1, $5, 4294967296
+reject	17	37bf	add $4, $1, 4294967296
+reject	17	37bf	add $0, $0, 4294967296
+reject	17	37bf	add $4, 4294967296
+reject	17	7b	and $4, $5, 4294967296
+reject	17	7b	and $4, $4, 4294967296
+reject	17	7b	and $0, $5, 4294967296
+reject	17	7b	and $4, $0, 4294967296
+reject	17	7b	and $1, $5, 4294967296
+reject	17	7b	and $4, $1, 4294967296
+reject	17	7b	and $0, $0, 4294967296
+reject	17	7b	and $4, 4294967296
+reject	17	7b	or $4, $5, 4294967296
+reject	17	7b	or $4, $4, 4294967296
+reject	17	7b	or $0, $5, 4294967296
+reject	17	7b	or $4, $0, 4294967296
+reject	17	7b	or $1, $5, 4294967296
+reject	17	7b	or $4, $1, 4294967296
+reject	17	7b	or $0, $0, 4294967296
+reject	17	7b	or $4, 4294967296
+reject	17	7b	xor $4, $5, 4294967296
+reject	17	7b	xor $4, $4, 4294967296
+reject	17	7b	xor $0, $5, 4294967296
+reject	17	7b	xor $4, $0, 4294967296
+reject	17	7b	xor $1, $5, 4294967296
+reject	17	7b	xor $4, $1, 4294967296
+reject	17	7b	xor $0, $0, 4294967296
+reject	17	7b	xor $4, 4294967296
+reject	17	7b	nor $4, $5, 4294967296
+reject	17	7b	nor $4, $4, 4294967296
+reject	17	7b	nor $0, $5, 4294967296
+reject	17	7b	nor $4, $0, 4294967296
+reject	17	7b	nor $1, $5, 4294967296
+reject	17	7b	nor $4, $1, 4294967296
+reject	17	7b	nor $0, $0, 4294967296
+reject	17	7b	nor $4, 4294967296
+reject	17	7b	slt $4, $5, 4294967296
+reject	17	7b	slt $4, $4, 4294967296
+reject	17	7b	slt $0, $5, 4294967296
+reject	17	7b	slt $4, $0, 4294967296
+reject	17	7b	slt $1, $5, 4294967296
+reject	17	7b	slt $4, $1, 4294967296
+reject	17	7b	slt $0, $0, 4294967296
+reject	17	7b	slt $4, 4294967296
+reject	17	7b	sltu $4, $5, 4294967296
+reject	17	7b	sltu $4, $4, 4294967296
+reject	17	7b	sltu $0, $5, 4294967296
+reject	17	7b	sltu $4, $0, 4294967296
+reject	17	7b	sltu $1, $5, 4294967296
+reject	17	7b	sltu $4, $1, 4294967296
+reject	17	7b	sltu $0, $0, 4294967296
+reject	17	7b	sltu $4, 4294967296
+reject	17	fff	seq $4, $5, 4294967296
+reject	17	fff	seq $4, $4, 4294967296
+reject	17	fff	seq $0, $5, 4294967296
+reject	17	fff	seq $4, $0, 4294967296
+reject	17	fff	seq $1, $5, 4294967296
+reject	17	fff	seq $4, $1, 4294967296
+reject	17	fff	seq $0, $0, 4294967296
+reject	17	fff	sne $4, $5, 4294967296
+reject	17	fff	sne $4, $4, 4294967296
+reject	17	fff	sne $0, $5, 4294967296
+reject	17	fff	sne $4, $0, 4294967296
+reject	17	fff	sne $1, $5, 4294967296
+reject	17	fff	sne $4, $1, 4294967296
+reject	17	fff	sne $0, $0, 4294967296
+reject	17	37bf	rem $4, $5, 4294967296
+reject	17	37bf	rem $4, $4, 4294967296
+reject	17	37bf	rem $0, $5, 4294967296
+reject	17	37bf	rem $4, $0, 4294967296
+reject	17	37bf	rem $1, $5, 4294967296
+reject	17	37bf	rem $4, $1, 4294967296
+reject	17	37bf	rem $0, $0, 4294967296
+reject	17	37bf	rem $4, 4294967296
+reject	17	37bf	remu $4, $5, 4294967296
+reject	17	37bf	remu $4, $4, 4294967296
+reject	17	37bf	remu $0, $5, 4294967296
+reject	17	37bf	remu $4, $0, 4294967296
+reject	17	37bf	remu $1, $5, 4294967296
+reject	17	37bf	remu $4, $1, 4294967296
+reject	17	37bf	remu $0, $0, 4294967296
+reject	17	37bf	remu $4, 4294967296
+reject	17	37bf	mul $4, $5, 4294967296
+reject	17	37bf	mul $4, $4, 4294967296
+reject	17	37bf	mul $0, $5, 4294967296
+reject	17	37bf	mul $4, $0, 4294967296
+reject	17	37bf	mul $1, $5, 4294967296
+reject	17	37bf	mul $4, $1, 4294967296
+reject	17	37bf	mul $0, $0, 4294967296
+reject	17	3fff	addu $4, $5, 4886718345
+reject	17	3fff	addu $4, $4, 4886718345
+reject	17	3fff	addu $0, $5, 4886718345
+reject	17	3fff	addu $4, $0, 4886718345
+reject	17	3fff	addu $1, $5, 4886718345
+reject	17	3fff	addu $4, $1, 4886718345
+reject	17	3fff	addu $0, $0, 4886718345
+reject	17	3fff	addu $4, 4886718345
+reject	17	37bf	add $4, $5, 4886718345
+reject	17	37bf	add $4, $4, 4886718345
+reject	17	37bf	add $0, $5, 4886718345
+reject	17	37bf	add $4, $0, 4886718345
+reject	17	37bf	add $1, $5, 4886718345
+reject	17	37bf	add $4, $1, 4886718345
+reject	17	37bf	add $0, $0, 4886718345
+reject	17	37bf	add $4, 4886718345
+reject	17	7b	and $4, $5, 4886718345
+reject	17	7b	and $4, $4, 4886718345
+reject	17	7b	and $0, $5, 4886718345
+reject	17	7b	and $4, $0, 4886718345
+reject	17	7b	and $1, $5, 4886718345
+reject	17	7b	and $4, $1, 4886718345
+reject	17	7b	and $0, $0, 4886718345
+reject	17	7b	and $4, 4886718345
+reject	17	7b	or $4, $5, 4886718345
+reject	17	7b	or $4, $4, 4886718345
+reject	17	7b	or $0, $5, 4886718345
+reject	17	7b	or $4, $0, 4886718345
+reject	17	7b	or $1, $5, 4886718345
+reject	17	7b	or $4, $1, 4886718345
+reject	17	7b	or $0, $0, 4886718345
+reject	17	7b	or $4, 4886718345
+reject	17	7b	xor $4, $5, 4886718345
+reject	17	7b	xor $4, $4, 4886718345
+reject	17	7b	xor $0, $5, 4886718345
+reject	17	7b	xor $4, $0, 4886718345
+reject	17	7b	xor $1, $5, 4886718345
+reject	17	7b	xor $4, $1, 4886718345
+reject	17	7b	xor $0, $0, 4886718345
+reject	17	7b	xor $4, 4886718345
+reject	17	7b	nor $4, $5, 4886718345
+reject	17	7b	nor $4, $4, 4886718345
+reject	17	7b	nor $0, $5, 4886718345
+reject	17	7b	nor $4, $0, 4886718345
+reject	17	7b	nor $1, $5, 4886718345
+reject	17	7b	nor $4, $1, 4886718345
+reject	17	7b	nor $0, $0, 4886718345
+reject	17	7b	nor $4, 4886718345
+reject	17	7b	slt $4, $4, 4886718345
+reject	17	7b	slt $0, $0, 4886718345
+reject	17	7b	slt $4, 4886718345
+reject	17	7b	sltu $4, $4, 4886718345
+reject	17	7b	sltu $0, $0, 4886718345
+reject	17	7b	sltu $4, 4886718345
+reject	17	fff	seq $4, $5, 4886718345
+reject	17	fff	seq $4, $4, 4886718345
+reject	17	fff	seq $0, $5, 4886718345
+reject	17	fff	seq $4, $0, 4886718345
+reject	17	fff	seq $1, $5, 4886718345
+reject	17	fff	seq $4, $1, 4886718345
+reject	17	fff	seq $0, $0, 4886718345
+reject	17	fff	sne $4, $5, 4886718345
+reject	17	fff	sne $4, $4, 4886718345
+reject	17	fff	sne $0, $5, 4886718345
+reject	17	fff	sne $4, $0, 4886718345
+reject	17	fff	sne $1, $5, 4886718345
+reject	17	fff	sne $4, $1, 4886718345
+reject	17	fff	sne $0, $0, 4886718345
+reject	17	37bf	rem $4, $5, 4886718345
+reject	17	37bf	rem $4, $4, 4886718345
+reject	17	37bf	rem $0, $5, 4886718345
+reject	17	37bf	rem $4, $0, 4886718345
+reject	17	37bf	rem $1, $5, 4886718345
+reject	17	37bf	rem $4, $1, 4886718345
+reject	17	37bf	rem $0, $0, 4886718345
+reject	17	37bf	rem $4, 4886718345
+reject	17	37bf	remu $4, $5, 4886718345
+reject	17	37bf	remu $4, $4, 4886718345
+reject	17	37bf	remu $0, $5, 4886718345
+reject	17	37bf	remu $4, $0, 4886718345
+reject	17	37bf	remu $1, $5, 4886718345
+reject	17	37bf	remu $4, $1, 4886718345
+reject	17	37bf	remu $0, $0, 4886718345
+reject	17	37bf	remu $4, 4886718345
+reject	17	37bf	mul $4, $5, 4886718345
+reject	17	37bf	mul $4, $4, 4886718345
+reject	17	37bf	mul $0, $5, 4886718345
+reject	17	37bf	mul $4, $0, 4886718345
+reject	17	37bf	mul $1, $5, 4886718345
+reject	17	37bf	mul $4, $1, 4886718345
+reject	17	37bf	mul $0, $0, 4886718345
+reject	17	3fff	addu $4, $5, -2147483649
+reject	17	3fff	addu $4, $4, -2147483649
+reject	17	3fff	addu $0, $5, -2147483649
+reject	17	3fff	addu $4, $0, -2147483649
+reject	17	3fff	addu $1, $5, -2147483649
+reject	17	3fff	addu $4, $1, -2147483649
+reject	17	3fff	addu $0, $0, -2147483649
+reject	17	3fff	addu $4, -2147483649
+reject	17	37bf	add $4, $5, -2147483649
+reject	17	37bf	add $4, $4, -2147483649
+reject	17	37bf	add $0, $5, -2147483649
+reject	17	37bf	add $4, $0, -2147483649
+reject	17	37bf	add $1, $5, -2147483649
+reject	17	37bf	add $4, $1, -2147483649
+reject	17	37bf	add $0, $0, -2147483649
+reject	17	37bf	add $4, -2147483649
+reject	17	7b	and $4, $5, -2147483649
+reject	17	7b	and $4, $4, -2147483649
+reject	17	7b	and $0, $5, -2147483649
+reject	17	7b	and $4, $0, -2147483649
+reject	17	7b	and $1, $5, -2147483649
+reject	17	7b	and $4, $1, -2147483649
+reject	17	7b	and $0, $0, -2147483649
+reject	17	7b	and $4, -2147483649
+reject	17	7b	or $4, $5, -2147483649
+reject	17	7b	or $4, $4, -2147483649
+reject	17	7b	or $0, $5, -2147483649
+reject	17	7b	or $4, $0, -2147483649
+reject	17	7b	or $1, $5, -2147483649
+reject	17	7b	or $4, $1, -2147483649
+reject	17	7b	or $0, $0, -2147483649
+reject	17	7b	or $4, -2147483649
+reject	17	7b	xor $4, $5, -2147483649
+reject	17	7b	xor $4, $4, -2147483649
+reject	17	7b	xor $0, $5, -2147483649
+reject	17	7b	xor $4, $0, -2147483649
+reject	17	7b	xor $1, $5, -2147483649
+reject	17	7b	xor $4, $1, -2147483649
+reject	17	7b	xor $0, $0, -2147483649
+reject	17	7b	xor $4, -2147483649
+reject	17	7b	nor $4, $5, -2147483649
+reject	17	7b	nor $4, $4, -2147483649
+reject	17	7b	nor $0, $5, -2147483649
+reject	17	7b	nor $4, $0, -2147483649
+reject	17	7b	nor $1, $5, -2147483649
+reject	17	7b	nor $4, $1, -2147483649
+reject	17	7b	nor $0, $0, -2147483649
+reject	17	7b	nor $4, -2147483649
+reject	17	7b	slt $4, $4, -2147483649
+reject	17	7b	slt $0, $0, -2147483649
+reject	17	7b	slt $4, -2147483649
+reject	17	7b	sltu $4, $4, -2147483649
+reject	17	7b	sltu $0, $0, -2147483649
+reject	17	7b	sltu $4, -2147483649
+reject	17	fff	seq $4, $5, -2147483649
+reject	17	fff	seq $4, $4, -2147483649
+reject	17	fff	seq $0, $5, -2147483649
+reject	17	fff	seq $4, $0, -2147483649
+reject	17	fff	seq $1, $5, -2147483649
+reject	17	fff	seq $4, $1, -2147483649
+reject	17	fff	seq $0, $0, -2147483649
+reject	17	fff	sne $4, $5, -2147483649
+reject	17	fff	sne $4, $4, -2147483649
+reject	17	fff	sne $0, $5, -2147483649
+reject	17	fff	sne $4, $0, -2147483649
+reject	17	fff	sne $1, $5, -2147483649
+reject	17	fff	sne $4, $1, -2147483649
+reject	17	fff	sne $0, $0, -2147483649
+reject	17	7b	sgeu $4, $5, -2147483649
+reject	17	7b	sgeu $4, $4, -2147483649
+reject	17	7b	sgeu $0, $5, -2147483649
+reject	17	7b	sgeu $4, $0, -2147483649
+reject	17	7b	sgeu $1, $5, -2147483649
+reject	17	7b	sgeu $4, $1, -2147483649
+reject	17	7b	sgeu $0, $0, -2147483649
+reject	17	7b	sgeu $4, -2147483649
+reject	17	7b	sgtu $4, $5, -2147483649
+reject	17	7b	sgtu $4, $4, -2147483649
+reject	17	7b	sgtu $0, $5, -2147483649
+reject	17	7b	sgtu $4, $0, -2147483649
+reject	17	7b	sgtu $1, $5, -2147483649
+reject	17	7b	sgtu $4, $1, -2147483649
+reject	17	7b	sgtu $0, $0, -2147483649
+reject	17	7b	sgtu $4, -2147483649
+reject	17	7b	sleu $4, $5, -2147483649
+reject	17	7b	sleu $4, $4, -2147483649
+reject	17	7b	sleu $0, $5, -2147483649
+reject	17	7b	sleu $4, $0, -2147483649
+reject	17	7b	sleu $1, $5, -2147483649
+reject	17	7b	sleu $4, $1, -2147483649
+reject	17	7b	sleu $0, $0, -2147483649
+reject	17	7b	sleu $4, -2147483649
+reject	17	37bf	rem $4, $5, -2147483649
+reject	17	37bf	rem $4, $4, -2147483649
+reject	17	37bf	rem $0, $5, -2147483649
+reject	17	37bf	rem $4, $0, -2147483649
+reject	17	37bf	rem $1, $5, -2147483649
+reject	17	37bf	rem $4, $1, -2147483649
+reject	17	37bf	rem $0, $0, -2147483649
+reject	17	37bf	rem $4, -2147483649
+reject	17	37bf	remu $4, $5, -2147483649
+reject	17	37bf	remu $4, $4, -2147483649
+reject	17	37bf	remu $0, $5, -2147483649
+reject	17	37bf	remu $4, $0, -2147483649
+reject	17	37bf	remu $1, $5, -2147483649
+reject	17	37bf	remu $4, $1, -2147483649
+reject	17	37bf	remu $0, $0, -2147483649
+reject	17	37bf	remu $4, -2147483649
+reject	17	37bf	mul $4, $5, -2147483649
+reject	17	37bf	mul $4, $4, -2147483649
+reject	17	37bf	mul $0, $5, -2147483649
+reject	17	37bf	mul $4, $0, -2147483649
+reject	17	37bf	mul $1, $5, -2147483649
+reject	17	37bf	mul $4, $1, -2147483649
+reject	17	37bf	mul $0, $0, -2147483649
+reject	17	3fff	li $4, -2147483649
+reject	17	3fff	li $0, -2147483649
+reject	17	3784	dmul $4,$5,0x100000000
+reject	17	3784	drem $4, $5, 4294967296
+reject	17	3784	drem $4, $4, 4294967296
+reject	17	3784	drem $0, $5, 4294967296
+reject	17	3784	drem $4, $0, 4294967296
+reject	17	3784	drem $1, $5, 4294967296
+reject	17	3784	drem $4, $1, 4294967296
+reject	17	3784	drem $0, $0, 4294967296
+reject	17	3784	drem $4, 4294967296
+reject	17	3784	dremu $4, $5, 4294967296
+reject	17	3784	dremu $4, $4, 4294967296
+reject	17	3784	dremu $0, $5, 4294967296
+reject	17	3784	dremu $4, $0, 4294967296
+reject	17	3784	dremu $1, $5, 4294967296
+reject	17	3784	dremu $4, $1, 4294967296
+reject	17	3784	dremu $0, $0, 4294967296
+reject	17	3784	dremu $4, 4294967296
+reject	17	3784	dmul $4, $5, 4294967296
+reject	17	3784	dmul $4, $4, 4294967296
+reject	17	3784	dmul $0, $5, 4294967296
+reject	17	3784	dmul $4, $0, 4294967296
+reject	17	3784	dmul $1, $5, 4294967296
+reject	17	3784	dmul $4, $1, 4294967296
+reject	17	3784	dmul $0, $0, 4294967296
+reject	17	3784	drem $4, $5, 4886718345
+reject	17	3784	drem $4, $4, 4886718345
+reject	17	3784	drem $0, $5, 4886718345
+reject	17	3784	drem $4, $0, 4886718345
+reject	17	3784	drem $1, $5, 4886718345
+reject	17	3784	drem $4, $1, 4886718345
+reject	17	3784	drem $0, $0, 4886718345
+reject	17	3784	drem $4, 4886718345
+reject	17	3784	dremu $4, $5, 4886718345
+reject	17	3784	dremu $4, $4, 4886718345
+reject	17	3784	dremu $0, $5, 4886718345
+reject	17	3784	dremu $4, $0, 4886718345
+reject	17	3784	dremu $1, $5, 4886718345
+reject	17	3784	dremu $4, $1, 4886718345
+reject	17	3784	dremu $0, $0, 4886718345
+reject	17	3784	dremu $4, 4886718345
+reject	17	3784	dmul $4, $5, 4886718345
+reject	17	3784	dmul $4, $4, 4886718345
+reject	17	3784	dmul $0, $5, 4886718345
+reject	17	3784	dmul $4, $0, 4886718345
+reject	17	3784	dmul $1, $5, 4886718345
+reject	17	3784	dmul $4, $1, 4886718345
+reject	17	3784	dmul $0, $0, 4886718345
+reject	17	3784	drem $4, $5, -2147483649
+reject	17	3784	drem $4, $4, -2147483649
+reject	17	3784	drem $0, $5, -2147483649
+reject	17	3784	drem $4, $0, -2147483649
+reject	17	3784	drem $1, $5, -2147483649
+reject	17	3784	drem $4, $1, -2147483649
+reject	17	3784	drem $0, $0, -2147483649
+reject	17	3784	drem $4, -2147483649
+reject	17	3784	dremu $4, $5, -2147483649
+reject	17	3784	dremu $4, $4, -2147483649
+reject	17	3784	dremu $0, $5, -2147483649
+reject	17	3784	dremu $4, $0, -2147483649
+reject	17	3784	dremu $1, $5, -2147483649
+reject	17	3784	dremu $4, $1, -2147483649
+reject	17	3784	dremu $0, $0, -2147483649
+reject	17	3784	dremu $4, -2147483649
+reject	17	3784	dmul $4, $5, -2147483649
+reject	17	3784	dmul $4, $4, -2147483649
+reject	17	3784	dmul $0, $5, -2147483649
+reject	17	3784	dmul $4, $0, -2147483649
+reject	17	3784	dmul $1, $5, -2147483649
+reject	17	3784	dmul $4, $1, -2147483649
+reject	17	3784	dmul $0, $0, -2147483649
+reject	18	840	jic $4, 0x10000
+reject	18	840	jic $4, -0x8001
+reject	19	800	ldpc $5, foo
+reject	19	800	ldpc $8, foo
+reject	19	800	ldpc $4, foo
+reject	20	3fff	ori $4,$4,%lo(%hi(foo))
+reject	21	3e70	ext $4, $5, 1, 32
+reject	22	3fff	li.s $f2, 3.14159
+reject	22	3fff	li.d $f2, 3.14159
+reject	22	3fff	li.d $f2,-1
+reject	22	3fff	li.s $f2,1e300
+reject	22	3fff	li.s $f2,0.1
+reject	22	3fff	li.s $f2, 1e300
+reject	22	3fff	li.d $f2, -1
+reject	22	3fff	li.d $f2, 0.1
+reject	22	3fff	li.s $f2, 2147483647
+reject	22	3fff	li.s $f2, 4294967295
+reject	22	3fff	li.s $f2, -1
+reject	22	3fff	li.s $f2, -2
+reject	22	3fff	li.s $f2, -256
+reject	22	3fff	li.s $f4, 2147483647
+reject	22	3fff	li.s $f4, 4294967295
+reject	22	3fff	li.s $f4, -1
+reject	22	3fff	li.s $f4, -2
+reject	22	3fff	li.s $f4, -256
+reject	22	3fff	li.d $f2, 255
+reject	22	3fff	li.d $f2, 0xff
+reject	22	3fff	li.d $f2, 65535
+reject	22	3fff	li.d $f2, 1065353216
+reject	22	3fff	li.d $f2, 2147483647
+reject	22	3fff	li.d $f2, 4294967295
+reject	22	3fff	li.d $f2, -2
+reject	22	3fff	li.d $f2, -256
+reject	22	3fff	li.d $f4, 255
+reject	22	3fff	li.d $f4, 0xff
+reject	22	3fff	li.d $f4, 65535
+reject	22	3fff	li.d $f4, 1065353216
+reject	22	3fff	li.d $f4, 2147483647
+reject	22	3fff	li.d $f4, 4294967295
+reject	22	3fff	li.d $f4, -1
+reject	22	3fff	li.d $f4, -2
+reject	22	3fff	li.d $f4, -256
+reject	22	3fff	li.d $4, 2147483647
+reject	22	3fff	li.d $4, 4294967295
+reject	22	3fff	li.d $4, -1
+reject	22	3fff	li.d $4, -2
+reject	22	3fff	li.d $4, -256
+reject	22	3fff	li.d $5, 2147483647
+reject	22	3fff	li.d $5, 4294967295
+reject	22	3fff	li.d $5, -1
+reject	22	3fff	li.d $5, -2
+reject	22	3fff	li.d $5, -256
+reject	22	3fff	li.d $31, 2147483647
+reject	22	3fff	li.d $31, 4294967295
+reject	22	3fff	li.d $31, -1
+reject	22	3fff	li.d $31, -2
+reject	22	3fff	li.d $31, -256
+reject	23	840	ll $4, foo
+reject	24	2000	saa $4,foo($5)
+reject	24	2000	saa $4,%lo(foo)($5)
+reject	24	2000	saad $4,foo($5)
+reject	24	2000	saad $4,%lo(foo)($5)

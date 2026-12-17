@@ -239,7 +239,7 @@ def _cop2_cnmips(F):
       'condition (and is not a sign-extended operand on 64-bit CPUs); sub with the constant is used',
       kinds=('differ',))
 def _sub_min(F):
-    return F.m == 'sub' and len(F.args) == 3 and num(F.args[-1]) == -(1 << 31) and bool(F.ldis) \
+    return F.m == 'sub' and len(F.args) in (2, 3) and num(F.args[-1]) == -(1 << 31) and bool(F.ldis) \
         and mnemonics(F.ldis)[-1] == 'add'
 
 
