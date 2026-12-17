@@ -105,7 +105,24 @@ pub fn assemble(
     target: AArch64Target,
     config: &AsmConfig,
 ) -> Result<AsmOutput, AsmError> {
-    let stmts = flatten(parse(code)?)?;
+    let (code, line_map) = match super::pre::expand(code)? {
+        Some((text, map)) => (std::borrow::Cow::Owned(text), Some(map)),
+        None => (std::borrow::Cow::Borrowed(code), None),
+    };
+    let remap = |line: usize| {
+        line_map
+            .as_ref()
+            .and_then(|m| m.get(line.wrapping_sub(1)).copied())
+            .unwrap_or(line)
+    };
+    let mut stmts = parse(&code).map_err(|mut e| {
+        e.line = remap(e.line);
+        e
+    })?;
+    for s in &mut stmts {
+        s.line = remap(s.line);
+    }
+    let stmts = flatten(stmts)?;
     let mut a = Asm {
         config,
         secs: Vec::new(),
@@ -206,6 +223,12 @@ fn const_eval(e: &Expr) -> Option<i128> {
     }
     let none = |_: &str| None;
     eval_with(e, 0, &none, &|_, _| None, &|_| None, 0).ok()
+}
+
+/// Evaluate an expression whose symbols all have known constant values.
+pub(super) fn eval_env(e: &Expr, sym: &dyn Fn(&str) -> Option<i128>) -> Result<i128, String> {
+    let lookup = |n: &str| sym(n).map(Ok);
+    eval_with(e, 0, &lookup, &|_, _| None, &|_| None, 0)
 }
 
 type SymLookup<'a> = &'a dyn Fn(&str) -> Option<Result<i128, String>>;

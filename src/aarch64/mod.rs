@@ -72,6 +72,7 @@ mod encode;
 mod features;
 mod lexer;
 mod parser;
+mod pre;
 mod sysregs;
 
 pub use features::Features;

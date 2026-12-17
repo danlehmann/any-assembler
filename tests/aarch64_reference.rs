@@ -1478,3 +1478,33 @@ fn corpus_bf16_i8mm_and_frint3264_vectors() {
         include_str!("aarch64/gaps_bf16_i8mm.err.s"),
     );
 }
+
+/// Whole programs (macros, conditional assembly, repetition), one per `//## <mattr>` section.
+/// A program that LLVM rejects must be rejected here too.
+fn corpus_programs(ok: &str, err: &str) {
+    for (mattr, body) in sections(ok) {
+        check(&body, mattr);
+    }
+    for (mattr, body) in sections(err) {
+        assert!(
+            !llc_rejected_lines(&body, mattr).is_empty(),
+            "LLVM accepts:\n{body}"
+        );
+        assert!(
+            assemble(&body, &config(mattr, 0)).is_err(),
+            "LLVM rejects but we accept:\n{body}"
+        );
+    }
+}
+
+#[test]
+fn corpus_macros_conditionals_and_repetition() {
+    corpus_programs(
+        include_str!("aarch64/gaps_directives.s"),
+        include_str!("aarch64/gaps_directives.err.s"),
+    );
+    corpus_programs(
+        include_str!("aarch64/gaps_directives2.s"),
+        include_str!("aarch64/gaps_directives2.err.s"),
+    );
+}
