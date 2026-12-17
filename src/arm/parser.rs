@@ -1,7 +1,5 @@
 use std::collections::HashMap;
 
-use arbitrary_int::prelude::*;
-
 use crate::arm::ast::*;
 use crate::arm::lexer::{Token, TokenKind};
 use crate::error::AsmError;
@@ -567,7 +565,7 @@ impl<'a> Parser<'a> {
                 AsmError::new(line, format!("IT: unknown condition '{cond_str}'"))
             })?;
 
-            let firstcond = cond.raw_value().value();
+            let firstcond = cond.bits();
             let n = it_pattern.len();
             let mut mask: u8 = 0;
             for (i, ch) in it_pattern.chars().enumerate() {
@@ -721,7 +719,7 @@ impl<'a> Parser<'a> {
         false
     }
 
-    fn parse_shift(&mut self, reg: u4) -> Result<Operand, AsmError> {
+    fn parse_shift(&mut self, reg: Reg) -> Result<Operand, AsmError> {
         let shift_str = match self.advance().kind.clone() {
             TokenKind::Ident(s) => s,
             _ => return Err(AsmError::new(self.line(), "expected shift type")),
@@ -949,11 +947,11 @@ impl<'a> Parser<'a> {
             let reg = self.parse_reg()?;
             if self.eat(&TokenKind::Minus) {
                 let end_reg = self.parse_reg()?;
-                for r in reg.value()..=end_reg.value() {
+                for r in reg..=end_reg {
                     mask |= 1 << r;
                 }
             } else {
-                mask |= 1 << reg.value();
+                mask |= 1 << reg;
             }
 
             if !self.eat(&TokenKind::Comma) {
@@ -965,7 +963,7 @@ impl<'a> Parser<'a> {
         Ok(Operand::RegList(mask))
     }
 
-    fn parse_reg(&mut self) -> Result<u4, AsmError> {
+    fn parse_reg(&mut self) -> Result<Reg, AsmError> {
         let line = self.line();
         match self.advance().kind.clone() {
             TokenKind::Ident(s) => parse_register(&s)
@@ -1386,24 +1384,24 @@ impl<'a> Parser<'a> {
     }
 }
 
-fn parse_register(s: &str) -> Option<u4> {
+fn parse_register(s: &str) -> Option<Reg> {
     match s.to_ascii_uppercase().as_str() {
-        "R0" => Some(u4::new(0)),
-        "R1" => Some(u4::new(1)),
-        "R2" => Some(u4::new(2)),
-        "R3" => Some(u4::new(3)),
-        "R4" => Some(u4::new(4)),
-        "R5" => Some(u4::new(5)),
-        "R6" => Some(u4::new(6)),
-        "R7" => Some(u4::new(7)),
-        "R8" => Some(u4::new(8)),
-        "R9" => Some(u4::new(9)),
-        "R10" => Some(u4::new(10)),
-        "R11" | "FP" => Some(u4::new(11)),
-        "R12" | "IP" => Some(u4::new(12)),
-        "R13" | "SP" => Some(u4::new(13)),
-        "R14" | "LR" => Some(u4::new(14)),
-        "R15" | "PC" => Some(u4::new(15)),
+        "R0" => Some(0),
+        "R1" => Some(1),
+        "R2" => Some(2),
+        "R3" => Some(3),
+        "R4" => Some(4),
+        "R5" => Some(5),
+        "R6" => Some(6),
+        "R7" => Some(7),
+        "R8" => Some(8),
+        "R9" => Some(9),
+        "R10" => Some(10),
+        "R11" | "FP" => Some(11),
+        "R12" | "IP" => Some(12),
+        "R13" | "SP" => Some(13),
+        "R14" | "LR" => Some(14),
+        "R15" | "PC" => Some(15),
         _ => None,
     }
 }
@@ -1776,7 +1774,7 @@ mod tests {
     #[test]
     fn vfp_vmrs_reg() {
         let inst = parse_one("VMRS R0, FPSCR\n");
-        assert_eq!(inst.operands[0], Operand::Reg(u4::new(0)));
+        assert_eq!(inst.operands[0], Operand::Reg(0));
         assert_eq!(inst.operands[1], Operand::Fpscr);
     }
 
@@ -1784,7 +1782,7 @@ mod tests {
     fn vfp_vmsr() {
         let inst = parse_one("VMSR FPSCR, R0\n");
         assert_eq!(inst.operands[0], Operand::Fpscr);
-        assert_eq!(inst.operands[1], Operand::Reg(u4::new(0)));
+        assert_eq!(inst.operands[1], Operand::Reg(0));
     }
 
     #[test]
@@ -1850,14 +1848,14 @@ mod tests {
         let inst = parse_one("VMOV S0, R0\n");
         assert_eq!(inst.mnemonic, Mnemonic::Vmov);
         assert_eq!(inst.operands[0], Operand::SReg(0));
-        assert_eq!(inst.operands[1], Operand::Reg(u4::new(0)));
+        assert_eq!(inst.operands[1], Operand::Reg(0));
     }
 
     #[test]
     fn existing_sp_still_works() {
         // Make sure SP is not confused with S-register parsing
         let inst = parse_one("MOV R0, SP\n");
-        assert_eq!(inst.operands[1], Operand::Reg(u4::new(13)));
+        assert_eq!(inst.operands[1], Operand::Reg(13));
     }
 
     #[test]

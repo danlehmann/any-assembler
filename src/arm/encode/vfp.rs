@@ -114,7 +114,7 @@ fn dm_m(reg: u8) -> u32 {
 
 fn cond_bits(inst: &Instruction) -> u32 {
     let c = inst.condition.unwrap_or(Condition::Al);
-    c.raw_value().value() as u32
+    c.bits() as u32
 }
 
 // ---------------------------------------------------------------------------
@@ -476,7 +476,7 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         // VMOV Sn, Rt  (core register to single)
         [Operand::SReg(n), Operand::Reg(rt)] => {
             // cond 1110 0000 Vn Rt 1010 N001 0000
-            let rt_val = rt.value() as u32;
+            let rt_val = *rt as u32;
             let mut word: u32 = ((cond_bits(inst) << 28) | (0b1110 << 24))
                 | (rt_val << 12)
                 | (0b1010 << 8)
@@ -488,7 +488,7 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         // VMOV Rt, Sn  (single to core register)
         [Operand::Reg(rt), Operand::SReg(n)] => {
             // cond 1110 0001 Vn Rt 1010 N001 0000
-            let rt_val = rt.value() as u32;
+            let rt_val = *rt as u32;
             let mut word: u32 = (cond_bits(inst) << 28)
                 | (0b1110 << 24)
                 | (0b0001 << 20)
@@ -502,8 +502,8 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         // VMOV Dm, Rt, Rt2  (two core regs to double)
         [Operand::DReg(m), Operand::Reg(rt), Operand::Reg(rt2)] => {
             // cond 1100 0100 Rt2 Rt 1011 00M1 Vm
-            let rt_val = rt.value() as u32;
-            let rt2_val = rt2.value() as u32;
+            let rt_val = *rt as u32;
+            let rt2_val = *rt2 as u32;
             let word: u32 = (cond_bits(inst) << 28)
                 | (0b1100 << 24)
                 | (0b0100 << 20)
@@ -518,8 +518,8 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         // VMOV Rt, Rt2, Dm  (double to two core regs)
         [Operand::Reg(rt), Operand::Reg(rt2), Operand::DReg(m)] => {
             // cond 1100 0101 Rt2 Rt 1011 00M1 Vm
-            let rt_val = rt.value() as u32;
-            let rt2_val = rt2.value() as u32;
+            let rt_val = *rt as u32;
+            let rt2_val = *rt2 as u32;
             let word: u32 = (cond_bits(inst) << 28)
                 | (0b1100 << 24)
                 | (0b0101 << 20)
@@ -811,7 +811,7 @@ fn encode_vldr_vstr(inst: &Instruction) -> Result<u32, AsmError> {
     let u_bit: u32 = if offset_val >= 0 { 1 } else { 0 };
     let load_bit: u32 = if is_load { 1 } else { 0 };
 
-    let base_val = base.value() as u32;
+    let base_val = base as u32;
 
     // Determine single vs double from the register operand
     let (double, reg_num) = match fp_reg {
@@ -912,7 +912,7 @@ fn encode_vmrs(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
     // VMRS Rt, FPSCR  or  VMRS APSR_nzcv, FPSCR
     let rt_val: u32 = match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Fpscr] => rt.value() as u32,
+        [Operand::Reg(rt), Operand::Fpscr] => *rt as u32,
         [Operand::ApsrNzcv, Operand::Fpscr] => 15,
         _ => {
             return Err(AsmError::new(
@@ -935,7 +935,7 @@ fn encode_vmsr(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
     // VMSR FPSCR, Rt
     let rt_val: u32 = match inst.operands.as_slice() {
-        [Operand::Fpscr, Operand::Reg(rt)] => rt.value() as u32,
+        [Operand::Fpscr, Operand::Reg(rt)] => *rt as u32,
         _ => return Err(AsmError::new(line, "VMSR: need FPSCR, Rt")),
     };
     // cond 1110 1110 0001 Rt 1010 0001 0000
