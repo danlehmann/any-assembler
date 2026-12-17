@@ -163,6 +163,10 @@ def main():
                 bn = next(iter(acc))
         att_only = not att.startswith(("vcvtneps2bf16", "vcvtph2bf8", "vcvtph2hf8"))
         out[pos] = line(g, att, ops, feats, None, bn, attonly=att_only)
+        if att.startswith(("vcvtph2bf8", "vcvtph2hf8")):
+            # Intel syntax takes no mask on the suffixed spellings; AT&T takes one on memory
+            out[pos] = out[pos].replace(" k z @", " @") + "\n" + line(
+                g, att, ops, feats, None, bn, attonly=True)
         # ... and, with a register source of the suffix's width, the register form
         regs = [("U" + {"128": "X", "256": "Y", "512": "Z"}[k[1:]]) if k.startswith("M") and k[1:].isdigit() else k
                 for k in ops]

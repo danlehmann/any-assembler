@@ -85,7 +85,7 @@
 //!   brackets (`[rax+3&1]`).
 //! * Accepted by LLVM but rejected here: `vpermil2ps`/`vpermil2pd` (XOP-era is4 plus a 4-bit
 //!   immediate), the `$1` / trailing `1` spelling of an embedded-rounding operand of a few
-//!   AVX10.2 conversions (`vcvtph2ibs $1, %zmm1, %zmm1`), `.s` mnemonics, BMM, a vector register
+//!   AVX10.2 conversions (`vcvtph2ibs $1, %zmm1, %zmm1`), `.s`, `.d8` and `.d32` mnemonic suffixes, BMM, a vector register
 //!   as the index of a tile memory operand and the other AVX10.2 spellings LLVM only accepts for
 //!   historical reasons.  LLVM rejects `{rn-sae}` on 256-bit operands even with AVX10.2-512, and
 //!   so does this assembler; `{sae}` on the 256-bit `vcvttpd2dqs`, `vcvttpd2qqs`, `vcvttps2qqs`
@@ -134,6 +134,7 @@
 //!   different sizes (self-referential `.fill (L2-L1)/64`), results may differ.
 //! * A label difference that does not fit a one-byte field (`cmpb $(L0-L5),%al`)
 //!   is an error here; LLVM truncates it silently.
+//! * The character literal `'\\0'` is 0 here; LLVM gives 0x30 (a bug in LLVM).
 //! * Expressions are limited to 200 nesting levels and 5000 operators.
 
 mod ast;

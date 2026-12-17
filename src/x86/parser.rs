@@ -474,6 +474,8 @@ impl<'a> Cur<'a> {
                         b'n' => 10,
                         b't' => 9,
                         b'r' => 13,
+                        b'b' => 8,
+                        b'f' => 12,
                         b'0' => 0,
                         other => other as i128,
                     };

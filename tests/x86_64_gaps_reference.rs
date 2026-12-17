@@ -971,3 +971,40 @@ fn prefix_only_lines_in_order() {
         m,
     );
 }
+
+/// Intel syntax takes no mask on the suffixed memory spellings (AT&T does).
+#[test]
+fn suffixed_conversion_masks_intel() {
+    let m = Some("+avx10.2-512,+avx512vl");
+    check_corpus(
+        include_str!("x86_gaps/mask_intel_ok.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/mask_intel_err.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+}
+
+/// Character escapes `\b` and `\f`; `\n`, `\t`, `\r`, `\\` and unknown escapes as in LLVM.
+#[test]
+fn character_literal_escapes() {
+    check(
+        "movl $'\\b', %eax\nmovl $'\\f', %eax\nmovl $'\\n', %eax\nmovl $'\\t', %eax\nmovl $'\\r', %eax\nmovl $'\\\\', %eax\nmovl $'\\a', %eax\n",
+        "x86-64",
+        None,
+    );
+    // Known difference (a bug in LLVM): `'\0'` is 0 here, LLVM gives 0x30 ('0').
+    assert_eq!(
+        mine("movl $'\\0', %eax\n", "x86-64", None).unwrap(),
+        [0xb8, 0, 0, 0, 0]
+    );
+    assert_eq!(
+        llc("movl $'\\0', %eax\n", "x86-64", None).unwrap(),
+        [0xb8, 0x30, 0, 0, 0]
+    );
+}
