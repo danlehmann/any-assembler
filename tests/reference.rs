@@ -4174,3 +4174,28 @@ fn review_findings_match_llvm() {
     // Thumb BL is 32-bit on ARMv4T too.
     check_thumb("bl x\n.space 4000\nx: nop", Cpu::Arm7Tdmi);
 }
+
+/// `smmul`/`smmulr` have no accumulator operand.  The four-operand form used
+/// to reach an `unreachable!()` and panic; it is an ordinary operand error and
+/// LLVM rejects it as well.
+#[test]
+fn smmul_with_accumulator_operand_is_an_error() {
+    for source in [
+        "smmul r3, r0, r10, r6",
+        "smmulr r3, r0, r10, r6",
+        "smmulreq r3, r0, r10, r6",
+    ] {
+        check_arm_error(source, Cpu::CortexA7, Isa::A32, "SMMUL/SMMLA/SMMLS");
+        let full_source = format!(".syntax unified\n.arm\n{source}\n");
+        let llvm_rejects = std::panic::catch_unwind(move || {
+            llvm_bytes(
+                &remap_text_section(&full_source),
+                &llvm_target(Cpu::CortexA7),
+                0x1000,
+                &[],
+            )
+        })
+        .is_err();
+        assert!(llvm_rejects, "LLVM accepted {source:?}");
+    }
+}

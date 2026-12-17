@@ -3080,7 +3080,7 @@ fn encode_smmul_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 Mnemonic::Smmlar => 0x3,
                 Mnemonic::Smmls => 0xD,
                 Mnemonic::Smmlsr => 0xF,
-                _ => unreachable!(),
+                _ => return Err(AsmError::new(line, "SMMUL/SMMLA/SMMLS: invalid operands")),
             };
             let enc = MediaMul::ZERO
                 .with_cond(cond_val(inst))
