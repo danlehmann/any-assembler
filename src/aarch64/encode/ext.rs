@@ -183,10 +183,8 @@ fn mops_parts(m: &str) -> Option<(Mops, u32, &str)> {
         (Mops::SetGo, r)
     } else if let Some(r) = m.strip_prefix("setg") {
         (Mops::SetG, r)
-    } else if let Some(r) = m.strip_prefix("set") {
-        (Mops::Set, r)
     } else {
-        return None;
+        (Mops::Set, m.strip_prefix("set")?)
     };
     let stage = match rest.as_bytes().first()? {
         b'p' => 0,
