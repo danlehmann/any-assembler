@@ -618,3 +618,35 @@ fn avx10_2_instructions() {
         m,
     );
 }
+
+/// TBM (`blcfill`, `tzmsk`, immediate `bextr`, ...) and LWP (`llwpcb`, `lwpins`, ...), both
+/// XOP-encoded (0x8f prefix).
+#[test]
+fn tbm_and_lwp() {
+    let m = Some("+tbm,+lwp,+bmi");
+    check_corpus(include_str!("x86_gaps/tbm_att_ok.txt"), false, "x86-64", m);
+    check_corpus(include_str!("x86_gaps/tbm_intel_ok.txt"), true, "x86-64", m);
+    check_corpus_err(include_str!("x86_gaps/tbm_att_err.txt"), false, "x86-64", m);
+    check_corpus_err(
+        include_str!("x86_gaps/tbm_intel_err.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+}
+
+/// AMD XOP (0x8f prefix: `vpcmov`, `vpperm`, `vpcom*`, `vprot*`, `vpsha*`, `vpshl*`, `vphadd*`,
+/// `vpmac*`, `vfrcz*`) and FMA4.  `vpermil2ps/pd` (is4 plus a 4-bit immediate) is not supported.
+#[test]
+fn xop_and_fma4() {
+    let m = Some("+xop,+fma4");
+    check_corpus(include_str!("x86_gaps/xop_att_ok.txt"), false, "x86-64", m);
+    check_corpus(include_str!("x86_gaps/xop_intel_ok.txt"), true, "x86-64", m);
+    check_corpus_err(include_str!("x86_gaps/xop_att_err.txt"), false, "x86-64", m);
+    check_corpus_err(
+        include_str!("x86_gaps/xop_intel_err.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+}

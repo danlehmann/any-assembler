@@ -1,0 +1,65 @@
+blcfill %eax, %eax
+blcfill %rax, %rax
+blcfill (%rax), %eax
+blcfill (%rax), %rax
+blcfilll (%rax), %eax
+blci %eax, %eax
+blci %rax, %rax
+blci (%rax), %eax
+blci (%rax), %rax
+blcil (%rax), %eax
+blcic %eax, %eax
+blcic %rax, %rax
+blcic (%rax), %eax
+blcic (%rax), %rax
+blcicl (%rax), %eax
+blcmsk %eax, %eax
+blcmsk %rax, %rax
+blcmsk (%rax), %eax
+blcmsk (%rax), %rax
+blcmskl (%rax), %eax
+blcs %eax, %eax
+blcs %rax, %rax
+blcs (%rax), %eax
+blcs (%rax), %rax
+blcsl (%rax), %eax
+blsfill %eax, %eax
+blsfill %rax, %rax
+blsfill (%rax), %eax
+blsfill (%rax), %rax
+blsfilll (%rax), %eax
+blsic %eax, %eax
+blsic %rax, %rax
+blsic (%rax), %eax
+blsic (%rax), %rax
+blsicl (%rax), %eax
+t1mskc %eax, %eax
+t1mskc %rax, %rax
+t1mskc (%rax), %eax
+t1mskc (%rax), %rax
+t1mskcl (%rax), %eax
+tzmsk %eax, %eax
+tzmsk %rax, %rax
+tzmsk (%rax), %eax
+tzmsk (%rax), %rax
+tzmskl (%rax), %eax
+bextr %eax, %eax, %eax
+bextr %eax, (%rax), %eax
+bextr %rax, %rax, %rax
+bextr %rax, (%rax), %rax
+bextr $1, %eax, %eax
+bextr $1, %rax, %rax
+bextr $1, (%rax), %eax
+bextr $1, (%rax), %rax
+llwpcb %eax
+llwpcb %rax
+slwpcb %eax
+slwpcb %rax
+lwpins $1, %eax, %eax
+lwpins $1, %eax, %rax
+lwpins $1, (%rax), %eax
+lwpins $1, (%rax), %rax
+lwpval $1, %eax, %eax
+lwpval $1, %eax, %rax
+lwpval $1, (%rax), %eax
+lwpval $1, (%rax), %rax

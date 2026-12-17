@@ -5,6 +5,22 @@
 //! `tests/x86_64_sys_reference.rs`.  Instructions LLVM does not gate on a feature use `@base`.
 
 pub const SYS: &str = r#"
+blcfill By,Ey : v0 map9 01 /1 @tbm
+blci By,Ey : v0 map9 02 /6 @tbm
+blcic By,Ey : v0 map9 01 /5 @tbm
+blcmsk By,Ey : v0 map9 02 /1 @tbm
+blcs By,Ey : v0 map9 01 /3 @tbm
+blsfill By,Ey : v0 map9 01 /2 @tbm
+blsic By,Ey : v0 map9 01 /6 @tbm
+t1mskc By,Ey : v0 map9 01 /7 @tbm
+tzmsk By,Ey : v0 map9 01 /4 @tbm
+bextr Gy,Ey,Id : v0 mapa 10 @tbm
+llwpcb Ry : v0 map9 12 /0 @lwp
+slwpcb Ry : v0 map9 12 /1 @lwp
+lwpins Bd,Ed,Id : v0 mapa 12 /0 @lwp
+lwpins Bq,Ed,Id : v0 vw1 mapa 12 /0 @lwp
+lwpval Bd,Ed,Id : v0 mapa 12 /1 @lwp
+lwpval Bq,Ed,Id : v0 vw1 mapa 12 /1 @lwp
 lfs Gv,M : 0F B4
 lgs Gv,M : 0F B5
 lss Gv,M : 0F B2
@@ -128,6 +144,181 @@ uwrmsr Id,Rq : v0 pf3 map7 F8 /0 @usermsr
 /// VEX instructions of newer extensions, in the alternation syntax of `tablevec` (expanded
 /// with it): AVX-VNNI-INT8/INT16, AVX-NE-CONVERT, SHA512, SM3 and SM4.
 pub const VEX_NEW: &str = r#"
+vpmacssww VX,HX,WX:128,LX : v128 map8 85 @xop
+vpmacsswd VX,HX,WX:128,LX : v128 map8 86 @xop
+vpmacssdql VX,HX,WX:128,LX : v128 map8 87 @xop
+vpmacssdd VX,HX,WX:128,LX : v128 map8 8E @xop
+vpmacssdqh VX,HX,WX:128,LX : v128 map8 8F @xop
+vpmacsww VX,HX,WX:128,LX : v128 map8 95 @xop
+vpmacswd VX,HX,WX:128,LX : v128 map8 96 @xop
+vpmacsdql VX,HX,WX:128,LX : v128 map8 97 @xop
+vpmacsdd VX,HX,WX:128,LX : v128 map8 9E @xop
+vpmacsdqh VX,HX,WX:128,LX : v128 map8 9F @xop
+vpmadcsswd VX,HX,WX:128,LX : v128 map8 A6 @xop
+vpmadcswd VX,HX,WX:128,LX : v128 map8 B6 @xop
+vpperm VX,HX,WX:128,LX : v128 map8 A3 @xop
+vpperm VX,HX,LX,WX:128 : v128 vw1 map8 A3 @xop
+vpcmov VX,HX,WX:128,LX : v128 map8 A2 @xop +y
+vpcmov VX,HX,LX,WX:128 : v128 vw1 map8 A2 @xop +y
+vprotb VX,WX:128,Ib : v128 map8 C0 @xop
+vprotw VX,WX:128,Ib : v128 map8 C1 @xop
+vprotd VX,WX:128,Ib : v128 map8 C2 @xop
+vprotq VX,WX:128,Ib : v128 map8 C3 @xop
+vprotb VX,WX:128,HX : v128 map9 90 @xop
+vprotb VX,HX,WX:128 : v128 vw1 map9 90 @xop
+vpshlb VX,WX:128,HX : v128 map9 94 @xop
+vpshlb VX,HX,WX:128 : v128 vw1 map9 94 @xop
+vpshab VX,WX:128,HX : v128 map9 98 @xop
+vpshab VX,HX,WX:128 : v128 vw1 map9 98 @xop
+vprotw VX,WX:128,HX : v128 map9 91 @xop
+vprotw VX,HX,WX:128 : v128 vw1 map9 91 @xop
+vpshlw VX,WX:128,HX : v128 map9 95 @xop
+vpshlw VX,HX,WX:128 : v128 vw1 map9 95 @xop
+vpshaw VX,WX:128,HX : v128 map9 99 @xop
+vpshaw VX,HX,WX:128 : v128 vw1 map9 99 @xop
+vprotd VX,WX:128,HX : v128 map9 92 @xop
+vprotd VX,HX,WX:128 : v128 vw1 map9 92 @xop
+vpshld VX,WX:128,HX : v128 map9 96 @xop
+vpshld VX,HX,WX:128 : v128 vw1 map9 96 @xop
+vpshad VX,WX:128,HX : v128 map9 9A @xop
+vpshad VX,HX,WX:128 : v128 vw1 map9 9A @xop
+vprotq VX,WX:128,HX : v128 map9 93 @xop
+vprotq VX,HX,WX:128 : v128 vw1 map9 93 @xop
+vpshlq VX,WX:128,HX : v128 map9 97 @xop
+vpshlq VX,HX,WX:128 : v128 vw1 map9 97 @xop
+vpshaq VX,WX:128,HX : v128 map9 9B @xop
+vpshaq VX,HX,WX:128 : v128 vw1 map9 9B @xop
+vpcomb VX,HX,WX:128,Ib : v128 map8 CC @xop
+vpcomltb VX,HX,WX:128 : v128 map8 CC imm=00 @xop
+vpcomleb VX,HX,WX:128 : v128 map8 CC imm=01 @xop
+vpcomgtb VX,HX,WX:128 : v128 map8 CC imm=02 @xop
+vpcomgeb VX,HX,WX:128 : v128 map8 CC imm=03 @xop
+vpcomeqb VX,HX,WX:128 : v128 map8 CC imm=04 @xop
+vpcomneqb VX,HX,WX:128 : v128 map8 CC imm=05 @xop
+vpcomfalseb VX,HX,WX:128 : v128 map8 CC imm=06 @xop
+vpcomtrueb VX,HX,WX:128 : v128 map8 CC imm=07 @xop
+vpcomw VX,HX,WX:128,Ib : v128 map8 CD @xop
+vpcomltw VX,HX,WX:128 : v128 map8 CD imm=00 @xop
+vpcomlew VX,HX,WX:128 : v128 map8 CD imm=01 @xop
+vpcomgtw VX,HX,WX:128 : v128 map8 CD imm=02 @xop
+vpcomgew VX,HX,WX:128 : v128 map8 CD imm=03 @xop
+vpcomeqw VX,HX,WX:128 : v128 map8 CD imm=04 @xop
+vpcomneqw VX,HX,WX:128 : v128 map8 CD imm=05 @xop
+vpcomfalsew VX,HX,WX:128 : v128 map8 CD imm=06 @xop
+vpcomtruew VX,HX,WX:128 : v128 map8 CD imm=07 @xop
+vpcomd VX,HX,WX:128,Ib : v128 map8 CE @xop
+vpcomltd VX,HX,WX:128 : v128 map8 CE imm=00 @xop
+vpcomled VX,HX,WX:128 : v128 map8 CE imm=01 @xop
+vpcomgtd VX,HX,WX:128 : v128 map8 CE imm=02 @xop
+vpcomged VX,HX,WX:128 : v128 map8 CE imm=03 @xop
+vpcomeqd VX,HX,WX:128 : v128 map8 CE imm=04 @xop
+vpcomneqd VX,HX,WX:128 : v128 map8 CE imm=05 @xop
+vpcomfalsed VX,HX,WX:128 : v128 map8 CE imm=06 @xop
+vpcomtrued VX,HX,WX:128 : v128 map8 CE imm=07 @xop
+vpcomq VX,HX,WX:128,Ib : v128 map8 CF @xop
+vpcomltq VX,HX,WX:128 : v128 map8 CF imm=00 @xop
+vpcomleq VX,HX,WX:128 : v128 map8 CF imm=01 @xop
+vpcomgtq VX,HX,WX:128 : v128 map8 CF imm=02 @xop
+vpcomgeq VX,HX,WX:128 : v128 map8 CF imm=03 @xop
+vpcomeqq VX,HX,WX:128 : v128 map8 CF imm=04 @xop
+vpcomneqq VX,HX,WX:128 : v128 map8 CF imm=05 @xop
+vpcomfalseq VX,HX,WX:128 : v128 map8 CF imm=06 @xop
+vpcomtrueq VX,HX,WX:128 : v128 map8 CF imm=07 @xop
+vpcomub VX,HX,WX:128,Ib : v128 map8 EC @xop
+vpcomltub VX,HX,WX:128 : v128 map8 EC imm=00 @xop
+vpcomleub VX,HX,WX:128 : v128 map8 EC imm=01 @xop
+vpcomgtub VX,HX,WX:128 : v128 map8 EC imm=02 @xop
+vpcomgeub VX,HX,WX:128 : v128 map8 EC imm=03 @xop
+vpcomequb VX,HX,WX:128 : v128 map8 EC imm=04 @xop
+vpcomnequb VX,HX,WX:128 : v128 map8 EC imm=05 @xop
+vpcomfalseub VX,HX,WX:128 : v128 map8 EC imm=06 @xop
+vpcomtrueub VX,HX,WX:128 : v128 map8 EC imm=07 @xop
+vpcomuw VX,HX,WX:128,Ib : v128 map8 ED @xop
+vpcomltuw VX,HX,WX:128 : v128 map8 ED imm=00 @xop
+vpcomleuw VX,HX,WX:128 : v128 map8 ED imm=01 @xop
+vpcomgtuw VX,HX,WX:128 : v128 map8 ED imm=02 @xop
+vpcomgeuw VX,HX,WX:128 : v128 map8 ED imm=03 @xop
+vpcomequw VX,HX,WX:128 : v128 map8 ED imm=04 @xop
+vpcomnequw VX,HX,WX:128 : v128 map8 ED imm=05 @xop
+vpcomfalseuw VX,HX,WX:128 : v128 map8 ED imm=06 @xop
+vpcomtrueuw VX,HX,WX:128 : v128 map8 ED imm=07 @xop
+vpcomud VX,HX,WX:128,Ib : v128 map8 EE @xop
+vpcomltud VX,HX,WX:128 : v128 map8 EE imm=00 @xop
+vpcomleud VX,HX,WX:128 : v128 map8 EE imm=01 @xop
+vpcomgtud VX,HX,WX:128 : v128 map8 EE imm=02 @xop
+vpcomgeud VX,HX,WX:128 : v128 map8 EE imm=03 @xop
+vpcomequd VX,HX,WX:128 : v128 map8 EE imm=04 @xop
+vpcomnequd VX,HX,WX:128 : v128 map8 EE imm=05 @xop
+vpcomfalseud VX,HX,WX:128 : v128 map8 EE imm=06 @xop
+vpcomtrueud VX,HX,WX:128 : v128 map8 EE imm=07 @xop
+vpcomuq VX,HX,WX:128,Ib : v128 map8 EF @xop
+vpcomltuq VX,HX,WX:128 : v128 map8 EF imm=00 @xop
+vpcomleuq VX,HX,WX:128 : v128 map8 EF imm=01 @xop
+vpcomgtuq VX,HX,WX:128 : v128 map8 EF imm=02 @xop
+vpcomgeuq VX,HX,WX:128 : v128 map8 EF imm=03 @xop
+vpcomequq VX,HX,WX:128 : v128 map8 EF imm=04 @xop
+vpcomnequq VX,HX,WX:128 : v128 map8 EF imm=05 @xop
+vpcomfalseuq VX,HX,WX:128 : v128 map8 EF imm=06 @xop
+vpcomtrueuq VX,HX,WX:128 : v128 map8 EF imm=07 @xop
+vfrczps VX,WX:128 : v128 map9 80 @xop +y
+vfrczpd VX,WX:128 : v128 map9 81 @xop +y
+vfrczss VX,WX:32 : v128 map9 82 @xop
+vfrczsd VX,WX:64 : v128 map9 83 @xop
+vphaddbw VX,WX:128 : v128 map9 C1 @xop
+vphaddbd VX,WX:128 : v128 map9 C2 @xop
+vphaddbq VX,WX:128 : v128 map9 C3 @xop
+vphaddwd VX,WX:128 : v128 map9 C6 @xop
+vphaddwq VX,WX:128 : v128 map9 C7 @xop
+vphadddq VX,WX:128 : v128 map9 CB @xop
+vphaddubw VX,WX:128 : v128 map9 D1 @xop
+vphaddubd VX,WX:128 : v128 map9 D2 @xop
+vphaddubq VX,WX:128 : v128 map9 D3 @xop
+vphadduwd VX,WX:128 : v128 map9 D6 @xop
+vphadduwq VX,WX:128 : v128 map9 D7 @xop
+vphaddudq VX,WX:128 : v128 map9 DB @xop
+vphsubbw VX,WX:128 : v128 map9 E1 @xop
+vphsubwd VX,WX:128 : v128 map9 E2 @xop
+vphsubdq VX,WX:128 : v128 map9 E3 @xop
+vfmaddsubps VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 5C @fma4 +y
+vfmaddsubps VX,HX,WX:128,LX : v128 p66 0F 3A 5C @fma4 +y
+vfmaddsubpd VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 5D @fma4 +y
+vfmaddsubpd VX,HX,WX:128,LX : v128 p66 0F 3A 5D @fma4 +y
+vfmsubaddps VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 5E @fma4 +y
+vfmsubaddps VX,HX,WX:128,LX : v128 p66 0F 3A 5E @fma4 +y
+vfmsubaddpd VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 5F @fma4 +y
+vfmsubaddpd VX,HX,WX:128,LX : v128 p66 0F 3A 5F @fma4 +y
+vfmaddps VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 68 @fma4 +y
+vfmaddps VX,HX,WX:128,LX : v128 p66 0F 3A 68 @fma4 +y
+vfmaddpd VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 69 @fma4 +y
+vfmaddpd VX,HX,WX:128,LX : v128 p66 0F 3A 69 @fma4 +y
+vfmsubps VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 6C @fma4 +y
+vfmsubps VX,HX,WX:128,LX : v128 p66 0F 3A 6C @fma4 +y
+vfmsubpd VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 6D @fma4 +y
+vfmsubpd VX,HX,WX:128,LX : v128 p66 0F 3A 6D @fma4 +y
+vfnmaddps VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 78 @fma4 +y
+vfnmaddps VX,HX,WX:128,LX : v128 p66 0F 3A 78 @fma4 +y
+vfnmaddpd VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 79 @fma4 +y
+vfnmaddpd VX,HX,WX:128,LX : v128 p66 0F 3A 79 @fma4 +y
+vfnmsubps VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 7C @fma4 +y
+vfnmsubps VX,HX,WX:128,LX : v128 p66 0F 3A 7C @fma4 +y
+vfnmsubpd VX,HX,LX,WX:128 : v128 vw1 p66 0F 3A 7D @fma4 +y
+vfnmsubpd VX,HX,WX:128,LX : v128 p66 0F 3A 7D @fma4 +y
+vfmaddss VX,HX,LX,WX:32 : v128 vw1 p66 0F 3A 6A @fma4
+vfmaddss VX,HX,WX:32,LX : v128 p66 0F 3A 6A @fma4
+vfmaddsd VX,HX,LX,WX:64 : v128 vw1 p66 0F 3A 6B @fma4
+vfmaddsd VX,HX,WX:64,LX : v128 p66 0F 3A 6B @fma4
+vfmsubss VX,HX,LX,WX:32 : v128 vw1 p66 0F 3A 6E @fma4
+vfmsubss VX,HX,WX:32,LX : v128 p66 0F 3A 6E @fma4
+vfmsubsd VX,HX,LX,WX:64 : v128 vw1 p66 0F 3A 6F @fma4
+vfmsubsd VX,HX,WX:64,LX : v128 p66 0F 3A 6F @fma4
+vfnmaddss VX,HX,LX,WX:32 : v128 vw1 p66 0F 3A 7A @fma4
+vfnmaddss VX,HX,WX:32,LX : v128 p66 0F 3A 7A @fma4
+vfnmaddsd VX,HX,LX,WX:64 : v128 vw1 p66 0F 3A 7B @fma4
+vfnmaddsd VX,HX,WX:64,LX : v128 p66 0F 3A 7B @fma4
+vfnmsubss VX,HX,LX,WX:32 : v128 vw1 p66 0F 3A 7E @fma4
+vfnmsubss VX,HX,WX:32,LX : v128 p66 0F 3A 7E @fma4
+vfnmsubsd VX,HX,LX,WX:64 : v128 vw1 p66 0F 3A 7F @fma4
+vfnmsubsd VX,HX,WX:64,LX : v128 p66 0F 3A 7F @fma4
 vpdpb[ss,su,uu]d{,s} VX,HX,WX:128 : v128 [pf2,pf3,] 0F 38 {50,51} @avxvnniint8 +y
 vpdpw[su,us,uu]d{,s} VX,HX,WX:128 : v128 [pf3,p66,] 0F 38 {D2,D3} @avxvnniint16 +y
 vbcstnebf162ps VX,M16 : v128 pf3 0F 38 B1 @avxneconvert +y
