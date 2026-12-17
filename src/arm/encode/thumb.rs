@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use super::Equs;
+
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
@@ -1597,7 +1599,7 @@ pub fn encode_thumb(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1860,7 +1862,7 @@ fn encode_thumb_wide(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2056,7 +2058,7 @@ fn encode_add(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2488,7 +2490,7 @@ fn encode_ldr(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2894,7 +2896,7 @@ fn encode_branch(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2949,7 +2951,7 @@ fn encode_bl(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3041,7 +3043,7 @@ fn encode_adr(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3083,7 +3085,7 @@ fn encode_adr_wide(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3180,7 +3182,7 @@ fn encode_cbz_cbnz(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3661,7 +3663,7 @@ fn encode_t2_ldr_str(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3845,7 +3847,7 @@ fn encode_t2_ldrd_strd(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -4044,7 +4046,7 @@ fn encode_t2_branch(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {

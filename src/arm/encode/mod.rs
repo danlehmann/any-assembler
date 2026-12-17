@@ -52,7 +52,7 @@ struct AsmState {
     /// Symbol names in definition order, for a deterministic output order.
     symbol_order: Vec<String>,
     globals: Vec<String>,
-    equs: HashMap<String, i64>,
+    equs: Equs,
     /// Local (numeric) labels: number → sorted list of (section_index, offset).
     local_labels: HashMap<u32, Vec<(usize, u32)>>,
     /// Pending literal pool entries not yet flushed.
@@ -151,7 +151,7 @@ pub fn assemble(
     // Like LLVM's relaxation, any that turn out not to fit (a branch or
     // literal load whose target is out of range or misaligned) are widened
     // and the layout is redone until it is stable.
-    let in_it_block = it_block_members(stmts)?;
+    let in_it_block = it_block_members(stmts, target.isa)?;
     let mut widened = HashSet::new();
     loop {
         let mut state = AsmState {
@@ -329,13 +329,22 @@ fn effective_instruction(
 /// The instructions each IT instruction covers, with the condition each of
 /// them must carry.  A branch inside an IT block must be its last
 /// instruction, and IT blocks do not nest.
-fn it_block_members(stmts: &[Statement]) -> Result<HashMap<usize, u8>, AsmError> {
+fn it_block_members(stmts: &[Statement], mut isa: Isa) -> Result<HashMap<usize, u8>, AsmError> {
     let mut members = HashMap::new();
     // (first condition, mask, slots left, slots in total)
     let mut block: Option<(u8, u8, u32, u32)> = None;
     for (index, stmt) in stmts.iter().enumerate() {
-        let Statement::Instruction(inst) = stmt else {
-            continue;
+        let inst = match stmt {
+            Statement::Instruction(inst) => inst,
+            Statement::Directive(Directive::Thumb | Directive::CodeThumb, _) => {
+                isa = Isa::Thumb;
+                continue;
+            }
+            Statement::Directive(Directive::Arm | Directive::CodeArm, _) => {
+                isa = Isa::A32;
+                continue;
+            }
+            _ => continue,
         };
         if let Some((first, mask, remaining, total)) = block {
             if inst.mnemonic == Mnemonic::It {
@@ -352,7 +361,7 @@ fn it_block_members(stmts: &[Statement]) -> Result<HashMap<usize, u8>, AsmError>
             };
             members.insert(index, required);
             block = (remaining > 1).then_some((first, mask, remaining - 1, total));
-            if remaining > 1 && ends_basic_block(inst) {
+            if remaining > 1 && ends_basic_block(inst, isa) {
                 return Err(AsmError::new(
                     inst.line,
                     "a branch must be outside an IT block or its last instruction",
@@ -372,10 +381,14 @@ fn it_block_members(stmts: &[Statement]) -> Result<HashMap<usize, u8>, AsmError>
 
 /// Whether `inst` is a branch or otherwise writes the program counter, which
 /// LLVM only allows as the last instruction of an IT block.
-fn ends_basic_block(inst: &Instruction) -> bool {
+fn ends_basic_block(inst: &Instruction, isa: Isa) -> bool {
     use Mnemonic::*;
     match inst.mnemonic {
-        B | Bl | Bx | Blx | Cbz | Cbnz | Tbb | Tbh => true,
+        B | Bl | Bx | Blx | Cbz | Cbnz | Tbb | Tbh | Eret | Bxj => true,
+        // LLVM treats the others as terminators in one state only.
+        Svc => isa == Isa::A32,
+        Smc => isa == Isa::Thumb,
+        Rfe | Rfeia | Rfeib | Rfeda | Rfedb => true,
         // (`ldr pc, =value` is accepted by LLVM anywhere in a block.)
         Ldr if matches!(inst.operands.get(1), Some(Operand::Pool(_))) => false,
         Mov | Add | Ldr | Sub | Mvn | And | Orr | Eor | Bic | Adc | Sbc | Rsb | Lsl | Lsr | Asr
@@ -1180,7 +1193,7 @@ fn thumb_expression_target(
             inst.line,
             format!("{}: branch target out of range", inst.mnemonic.name()),
         )),
-        B | Adr if !inst.wide => Ok(Some(Instruction {
+        B | Adr | Ldr if !inst.wide => Ok(Some(Instruction {
             wide: true,
             narrow: false,
             ..inst.clone()
@@ -1645,7 +1658,9 @@ fn handle_directive_pass1(
                 state.sections[state.current_section].addr(),
                 0,
             ) {
-                state.equs.insert(name.clone(), v);
+                let degree = label_degree(val, &state.symbols, &state.equs, state.current_section)
+                    .unwrap_or_default();
+                state.equs.insert(name.clone(), (v, degree));
             }
         }
         Directive::Pool => {
@@ -1781,7 +1796,9 @@ fn handle_directive_pass2(
                 offset,
                 line,
             )?;
-            state.equs.insert(name.clone(), resolved);
+            let degree = label_degree(val, &state.symbols, &state.equs, state.current_section)
+                .unwrap_or_default();
+            state.equs.insert(name.clone(), (resolved, degree));
         }
         Directive::Pool => {
             let at = Some(state.stmt_index);
@@ -1857,7 +1874,7 @@ fn references_symbols(inst: &Instruction) -> bool {
 pub fn resolve_expr_u32(
     expr: &Expr,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
     offset: u32,
@@ -1872,7 +1889,7 @@ fn encode_instruction(
     isa: Isa,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
     pool_map: &HashMap<(usize, u32), u32>,
@@ -1907,7 +1924,7 @@ fn encode_instruction_inner(
     isa: Isa,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1928,23 +1945,30 @@ fn encode_instruction_inner(
 pub fn resolve_label(
     name: &str,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     line: usize,
 ) -> Result<u32, AsmError> {
     if let Some((_, offset)) = symbols.get(name) {
         Ok(*offset)
-    } else if let Some(val) = equs.get(name) {
+    } else if let Some((val, _)) = equs.get(name) {
         Ok(*val as u32)
     } else {
         Err(AsmError::new(line, format!("undefined symbol: {name}")))
     }
 }
 
+/// The label content of a value: how many more labels of each section it
+/// adds than subtracts (`.` counts as a label).  Empty for a plain number.
+pub type Degree = Vec<(usize, i32)>;
+
+/// `.equ`/`.set` symbols: the value, and the labels it is made of.
+pub type Equs = HashMap<String, (i64, Degree)>;
+
 /// Evaluate an expression to an i64, resolving any symbol references.
 pub fn resolve_expr(
     expr: &Expr,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
     offset: u32,
@@ -1960,46 +1984,69 @@ pub fn resolve_expr(
             resolve_local_label(*n, *forward, local_labels, section, offset, line).map(|v| v as i64)
         }
         Expr::Unary(op, value) => {
-            check_relocatable(expr, symbols, line)?;
+            check_relocatable(expr, symbols, equs, section, line)?;
             Ok(op.apply(r(value)?))
         }
         Expr::Binary(op, a, b) => {
-            check_relocatable(expr, symbols, line)?;
+            check_relocatable(expr, symbols, equs, section, line)?;
             op.apply(r(a)?, r(b)?)
                 .map_err(|message| AsmError::new(line, message))
         }
     }
 }
 
-/// How many more labels an expression adds than it subtracts (`.` is one),
-/// or `None` where it does arithmetic on an address that no relocation
-/// could express: a label multiplied, shifted, compared, and so on.
-fn label_degree(expr: &Expr, symbols: &HashMap<String, (usize, u32)>) -> Option<i32> {
+/// The labels an expression is made of (see [`Degree`]), or `None` where it
+/// does arithmetic on an address that no relocation could express: a label
+/// multiplied, shifted, compared, and so on.
+fn label_degree(
+    expr: &Expr,
+    symbols: &HashMap<String, (usize, u32)>,
+    equs: &Equs,
+    section: usize,
+) -> Option<Degree> {
+    let combine = |a: Degree, b: Degree, sign: i32| {
+        let mut out = a;
+        for (sec, degree) in b {
+            match out.iter_mut().find(|(s, _)| *s == sec) {
+                Some(entry) => entry.1 += sign * degree,
+                None => out.push((sec, sign * degree)),
+            }
+        }
+        out.retain(|(_, degree)| *degree != 0);
+        out
+    };
+    let d = |e: &Expr| label_degree(e, symbols, equs, section);
     match expr {
-        Expr::Num(_) => Some(0),
-        Expr::Symbol(name) => Some(i32::from(name == "." || symbols.contains_key(name))),
-        Expr::LocalLabel(..) => Some(1),
-        Expr::Unary(UnaryOp::Neg, value) => label_degree(value, symbols).map(|d| -d),
-        Expr::Unary(_, value) => (label_degree(value, symbols)? == 0).then_some(0),
-        Expr::Binary(BinaryOp::Add, a, b) => {
-            Some(label_degree(a, symbols)? + label_degree(b, symbols)?)
-        }
-        Expr::Binary(BinaryOp::Sub, a, b) => {
-            Some(label_degree(a, symbols)? - label_degree(b, symbols)?)
-        }
-        Expr::Binary(_, a, b) => {
-            (label_degree(a, symbols)? == 0 && label_degree(b, symbols)? == 0).then_some(0)
-        }
+        Expr::Num(_) => Some(Vec::new()),
+        Expr::Symbol(name) if name == "." => Some(vec![(section, 1)]),
+        Expr::Symbol(name) => Some(if let Some((sec, _)) = symbols.get(name) {
+            vec![(*sec, 1)]
+        } else if let Some((_, degree)) = equs.get(name) {
+            degree.clone()
+        } else {
+            Vec::new()
+        }),
+        Expr::LocalLabel(..) => Some(vec![(section, 1)]),
+        Expr::Unary(UnaryOp::Neg, value) => Some(combine(Vec::new(), d(value)?, -1)),
+        Expr::Unary(_, value) => d(value)?.is_empty().then(Vec::new),
+        Expr::Binary(BinaryOp::Add, a, b) => Some(combine(d(a)?, d(b)?, 1)),
+        Expr::Binary(BinaryOp::Sub, a, b) => Some(combine(d(a)?, d(b)?, -1)),
+        Expr::Binary(_, a, b) => (d(a)?.is_empty() && d(b)?.is_empty()).then(Vec::new),
     }
 }
 
 fn check_relocatable(
     expr: &Expr,
     symbols: &HashMap<String, (usize, u32)>,
+    equs: &Equs,
+    section: usize,
     line: usize,
 ) -> Result<(), AsmError> {
-    match label_degree(expr, symbols) {
-        Some(0 | 1) => Ok(()),
+    match label_degree(expr, symbols, equs, section) {
+        Some(degree) if degree.is_empty() || degree == [(degree[0].0, 1)] => Ok(()),
+        Some(degree) if degree.iter().map(|(_, count)| count).sum::<i32>() == 0 => Err(
+            AsmError::new(line, "cannot represent a difference across sections"),
+        ),
         _ => Err(AsmError::new(line, "expression is not relocatable")),
     }
 }

@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use super::Equs;
+
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
@@ -1131,7 +1133,7 @@ pub fn encode_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1525,7 +1527,7 @@ fn encode_ldr_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1728,7 +1730,7 @@ fn encode_branch_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1994,7 +1996,7 @@ fn encode_ldr_half_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2354,7 +2356,7 @@ fn encode_blx_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3423,7 +3425,7 @@ fn encode_adr_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {

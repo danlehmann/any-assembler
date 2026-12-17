@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use super::Equs;
+
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
@@ -15,7 +17,7 @@ pub fn encode_vfp(
     isa: Isa,
     _offset: u32,
     _symbols: &HashMap<String, (usize, u32)>,
-    _equs: &HashMap<String, i64>,
+    _equs: &Equs,
     _local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     _section: usize,
 ) -> Result<EncodedInst, AsmError> {

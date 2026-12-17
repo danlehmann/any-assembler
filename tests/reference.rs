@@ -7290,3 +7290,93 @@ fn error_messages_do_not_show_rust_debug_output() {
         }
     }
 }
+
+#[test]
+fn label_arithmetic_through_equ_symbols_matches_llvm() {
+    for source in [
+        "L1: nop\n.equ x, L1+4\n.word x - L1",
+        "L1: nop\nL2: nop\n.equ x, L2\n.equ y, x\n.word y - L1",
+        "L1: nop\n.set x, L1\n.word x - L1 + 8",
+        "L1: nop\n.set x, L1\n.set x, 5\n.word x + 1",
+        ".word L2-L1\nL1: nop\n.equ x, L1\nL2: nop\n.word x - L2",
+        "L1: nop\n.equ x, L1\nldr r0, =x - L1\n.word (x - L1)/2",
+    ] {
+        check_a32(source, Cpu::CortexA7);
+        check_thumb(source, Cpu::CortexA7);
+    }
+    for source in [
+        "L1: nop\n.equ x, L1\n.word x + L1",
+        "L1: nop\n.equ x, L1\n.word x * 2",
+        "L1: nop\n.equ x, L1+4\n.word -x",
+        "L1: nop\n.set x, L1\n.set x, x + 4\n.word x + L1",
+        // Labels in different sections have no difference.
+        ".section .a,\"ax\"\nL1: nop\n.section .b,\"ax\"\nL2: nop\n.word L2 - L1",
+    ] {
+        check_rejected_all(Isa::A32, &[Cpu::CortexA7], &[source]);
+        check_rejected_all(Isa::Thumb, &[Cpu::CortexA7], &[source]);
+    }
+}
+
+#[test]
+fn thumb_pld_w_exists_like_llvm() {
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4, Cpu::CortexR5] {
+        check_lines(
+            Isa::Thumb,
+            &[cpu],
+            &[
+                "pld.w [r0]",
+                "pld.w [r0, #-4]",
+                "pld.w [pc, #8]",
+                "pld.w [sp, #4]",
+                "pld.w [r1, #4095]",
+            ],
+        );
+    }
+}
+
+#[test]
+fn it_block_terminators_must_be_last_like_llvm() {
+    // Thumb: these end an IT block.
+    for line in ["rfeiaeq r0", "smceq #1", "ereteq", "bxjeq r0", "bxeq lr"] {
+        let source = format!("itt eq\n{line}\nnopeq");
+        check_rejected_all(Isa::Thumb, &[Cpu::CortexA7], &[&source]);
+    }
+    check_thumb("it al\nbx lr", Cpu::CortexA7);
+    check_thumb("it eq\nbxeq lr", Cpu::CortexA7);
+    check_thumb("itt eq\nsvceq #1\nnopeq", Cpu::CortexA7);
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &["it al\nudf #1", "itt eq\nudfeq #1\nnopeq"],
+    );
+    // ARM state: SVC does too, SMC does not, and BX/BLX/UDF take no `it al`.
+    for line in ["svceq #1", "ereteq", "bxjeq r0", "bxeq lr"] {
+        let source = format!("itt eq\n{line}\nnopeq");
+        check_rejected_all(Isa::A32, &[Cpu::CortexA7], &[&source]);
+    }
+    check_a32("itt eq\nsmceq #1\nnopeq", Cpu::CortexA7);
+    check_a32("ite eq\nnopeq\nsvcne #1", Cpu::CortexA7);
+    check_a32("it eq\nbxeq lr", Cpu::CortexA7);
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &["it al\nbx lr", "it al\nblx .+8", "it al\nudf #1"],
+    );
+}
+
+#[test]
+fn thumb_literal_load_from_an_expression_is_32_bit_like_llvm() {
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4] {
+        check_thumb("nop\nldr r0, 1f+4\nnop\n1: nop\n.word 0", cpu);
+        check_thumb("ldr r8, L+4\nnop\nnop\nL: nop", cpu);
+        check_thumb("ldr r0, .+4\nnop\nnop\nnop", cpu);
+    }
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &[
+            "nop\nldr r0, 1f+4\nnop\n1: nop\n.word 0",
+            "ldr r8, L+4\nnop\nnop\nL: nop",
+        ],
+    );
+}

@@ -30,6 +30,8 @@
 //!   NEON's.  `cpsie none`, `smi #n`, and the register-offset forms of `pld`
 //!   and `pli` are not accepted; on ARMv4T `subs r1, r2` (the two-register
 //!   flag-setting add) is not either.
+//! * `ldrd r6, [r0], +r1` with a condition code (`ldrdeq`) is accepted by LLVM
+//!   where the unconditional form is not; this crate rejects both.
 //! * Branches to constant expressions (`b M-L+2`) are not accepted.
 //! * `cpsie i, #mode` in Thumb state with a mode outside 0..31 is an error;
 //!   LLVM masks the mode to five bits.  `cpsie.w`/`cpsid.w` with a mode are
@@ -95,10 +97,12 @@ pub(super) fn not_predicable(inst: &Instruction, isa: Isa) -> bool {
 pub(super) fn not_allowed_in_it_block(inst: &Instruction, isa: Isa) -> bool {
     use Mnemonic::*;
     match isa {
-        Isa::Thumb => matches!(inst.mnemonic, Setend | Cps | Cpsie | Cpsid | Hvc),
+        Isa::Thumb => matches!(inst.mnemonic, Setend | Cps | Cpsie | Cpsid | Hvc | Udf),
         Isa::A32 => {
+            let unconditional = inst.condition.is_none_or(|c| c == Condition::Al);
             (not_predicable(inst, isa) && !matches!(inst.mnemonic, Bkpt | Csdb))
-                || (inst.mnemonic == Bl && inst.condition.is_none_or(|c| c == Condition::Al))
+                || inst.mnemonic == Udf
+                || (matches!(inst.mnemonic, Bl | Bx | Blx) && unconditional)
         }
     }
 }
@@ -297,7 +301,6 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
                     | Vpush
                     | Vpop
                     | Clrex
-                    | Pld
                     | Mrs
                     | Msr
                     | Tbb
