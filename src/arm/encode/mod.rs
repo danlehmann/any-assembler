@@ -53,6 +53,13 @@ struct AsmState {
     symbol_order: Vec<String>,
     globals: Vec<String>,
     equs: Equs,
+    /// The first definition of each `.equ`/`.set` symbol, which is what a
+    /// reference before any definition sees (`None` if it could not be
+    /// evaluated in the first pass).
+    first_equs: HashMap<String, Option<(i64, Degree)>>,
+    /// The value of each `ldr rt, =expr` where the load stands, which is where
+    /// its `.set` symbols are read.
+    pool_values: HashMap<(usize, u32), i64>,
     /// Local (numeric) labels: number → sorted list of (section_index, offset).
     local_labels: HashMap<u32, Vec<(usize, u32)>>,
     /// Pending literal pool entries not yet flushed.
@@ -169,6 +176,8 @@ pub fn assemble(
             symbol_order: Vec::new(),
             globals: Vec::new(),
             equs: HashMap::new(),
+            first_equs: HashMap::new(),
+            pool_values: HashMap::new(),
             local_labels: HashMap::new(),
             pending_pool: Vec::new(),
             stmt_index: 0,
@@ -179,6 +188,36 @@ pub fn assemble(
 
         // Pass 1: collect labels, compute sizes
         pass1(stmts, &mut state, config, &widened)?;
+
+        // A symbol used before it is defined has its first definition; the
+        // directives of the second pass then redefine it in order.
+        // (Definitions that needed a later label could not be evaluated yet.)
+        let mut seen = HashSet::new();
+        let known_init: Equs = state
+            .first_equs
+            .iter()
+            .filter_map(|(name, value)| Some((name.clone(), value.clone()?)))
+            .collect();
+        let mut known = known_init;
+        for stmt in stmts {
+            let Statement::Directive(Directive::Equ(name, val), _) = stmt else {
+                continue;
+            };
+            if seen.insert(name.clone())
+                && state.first_equs.get(name).is_some_and(Option::is_none)
+                && !expr_is_position_dependent(val)
+                && let Ok(value) =
+                    resolve_expr(val, &state.symbols, &known, &state.local_labels, 0, 0, 0)
+            {
+                let degree = label_degree(val, &state.symbols, &known, 0).unwrap_or_default();
+                known.insert(name.clone(), (value, degree.clone()));
+                state.first_equs.insert(name.clone(), Some((value, degree)));
+            }
+        }
+        state.equs = std::mem::take(&mut state.first_equs)
+            .into_iter()
+            .filter_map(|(name, value)| Some((name, value?)))
+            .collect();
 
         // Reset for pass 2, reserving each section's final size.
         for sec in &mut state.sections {
@@ -1314,6 +1353,20 @@ fn pass2(
                 let inst = effective_instruction(inst, index, state, widened);
                 let inst = &inst;
                 let offset = state.sections[state.current_section].addr();
+                if let [_, Operand::Pool(expr)] = inst.operands.as_slice() {
+                    let value = resolve_expr(
+                        expr,
+                        &state.symbols,
+                        &state.equs,
+                        &state.local_labels,
+                        state.current_section,
+                        offset,
+                        inst.line,
+                    )?;
+                    state
+                        .pool_values
+                        .insert((state.current_section, offset), value);
+                }
                 let enc = encode_instruction(
                     inst,
                     state.isa,
@@ -1325,6 +1378,20 @@ fn pass2(
                     &state.pool_map,
                 )?;
                 let predicted = instruction_size(inst, state.isa);
+                // LLVM cannot know how far another section is, so a Thumb
+                // branch, `adr` or literal load of a label there is always
+                // the 32-bit form (with a relocation).
+                if state.isa == Isa::Thumb
+                    && predicted == 2
+                    && has_v6t2(state.cpu)
+                    && targets_other_section(inst, state)
+                {
+                    widen.push(index);
+                    let sec = &mut state.sections[state.current_section];
+                    sec.data.extend_from_slice(&[0, 0]);
+                    sec.offset += 2;
+                    continue;
+                }
                 // Before ARMv6T2 only BL/BLX have a 32-bit Thumb encoding.
                 if state.isa == Isa::Thumb
                     && !has_v6t2(state.cpu)
@@ -1368,6 +1435,30 @@ fn pass2(
     Ok(widen)
 }
 
+/// Whether the target of a branch, `adr` or literal load names a label in
+/// another section.
+fn targets_other_section(inst: &Instruction, state: &AsmState) -> bool {
+    use Mnemonic::*;
+    if !matches!(inst.mnemonic, B | Adr | Ldr | Cbz | Cbnz) {
+        return false;
+    }
+    let Some(Operand::Expr(expr)) = inst.operands.last() else {
+        return false;
+    };
+    fn walk(expr: &Expr, state: &AsmState) -> bool {
+        match expr {
+            Expr::Symbol(name) => state
+                .symbols
+                .get(name)
+                .is_some_and(|(section, _)| *section != state.current_section),
+            Expr::Unary(_, value) => walk(value, state),
+            Expr::Binary(_, a, b) => walk(a, state) || walk(b, state),
+            Expr::Num(_) | Expr::LocalLabel(..) => false,
+        }
+    }
+    walk(expr, state)
+}
+
 /// Emit the pool emissions placed at the current statement (`.ltorg`), or
 /// those at the end of the assembly (`at` is `None`).
 fn emit_pool(state: &mut AsmState, at: Option<usize>) -> Result<(), AsmError> {
@@ -1393,15 +1484,18 @@ fn emit_pool(state: &mut AsmState, at: Option<usize>) -> Result<(), AsmError> {
         for (expr, line, ldr_offset) in &entries {
             // Resolve expression at the LDR instruction's offset (not the pool word's offset)
             // so that local label forward/backward references work correctly
-            let val = resolve_expr(
-                expr,
-                &state.symbols,
-                &state.equs,
-                &state.local_labels,
-                sec_idx,
-                *ldr_offset,
-                *line,
-            )?;
+            let val = match state.pool_values.get(&(sec_idx, *ldr_offset)) {
+                Some(value) => *value,
+                None => resolve_expr(
+                    expr,
+                    &state.symbols,
+                    &state.equs,
+                    &state.local_labels,
+                    sec_idx,
+                    *ldr_offset,
+                    *line,
+                )?,
+            };
             if !(i64::from(i32::MIN)..=i64::from(u32::MAX)).contains(&val) {
                 return Err(AsmError::new(
                     *line,
@@ -1649,7 +1743,7 @@ fn handle_directive_pass1(
         }
         Directive::Equ(name, val) => {
             // Try to resolve; in pass1 some symbols may not exist yet, so ignore errors
-            if let Ok(v) = resolve_expr(
+            let resolved = resolve_expr(
                 val,
                 &state.symbols,
                 &state.equs,
@@ -1657,11 +1751,17 @@ fn handle_directive_pass1(
                 state.current_section,
                 state.sections[state.current_section].addr(),
                 0,
-            ) {
+            )
+            .ok()
+            .map(|v| {
                 let degree = label_degree(val, &state.symbols, &state.equs, state.current_section)
                     .unwrap_or_default();
-                state.equs.insert(name.clone(), (v, degree));
+                (v, degree)
+            });
+            if let Some(value) = &resolved {
+                state.equs.insert(name.clone(), value.clone());
             }
+            state.first_equs.entry(name.clone()).or_insert(resolved);
         }
         Directive::Pool => {
             flush_pool(state, line, true)?;
@@ -1954,6 +2054,17 @@ pub fn resolve_label(
         Ok(*val as u32)
     } else {
         Err(AsmError::new(line, format!("undefined symbol: {name}")))
+    }
+}
+
+/// Whether an expression depends on where it stands (`.` or a numeric label).
+fn expr_is_position_dependent(expr: &Expr) -> bool {
+    match expr {
+        Expr::Num(_) => false,
+        Expr::Symbol(name) => name == ".",
+        Expr::LocalLabel(..) => true,
+        Expr::Unary(_, value) => expr_is_position_dependent(value),
+        Expr::Binary(_, a, b) => expr_is_position_dependent(a) || expr_is_position_dependent(b),
     }
 }
 

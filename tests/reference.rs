@@ -7380,3 +7380,46 @@ fn thumb_literal_load_from_an_expression_is_32_bit_like_llvm() {
         ],
     );
 }
+
+#[test]
+fn set_symbols_read_the_definition_in_effect_like_llvm() {
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4] {
+        for source in [
+            ".word x\n.set x, 1\n.word x\n.set x, 2\n.word x",
+            "ldr r0, =x\n.set x, 1\n.set x, 2",
+            "ldr r0, =x\n.set x, 1\nldr r1, =x\n.set x, 2\nldr r2, =x",
+            "L1: nop\n.word y\n.set y, L1+2\n.set y, L1+6\n.word y",
+            ".set x, 1\n.set x, x+1\n.word x\n.set x, x+1\n.word x",
+            "b tgt\n.set tgt, L1\nnop\nL1: nop\n.set tgt, L2\nL2: nop",
+            "nop\nb tgt\n.set tgt, L1\nnop\nL1: nop\n.set tgt, L2\nL2: nop\nb tgt",
+        ] {
+            if cpu == Cpu::CortexA7 {
+                check_a32(source, cpu);
+            }
+            check_thumb(source, cpu);
+        }
+    }
+}
+
+#[test]
+fn thumb_references_to_another_section_are_32_bit_like_llvm() {
+    let sections = [(".data", 0x1400)];
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4] {
+        for body in [
+            "ldr r0, lab",
+            "ldr r1, lab+4",
+            "ldr r8, lab",
+            "b lab",
+            "b lab+4",
+            "bl lab",
+            "adr r0, lab",
+            "adr r0, lab+4",
+            "ldr r0, lab\nldr r1, lab+4\nb lab",
+        ] {
+            let source = format!("{body}\n.section .data\nlab: .word 7\n.word 8");
+            check_thumb_base_sections(&source, cpu, 0x1000, &sections);
+        }
+    }
+    // The same section keeps the short forms.
+    check_thumb_base_sections("ldr r0, lab\nb lab\nlab: nop", Cpu::CortexM4, 0x1000, &[]);
+}

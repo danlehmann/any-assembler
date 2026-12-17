@@ -32,6 +32,14 @@
 //!   flag-setting add) is not either.
 //! * `ldrd r6, [r0], +r1` with a condition code (`ldrdeq`) is accepted by LLVM
 //!   where the unconditional form is not; this crate rejects both.
+//! * An `.equ`/`.set` symbol used as an immediate (`mov r0, #sym`) must be
+//!   defined before the instruction, and one derived from labels cannot be
+//!   an immediate at all; nor are `:lower16:` and `:upper16:` supported.  All
+//!   of these are errors here.  Data, `ldr rt, =sym`, branch targets and `adr`
+//!   may use the symbol before it is defined; they see the definition in
+//!   effect at that point, or the first one if there is none yet.
+//! * `cbz`/`cbnz` to a label in another section is an error here; LLVM
+//!   emits a relocation for it.
 //! * Branches to constant expressions (`b M-L+2`) are not accepted.
 //! * `cpsie i, #mode` in Thumb state with a mode outside 0..31 is an error;
 //!   LLVM masks the mode to five bits.  `cpsie.w`/`cpsid.w` with a mode are
