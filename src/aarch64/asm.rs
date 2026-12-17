@@ -845,10 +845,8 @@ impl Asm<'_> {
                                 }
                             }
                         }
-                        ".ltorg" | ".pool" => {
-                            if known < 8 {
-                                set.insert(s);
-                            }
+                        ".ltorg" | ".pool" if known < 8 => {
+                            set.insert(s);
                         }
                         _ => {}
                     }
