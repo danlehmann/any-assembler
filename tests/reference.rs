@@ -5172,6 +5172,12 @@ fn mode_switches_and_wrapped_values_match_llvm() {
         ("udf #0xabcd", Isa::Thumb),
         ("udf #256", Isa::Thumb),
         ("udf.n #256", Isa::Thumb),
+        ("ldrb pc, l\nl:", Isa::Thumb),
+        ("ldrh pc, l\nl:", Isa::Thumb),
+        ("ldrsb sp, l\nl:", Isa::Thumb),
+        ("ldrsbt.w r3, [pc]", Isa::Thumb),
+        ("ldrbt.w lr, [pc, #4]", Isa::Thumb),
+        ("strht.w r0, [pc, #4]", Isa::Thumb),
         ("udf.n #5", Isa::A32),
         ("nop.n", Isa::A32),
         ("add.n r0, r1, r2", Isa::A32),
@@ -5207,4 +5213,69 @@ fn mode_switches_and_wrapped_values_match_llvm() {
         batch.add(source, Cpu::CortexA7);
     }
     batch.check();
+}
+
+/// Byte and halfword loads into SP/PC, two-operand MUL, and pair/list forms
+/// that LLVM accepts and a stricter table once rejected.
+#[test]
+fn sp_pc_loads_and_two_operand_mul_match_llvm() {
+    let mut batch = Batch::new(Isa::Thumb);
+    for (index, source) in [
+        "ldrb pc, [r5, #4]!",
+        "ldrb pc, [r5], #4",
+        "ldrh sp, [r5], #1",
+        "ldrb sp, [r1, #-4]",
+        "ldrb.w sp, [r1, #-4]",
+        "ldrh.w sp, [r6]",
+        "ldrsb.w sp, [r1, #4095]",
+        "ldrsh sp, [pc, #4]",
+        "ldrh.w r2, [pc, #-0]",
+        "mul r0, r1",
+        "mul r8, r1",
+        "add r0, sp, pc",
+        "add r0, sp, sp",
+        "mulal r0, r1",
+        "it eq\nmuleq r0, r1",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        batch.add(&format!("{source}\nl{index}:"), Cpu::CortexA7);
+    }
+    batch.check();
+    for source in [
+        "ldrb sp, [r1, #4]",
+        "ldrb sp, [r1]",
+        "ldrb sp, [r1, r2]",
+        "ldrb pc, [r1, #-4]",
+        "ldrb.w pc, [r5, #4]!",
+        "ldrb.w sp, [pc, r2]",
+        "mul.w r0, r1",
+        "muls lr, r1",
+        "muls r0, r8",
+        "movs r0, sp, lsl #2",
+        "mov sp, r0, lsl #2",
+        "mvn r0, pc, lsl #2",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
+    let mut batch = Batch::new(Isa::A32);
+    for (index, source) in [
+        "ldrdeq r12, sp, [r7, #4]!",
+        "ldrsb r0, [pc, #0]",
+        "mul r0, r1",
+        "muls r0, r1",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        batch.add(&format!("{source}\nl{index}:"), Cpu::CortexA7);
+    }
+    batch.check();
+    let mut batch = Batch::new(Isa::A32);
+    for source in ["ldm r0!, {r0, r1}", "pop {sp}", "ldmdb r0!, {r0, r1}"] {
+        batch.add(source, Cpu::Arm7Tdmi);
+    }
+    batch.check();
+    check_rejected_like_llvm("mul r0, r1", Cpu::Arm7Tdmi, Isa::A32);
 }

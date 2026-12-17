@@ -16,7 +16,7 @@ use crate::error::AsmError;
 pub(super) fn check_architecture(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
     check_instruction_set(inst, isa, cpu)?;
     check_system_register(inst, isa, cpu)?;
-    check_conditions_and_forms(inst, isa)
+    check_conditions_and_forms(inst, isa, cpu)
 }
 
 /// MRS and MSR: the M-profile registers (PRIMASK, PSP, ...) exist only on
@@ -65,7 +65,7 @@ fn check_system_register(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
 /// Instructions that have no condition field, or no flag-setting form, in the
 /// given instruction set: LLVM rejects them, where the encoders would
 /// silently drop the condition or the `s`.
-fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
+fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
     use Mnemonic::*;
     check_register_rules(inst, isa)?;
     let fail = |message: &str| {
@@ -86,19 +86,26 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmErr
         return fail("instruction is not predicable, but a condition code was specified");
     }
     if isa == Isa::A32 {
+        let strict_lists = cpu != Cpu::Arm7Tdmi;
+        // Before ARMv6 the destination of MUL had to differ from Rm, so
+        // the two-operand spelling does not exist there.
+        if cpu == Cpu::Arm7Tdmi && inst.mnemonic == Mul && inst.operands.len() == 2 {
+            return fail("MUL needs three registers");
+        }
         if inst.narrow {
             return fail("the .n (narrow) qualifier is not allowed in ARM mode");
         }
         // A load that writes back to a base register it also loads, and a
         // POP that loads SP, are unpredictable.
-        if let (Ldm | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea, true) =
-            (inst.mnemonic, inst.writeback)
+        if let (Ldm | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea, true, true) =
+            (inst.mnemonic, inst.writeback, strict_lists)
             && let [Operand::Reg(base), Operand::RegList(mask)] = inst.operands.as_slice()
             && mask & (1 << base) != 0
         {
             return fail("the writeback register is in the register list");
         }
         if inst.mnemonic == Pop
+            && strict_lists
             && matches!(inst.operands.as_slice(), [Operand::RegList(mask)] if mask & (1 << 13) != 0)
         {
             return fail("the writeback register is in the register list");
@@ -151,6 +158,52 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmErr
         {
             return fail("SP and PC are not valid table index registers");
         }
+        // A byte or halfword load into PC is a preload or undefined, and
+        // LLVM accepts SP only in some spellings (the 16-bit forms cannot
+        // hold it).  What it accepts is the wide form, the writeback and
+        // post-indexed immediates, and the others it can express some other way.
+        if matches!(inst.mnemonic, Ldrb | Ldrh | Ldrsb | Ldrsh)
+            && let Some(&Operand::Reg(rt @ (13 | 15))) = inst.operands.first()
+        {
+            let indexed_immediate = matches!(
+                inst.operands.get(1),
+                Some(Operand::Memory { offset: MemOffset::Imm(_), pre_index, writeback, .. })
+                    if *writeback || !*pre_index
+            );
+            let accepted = if inst.wide {
+                rt == 13
+                    && !matches!(
+                        inst.operands.get(1),
+                        Some(Operand::Memory { base: 15, offset, .. })
+                            if !matches!(offset, MemOffset::Imm(_))
+                    )
+            } else if rt == 15 {
+                indexed_immediate
+            } else {
+                indexed_immediate
+                    || matches!(
+                        inst.operands.get(1),
+                        Some(Operand::Memory { base, offset: MemOffset::Imm(imm), .. })
+                            if *imm < 0 || *base == 15
+                    )
+            };
+            if !accepted {
+                return fail("SP and PC are not valid destinations of this load");
+            }
+        }
+        // The wide unprivileged loads and stores have no PC-relative form.
+        if inst.wide
+            && matches!(
+                inst.mnemonic,
+                Ldrt | Strt | Ldrbt | Strbt | Ldrht | Strht | Ldrsbt | Ldrsht
+            )
+            && inst
+                .operands
+                .iter()
+                .any(|operand| matches!(operand, Operand::Memory { base: 15, .. }))
+        {
+            return fail("PC is not a valid base register");
+        }
         // These have no SP or PC form at all.
         if matches!(inst.mnemonic, Mvn | Neg | Rrx | Mul | Tst | Teq)
             && uses(&|r| r == 13 || r == 15)
@@ -169,7 +222,7 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmErr
                 Cmn | Sub | Subw => true,
                 Add => {
                     inst.set_flags
-                        || matches!(inst.operands.as_slice(), [rd, rn, _] if rd != rn && *rd != Operand::Reg(13))
+                        || matches!(inst.operands.as_slice(), [rd, rn, _] if rd != rn && *rd != Operand::Reg(13) && *rn != Operand::Reg(13))
                 }
                 _ => false,
             }
@@ -183,6 +236,13 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmErr
             )
         {
             return fail("PC is not a valid base of this instruction");
+        }
+        // A shifted register of MOV or MVN is a shift instruction, which has
+        // no SP or PC form.
+        if matches!(inst.mnemonic, Mov | Mvn)
+            && matches!(inst.operands.as_slice(), [Operand::Reg(rd), Operand::Shifted(rm, ..)] if [*rd, *rm].iter().any(|r| *r == 13 || *r == 15))
+        {
+            return fail("SP and PC are not valid operands of a shifted move");
         }
         // MOVS and MVNS with SP or PC would be other (unpredictable) forms.
         if matches!(inst.mnemonic, Mov | Mvn)
@@ -347,13 +407,15 @@ fn form_signature(inst: &Instruction) -> Option<String> {
             Operand::Reg(_) => signature.push('R'),
             Operand::Imm(_) => signature.push('I'),
             Operand::Memory {
+                base,
                 offset,
                 pre_index,
                 writeback,
-                ..
             } => {
                 signature.push('M');
                 signature.push_str(match (offset, *pre_index, *writeback) {
+                    // `[pc]` is not a form of its own: `[pc, #0]` is accepted.
+                    (MemOffset::Imm(0), true, false) if *base == 15 => "pi",
                     (MemOffset::Imm(0), true, false) => "pi0",
                     (MemOffset::Imm(i), true, false) if *i > 0 => "pi",
                     (MemOffset::Imm(_), true, false) => "pn",
@@ -387,13 +449,46 @@ fn check_register_rules(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
     if isa == Isa::Thumb && super::thumb::exception_return(inst).is_some() {
         return Ok(());
     }
+    // A register pair is one operand in effect: Rt2 follows Rt, so `ldrd r12,
+    // sp, ...` is valid and probing one position at a time says nothing.
+    if isa == Isa::A32
+        && matches!(
+            inst.mnemonic,
+            Mnemonic::Ldrd | Mnemonic::Strd | Mnemonic::Ldrexd | Mnemonic::Strexd
+        )
+    {
+        return Ok(());
+    }
+    // The byte and halfword loads into SP and PC have their own rule.
+    if isa == Isa::Thumb
+        && matches!(
+            inst.mnemonic,
+            Mnemonic::Ldrb | Mnemonic::Ldrh | Mnemonic::Ldrsb | Mnemonic::Ldrsh
+        )
+        && matches!(inst.operands.first(), Some(Operand::Reg(13 | 15)))
+    {
+        return Ok(());
+    }
     let name = inst.mnemonic.name();
     let Some(signature) = form_signature(inst) else {
         return Ok(());
     };
-    let Some(&(_, _, _, mask)) = table.iter().find(|(rule_name, s, rule_signature, _)| {
-        rule_name.eq_ignore_ascii_case(name) && *s == inst.set_flags && *rule_signature == signature
-    }) else {
+    let find = |table: &'static [regrules::Rule]| {
+        table
+            .iter()
+            .find(|(rule_name, s, rule_signature, _)| {
+                rule_name.eq_ignore_ascii_case(name)
+                    && *s == inst.set_flags
+                    && *rule_signature == signature
+            })
+            .map(|rule| rule.3)
+    };
+    let wide_rule = if isa == Isa::Thumb && inst.wide {
+        find(regrules::THUMB_WIDE)
+    } else {
+        None
+    };
+    let Some(mask) = wide_rule.or_else(|| find(table)) else {
         return Ok(());
     };
     let forbidden = |register: u8, pc_bit: u32, sp_bit: u32| {

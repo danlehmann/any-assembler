@@ -3527,6 +3527,14 @@ fn encode_t2_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 "MULS needs low registers with Rd equal to Rm (it has no 32-bit form)",
             ))
         }
+        // MUL Rd, Rm is MUL Rd, Rm, Rd.
+        [Operand::Reg(rd), Operand::Reg(rm)]
+            if inst.mnemonic == Mnemonic::Mul && !inst.wide && !inst.set_flags =>
+        {
+            let hw1 = T2Hw1Rn::ZERO.with_prefix(0xFB0).with_rn(*rm);
+            let hw2 = T2MulHw2::ZERO.with_ra(0xF).with_rd(*rd).with_rm(*rd);
+            Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
+        }
         [Operand::Reg(rd), Operand::Reg(rn), Operand::Reg(rm)]
             if inst.mnemonic == Mnemonic::Mul =>
         {
@@ -3677,7 +3685,7 @@ fn encode_t2_ldr_str(
                 check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             }
             // A `-0` offset has no .w encoding except with writeback.
-            if inst.wide && *imm == i32::MIN && !(*pre_index && *writeback) {
+            if inst.wide && *imm == i32::MIN && *base != PC && !(*pre_index && *writeback) {
                 return Err(AsmError::new(line, "invalid offset for a .w load or store"));
             }
             let rn = *base;

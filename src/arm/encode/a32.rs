@@ -1846,7 +1846,14 @@ fn encode_pop_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_mul_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
-    match inst.operands.as_slice() {
+    // MUL Rd, Rm is MUL Rd, Rd, Rm.
+    let operands = match inst.operands.as_slice() {
+        [Operand::Reg(rd), Operand::Reg(rm)] => {
+            vec![Operand::Reg(*rd), Operand::Reg(*rd), Operand::Reg(*rm)]
+        }
+        operands => operands.to_vec(),
+    };
+    match operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rm), Operand::Reg(rs)] => {
             // MUL: op=0000000, rdhi=Rd, rdlo=0, rm=Rs, rn=Rm
             let enc = MulLong::new()
