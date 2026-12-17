@@ -65,7 +65,7 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "msr" => msr(a),
         "sys" => sys(a),
         "sysl" => sysl(a),
-        "dc" | "ic" | "at" | "tlbi" | "cfp" | "dvp" | "cpp" => sys_alias(a, m),
+        "dc" | "ic" | "at" | "tlbi" | "cfp" | "dvp" | "cpp" | "gic" | "gsb" => sys_alias(a, m),
         "cfinv" => flagm0(a, 0xd500401f),
         "xaflag" => flagm0(a, 0xd500403f),
         "axflag" => flagm0(a, 0xd500405f),
@@ -286,8 +286,13 @@ fn sys_alias(a: &Args, inst: &str) -> R {
     let (op1, crn, crm, op2, takes_reg, feat) = sysregs::sysop(inst, &name)
         .ok_or_else(|| format!("invalid operand for {} instruction", inst.to_uppercase()))?;
     sysregs::feature_ok(a.cx.feats, feat)?;
+    // With FEAT_TLBID the broadcast invalidations take an optional register.
+    let optional_reg = inst == "tlbi" && a.cx.feats.contains(Features::TLBID) && {
+        let base = name.strip_suffix("nxs").unwrap_or(&name);
+        (base.ends_with("is") || base.ends_with("os")) && !base.starts_with("paall")
+    };
     let t = if a.len() == 2 {
-        if !takes_reg {
+        if !takes_reg && !optional_reg {
             return Err(format!("specified {inst} op does not use a register"));
         }
         a.x_zr(1)?

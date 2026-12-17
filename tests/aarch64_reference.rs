@@ -131,6 +131,31 @@ fn corpus(ok: &str, err: &str, mattr: Option<&'static str>) {
     assert_all_rejected(err, mattr);
 }
 
+/// A fixture made of sections, each introduced by a `//## <mattr>` line (`-` for no `-mattr`).
+fn sections(src: &str) -> Vec<(Option<&'static str>, String)> {
+    let mut out: Vec<(Option<&'static str>, String)> = Vec::new();
+    for line in src.lines() {
+        if let Some(m) = line.strip_prefix("//## ") {
+            let mattr = (m != "-").then(|| &*Box::leak(m.to_string().into_boxed_str()));
+            out.push((mattr, String::new()));
+        } else if let Some((_, body)) = out.last_mut() {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    out
+}
+
+/// `corpus` for fixtures with per-section `-mattr` (see `sections`).
+fn corpus_sections(ok: &str, err: &str) {
+    for (mattr, body) in sections(ok) {
+        check(&body, mattr);
+    }
+    for (mattr, body) in sections(err) {
+        assert_all_rejected(&body, mattr);
+    }
+}
+
 #[test]
 fn corpus_base() {
     corpus(
@@ -1385,6 +1410,22 @@ fn alignment_in_another_section() {
 // ---------------------------------------------------------------------------
 // Gap-filling round: features, system registers and operations, fixed-point quirk
 // ---------------------------------------------------------------------------
+
+#[test]
+fn corpus_system_registers_by_feature() {
+    corpus_sections(
+        include_str!("aarch64/gaps_sysreg.s"),
+        include_str!("aarch64/gaps_sysreg.err.s"),
+    );
+}
+
+#[test]
+fn corpus_system_operations_by_feature() {
+    corpus_sections(
+        include_str!("aarch64/gaps_sysop.s"),
+        include_str!("aarch64/gaps_sysop.err.s"),
+    );
+}
 
 #[test]
 fn fixed_point_conversions_are_not_range_checked_like_llvm() {
