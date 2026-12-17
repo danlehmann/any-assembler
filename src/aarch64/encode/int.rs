@@ -272,7 +272,8 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
             return Err("expected #imm after shift specifier".into());
         }
         let opt = if kind == ExtKind::Lsl {
-            if rn_g.wide || rm_g.wide { 2 } else { 3 }
+            // `adds x0, x1, w2, lsl #n` is `uxtw` (an explicit `lsl` only).
+            if rn_g.wide || (explicit && s && rm_g.wide) { 2 } else { 3 }
         } else if matches!(
             kind,
             ExtKind::Lsr | ExtKind::Asr | ExtKind::Ror | ExtKind::Msl
@@ -300,7 +301,7 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
             if !rm_g.wide {
                 return Err("expected a 32-bit register for this extend".into());
             }
-        } else if x_type && rm_g.wide && !s {
+        } else if x_type && rm_g.wide && !(s && explicit) {
             // The flag-setting forms take a W index with `uxtx`/`sxtx` too.
             return Err("expected a 64-bit register for this extend".into());
         } else if !x_type && !rm_g.wide {

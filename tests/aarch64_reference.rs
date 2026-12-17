@@ -1661,3 +1661,13 @@ fn acyclic_space_sizes_match_llvm() {
         include_str!("aarch64/gaps_skip5.err.s"),
     );
 }
+
+#[test]
+fn add_sub_cmp_sp_zr_width_and_modifier_sweep() {
+    // Every add/adds/sub/subs/cmp/cmn with SP/WSP/ZR operands, X/W indexes and extends or shifts
+    // (all the accepted forms, and every sixth rejected one).
+    corpus_sections(
+        include_str!("aarch64/gaps_add_sweep.s"),
+        include_str!("aarch64/gaps_add_sweep.err.s"),
+    );
+}
