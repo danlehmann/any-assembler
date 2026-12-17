@@ -1230,7 +1230,7 @@ fn t2_dp_opcode(m: Mnemonic) -> u8 {
         Mnemonic::Sbc => 0b1011,
         Mnemonic::Sub | Mnemonic::Cmp => 0b1101,
         Mnemonic::Rsb | Mnemonic::Neg => 0b1110,
-        _ => panic!("not a T2 DP opcode: {:?}", m),
+        _ => panic!("not a T2 DP opcode: {}", m.name()),
     }
 }
 
@@ -1684,7 +1684,7 @@ pub fn encode_thumb(
         Rsb => Err(AsmError::new(inst.line, "RSB requires wide encoding")),
         _ => Err(AsmError::new(
             inst.line,
-            format!("{:?} not supported in narrow Thumb", inst.mnemonic),
+            format!("{} is not supported in narrow Thumb", inst.mnemonic.name()),
         )),
     };
 
@@ -1966,7 +1966,7 @@ fn encode_thumb_wide(
         Adr => encode_adr_wide(inst, offset, symbols, equs, local_labels, section),
         _ => Err(AsmError::new(
             inst.line,
-            format!("{:?} not supported in Thumb mode", inst.mnemonic),
+            format!("{} is not supported in Thumb state", inst.mnemonic.name()),
         )),
     }
 }
@@ -3348,7 +3348,7 @@ fn encode_t2_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => Err(AsmError::new(
             line,
-            format!("invalid operands for {:?}.W", m),
+            format!("invalid operands for {}.W", m.name()),
         )),
     }
 }
@@ -3583,7 +3583,7 @@ fn encode_t2_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => Err(AsmError::new(
             line,
-            format!("invalid operands for {:?}", inst.mnemonic),
+            format!("invalid operands for {}", inst.mnemonic.name()),
         )),
     }
 }
@@ -3832,7 +3832,7 @@ fn encode_t2_ldr_str(
         }
         _ => Err(AsmError::new(
             line,
-            format!("invalid operands for {:?}.W", m),
+            format!("invalid operands for {}.W", m.name()),
         )),
     }
 }

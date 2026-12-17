@@ -294,6 +294,8 @@ fn effective_instruction(
     state: &AsmState,
     widened: &HashSet<usize>,
 ) -> Instruction {
+    let normalized = normalize_immediates(inst, state.isa).ok().flatten();
+    let inst = normalized.as_ref().unwrap_or(inst);
     let expanded = expand_two_operand(inst, state.isa);
     let mut inst = state
         .replacements
@@ -393,7 +395,12 @@ fn ends_basic_block(inst: &Instruction) -> bool {
 /// Rejects a Thumb instruction whose condition does not fit where it is: a
 /// condition outside an IT block (except on `b`, which encodes its own), or
 /// one that is not the condition the IT instruction gave its slot.
-fn check_it_condition(inst: &Instruction, required: Option<u8>, cpu: Cpu) -> Result<(), AsmError> {
+fn check_it_condition(
+    inst: &Instruction,
+    required: Option<u8>,
+    isa: Isa,
+    cpu: Cpu,
+) -> Result<(), AsmError> {
     use Mnemonic::*;
     let name = inst.mnemonic.name();
     let fail = |message: String| Err(AsmError::new(inst.line, format!("{name}: {message}")));
@@ -406,7 +413,7 @@ fn check_it_condition(inst: &Instruction, required: Option<u8>, cpu: Cpu) -> Res
     }
     match required {
         Some(required) => {
-            if matches!(inst.mnemonic, Cbz | Cbnz) {
+            if matches!(inst.mnemonic, Cbz | Cbnz) || arch::not_allowed_in_it_block(inst, isa) {
                 return fail("instructions in an IT block must be predicable".into());
             }
             let got = inst.condition.map_or(Condition::Al.bits(), Condition::bits);
@@ -472,6 +479,8 @@ fn pass1(
                 }
             }
             Statement::Instruction(inst) => {
+                let normalized = normalize_immediates(inst, state.isa)?;
+                let inst = normalized.as_ref().unwrap_or(inst);
                 let expanded = expand_two_operand(inst, state.isa);
                 let inst = expanded.as_ref().unwrap_or(inst);
                 check_shift_instruction(inst, state.isa)?;
@@ -492,7 +501,7 @@ fn pass1(
                 }
                 let slot = state.in_it_block.get(&index).copied();
                 if state.isa == Isa::Thumb || slot.is_some() {
-                    check_it_condition(inst, slot, state.cpu)?;
+                    check_it_condition(inst, slot, state.isa, state.cpu)?;
                 }
                 // An `al` outside an IT block is no condition at all.
                 let unconditional;
@@ -509,7 +518,8 @@ fn pass1(
                 } else {
                     inst
                 };
-                let replacement = ldr_constant_replacement(inst, state)
+                let replacement = thumb_expression_target(inst, state.isa, slot.is_some())?
+                    .or_else(|| ldr_constant_replacement(inst, state))
                     .or_else(|| nop_replacement(inst, state.isa, state.cpu))
                     .or_else(|| llvm_alias(inst, state.isa, state.cpu));
                 // LLVM has no wide `ldr.w pc, =value`: only the narrow
@@ -602,7 +612,16 @@ fn literal_and_pair_aliases(inst: &Instruction, isa: Isa) -> Option<Instruction>
     match (inst.mnemonic, inst.operands.as_slice()) {
         // (There is no `.w` spelling of these in Thumb, and Rt2 = SP is no pair.)
         (Ldrd | Strd | Ldrexd, [Operand::Reg(rt @ 0..=11), memory @ Operand::Memory { .. }])
-            if !(isa == Isa::Thumb && inst.wide) =>
+            if !(isa == Isa::Thumb && inst.wide)
+            // (A register offset after the access has no shorthand.)
+            && !matches!(
+                memory,
+                Operand::Memory {
+                    offset: MemOffset::Reg(..),
+                    pre_index: false,
+                    ..
+                }
+            ) =>
         {
             replace(
                 inst.mnemonic,
@@ -642,6 +661,9 @@ fn literal_and_pair_aliases(inst: &Instruction, isa: Isa) -> Option<Instruction>
                 (Addw, Subw)
             };
             match offset.checked_neg() {
+                _ if *offset == NEGATIVE_ZERO => {
+                    replace(sub, vec![rd.clone(), pc, Operand::Imm(0)])
+                }
                 Some(magnitude) if *offset < 0 => {
                     replace(sub, vec![rd.clone(), pc, Operand::Imm(magnitude)])
                 }
@@ -651,7 +673,11 @@ fn literal_and_pair_aliases(inst: &Instruction, isa: Isa) -> Option<Instruction>
         (Ldr | Ldrb | Ldrh | Ldrsb | Ldrsh, [rt @ Operand::Reg(_), Operand::Imm(offset)])
             if isa == Isa::Thumb =>
         {
-            let offset = i32::try_from(*offset).ok()?;
+            let offset = if *offset == NEGATIVE_ZERO {
+                i32::MIN
+            } else {
+                i32::try_from(*offset).ok()?
+            };
             replace(
                 inst.mnemonic,
                 vec![
@@ -723,6 +749,7 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         if let (Sub, [Operand::Reg(rd @ 0..=7), Operand::Imm(imm @ -255..=-1)]) =
             (inst.mnemonic, inst.operands.as_slice())
             && inst.set_flags
+            && !(-7..=-2).contains(imm)
             && thumb::thumb_expand_imm_encoding(*imm as u32).is_none()
         {
             return Some(Instruction {
@@ -907,7 +934,7 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         let two_low = matches!(inst.operands.as_slice(), [rd, _] if reg_low(rd));
         if !inst.wide
             && ((three_low && (-7..=-1).contains(&signed))
-                || (two_low && inst.mnemonic == Sub && (-255..=-1).contains(&signed)))
+                || (two_low && inst.mnemonic == Sub && (-255..=-8).contains(&signed)))
         {
             return with_imm(flip(inst.mnemonic), negated);
         }
@@ -1021,6 +1048,147 @@ fn has_v6t2(cpu: Cpu) -> bool {
 /// known at that point and fits a move: `mov` or `mvn` with a modified
 /// immediate, or `movw` for 16-bit values on ARMv6T2 and later.  Other
 /// constants, symbols, SP and PC use the literal pool.
+/// Immediates of data processing: ARM state encodes `#-0` as 0, as LLVM
+/// does.  Thumb state would encode it as 0x80000000, which is not what the
+/// source says, so it is an error there.  `adr` takes offsets of 32 bits at
+/// most (LLVM truncates the rest to 0).
+fn normalize_immediates(inst: &Instruction, isa: Isa) -> Result<Option<Instruction>, AsmError> {
+    use Mnemonic::*;
+    if inst.mnemonic == Adr
+        && let [_, Operand::Imm(offset)] = inst.operands.as_slice()
+        && *offset != NEGATIVE_ZERO
+        && !(i64::from(i32::MIN) + 1..=i64::from(i32::MAX)).contains(offset)
+    {
+        return Err(AsmError::new(inst.line, "ADR: offset out of range"));
+    }
+    if !inst.operands.contains(&Operand::Imm(NEGATIVE_ZERO)) {
+        return Ok(None);
+    }
+    // Where LLVM's encoding of `#-0` has the meaning of 0: the barriers and
+    // the bit-field positions, and the 16-bit forms of ADD and SUB with SP.
+    let stack_pointer_form = isa == Isa::Thumb
+        && !inst.wide
+        && !inst.set_flags
+        && matches!(
+            (inst.mnemonic, inst.operands.as_slice()),
+            (Add | Sub, [Operand::Reg(13), Operand::Imm(_)])
+                | (
+                    Add | Sub,
+                    [Operand::Reg(13), Operand::Reg(13), Operand::Imm(_)]
+                )
+                | (
+                    Add,
+                    [Operand::Reg(0..=7), Operand::Reg(13), Operand::Imm(_)]
+                )
+        );
+    if stack_pointer_form || matches!(inst.mnemonic, Dmb | Dsb | Isb | Bfc | Bfi) {
+        let mut inst = inst.clone();
+        if let Some(last) = inst
+            .operands
+            .iter_mut()
+            .find(|o| **o == Operand::Imm(NEGATIVE_ZERO))
+        {
+            *last = Operand::Imm(0);
+        }
+        return Ok(Some(inst));
+    }
+    if !matches!(
+        inst.mnemonic,
+        Add | Adc
+            | And
+            | Bic
+            | Cmn
+            | Cmp
+            | Eor
+            | Mov
+            | Mvn
+            | Orn
+            | Orr
+            | Rsb
+            | Rsc
+            | Sbc
+            | Sub
+            | Teq
+            | Tst
+            | Addw
+            | Subw
+    ) {
+        return Ok(None);
+    }
+    if isa == Isa::Thumb {
+        return Err(AsmError::new(
+            inst.line,
+            "#-0 is not supported here; write #0",
+        ));
+    }
+    let mut inst = inst.clone();
+    if let Some(last) = inst.operands.last_mut() {
+        *last = Operand::Imm(0);
+    }
+    Ok(Some(inst))
+}
+
+/// A Thumb branch or `adr` to `symbol + offset` (anything but a bare symbol
+/// or label) is always the 32-bit encoding in LLVM, which resolves the
+/// distance late; the 16-bit conditional forms and `cbz` cannot take it.
+fn thumb_expression_target(
+    inst: &Instruction,
+    isa: Isa,
+    in_it_block: bool,
+) -> Result<Option<Instruction>, AsmError> {
+    use Mnemonic::*;
+    if isa != Isa::Thumb {
+        return Ok(None);
+    }
+    // `ldr r0, [pc]` is the 32-bit load (`[pc, #0]` is the 16-bit one).
+    if inst.mnemonic == Ldr
+        && !inst.wide
+        && !inst.explicit_zero_offset
+        && matches!(
+            inst.operands.as_slice(),
+            [
+                Operand::Reg(_),
+                Operand::Memory {
+                    base: 15,
+                    offset: MemOffset::Imm(0),
+                    pre_index: true,
+                    writeback: false
+                }
+            ]
+        )
+    {
+        return Ok(Some(Instruction {
+            wide: true,
+            narrow: false,
+            ..inst.clone()
+        }));
+    }
+    let compound = match inst.operands.as_slice() {
+        [Operand::Expr(expr)] | [Operand::Reg(_), Operand::Expr(expr)] => {
+            !matches!(expr, Expr::Symbol(_) | Expr::LocalLabel(..) | Expr::Num(_))
+        }
+        _ => false,
+    };
+    if !compound {
+        return Ok(None);
+    }
+    match inst.mnemonic {
+        B if inst.condition.is_some_and(|c| c != Condition::Al) && !in_it_block => Err(
+            AsmError::new(inst.line, "B: conditional branch target out of range"),
+        ),
+        Cbz | Cbnz => Err(AsmError::new(
+            inst.line,
+            format!("{}: branch target out of range", inst.mnemonic.name()),
+        )),
+        B | Adr if !inst.wide => Ok(Some(Instruction {
+            wide: true,
+            narrow: false,
+            ..inst.clone()
+        })),
+        _ => Ok(None),
+    }
+}
+
 fn ldr_constant_replacement(inst: &Instruction, state: &AsmState) -> Option<Instruction> {
     let [Operand::Reg(rt), Operand::Pool(Expr::Num(value))] = inst.operands.as_slice() else {
         return None;
@@ -1643,7 +1811,10 @@ fn check_shift_instruction(inst: &Instruction, isa: Isa) -> Result<(), AsmError>
     if !range.contains(&amount) {
         return Err(AsmError::new(
             inst.line,
-            format!("{:?} shift amount #{amount} is out of range", inst.mnemonic),
+            format!(
+                "{} shift amount #{amount} is out of range",
+                inst.mnemonic.name()
+            ),
         ));
     }
     Ok(())
@@ -1788,10 +1959,48 @@ pub fn resolve_expr(
         Expr::LocalLabel(n, forward) => {
             resolve_local_label(*n, *forward, local_labels, section, offset, line).map(|v| v as i64)
         }
-        Expr::Unary(op, value) => Ok(op.apply(r(value)?)),
-        Expr::Binary(op, a, b) => op
-            .apply(r(a)?, r(b)?)
-            .map_err(|message| AsmError::new(line, message)),
+        Expr::Unary(op, value) => {
+            check_relocatable(expr, symbols, line)?;
+            Ok(op.apply(r(value)?))
+        }
+        Expr::Binary(op, a, b) => {
+            check_relocatable(expr, symbols, line)?;
+            op.apply(r(a)?, r(b)?)
+                .map_err(|message| AsmError::new(line, message))
+        }
+    }
+}
+
+/// How many more labels an expression adds than it subtracts (`.` is one),
+/// or `None` where it does arithmetic on an address that no relocation
+/// could express: a label multiplied, shifted, compared, and so on.
+fn label_degree(expr: &Expr, symbols: &HashMap<String, (usize, u32)>) -> Option<i32> {
+    match expr {
+        Expr::Num(_) => Some(0),
+        Expr::Symbol(name) => Some(i32::from(name == "." || symbols.contains_key(name))),
+        Expr::LocalLabel(..) => Some(1),
+        Expr::Unary(UnaryOp::Neg, value) => label_degree(value, symbols).map(|d| -d),
+        Expr::Unary(_, value) => (label_degree(value, symbols)? == 0).then_some(0),
+        Expr::Binary(BinaryOp::Add, a, b) => {
+            Some(label_degree(a, symbols)? + label_degree(b, symbols)?)
+        }
+        Expr::Binary(BinaryOp::Sub, a, b) => {
+            Some(label_degree(a, symbols)? - label_degree(b, symbols)?)
+        }
+        Expr::Binary(_, a, b) => {
+            (label_degree(a, symbols)? == 0 && label_degree(b, symbols)? == 0).then_some(0)
+        }
+    }
+}
+
+fn check_relocatable(
+    expr: &Expr,
+    symbols: &HashMap<String, (usize, u32)>,
+    line: usize,
+) -> Result<(), AsmError> {
+    match label_degree(expr, symbols) {
+        Some(0 | 1) => Ok(()),
+        _ => Err(AsmError::new(line, "expression is not relocatable")),
     }
 }
 

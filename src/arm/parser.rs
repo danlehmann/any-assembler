@@ -16,6 +16,8 @@ pub fn parse(tokens: &[Token]) -> Result<Vec<Statement>, AsmError> {
         consts: HashMap::new(),
         ended: false,
         coprocessor_option: false,
+        exclusive_double: false,
+        explicit_zero_offset: false,
     };
     parser.parse_program()
 }
@@ -33,6 +35,8 @@ struct Parser<'a> {
     ended: bool,
     /// Parsing the operands of LDC or STC, whose `[Rn], {option}` is an operand.
     coprocessor_option: bool,
+    exclusive_double: bool,
+    explicit_zero_offset: bool,
 }
 
 /// State of a single `.if`/`.else`/`.endif` block.
@@ -79,7 +83,11 @@ impl<'a> Parser<'a> {
         } else {
             Err(AsmError::new(
                 self.line(),
-                format!("expected {:?}, got {:?}", kind, self.peek_kind()),
+                format!(
+                    "expected {}, got {}",
+                    kind.describe(),
+                    self.peek_kind().describe()
+                ),
             ))
         }
     }
@@ -217,7 +225,10 @@ impl<'a> Parser<'a> {
                 if !self.at_end_of_statement() {
                     return Err(AsmError::new(
                         self.line(),
-                        format!("unexpected {:?} at end of statement", self.peek_kind()),
+                        format!(
+                            "unexpected {} at end of statement",
+                            self.peek_kind().describe()
+                        ),
                     ));
                 }
             } else {
@@ -503,7 +514,7 @@ impl<'a> Parser<'a> {
                 other => {
                     return Err(AsmError::new(
                         self.line(),
-                        format!("unexpected {other:?} in section name"),
+                        format!("unexpected {} in section name", other.describe()),
                     ));
                 }
             }
@@ -606,6 +617,7 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size: None,
                 vcvt_kind: None,
+                explicit_zero_offset: false,
             });
         }
 
@@ -625,6 +637,7 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size,
                 vcvt_kind,
+                explicit_zero_offset: false,
             });
         }
         if mnemonic == Mnemonic::Msr {
@@ -647,6 +660,7 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size,
                 vcvt_kind,
+                explicit_zero_offset: false,
             });
         }
 
@@ -667,6 +681,7 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size,
                 vcvt_kind,
+                explicit_zero_offset: false,
             });
         }
         if mnemonic == Mnemonic::Vmsr {
@@ -685,6 +700,7 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size,
                 vcvt_kind,
+                explicit_zero_offset: false,
             });
         }
 
@@ -703,6 +719,8 @@ impl<'a> Parser<'a> {
                 | Mnemonic::Stc2
                 | Mnemonic::Stc2l
         );
+        self.exclusive_double = matches!(mnemonic, Mnemonic::Ldrexd | Mnemonic::Strexd);
+        self.explicit_zero_offset = false;
         while !self.at_end_of_statement() {
             if !operands.is_empty() {
                 self.expect(&TokenKind::Comma)?;
@@ -714,7 +732,7 @@ impl<'a> Parser<'a> {
             };
             // Coprocessor and register names (`p15`, `c1`, `cr1`) are numbers.
             let op = if coprocessor {
-                coprocessor_name(&op, line)?
+                coprocessor_name(&op, mnemonic, operands.len(), line)?
             } else {
                 op
             };
@@ -786,6 +804,7 @@ impl<'a> Parser<'a> {
         }
 
         self.coprocessor_option = false;
+        self.exclusive_double = false;
         if let Some(max) = mnemonic.max_operands()
             && operands.len() > max
         {
@@ -831,6 +850,7 @@ impl<'a> Parser<'a> {
             line,
             fp_size,
             vcvt_kind,
+            explicit_zero_offset: self.explicit_zero_offset,
         })
     }
 
@@ -926,8 +946,13 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Hash => {
                 self.advance();
+                let minus = *self.peek_kind() == TokenKind::Minus;
                 let val = self.parse_number()?;
-                Ok(Operand::Imm(val))
+                Ok(Operand::Imm(if minus && val == 0 {
+                    NEGATIVE_ZERO
+                } else {
+                    val
+                }))
             }
             TokenKind::Minus => {
                 self.advance();
@@ -971,7 +996,10 @@ impl<'a> Parser<'a> {
             }
             _ => Err(AsmError::new(
                 self.line(),
-                format!("unexpected token in operand: {:?}", self.peek_kind()),
+                format!(
+                    "unexpected token in operand: {}",
+                    self.peek_kind().describe()
+                ),
             )),
         }
     }
@@ -1057,6 +1085,16 @@ impl<'a> Parser<'a> {
 
         let offset = if self.eat(&TokenKind::Hash) {
             let val = self.parse_offset()?;
+            if val == 0 {
+                self.explicit_zero_offset = true;
+            }
+            // LDREXD and STREXD take no offset at all, not even `#0`.
+            if self.exclusive_double && (val == 0 || val == i32::MIN) {
+                return Err(AsmError::new(
+                    self.line(),
+                    "exclusive loads and stores take no offset",
+                ));
+            }
             MemOffset::Imm(val)
         } else {
             let neg = self.eat(&TokenKind::Minus);
@@ -1258,7 +1296,7 @@ impl<'a> Parser<'a> {
             }
             other => Err(AsmError::new(
                 self.line(),
-                format!("expected number or symbol, got {:?}", other),
+                format!("expected number or symbol, got {}", other.describe()),
             )),
         }
     }
@@ -1291,7 +1329,9 @@ impl<'a> Parser<'a> {
                             }
                         }
                         // Plain integer immediate
-                        let val = if neg {
+                        let val = if neg && int_part == 0 {
+                            NEGATIVE_ZERO
+                        } else if neg {
                             int_part.wrapping_neg()
                         } else {
                             int_part
@@ -1349,7 +1389,10 @@ impl<'a> Parser<'a> {
             }
             _ => Err(AsmError::new(
                 self.line(),
-                format!("unexpected token in VFP operand: {:?}", self.peek_kind()),
+                format!(
+                    "unexpected token in VFP operand: {}",
+                    self.peek_kind().describe()
+                ),
             )),
         }
     }
@@ -1882,24 +1925,78 @@ fn is_coprocessor_mnemonic(m: Mnemonic) -> bool {
     )
 }
 
-/// `p0`-`p15` and `c0`-`c15` (or `cr0`-`cr15`) as plain numbers.
-fn coprocessor_name(operand: &Operand, line: usize) -> Result<Operand, AsmError> {
-    match operand {
-        Operand::Expr(Expr::Symbol(name)) => {
-            let lower = name.to_ascii_lowercase();
-            let digits = lower
-                .strip_prefix("cr")
-                .or_else(|| lower.strip_prefix('c'))
-                .or_else(|| lower.strip_prefix('p'));
-            match digits.and_then(|d| d.parse::<u8>().ok()) {
-                Some(number) if number <= 15 => Ok(Operand::Imm(i64::from(number))),
-                _ => Err(AsmError::new(
-                    line,
-                    format!("invalid coprocessor or register name: {name}"),
-                )),
-            }
-        }
-        _ => Ok(operand.clone()),
+/// What a coprocessor instruction wants at an operand position.
+#[derive(PartialEq)]
+enum CoprocessorOperand {
+    /// A coprocessor name, `p0`-`p15`.
+    Coprocessor,
+    /// A coprocessor register name, `c0`-`c15` or `cr0`-`cr15`.
+    Register,
+    /// Anything else (an opcode, a core register, an address).
+    Other,
+}
+
+fn coprocessor_operand_kind(mnemonic: Mnemonic, index: usize) -> CoprocessorOperand {
+    use CoprocessorOperand::*;
+    use Mnemonic::*;
+    match (mnemonic, index) {
+        (_, 0) => Coprocessor,
+        (Mcr | Mcr2 | Mrc | Mrc2, 3 | 4) => Register,
+        (Mcrr | Mcrr2 | Mrrc | Mrrc2, 4) => Register,
+        (Cdp | Cdp2, 2..=4) => Register,
+        (Ldc | Ldcl | Ldc2 | Ldc2l | Stc | Stcl | Stc2 | Stc2l, 1) => Register,
+        _ => Other,
+    }
+}
+
+/// `p0`-`p15` and `c0`-`c15` (or `cr0`-`cr15`) as plain numbers, in the
+/// places that call for one.
+fn coprocessor_name(
+    operand: &Operand,
+    mnemonic: Mnemonic,
+    index: usize,
+    line: usize,
+) -> Result<Operand, AsmError> {
+    let kind = coprocessor_operand_kind(mnemonic, index);
+    let name = match operand {
+        Operand::Expr(Expr::Symbol(name)) => Some(name),
+        _ => None,
+    };
+    if kind == CoprocessorOperand::Other {
+        return match name {
+            Some(name) if parse_register(name).is_none() => Err(AsmError::new(
+                line,
+                format!("{}: unexpected name {name}", mnemonic.name()),
+            )),
+            _ => Ok(operand.clone()),
+        };
+    }
+    let Some(name) = name else {
+        return Err(AsmError::new(
+            line,
+            format!(
+                "{}: expected a {} name",
+                mnemonic.name(),
+                if kind == CoprocessorOperand::Coprocessor {
+                    "coprocessor (p0-p15)"
+                } else {
+                    "coprocessor register (c0-c15)"
+                }
+            ),
+        ));
+    };
+    let lower = name.to_ascii_lowercase();
+    let digits = if kind == CoprocessorOperand::Coprocessor {
+        lower.strip_prefix('p')
+    } else {
+        lower.strip_prefix("cr").or_else(|| lower.strip_prefix('c'))
+    };
+    match digits.and_then(|d| d.parse::<u8>().ok()) {
+        Some(number) if number <= 15 => Ok(Operand::Imm(i64::from(number))),
+        _ => Err(AsmError::new(
+            line,
+            format!("invalid coprocessor or register name: {name}"),
+        )),
     }
 }
 

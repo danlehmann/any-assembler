@@ -6521,16 +6521,323 @@ fn two_operand_sub_with_negative_immediates_matches_llvm() {
 
 #[test]
 fn location_counter_symbol_matches_llvm() {
-    let lines = [
+    // Each snippet is a whole program: `.` depends on where it stands.
+    for source in [
         "b .",
         "nop\nb .+8\nnop\nnop",
-        "adr r0, .\nadr r1, .+8\nnop\nnop\nnop",
         "nop\nbl .\nbeq .\nldr r0, .\nnop",
+        "adr r0, .\nadr r1, .+8\nnop\nnop\nnop",
+    ] {
+        for cpu in [Cpu::CortexA7, Cpu::CortexR5] {
+            check_a32(source, cpu);
+        }
+    }
+    for source in [
+        "b .",
+        "nop\nb .\nnop",
+        "nop\nbeq .\nnop",
+        "nop\nbl .+8\nnop\nnop\nnop",
+        "nop\nldr r0, .+8\nnop\nnop\nnop",
+    ] {
+        for cpu in [Cpu::CortexA7, Cpu::CortexM4, Cpu::CortexR5] {
+            check_thumb(source, cpu);
+        }
+    }
+}
+
+#[test]
+fn thumb_branches_to_an_expression_are_32_bit_like_llvm() {
+    // LLVM leaves the distance to `symbol + offset` to the linker, so those
+    // branches (and `adr`) are always the 32-bit forms; `.n` makes no difference.
+    for source in [
+        "nop\nb .+0\nnop",
+        "nop\nb .+2\nnop",
+        "nop\nb .+4\nnop",
+        "nop\nb .+8\nnop\nnop\nnop",
+        "nop\nb .-2\nnop",
+        "nop\nb .-4\nnop",
+        "nop\nit eq\nbeq .+4\nnop",
+        "nop\nb.n .+4\nnop",
+        "nop\nb L+0\nnop\nL: nop",
+        "nop\nb L+2\nnop\nnop\nL: nop",
+        "nop\nb L-2\nnop\nnop\nL: nop",
+        "nop\nL: nop\nb L+0\nnop",
+        "nop\nb 1f+2\nnop\nnop\n1: nop",
+        "nop\nb L\nnop\nL: nop",
+        "nop\nb.w L\nnop\nL: nop",
+        "nop\nadr r0, L+4\nnop\nnop\nnop\nnop\nL: nop",
+        "nop\nadr r0, L\nnop\nnop\nnop\nnop\nL: nop",
+        "nop\nldr r0, L+4\nnop\nnop\nnop\nL: nop",
+    ] {
+        for cpu in [Cpu::CortexA7, Cpu::CortexM4, Cpu::CortexR5] {
+            check_thumb(source, cpu);
+        }
+    }
+    // The 16-bit conditional branch and CBZ cannot take such a target at all.
+    for source in [
+        "nop\nbeq .+4\nnop",
+        "nop\nbeq .-4\nnop",
+        "nop\nbeq .+8\nnop\nnop\nnop",
+        "nop\nbeq L+0\nnop\nL: nop",
+        "nop\nbeq L+2\nnop\nnop\nL: nop",
+        "nop\ncbz r0, .+2\nnop",
+        "nop\ncbnz r0, .+6\nnop",
+        "nop\ncbz r0, L+0\nnop\nnop\nL: nop",
+    ] {
+        check_rejected_all(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexM4], &[source]);
+    }
+}
+
+#[test]
+fn thumb_ldr_pc_without_offset_is_32_bit_like_llvm() {
+    // `[pc]` is the wide load, `[pc, #0]` the narrow one.
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4, Cpu::CortexR5] {
+        check_lines(
+            Isa::Thumb,
+            &[cpu],
+            &[
+                "ldr r0, [pc]",
+                "ldr r7, [pc]",
+                "ldr.n r0, [pc]",
+                "ldr r0, [pc, #0]",
+                "ldr r0, [pc, #4]",
+            ],
+        );
+    }
+    check_rejected_all(Isa::Thumb, &[Cpu::Arm7Tdmi], &["ldr r0, [pc]"]);
+}
+
+#[test]
+fn two_operand_wide_add_and_sub_follow_llvm_exactly() {
+    // `add.w sp, #4` and `sub.w sp, #8` are real forms (the usual prologue),
+    // `add.w r1, #-4` is `sub.w r1, r1, #4`, `ldr.w r1, [pc, #-4]` is the
+    // negative literal load.  The two-operand `add.w r1, #4` has no spelling.
+    let accepted = [
+        "add.w sp, #4",
+        "add.w sp, #0",
+        "add.w sp, #256",
+        "add.w sp, #0xff00",
+        "add.w sp, #-4",
+        "add.w sp, #-0x1fe00",
+        "sub.w sp, #8",
+        "sub.w sp, #4096",
+        "sub.w sp, #-1",
+        "adds.w sp, #4",
+        "subs.w sp, #8",
+        "adds.w sp, #-4",
+        "add.w r1, #-4",
+        "add.w r8, #-255",
+        "add.w r0, #-256",
+        "add.w lr, #-4096",
+        "add.w r7, #-0xff00",
+        "adds.w r1, #-4",
+        "adds.w r0, #-0x1fe00",
+        "ldr.w r1, [pc, #-4]",
+        "ldr.w r8, [pc, #-255]",
+        "ldr.w sp, [pc, #-256]",
+        "ldr.w pc, [pc, #-4095]",
+        "ldr.w r0, [pc, #-0]",
     ];
-    check_lines(Isa::A32, &[Cpu::CortexA7, Cpu::CortexR5], &lines);
-    // Only the plain branch in Thumb: the others depend on the word
-    // alignment of the section, which this harness does not pin down.
-    check_lines(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexM4], &[lines[0]]);
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4, Cpu::CortexR5] {
+        check_lines(Isa::Thumb, &[cpu], &accepted);
+    }
+    let rejected = [
+        "add.w r1, #4",
+        "add.w r1, #-1",
+        "add.w r1, #0xffffffff",
+        "add.w pc, #-4",
+        "add.w sp, #4095",
+        "add.w sp, #-4095",
+        "sub.w r1, #4",
+        "sub.w r1, #-4",
+        "subs.w r1, #8",
+        "ldr.w r1, [r2, #-4]",
+        "ldr.w r1, [sp, #-4]",
+    ];
+    check_rejected_all(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexM4], &rejected);
+}
+
+#[test]
+fn thumb_subs_with_a_small_negative_immediate_follows_llvm() {
+    // `subs r1, #-n` is `adds r1, #n` only for 8 <= n <= 255 (n = 1 is the
+    // wide form with the modified immediate 0xffffffff); n = 2..=7 does not exist.
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4] {
+        check_lines(
+            Isa::Thumb,
+            &[cpu],
+            &[
+                "subs r1, #-1",
+                "subs r1, #-8",
+                "subs r1, #-255",
+                "subs r1, r1, #-3",
+            ],
+        );
+    }
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &["subs r1, #-8", "subs r1, #-255"],
+    );
+    let rejected = [
+        "subs r1, #-2",
+        "subs r1, #-3",
+        "subs r1, #-4",
+        "subs r1, #-7",
+    ];
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7, Cpu::CortexM4, Cpu::Arm7Tdmi],
+        &rejected,
+    );
+}
+
+#[test]
+fn negative_zero_in_adr_ldr_barriers_and_bitfields_matches_llvm() {
+    // The memory-style offsets keep the "subtract zero" form LLVM gives them.
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexA7, Cpu::CortexM4],
+        &[
+            "adr r0, #-0",
+            "adr r8, #-0",
+            "ldr r0, #-0",
+            "ldr r8, #-0",
+            "ldrb r0, #-0",
+            "ldrh r8, #-0",
+            "ldrsb r0, #-0",
+            "ldrsh r0, #-0",
+            "ldr r0, [pc, #-0]",
+            "dmb #-0",
+            "dsb #-0",
+            "isb #-0",
+            "bfc r0, #-0, #1",
+            "bfi r0, r1, #-0, #1",
+            "add sp, #-0",
+            "add sp, sp, #-0",
+            "sub sp, #-0",
+            "sub sp, sp, #-0",
+            "add r0, sp, #-0",
+        ],
+    );
+    check_lines(
+        Isa::A32,
+        &[Cpu::CortexA7, Cpu::CortexR5],
+        &[
+            "adr r0, #-0",
+            "adr r8, #-0",
+            "dmb #-0",
+            "dsb #-0",
+            "isb #-0",
+            "bfc r0, #-0, #1",
+            "bfi r0, r1, #-0, #1",
+            "add r0, r1, #-0",
+            "subs r0, #-0",
+            "mov r0, #-0",
+            "cmp r0, #-0",
+        ],
+    );
+    // ARMv4T has no such forms; its narrow ADD and SUB with SP take #-0.
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &["add sp, #-0", "sub sp, #-0", "add r0, sp, #-0"],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &[
+            "adr r0, #-0",
+            "ldr r0, #-0",
+            "adds r0, #-0",
+            "movs r0, #-0",
+            "cmp r0, #-0",
+        ],
+    );
+    // LLVM rejects #-0 where the field is a plain number.
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "dbg #-0",
+            "movw r0, #-0",
+            "movt r0, #-0",
+            "ubfx r0, r1, #-0, #1",
+            "vcmp.f32 s0, #-0",
+        ],
+    );
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "dbg #-0",
+            "movw r0, #-0",
+            "ubfx r0, r1, #-0, #1",
+            "vcmp.f32 s0, #-0",
+        ],
+    );
+}
+
+#[test]
+fn negative_zero_in_thumb_data_processing_is_rejected() {
+    // LLVM reads `#-0` as 0x80000000 in Thumb data processing (and the
+    // 16-bit forms become 32-bit ones), which is not what the source says.
+    // This crate rejects it where LLVM assembles it: write `#0`.
+    for source in [
+        "add r0, #-0",
+        "adds r0, #-0",
+        "add r0, r1, #-0",
+        "add.w r0, r1, #-0",
+        "sub r0, #-0",
+        "subs r0, #-0",
+        "mov r0, #-0",
+        "movs r0, #-0",
+        "mvn r0, #-0",
+        "cmp r0, #-0",
+        "cmn r0, #-0",
+        "tst r0, #-0",
+        "and r0, #-0",
+        "orr r0, r1, #-0",
+        "orn r0, r1, #-0",
+        "eor r0, #-0",
+        "bic r0, #-0",
+        "adc r0, #-0",
+        "sbc r0, #-0",
+        "rsb r0, r1, #-0",
+    ] {
+        let error = assemble(
+            &format!(".syntax unified\n.thumb\n{source}\n"),
+            &AsmConfig::arm(Cpu::CortexA7, Isa::Thumb),
+        )
+        .expect_err(source);
+        assert!(error.to_string().contains("#-0"), "{source}: {error}");
+        // (LLVM accepts them, with the 0x80000000 immediate.)
+    }
+    // `#-2147483648` and `#0x80000000` are what LLVM's encoding means.
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "mov r0, #0x80000000",
+            "add r0, r1, #0x80000000",
+            "mov r0, #-2147483648",
+        ],
+    );
+}
+
+#[test]
+fn adr_offsets_beyond_32_bits_are_rejected() {
+    // LLVM truncates these to 0 (and so assembles `adr r0, #-2147483648` as
+    // `sub r0, pc, #0`); this crate rejects them instead.
+    for (isa, directive) in [(Isa::A32, ".arm"), (Isa::Thumb, ".thumb")] {
+        for operand in ["#-2147483648", "#2147483648", "#-4294967296", "#4294967296"] {
+            let error = assemble(
+                &format!(".syntax unified\n{directive}\nadr r0, {operand}\n"),
+                &AsmConfig::arm(Cpu::CortexA7, isa),
+            )
+            .expect_err(operand);
+            assert!(error.to_string().contains("ADR"), "{operand}: {error}");
+        }
+    }
 }
 
 #[test]
@@ -6632,4 +6939,354 @@ fn swi_msr_immediate_unprivileged_halfwords_and_caret_match_llvm() {
         &[Cpu::CortexA7, Cpu::CortexM4],
         &["ldm sp!, {r0, pc}^", "stm r0, {r1}^"],
     );
+}
+
+#[test]
+fn coprocessor_operand_kinds_are_checked() {
+    // Only `pN` names a coprocessor, `cN` or `crN` a coprocessor register,
+    // and the opcodes are plain numbers.
+    let rejected = [
+        "mcr 15, 0, r0, c1, c0, 0",
+        "mcr p15, 0, r0, 1, 0, 0",
+        "mcr p15, c0, r0, c1, c0, 0",
+        "mcr p15, 0, r0, p1, c0, 0",
+        "mcr p15, 0, r0, c1, c0, c0",
+        "mrc p15, 0, r0, c1, p0, 0",
+        "mcr2 15, 0, r0, c1, c0, 0",
+        "mrc2 p15, 0, r0, c1, c0, c0",
+        "mcrr 15, 0, r0, r1, c0",
+        "mcrr p15, 0, r0, r1, 0",
+        "mrrc p15, 0, r0, r1, p0",
+        "cdp p1, 2, 3, c4, c5, 6",
+        "cdp p1, 2, c3, c4, 5, 6",
+        "cdp c1, 2, c3, c4, c5, 6",
+        "ldc 1, c2, [r0]",
+        "ldc p1, 2, [r0]",
+        "stc p1, p2, [r0]",
+        "ldc2l c1, c2, [r0]",
+    ];
+    check_rejected_all(Isa::A32, &[Cpu::CortexA7], &rejected);
+    check_rejected_all(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexM4], &rejected);
+    // PC is no register of MCRR and MRRC in ARM state.
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "mcrr p15, #0, pc, r1, c0",
+            "mrrc p15, #0, pc, r1, c0",
+            "mcrr p15, #0, r0, pc, c0",
+            "mcrr2 p15, #0, pc, r1, c0",
+        ],
+    );
+}
+
+#[test]
+fn thumb_w_spellings_that_do_not_exist_are_rejected() {
+    let lines = [
+        "mcr.w p15, #0, r0, c1, c2, #3",
+        "mrc.w p15, #0, r0, c1, c2, #3",
+        "mcr2.w p15, #0, r0, c1, c2, #3",
+        "mrc2.w p15, #0, r0, c1, c2",
+        "mcrr.w p15, #0, r0, r1, c2",
+        "mrrc2.w p15, #0, r0, r1, c2",
+        "cdp.w p15, #0, c1, c2, c3, #0",
+        "cdp2.w p15, #0, c1, c2, c3, #0",
+        "ldc.w p14, c1, [r0]",
+        "ldc2.w p14, c1, [r0]",
+        "ldcl.w p14, c1, [r0]",
+        "stcl.w p14, c1, [r0]",
+        "stc2l.w p14, c1, [r0]",
+        "ssbb.w",
+        "pssbb.w",
+        "vmrs.w r0, fpexc",
+        "vmsr.w fpexc, r0",
+        "vmrs.w apsr_nzcv, fpscr",
+        "vmsr.w fpscr, r1",
+        "vmov.w d0, d1",
+        "vldr.w s0, [r0]",
+        "vpush.w {s0}",
+        "vpop.w {d0}",
+        "clrex.w",
+        "mrs.w r0, apsr",
+        "msr.w apsr_nzcvq, r0",
+        "tbb.w [r0, r1]",
+        "tbh.w [r0, r1, lsl #1]",
+        "bfc.w r0, #1, #2",
+    ];
+    check_rejected_all(Isa::Thumb, &[Cpu::CortexA7], &lines);
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexR5],
+        &["bxj.w r0", "ldrexd.w r0, r1, [r2]"],
+    );
+    check_rejected_all(Isa::Thumb, &[Cpu::CortexA7], &["smc.w #1"]);
+    // `pli.w` does exist.
+    check_lines(Isa::Thumb, &[Cpu::CortexA7], &["pli.w [r0]"]);
+}
+
+#[test]
+fn vfp_system_registers_other_than_fpscr_take_no_pc() {
+    let lines = [
+        "vmrs pc, fpsid",
+        "vmrs pc, fpexc",
+        "vmrs pc, fpinst",
+        "vmrs pc, fpinst2",
+        "vmrs pc, mvfr0",
+        "vmrs pc, mvfr1",
+        "vmsr fpsid, pc",
+        "vmsr fpexc, pc",
+        "vmsr fpinst, pc",
+        "vmsr fpinst2, pc",
+    ];
+    check_rejected_all(Isa::A32, &[Cpu::CortexA7, Cpu::CortexR5], &lines);
+    check_rejected_all(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexM4], &lines);
+    // FPSCR does: `vmrs pc, fpscr` is `vmrs apsr_nzcv, fpscr`.
+    check_lines(Isa::A32, &[Cpu::CortexA7], &["vmrs apsr_nzcv, fpscr"]);
+}
+
+#[test]
+fn unpredicable_instructions_in_it_blocks_follow_llvm() {
+    // In Thumb state these take no condition and cannot be inside a block.
+    let thumb_rejected = [
+        "it eq\ncpsieeq i",
+        "it al\ncpsie i",
+        "it al\ncps #19",
+        "it al\ncpsid if, #19",
+        "it eq\nhvceq #1",
+        "it al\nhvc #1",
+        "it eq\nsetendeq be",
+        "it al\nsetend be",
+        "it eq\nssbbeq",
+        "it eq\npssbbeq",
+        "it eq\ncsdbeq",
+    ];
+    check_rejected_all(Isa::Thumb, &[Cpu::CortexA7], &thumb_rejected);
+    // The ones with a predicate operand are fine.
+    for source in [
+        "it eq\nmcr2eq p15, #0, r0, c1, c2",
+        "it al\ncdp2 p1, #2, c3, c4, c5, #6",
+        "it eq\nldc2eq p1, c2, [r0]",
+        "it eq\nrfeeq r0",
+        "it al\nrfe r0",
+        "it eq\nsrsdbeq sp, #19",
+        "it al\nssbb",
+        "it al\npssbb",
+        "it al\ncsdb",
+    ] {
+        check_thumb(source, Cpu::CortexA7);
+    }
+    // The IT block of Thumb code outlives a switch to ARM state, where these
+    // do not take it.
+    let a32_rejected = [
+        "it al\ncps #19",
+        "it al\ncpsie i",
+        "it al\nrfe r0",
+        "it al\nsrs #19",
+        "it al\nmcr2 p15, #0, r0, c1, c2",
+        "it al\ncdp2 p1, #2, c3, c4, c5, #6",
+        "it al\nldc2 p1, c2, [r0]",
+        "it al\nhvc #1",
+        "it al\nssbb",
+        "it al\npssbb",
+        "it al\nsetend be",
+        "it al\ndmb ish",
+        "it al\nbl .+4",
+    ];
+    check_rejected_all(Isa::A32, &[Cpu::CortexA7], &a32_rejected);
+    for source in ["it al\ncsdb", "it eq\nbleq .+4", "it al\nbkpt #1"] {
+        check_a32(source, Cpu::CortexA7);
+    }
+}
+
+#[test]
+fn thumb_rrx_operands_follow_llvm_register_rules() {
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexA7, Cpu::CortexM4],
+        &[
+            "add r1, r2, rrx",
+            "add r8, r2, rrx",
+            "add sp, r1, rrx",
+            "add r1, sp, r2, rrx",
+            "add sp, sp, r1, rrx",
+            "adds sp, sp, r1, rrx",
+            "sub sp, sp, r1, rrx",
+            "sub r1, sp, r2, rrx",
+            "cmp sp, r1, rrx",
+            "cmn sp, r1, rrx",
+            "adc r1, r2, rrx",
+            "and r1, r2, rrx",
+        ],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7, Cpu::CortexM4],
+        &[
+            "add pc, r2, rrx",
+            "sub pc, r2, rrx",
+            "add pc, r1, r2, rrx",
+            "add sp, r1, r2, rrx",
+            "add r1, r2, sp, rrx",
+            "add r1, sp, sp, rrx",
+            "add r1, pc, r2, rrx",
+            "sub sp, r1, r2, rrx",
+            "and sp, r1, r2, rrx",
+            "adc r1, sp, r2, rrx",
+            "mov sp, r1, rrx",
+            "cmp sp, sp, rrx",
+        ],
+    );
+}
+
+#[test]
+fn register_pairs_and_exclusives_follow_llvm_rules() {
+    // The one-register shorthand does not take a register offset after the access.
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "ldrd r6, [r8], r3",
+            "ldrd r0, [r4], -r0",
+            "ldrd r6, [r0], +r1",
+            "strd r2, [r8], r3",
+            "strd r10, [r8], -r3",
+            "ldrexd r0, r1, [r2, #0]",
+            "ldrexd r0, [r2, #0]",
+            "strexd r6, r0, r1, [r2, #0]",
+            "ldrexd r12, [r2]",
+            "strexd r2, r12, [r4]",
+            "ldrexd r1, r2, [r2]",
+        ],
+    );
+    check_lines(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "ldrd r6, r7, [r8], r3",
+            "ldrd r6, [r8, r3]",
+            "ldrexd r12, sp, [r2]",
+            "strexd pc, r0, r1, [r2]",
+            "ldrexd r10, [r2]",
+            "strexd r6, r0, [r4]",
+        ],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "ldrexd r0, r1, [r2, #0]",
+            "strexd r6, r0, r1, [r2, #0]",
+            "strexd r6, r14, r15, [r0]",
+            "ldrexd r12, sp, [r2]",
+            "ldrexd sp, lr, [r2]",
+            "strexd pc, r0, r1, [r2]",
+            "strexd sp, r0, r1, [r2]",
+        ],
+    );
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "ldrexd r6, r6, [r0]",
+            "ldrexd r0, r1, [r2]",
+            "strexd r6, r0, r1, [r2]",
+        ],
+    );
+}
+
+#[test]
+fn location_counter_is_a_relocatable_value() {
+    // `.` and labels are addresses: they can be added to and subtracted from,
+    // but not multiplied.
+    for source in [".word .*2", ".word .<<1", ".word -.", "L: .word L*2"] {
+        check_rejected_all(Isa::A32, &[Cpu::CortexA7], &[source]);
+    }
+    for source in [
+        ".word .\n.word .+4",
+        "L1: nop\nL2: .word L2-L1\n.word (L2-L1)*2",
+        ".word 1+.",
+        ".word .-.",
+    ] {
+        check_a32(source, Cpu::CortexA7);
+    }
+}
+
+#[test]
+fn pc_base_with_and_without_an_explicit_zero_offset_follow_llvm() {
+    // `[pc]` and `[pc, #0]` are different forms to LLVM.
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "ldrh r1, [pc]",
+            "ldrsb r1, [pc]",
+            "ldrsh r8, [pc]",
+            "ldrex r0, [pc, #0]",
+            "ldrt r0, [pc, #0]",
+            "ldrbt r0, [pc, #0]",
+            "ldrht r0, [pc, #0]",
+            "ldrsbt r0, [pc, #0]",
+        ],
+    );
+    check_lines(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "ldrh r1, [pc, #0]",
+            "ldrsb r1, [pc, #0]",
+            "ldrh pc, [pc]",
+            "ldrex r0, [pc]",
+            "ldrt r0, [pc]",
+        ],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "ldrexb r0, [pc, #0]",
+            "ldrexh r0, [pc, #0]",
+            "strexb r2, r0, [pc, #0]",
+            "ldrb sp, [pc]",
+            "ldrh sp, [pc]",
+        ],
+    );
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "ldrex r0, [pc, #0]",
+            "ldrexb r0, [pc]",
+            "ldrb sp, [pc, #0]",
+            "ldrh sp, [pc, #0]",
+            "ldrsb sp, [pc, #0]",
+            "ldrsh sp, [pc, #0]",
+        ],
+    );
+}
+
+#[test]
+fn error_messages_do_not_show_rust_debug_output() {
+    for (source, isa) in [
+        ("ldr.w r0, r1, r2, r3", Isa::Thumb),
+        ("cbz r0, 1f\n1: nop", Isa::A32),
+        ("add r0, [", Isa::Thumb),
+        ("add r0, ,", Isa::A32),
+        ("vadd.f32 s0, ?", Isa::A32),
+        ("ldr r0, [r1, ]", Isa::A32),
+        (".section ,\nnop", Isa::A32),
+    ] {
+        let directive = if isa == Isa::Thumb { ".thumb" } else { ".arm" };
+        let result = assemble(
+            &format!(".syntax unified\n{directive}\n{source}\n"),
+            &AsmConfig::arm(Cpu::CortexA7, isa),
+        );
+        if let Err(error) = result {
+            let message = error.to_string();
+            for debug in [
+                "Ldr", "Cbz", "Comma", "RBracket", "Ident(", "Number(", "Newline",
+            ] {
+                assert!(!message.contains(debug), "{source}: {message}");
+            }
+        }
+    }
 }

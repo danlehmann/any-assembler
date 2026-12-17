@@ -118,8 +118,8 @@ pub(super) fn encode(inst: &Instruction, isa: Isa) -> Result<EncodedInst, AsmErr
                     "need coprocessor, opcode, Rt, Rt2, CRm",
                 ));
             };
-            if isa == Isa::A32 && *rt2 == Operand::Reg(15) {
-                return Err(AsmError::new(line, "PC is not a valid second register"));
+            if isa == Isa::A32 && (*rt == Operand::Reg(15) || *rt2 == Operand::Reg(15)) {
+                return Err(AsmError::new(line, "PC is not a valid register here"));
             }
             let load = matches!(inst.mnemonic, Mrrc | Mrrc2);
             (cond << 28)

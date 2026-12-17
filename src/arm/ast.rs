@@ -966,6 +966,13 @@ pub enum VcvtKind {
     U32ToF64,
 }
 
+/// The value of the immediate `#-0`.  LLVM reads it as `INT32_MIN` ("subtract
+/// zero"), which Thumb data processing then encodes as 0x80000000 and ARM
+/// data processing as 0.  It is far outside every range, so a field that
+/// cannot take it rejects it, as LLVM does; its low 32 bits are those of
+/// `INT32_MIN`.
+pub const NEGATIVE_ZERO: i64 = -(1 << 40) + 0x8000_0000;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Operand {
     Reg(Reg),
@@ -1015,6 +1022,8 @@ pub struct Instruction {
     pub fp_size: Option<FpSize>,
     /// VCVT conversion kind (e.g. .F32.S32).
     pub vcvt_kind: Option<VcvtKind>,
+    /// A memory operand was written `[Rn, #0]` rather than `[Rn]`.
+    pub explicit_zero_offset: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

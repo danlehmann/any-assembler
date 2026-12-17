@@ -1260,7 +1260,7 @@ pub fn encode_a32(
         },
         _ => Err(AsmError::new(
             inst.line,
-            format!("{:?} not yet supported in A32 mode", inst.mnemonic),
+            format!("{} is not supported in ARM state", inst.mnemonic.name()),
         )),
     }
 }
@@ -1512,7 +1512,7 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => Err(AsmError::new(
             line,
-            format!("invalid operands for {:?}", inst.mnemonic),
+            format!("invalid operands for {}", inst.mnemonic.name()),
         )),
     }
 }

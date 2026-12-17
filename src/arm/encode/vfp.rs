@@ -311,7 +311,7 @@ fn encode_vfp_a32(inst: &Instruction) -> Result<u32, AsmError> {
         Vmsr => encode_vmsr(inst),
         _ => Err(AsmError::new(
             line,
-            format!("{:?} not a VFP instruction", inst.mnemonic),
+            format!("{} is not a VFP instruction", inst.mnemonic.name()),
         )),
     }
 }
