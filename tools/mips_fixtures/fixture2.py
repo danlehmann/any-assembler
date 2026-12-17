@@ -12,6 +12,7 @@ REPO=os.path.abspath(os.path.join(HERE,'..','..'))
 # Assembler under test; override with MIPS_FIXTURE_BIN.
 BIN=os.environ.get('MIPS_FIXTURE_BIN',os.path.join(REPO,'target','debug','any-assembler'))
 variant, cpucfg, outdir = sys.argv[1:4]
+INPUTS = sys.argv[4:]
 # `cpu` or `cpu:ext,ext` (extensions as in --extensions; llc gets them as -mattr=+ext,...);
 # HEADER_LINES (env, `;;`-separated) are placed before the candidate lines; TAG_SUFFIX (env)
 # is appended to the output file names.
@@ -175,6 +176,7 @@ for l in keep:
         else: sd['reasoned']+=1; sd_quirks.append((why,l))
 os.makedirs(outdir,exist_ok=True)
 if sd_quirks: open(f'{outdir}/selfdis_{tag}.txt','w').write(''.join(f'{r}\t{l}\n' for r,l in sd_quirks))
+open(f'{outdir}/inputs_{tag}.txt','w').write(''.join(os.path.basename(i)+'\n' for i in INPUTS))
 open(f'{outdir}/insns_{tag}.s','w').write('\n'.join(keep)+'\n')
 step=max(1,len(rejected_ok)//150)
 open(f'{outdir}/rejects_{tag}.s','w').write('\n'.join(rejected_ok[::step])+'\n')

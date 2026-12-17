@@ -1,7 +1,7 @@
 # MIPS fixture generator
 
-Regenerates `tests/mips/insns_<cpu>.s`, `rejects_<cpu>.s` and `allow_<cpu>.txt` for the 12
-revisions checked by `tests/mips_reference.rs`, using LLVM (`llc`) as the oracle.
+Regenerates the fixtures of `tests/mips`, `tests/mips_micro` and `tests/mips_ase` (a corpus per
+input group plus one allow-list per suite; see Outputs), using LLVM (`llc`) as the oracle.
 
 ## Toolchain
 
@@ -26,27 +26,46 @@ several minutes; temporary files are removed on exit. Variants: `be32`, `le32`, 
 
 `inputs/*.s` are hand-written candidate lines (one instruction per line; lines starting with
 `.` or `#` are skipped); `sw2.py 32|64` additionally sweeps macros over immediate values and
-register forms. Lines are de-duplicated and processed in chunks of 350 followed by the
-footer `foo:`/`bar:` labels, with a `.word 0xdeadbeef` marker between lines so that lines
-can be compared individually.
+register forms. `inputs/gen.sh DIR` writes the generated files `dsp.s`, `msa.s` (from the learner
+specs plus `dsp_tail.s`/`msa_tail.s`) and `micro.s` (`gen_micro_inputs.py`); the runners call it,
+and they are not committed (30k lines). Lines are de-duplicated and processed in chunks of 350
+followed by the footer `foo:`/`bar:` labels, with a `.word 0xdeadbeef` marker between lines so
+that lines can be compared individually.
 
 ## Outputs
 
-- `insns_<cpu>.s`: lines LLVM accepts and this assembler assembles to identical bytes.
-- `rejects_<cpu>.s`: a deterministic sample (every n-th) of lines LLVM rejects and this
-  assembler rejects too.
-- `allow_<cpu>.txt`: `kind<TAB>reason<TAB>line` for deliberate differences (`reject`: we
-  reject what LLVM accepts, `differ`: both assemble but differently, `accept`: we accept
-  what LLVM rejects). Reasons come from `reasons.py`, which is a set of rules over the
-  bytes, not over mnemonics: `fixture2.py` assembles every allow-listed line with LLVM and
-  with this assembler, disassembles both results with `llvm-objdump` (`mdis.py`), and a rule
-  matches only when the bytes show the reason (LLVM's output decodes as an unrelated
+`fixture2.py` classifies every candidate line of one configuration (a tag such as
+`mips32r2` or `mips32r5_virt_eva_micromips`) and writes `insns_<tag>.s` (LLVM accepts, we match),
+`rejects_<tag>.s` (a deterministic sample of the lines both reject), `allow_<tag>.txt`
+(`kind<TAB>reason<TAB>line`), `inputs_<tag>.txt` and `selfdis_<tag>.txt` (the decoder quirks
+found by the self-disassembly check) into a scratch directory; `merge.py` folds them into what
+is committed, because most lines are the same in every configuration:
+
+- `corpus_<topic>.txt`: `#configs tag...`, then `<hex mask><TAB><line>`; bit n of the mask says
+  that LLVM and this assembler agree on the line in the nth configuration. A topic is the set of
+  configurations fed the same input files (`all` for the base and microMIPS suites; `dsp`,
+  `mt`, `msa`, `virt_eva_ginv_crc` for the extensions). Every other (line, configuration) pair
+  must be rejected by both, unless the allow-list names it; lines with mask 0 are the sampled
+  rejects.
+- `allow.txt`: `#configs tag...`, `#reason<TAB>n<TAB>text`, then
+  `kind<TAB>n<TAB>hex mask<TAB>line` for the deliberate differences (`reject`: we reject what
+  LLVM accepts, `differ`: both assemble but differently, `accept`: we accept what LLVM
+  rejects). A line `@tag` stands for every line kept in that configuration that has no entry of
+  its own (used for "microMIPS has no MSA"). Reasons come from `reasons.py`, which is a set of
+  rules over the bytes, not over mnemonics: `fixture2.py` assembles every allow-listed line with
+  LLVM and with this assembler, disassembles both results with `llvm-objdump` (`mdis.py`), and
+  a rule matches only when the bytes show the reason (LLVM's output decodes as an unrelated
   instruction, a loaded constant differs from the source, a disassembled offset is the
   truncated one, ...). A rule that claims an LLVM bug never matches when LLVM's output
   decodes to exactly the instruction written. A difference with no reason makes
   `fixture2.py` exit 1 (UNCLASSIFIED) and print the line, so nothing is dropped silently.
   Setting `FX_DUMP=file` appends every classified line (with both byte strings and
   disassemblies) as JSON, which is how new rules are developed offline.
+
+`merge.py WORK DEST [--fresh]` keeps the committed files for configurations that are not in WORK
+(a partial run through `MIPS_FIXTURE_CONFIGS`, `ONLY_MICRO` or `ONLY_SET`; the inputs must not
+have changed); the runners pass `--fresh` after a run of every configuration. The tests
+(`tests/common/fixtures.rs`) run each configuration's slice of the corpus with one `llc` run.
 
 ## Extensions and microMIPS
 
