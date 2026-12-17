@@ -141,7 +141,7 @@ impl DpRegShift {
         Self(put32(self.0, 0, 4, v as u32))
     }
 
-    /// Sets `fixed4`: bit 4 (always 1 (register shift indicator)).
+    /// Sets `fixed4`: bit 4, always 1 (register shift indicator).
     const fn with_fixed4(self, v: bool) -> Self {
         Self(put32(self.0, 4, 1, v as u32))
     }

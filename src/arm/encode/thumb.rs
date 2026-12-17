@@ -3109,7 +3109,7 @@ fn encode_misc_thumb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     if rd > 7 || rm > 7 {
         return Err(AsmError::new(line, "narrow encoding requires R0-R7"));
     }
-    // Narrow misc format: opcode(10) Rm(3) Rd(3) — no single bitfield struct fits
+    // Narrow misc format: opcode(10) Rm(3) Rd(3)
     let opcode: u16 = match inst.mnemonic {
         Mnemonic::Rev => 0xBA00,
         Mnemonic::Rev16 => 0xBA40,

@@ -9,10 +9,8 @@
 /// Replaces `width` bits of `word` starting at bit `lo` with `value`.
 #[track_caller]
 pub(super) const fn put32(word: u32, lo: u32, width: u32, value: u32) -> u32 {
-    assert!(
-        width < 32 && value >> width == 0,
-        "field value out of range"
-    );
+    assert!(width < 32 && lo + width <= 32, "field exceeds 32-bit word");
+    assert!(value >> width == 0, "field value out of range");
     (word & !(((1u32 << width) - 1) << lo)) | (value << lo)
 }
 
