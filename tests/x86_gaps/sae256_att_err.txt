@@ -1,0 +1,152 @@
+vcvttpd2dqs {sae}, (%rax), %xmm2
+vcvttpd2dqs {sae}, (%rax){1to4}, %xmm2
+vcvttpd2dqs {rn-sae}, %ymm1, %xmm2
+vcvttpd2dqs {rn-sae}, %ymm1, %xmm2 {%k1}
+vcvttpd2dqs {rn-sae}, %ymm1, %xmm2 {%k2}{z}
+vcvttpd2dqs {rn-sae}, %ymm17, %xmm18
+vcvttpd2dqs {rn-sae}, %ymm17, %xmm18 {%k1}
+vcvttpd2dqs {rn-sae}, %ymm17, %xmm18 {%k2}{z}
+vcvttpd2dqs {rn-sae}, %ymm31, %xmm8
+vcvttpd2dqs {rn-sae}, %ymm31, %xmm8 {%k1}
+vcvttpd2dqs {rn-sae}, %ymm31, %xmm8 {%k2}{z}
+vcvttpd2dqs {rn-sae}, (%rax), %xmm2
+vcvttpd2dqs {rn-sae}, (%rax){1to4}, %xmm2
+vcvttpd2dqs (%rax), %xmm2
+vcvttpd2udqs {sae}, (%rax), %xmm2
+vcvttpd2udqs {sae}, (%rax){1to4}, %xmm2
+vcvttpd2udqs {rn-sae}, %ymm1, %xmm2
+vcvttpd2udqs {rn-sae}, %ymm1, %xmm2 {%k1}
+vcvttpd2udqs {rn-sae}, %ymm1, %xmm2 {%k2}{z}
+vcvttpd2udqs {rn-sae}, %ymm17, %xmm18
+vcvttpd2udqs {rn-sae}, %ymm17, %xmm18 {%k1}
+vcvttpd2udqs {rn-sae}, %ymm17, %xmm18 {%k2}{z}
+vcvttpd2udqs {rn-sae}, %ymm31, %xmm8
+vcvttpd2udqs {rn-sae}, %ymm31, %xmm8 {%k1}
+vcvttpd2udqs {rn-sae}, %ymm31, %xmm8 {%k2}{z}
+vcvttpd2udqs {rn-sae}, (%rax), %xmm2
+vcvttpd2udqs {rn-sae}, (%rax){1to4}, %xmm2
+vcvttpd2udqs (%rax), %xmm2
+vcvttpd2qqs {sae}, (%rax), %ymm2
+vcvttpd2qqs {sae}, (%rax){1to4}, %ymm2
+vcvttpd2qqs {rn-sae}, %ymm1, %ymm2
+vcvttpd2qqs {rn-sae}, %ymm1, %ymm2 {%k1}
+vcvttpd2qqs {rn-sae}, %ymm1, %ymm2 {%k2}{z}
+vcvttpd2qqs {rn-sae}, %ymm17, %ymm18
+vcvttpd2qqs {rn-sae}, %ymm17, %ymm18 {%k1}
+vcvttpd2qqs {rn-sae}, %ymm17, %ymm18 {%k2}{z}
+vcvttpd2qqs {rn-sae}, %ymm31, %ymm8
+vcvttpd2qqs {rn-sae}, %ymm31, %ymm8 {%k1}
+vcvttpd2qqs {rn-sae}, %ymm31, %ymm8 {%k2}{z}
+vcvttpd2qqs {rn-sae}, (%rax), %ymm2
+vcvttpd2qqs {rn-sae}, (%rax){1to4}, %ymm2
+vcvttpd2uqqs {sae}, (%rax), %ymm2
+vcvttpd2uqqs {sae}, (%rax){1to4}, %ymm2
+vcvttpd2uqqs {rn-sae}, %ymm1, %ymm2
+vcvttpd2uqqs {rn-sae}, %ymm1, %ymm2 {%k1}
+vcvttpd2uqqs {rn-sae}, %ymm1, %ymm2 {%k2}{z}
+vcvttpd2uqqs {rn-sae}, %ymm17, %ymm18
+vcvttpd2uqqs {rn-sae}, %ymm17, %ymm18 {%k1}
+vcvttpd2uqqs {rn-sae}, %ymm17, %ymm18 {%k2}{z}
+vcvttpd2uqqs {rn-sae}, %ymm31, %ymm8
+vcvttpd2uqqs {rn-sae}, %ymm31, %ymm8 {%k1}
+vcvttpd2uqqs {rn-sae}, %ymm31, %ymm8 {%k2}{z}
+vcvttpd2uqqs {rn-sae}, (%rax), %ymm2
+vcvttpd2uqqs {rn-sae}, (%rax){1to4}, %ymm2
+vcvttps2qqs {sae}, (%rax), %ymm2
+vcvttps2qqs {sae}, (%rax){1to4}, %ymm2
+vcvttps2qqs {rn-sae}, %xmm1, %ymm2
+vcvttps2qqs {rn-sae}, %xmm1, %ymm2 {%k1}
+vcvttps2qqs {rn-sae}, %xmm1, %ymm2 {%k2}{z}
+vcvttps2qqs {rn-sae}, %xmm17, %ymm18
+vcvttps2qqs {rn-sae}, %xmm17, %ymm18 {%k1}
+vcvttps2qqs {rn-sae}, %xmm17, %ymm18 {%k2}{z}
+vcvttps2qqs {rn-sae}, %xmm31, %ymm8
+vcvttps2qqs {rn-sae}, %xmm31, %ymm8 {%k1}
+vcvttps2qqs {rn-sae}, %xmm31, %ymm8 {%k2}{z}
+vcvttps2qqs {rn-sae}, (%rax), %ymm2
+vcvttps2qqs {rn-sae}, (%rax){1to4}, %ymm2
+vcvttps2uqqs {sae}, (%rax), %ymm2
+vcvttps2uqqs {sae}, (%rax){1to4}, %ymm2
+vcvttps2uqqs {rn-sae}, %xmm1, %ymm2
+vcvttps2uqqs {rn-sae}, %xmm1, %ymm2 {%k1}
+vcvttps2uqqs {rn-sae}, %xmm1, %ymm2 {%k2}{z}
+vcvttps2uqqs {rn-sae}, %xmm17, %ymm18
+vcvttps2uqqs {rn-sae}, %xmm17, %ymm18 {%k1}
+vcvttps2uqqs {rn-sae}, %xmm17, %ymm18 {%k2}{z}
+vcvttps2uqqs {rn-sae}, %xmm31, %ymm8
+vcvttps2uqqs {rn-sae}, %xmm31, %ymm8 {%k1}
+vcvttps2uqqs {rn-sae}, %xmm31, %ymm8 {%k2}{z}
+vcvttps2uqqs {rn-sae}, (%rax), %ymm2
+vcvttps2uqqs {rn-sae}, (%rax){1to4}, %ymm2
+vcvttps2dqs {sae}, %ymm1, %ymm2
+vcvttps2dqs {sae}, %ymm1, %ymm2 {%k1}
+vcvttps2dqs {sae}, %ymm1, %ymm2 {%k2}{z}
+vcvttps2dqs {sae}, %ymm17, %ymm18
+vcvttps2dqs {sae}, %ymm17, %ymm18 {%k1}
+vcvttps2dqs {sae}, %ymm17, %ymm18 {%k2}{z}
+vcvttps2dqs {sae}, %ymm31, %ymm8
+vcvttps2dqs {sae}, %ymm31, %ymm8 {%k1}
+vcvttps2dqs {sae}, %ymm31, %ymm8 {%k2}{z}
+vcvttps2dqs {sae}, (%rax), %ymm2
+vcvttps2dqs {sae}, (%rax){1to4}, %ymm2
+vcvttps2dqs {rn-sae}, %ymm1, %ymm2
+vcvttps2dqs {rn-sae}, %ymm1, %ymm2 {%k1}
+vcvttps2dqs {rn-sae}, %ymm1, %ymm2 {%k2}{z}
+vcvttps2dqs {rn-sae}, %ymm17, %ymm18
+vcvttps2dqs {rn-sae}, %ymm17, %ymm18 {%k1}
+vcvttps2dqs {rn-sae}, %ymm17, %ymm18 {%k2}{z}
+vcvttps2dqs {rn-sae}, %ymm31, %ymm8
+vcvttps2dqs {rn-sae}, %ymm31, %ymm8 {%k1}
+vcvttps2dqs {rn-sae}, %ymm31, %ymm8 {%k2}{z}
+vcvttps2dqs {rn-sae}, (%rax), %ymm2
+vcvttps2dqs {rn-sae}, (%rax){1to4}, %ymm2
+vcvttps2dqs (%rax){1to4}, %ymm2
+vcvttpd2dqsy {sae}, (%rax), %xmm2
+vcvttpd2dqsy {sae}, (%rax){1to4}, %xmm2
+vcvttpd2dqsy {rn-sae}, %ymm1, %xmm2
+vcvttpd2dqsy {rn-sae}, %ymm1, %xmm2 {%k1}
+vcvttpd2dqsy {rn-sae}, %ymm1, %xmm2 {%k2}{z}
+vcvttpd2dqsy {rn-sae}, %ymm17, %xmm18
+vcvttpd2dqsy {rn-sae}, %ymm17, %xmm18 {%k1}
+vcvttpd2dqsy {rn-sae}, %ymm17, %xmm18 {%k2}{z}
+vcvttpd2dqsy {rn-sae}, %ymm31, %xmm8
+vcvttpd2dqsy {rn-sae}, %ymm31, %xmm8 {%k1}
+vcvttpd2dqsy {rn-sae}, %ymm31, %xmm8 {%k2}{z}
+vcvttpd2dqsy {rn-sae}, (%rax), %xmm2
+vcvttpd2dqsy {rn-sae}, (%rax){1to4}, %xmm2
+vcvttpd2udqsy {sae}, (%rax), %xmm2
+vcvttpd2udqsy {sae}, (%rax){1to4}, %xmm2
+vcvttpd2udqsy {rn-sae}, %ymm1, %xmm2
+vcvttpd2udqsy {rn-sae}, %ymm1, %xmm2 {%k1}
+vcvttpd2udqsy {rn-sae}, %ymm1, %xmm2 {%k2}{z}
+vcvttpd2udqsy {rn-sae}, %ymm17, %xmm18
+vcvttpd2udqsy {rn-sae}, %ymm17, %xmm18 {%k1}
+vcvttpd2udqsy {rn-sae}, %ymm17, %xmm18 {%k2}{z}
+vcvttpd2udqsy {rn-sae}, %ymm31, %xmm8
+vcvttpd2udqsy {rn-sae}, %ymm31, %xmm8 {%k1}
+vcvttpd2udqsy {rn-sae}, %ymm31, %xmm8 {%k2}{z}
+vcvttpd2udqsy {rn-sae}, (%rax), %xmm2
+vcvttpd2udqsy {rn-sae}, (%rax){1to4}, %xmm2
+vcvttps2udqs {sae}, %ymm1, %ymm2
+vcvttps2udqs {sae}, %ymm1, %ymm2 {%k1}
+vcvttps2udqs {sae}, %ymm1, %ymm2 {%k2}{z}
+vcvttps2udqs {sae}, %ymm17, %ymm18
+vcvttps2udqs {sae}, %ymm17, %ymm18 {%k1}
+vcvttps2udqs {sae}, %ymm17, %ymm18 {%k2}{z}
+vcvttps2udqs {sae}, %ymm31, %ymm8
+vcvttps2udqs {sae}, %ymm31, %ymm8 {%k1}
+vcvttps2udqs {sae}, %ymm31, %ymm8 {%k2}{z}
+vcvttps2udqs {sae}, (%rax), %ymm2
+vcvttps2udqs {sae}, (%rax){1to4}, %ymm2
+vcvttps2udqs {rn-sae}, %ymm1, %ymm2
+vcvttps2udqs {rn-sae}, %ymm1, %ymm2 {%k1}
+vcvttps2udqs {rn-sae}, %ymm1, %ymm2 {%k2}{z}
+vcvttps2udqs {rn-sae}, %ymm17, %ymm18
+vcvttps2udqs {rn-sae}, %ymm17, %ymm18 {%k1}
+vcvttps2udqs {rn-sae}, %ymm17, %ymm18 {%k2}{z}
+vcvttps2udqs {rn-sae}, %ymm31, %ymm8
+vcvttps2udqs {rn-sae}, %ymm31, %ymm8 {%k1}
+vcvttps2udqs {rn-sae}, %ymm31, %ymm8 {%k2}{z}
+vcvttps2udqs {rn-sae}, (%rax), %ymm2
+vcvttps2udqs {rn-sae}, (%rax){1to4}, %ymm2
+vcvttps2udqs (%rax){1to4}, %ymm2

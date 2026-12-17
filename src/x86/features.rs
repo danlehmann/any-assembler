@@ -93,6 +93,40 @@ features! {
     ENQCMD = 74, "enqcmd";
     RAOINT = 75, "raoint";
     CMPCCXADD = 76, "cmpccxadd";
+    WAITPKG = 77, "waitpkg";
+    PTWRITE = 78, "ptwrite";
+    PREFETCHI = 79, "prefetchi";
+    HRESET = 80, "hreset";
+    USERMSR = 81, "usermsr";
+    UINTR = 82, "uintr";
+    KL = 83, "kl";
+    WIDEKL = 84, "widekl";
+    TSXLDTRK = 85, "tsxldtrk";
+    SGX = 86, "sgx";
+    MOVRS = 87, "movrs";
+    CLZERO = 88, "clzero";
+    MWAITX = 89, "mwaitx";
+    RDPRU = 90, "rdpru";
+    PCONFIG = 91, "pconfig";
+    PKU = 92, "pku";
+    XOP = 93, "xop";
+    FMA4 = 94, "fma4";
+    TBM = 95, "tbm";
+    LWP = 96, "lwp";
+    SHA512 = 97, "sha512";
+    SM3 = 98, "sm3";
+    SM4 = 99, "sm4";
+    AVX_VNNI_INT8 = 100, "avxvnniint8";
+    AVX_VNNI_INT16 = 101, "avxvnniint16";
+    AMX_TILE = 102, "amx-tile";
+    AMX_INT8 = 103, "amx-int8";
+    AMX_BF16 = 104, "amx-bf16";
+    AMX_FP16 = 105, "amx-fp16";
+    AMX_COMPLEX = 106, "amx-complex";
+    AMX_FP8 = 107, "amx-fp8";
+    AMX_MOVRS = 108, "amx-movrs";
+    AMX_AVX512 = 109, "amx-avx512";
+    AVX10_2 = 110, "avx10.2";
 }
 
 impl X86Features {
@@ -115,7 +149,7 @@ impl X86Features {
     );
 
     /// Every feature this assembler knows about.
-    pub const ALL: X86Features = X86Features((1u128 << 77) - 1);
+    pub const ALL: X86Features = X86Features((1u128 << 111) - 1);
 
     pub const fn bits(self) -> u128 {
         self.0
@@ -188,6 +222,24 @@ impl X86Features {
             (Self::AVX_VNNI, Self::AVX2),
             (Self::AVX_IFMA, Self::AVX2),
             (Self::AVX_NE_CONVERT, Self::AVX2),
+            (Self::AVX_VNNI_INT8, Self::AVX2),
+            (Self::AVX_VNNI_INT16, Self::AVX2),
+            (Self::SHA512, Self::AVX2),
+            (Self::SM3, Self::AVX),
+            (Self::SM4, Self::AVX2),
+            (Self::XOP, Self::AVX),
+            (Self::FMA4, Self::AVX),
+            (Self::WIDEKL, Self::KL),
+            (Self::KL, Self::SSE2),
+            (Self::AMX_INT8, Self::AMX_TILE),
+            (Self::AMX_BF16, Self::AMX_TILE),
+            (Self::AMX_FP16, Self::AMX_TILE),
+            (Self::AMX_COMPLEX, Self::AMX_TILE),
+            (Self::AMX_FP8, Self::AMX_TILE),
+            (Self::AMX_MOVRS, Self::AMX_TILE),
+            (Self::AMX_AVX512, Self::AMX_TILE),
+            (Self::AMX_AVX512, Self::AVX10_2),
+            (Self::AVX10_2, Self::AVX10_1),
             (Self::AES, Self::SSE2),
             (Self::PCLMUL, Self::SSE2),
             (Self::SHA, Self::SSE2),
@@ -233,6 +285,7 @@ impl X86Features {
             "pclmulqdq" => "pclmul",
             "prefetchw" => "prfchw",
             "avx10.1-512" => "avx10.1",
+            "avx10.2-512" => "avx10.2",
             other => other,
         };
         if name == "apxf" {

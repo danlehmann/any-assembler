@@ -1,0 +1,88 @@
+vcvtph2bf8x xmm1, xmmword ptr [rax]
+vcvtph2bf8x xmm1, xmm2
+vcvtph2bf8y xmm1, ymmword ptr [rax]
+vcvtph2bf8y xmm1, ymm2
+vcvtph2bf8 xmm1, xmmword ptr [rax]
+vcvtph2bf8 xmm1, xmm2
+vcvtph2bf8 xmm1, ymm2
+vcvtph2bf8 xmm1{k1}, xmmword ptr [rax]
+vcvtph2bf8 xmm1{k1}, xmm2
+vcvtph2bf8 xmm1{k1}, ymm2
+vcvtph2bf8 xmm1{k1}{z}, xmmword ptr [rax]
+vcvtph2bf8 xmm1{k1}{z}, xmm2
+vcvtph2bf8 xmm1{k1}{z}, ymm2
+vcvtph2bf8 xmm1, ymmword ptr [rax]
+vcvtph2bf8 xmm1, xmm2
+vcvtph2bf8 xmm1, ymm2
+vcvtph2bf8 xmm1{k1}, ymmword ptr [rax]
+vcvtph2bf8 xmm1{k1}, xmm2
+vcvtph2bf8 xmm1{k1}, ymm2
+vcvtph2bf8 xmm1{k1}{z}, ymmword ptr [rax]
+vcvtph2bf8 xmm1{k1}{z}, xmm2
+vcvtph2bf8 xmm1{k1}{z}, ymm2
+vcvtph2bf8sx xmm1, xmmword ptr [rax]
+vcvtph2bf8sx xmm1, xmm2
+vcvtph2bf8sy xmm1, ymmword ptr [rax]
+vcvtph2bf8sy xmm1, ymm2
+vcvtph2bf8s xmm1, xmmword ptr [rax]
+vcvtph2bf8s xmm1, xmm2
+vcvtph2bf8s xmm1, ymm2
+vcvtph2bf8s xmm1{k1}, xmmword ptr [rax]
+vcvtph2bf8s xmm1{k1}, xmm2
+vcvtph2bf8s xmm1{k1}, ymm2
+vcvtph2bf8s xmm1{k1}{z}, xmmword ptr [rax]
+vcvtph2bf8s xmm1{k1}{z}, xmm2
+vcvtph2bf8s xmm1{k1}{z}, ymm2
+vcvtph2bf8s xmm1, ymmword ptr [rax]
+vcvtph2bf8s xmm1, xmm2
+vcvtph2bf8s xmm1, ymm2
+vcvtph2bf8s xmm1{k1}, ymmword ptr [rax]
+vcvtph2bf8s xmm1{k1}, xmm2
+vcvtph2bf8s xmm1{k1}, ymm2
+vcvtph2bf8s xmm1{k1}{z}, ymmword ptr [rax]
+vcvtph2bf8s xmm1{k1}{z}, xmm2
+vcvtph2bf8s xmm1{k1}{z}, ymm2
+vcvtph2hf8x xmm1, xmmword ptr [rax]
+vcvtph2hf8x xmm1, xmm2
+vcvtph2hf8y xmm1, ymmword ptr [rax]
+vcvtph2hf8y xmm1, ymm2
+vcvtph2hf8 xmm1, xmmword ptr [rax]
+vcvtph2hf8 xmm1, xmm2
+vcvtph2hf8 xmm1, ymm2
+vcvtph2hf8 xmm1{k1}, xmmword ptr [rax]
+vcvtph2hf8 xmm1{k1}, xmm2
+vcvtph2hf8 xmm1{k1}, ymm2
+vcvtph2hf8 xmm1{k1}{z}, xmmword ptr [rax]
+vcvtph2hf8 xmm1{k1}{z}, xmm2
+vcvtph2hf8 xmm1{k1}{z}, ymm2
+vcvtph2hf8 xmm1, ymmword ptr [rax]
+vcvtph2hf8 xmm1, xmm2
+vcvtph2hf8 xmm1, ymm2
+vcvtph2hf8 xmm1{k1}, ymmword ptr [rax]
+vcvtph2hf8 xmm1{k1}, xmm2
+vcvtph2hf8 xmm1{k1}, ymm2
+vcvtph2hf8 xmm1{k1}{z}, ymmword ptr [rax]
+vcvtph2hf8 xmm1{k1}{z}, xmm2
+vcvtph2hf8 xmm1{k1}{z}, ymm2
+vcvtph2hf8sx xmm1, xmmword ptr [rax]
+vcvtph2hf8sx xmm1, xmm2
+vcvtph2hf8sy xmm1, ymmword ptr [rax]
+vcvtph2hf8sy xmm1, ymm2
+vcvtph2hf8s xmm1, xmmword ptr [rax]
+vcvtph2hf8s xmm1, xmm2
+vcvtph2hf8s xmm1, ymm2
+vcvtph2hf8s xmm1{k1}, xmmword ptr [rax]
+vcvtph2hf8s xmm1{k1}, xmm2
+vcvtph2hf8s xmm1{k1}, ymm2
+vcvtph2hf8s xmm1{k1}{z}, xmmword ptr [rax]
+vcvtph2hf8s xmm1{k1}{z}, xmm2
+vcvtph2hf8s xmm1{k1}{z}, ymm2
+vcvtph2hf8s xmm1, ymmword ptr [rax]
+vcvtph2hf8s xmm1, xmm2
+vcvtph2hf8s xmm1, ymm2
+vcvtph2hf8s xmm1{k1}, ymmword ptr [rax]
+vcvtph2hf8s xmm1{k1}, xmm2
+vcvtph2hf8s xmm1{k1}, ymm2
+vcvtph2hf8s xmm1{k1}{z}, ymmword ptr [rax]
+vcvtph2hf8s xmm1{k1}{z}, xmm2
+vcvtph2hf8s xmm1{k1}{z}, ymm2

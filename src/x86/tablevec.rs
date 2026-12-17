@@ -85,10 +85,16 @@ fn to_y(line: &str, avx2: bool) -> String {
 }
 
 fn to_q(line: &str) -> String {
+    // The low-half unpacks read only 32 bits of an MMX memory operand.
+    let mem = if line.starts_with("punpckl") {
+        "WQ:32"
+    } else {
+        "WQ:64"
+    };
     let mut s = line
         .replace("VX", "VQ")
         .replace("UX", "UQ")
-        .replace("WX:128", "WQ:64")
+        .replace("WX:128", mem)
         .replace(" p66", "");
     if let Some(a) = s.find('@') {
         s.truncate(a);
@@ -251,7 +257,9 @@ cvtpd2ps VX,WX:128 : p66 0F 5A @sse2
 vcvtpd2ps VX,WX:128 : v128 p66 0F 5A @avx
 vcvtpd2ps VX,WY:256 : v256 p66 0F 5A @avx
 vcvtpd2psx VX,M128 : v128 p66 0F 5A @avx
+vcvtpd2psx VX,UX : v128 p66 0F 5A @avx
 vcvtpd2psy VX,M256 : v256 p66 0F 5A @avx
+vcvtpd2psy VX,UY : v256 p66 0F 5A @avx
 cvtdq2ps VX,WX:128 : 0F 5B @sse2
 cvtps2dq VX,WX:128 : p66 0F 5B @sse2
 cvttps2dq VX,WX:128 : pf3 0F 5B @sse2
@@ -266,11 +274,15 @@ cvttpd2dq VX,WX:128 : p66 0F E6 @sse2
 vcvtpd2dq VX,WX:128 : v128 pf2 0F E6 @avx
 vcvtpd2dq VX,WY:256 : v256 pf2 0F E6 @avx
 vcvtpd2dqx VX,M128 : v128 pf2 0F E6 @avx
+vcvtpd2dqx VX,UX : v128 pf2 0F E6 @avx
 vcvtpd2dqy VX,M256 : v256 pf2 0F E6 @avx
+vcvtpd2dqy VX,UY : v256 pf2 0F E6 @avx
 vcvttpd2dq VX,WX:128 : v128 p66 0F E6 @avx
 vcvttpd2dq VX,WY:256 : v256 p66 0F E6 @avx
 vcvttpd2dqx VX,M128 : v128 p66 0F E6 @avx
+vcvttpd2dqx VX,UX : v128 p66 0F E6 @avx
 vcvttpd2dqy VX,M256 : v256 p66 0F E6 @avx
+vcvttpd2dqy VX,UY : v256 p66 0F E6 @avx
 cvtss2sd VX,WX:32 : pf3 0F 5A @sse2
 cvtsd2ss VX,WX:64 : pf2 0F 5A @sse2
 vcvtss2sd VX,HX,WX:32 : v128 pf3 0F 5A @avx
@@ -365,10 +377,13 @@ vpextrw Gd,UX,Ib : v128 p66 0F C5 @avx
 vpextrw Gq,UX,Ib : v128 p66 0F C5 @avx
 pextrw Gd,UQ,Ib : 0F C5 @mmx
 pinsrw VX,Rd,Ib : p66 0F C4 @sse2
+pinsrw VX,Rq,Ib : p66 0F C4 @sse2
 pinsrw VX,M16,Ib : p66 0F C4 @sse2
 vpinsrw VX,HX,Rd,Ib : v128 p66 0F C4 @avx
+vpinsrw VX,HX,Rq,Ib : v128 p66 0F C4 @avx
 vpinsrw VX,HX,M16,Ib : v128 p66 0F C4 @avx
 pinsrw VQ,Rd,Ib : 0F C4 @mmx
+pinsrw VQ,Rq,Ib : 0F C4 @mmx
 pinsrw VQ,M16,Ib : 0F C4 @mmx
 # ---- SSSE3 ----
 p{shufb,haddw,haddd,haddsw,maddubsw,hsubw,hsubd,hsubsw,signb,signw,signd,mulhrsw} VX,WX:128 : p66 0F 38 {00,01,02,03,04,05,06,07,08,09,0A,0B} @ssse3 +q
@@ -443,10 +458,12 @@ vextractps Rd,VX,Ib : v128 p66 0F 3A 17 @avx
 vextractps Rq,VX,Ib : v128 p66 0F 3A 17 @avx
 vextractps M32,VX,Ib : v128 p66 0F 3A 17 @avx
 pinsrb VX,Rd,Ib : p66 0F 3A 20 @sse4.1
+pinsrb VX,Rq,Ib : p66 0F 3A 20 @sse4.1
 pinsrb VX,M8,Ib : p66 0F 3A 20 @sse4.1
 pinsrd VX,Ed,Ib : p66 0F 3A 22 @sse4.1
 pinsrq VX,Eq,Ib : p66 w 0F 3A 22 @sse4.1
 vpinsrb VX,HX,Rd,Ib : v128 p66 0F 3A 20 @avx
+vpinsrb VX,HX,Rq,Ib : v128 p66 0F 3A 20 @avx
 vpinsrb VX,HX,M8,Ib : v128 p66 0F 3A 20 @avx
 vpinsrd VX,HX,Ed,Ib : v128 p66 0F 3A 22 @avx
 vpinsrq VX,HX,Eq,Ib : v128 p66 vw1 0F 3A 22 @avx

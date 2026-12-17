@@ -26,12 +26,14 @@ pub fn all(t: &mut String) {
     ];
     for (i, names) in CC.iter().enumerate() {
         let list: Vec<String> = names.iter().map(|n| format!("cmp{n}xadd")).collect();
-        let _ = writeln!(
-            t,
-            "{} M,Gy,By : v0 p66 0F 38 {:02X} @cmpccxadd",
-            list.join("/"),
-            0xE0 + i
-        );
+        for (mem, g, b, w) in [(32, "Gd", "Bd", ""), (64, "Gq", "Bq", " vw1")] {
+            let _ = writeln!(
+                t,
+                "{} M{mem},{g},{b} : v0 p66{w} 0F 38 {:02X} @cmpccxadd",
+                list.join("/"),
+                0xE0 + i
+            );
+        }
     }
     // FMA: opcode = base + 0x10 * (order index); scalar forms are one higher.
     for (name, base) in [

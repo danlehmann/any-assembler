@@ -483,8 +483,10 @@ vcvtdq2pd VY,WX:128 : ev1 pf3 0F E6 n=16 b=4 k z @avx512f+avx512vl
 vcvtdq2pd VZ,WY:256 : ev2 pf3 0F E6 n=32 b=4 k z @avx512f
 vcvtdq2ph VX,WX:128 : ev0 map5 5B n=16 b=4 k z @avx512fp16+avx512vl
 vcvtdq2phx VX,M128 : ev0 map5 5B n=16 b=4 bn=2 k z attonly @avx512fp16+avx512vl
+vcvtdq2phx VX,UX : ev0 map5 5B n=16 k z attonly @avx512fp16+avx512vl
 vcvtdq2ph VX,WY:256 : ev1 map5 5B n=32 b=4 k z @avx512fp16+avx512vl
 vcvtdq2phy VX,M256 : ev1 map5 5B n=32 b=4 bn=4 k z attonly @avx512fp16+avx512vl
+vcvtdq2phy VX,UY : ev1 map5 5B n=32 k z attonly @avx512fp16+avx512vl
 vcvtdq2ph VY,WZ:512 : ev2 map5 5B n=64 b=4 k z er rcp=2 @avx512fp16
 vcvtdq2ps VX,WX:128 : ev0 0F 5B n=16 b=4 k z @avx512f+avx512vl
 vcvtdq2ps VY,WY:256 : ev1 0F 5B n=32 b=4 k z @avx512f+avx512vl
@@ -494,32 +496,43 @@ vcvtne2ps2bf16 VY,HY,WY:256 : ev1 pf2 0F 38 72 n=32 b=4 k z @avx512bf16+avx512vl
 vcvtne2ps2bf16 VZ,HZ,WZ:512 : ev2 pf2 0F 38 72 n=64 b=4 k z @avx512bf16
 vcvtneps2bf16 VX,WX:128 : ev0 pf3 0F 38 72 n=16 b=4 k z @avx512bf16+avx512vl
 vcvtneps2bf16x VX,M128 : ev0 pf3 0F 38 72 n=16 k z @avx512bf16+avx512vl
+vcvtneps2bf16x VX,UX : ev0 pf3 0F 38 72 n=16 @avx512bf16+avx512vl
 vcvtneps2bf16 VX,WY:256 : ev1 pf3 0F 38 72 n=32 b=4 k z @avx512bf16+avx512vl
 vcvtneps2bf16y VX,M256 : ev1 pf3 0F 38 72 n=32 k z @avx512bf16+avx512vl
+vcvtneps2bf16y VX,UY : ev1 pf3 0F 38 72 n=32 @avx512bf16+avx512vl
 vcvtneps2bf16 VY,WZ:512 : ev2 pf3 0F 38 72 n=64 b=4 k z @avx512bf16
 vcvtpd2dq VX,WX:128 : ev0 evw1 pf2 0F E6 n=16 b=8 k z @avx512f+avx512vl
 vcvtpd2dqx VX,M128 : ev0 evw1 pf2 0F E6 n=16 b=8 k z attonly @avx512f+avx512vl
+vcvtpd2dqx VX,UX : ev0 evw1 pf2 0F E6 n=16 k z attonly @avx512f+avx512vl
 vcvtpd2dq VX,WY:256 : ev1 evw1 pf2 0F E6 n=32 b=8 k z @avx512f+avx512vl
 vcvtpd2dqy VX,M256 : ev1 evw1 pf2 0F E6 n=32 b=8 k z attonly @avx512f+avx512vl
+vcvtpd2dqy VX,UY : ev1 evw1 pf2 0F E6 n=32 k z attonly @avx512f+avx512vl
 vcvtpd2dq VY,WZ:512 : ev2 evw1 pf2 0F E6 n=64 b=8 k z er rcp=2 @avx512f
 vcvtpd2ph VX,WX:128 : ev0 evw1 p66 map5 5A n=16 b=8 k z @avx512fp16+avx512vl
 vcvtpd2phx VX,M128 : ev0 evw1 p66 map5 5A n=16 b=8 k z attonly @avx512fp16+avx512vl
+vcvtpd2phx VX,UX : ev0 evw1 p66 map5 5A n=16 k z attonly @avx512fp16+avx512vl
 vcvtpd2ph VX,WY:256 : ev1 evw1 p66 map5 5A n=32 b=8 k z @avx512fp16+avx512vl
 vcvtpd2phy VX,M256 : ev1 evw1 p66 map5 5A n=32 b=8 k z attonly @avx512fp16+avx512vl
+vcvtpd2phy VX,UY : ev1 evw1 p66 map5 5A n=32 k z attonly @avx512fp16+avx512vl
 vcvtpd2ph VX,WZ:512 : ev2 evw1 p66 map5 5A n=64 b=8 k z er rcp=2 @avx512fp16
 vcvtpd2phz VX,M512 : ev2 evw1 p66 map5 5A n=64 b=8 k z er rcp=2 attonly @avx512fp16
+vcvtpd2phz VX,UZ : ev2 evw1 p66 map5 5A n=64 k z er rcp=2 attonly @avx512fp16
 vcvtpd2ps VX,WX:128 : ev0 evw1 p66 0F 5A n=16 b=8 k z @avx512f+avx512vl
 vcvtpd2psx VX,M128 : ev0 evw1 p66 0F 5A n=16 b=8 k z attonly @avx512f+avx512vl
+vcvtpd2psx VX,UX : ev0 evw1 p66 0F 5A n=16 k z attonly @avx512f+avx512vl
 vcvtpd2ps VX,WY:256 : ev1 evw1 p66 0F 5A n=32 b=8 k z @avx512f+avx512vl
 vcvtpd2psy VX,M256 : ev1 evw1 p66 0F 5A n=32 b=8 k z attonly @avx512f+avx512vl
+vcvtpd2psy VX,UY : ev1 evw1 p66 0F 5A n=32 k z attonly @avx512f+avx512vl
 vcvtpd2ps VY,WZ:512 : ev2 evw1 p66 0F 5A n=64 b=8 k z er rcp=2 @avx512f
 vcvtpd2qq VX,WX:128 : ev0 evw1 p66 0F 7B n=16 b=8 k z @avx512dq+avx512vl
 vcvtpd2qq VY,WY:256 : ev1 evw1 p66 0F 7B n=32 b=8 k z @avx512dq+avx512vl
 vcvtpd2qq VZ,WZ:512 : ev2 evw1 p66 0F 7B n=64 b=8 k z er rcp=2 @avx512dq
 vcvtpd2udq VX,WX:128 : ev0 evw1 0F 79 n=16 b=8 k z @avx512f+avx512vl
 vcvtpd2udqx VX,M128 : ev0 evw1 0F 79 n=16 b=8 k z attonly @avx512f+avx512vl
+vcvtpd2udqx VX,UX : ev0 evw1 0F 79 n=16 k z attonly @avx512f+avx512vl
 vcvtpd2udq VX,WY:256 : ev1 evw1 0F 79 n=32 b=8 k z @avx512f+avx512vl
 vcvtpd2udqy VX,M256 : ev1 evw1 0F 79 n=32 b=8 k z attonly @avx512f+avx512vl
+vcvtpd2udqy VX,UY : ev1 evw1 0F 79 n=32 k z attonly @avx512f+avx512vl
 vcvtpd2udq VY,WZ:512 : ev2 evw1 0F 79 n=64 b=8 k z er rcp=2 @avx512f
 vcvtpd2uqq VX,WX:128 : ev0 evw1 p66 0F 79 n=16 b=8 k z @avx512dq+avx512vl
 vcvtpd2uqq VY,WY:256 : ev1 evw1 p66 0F 79 n=32 b=8 k z @avx512dq+avx512vl
@@ -562,8 +575,10 @@ vcvtps2ph WX:128,VY,Ib : ev1 p66 0F 3A 1D n=16 k z @avx512f+avx512vl
 vcvtps2ph WY:256,VZ,Ib : ev2 p66 0F 3A 1D n=32 k z sae rcp=2 @avx512f
 vcvtps2phx VX,WX:128 : ev0 p66 map5 1D n=16 b=4 k z @avx512fp16+avx512vl
 vcvtps2phxx VX,M128 : ev0 p66 map5 1D n=16 b=4 bn=2 k z attonly @avx512fp16+avx512vl
+vcvtps2phxx VX,UX : ev0 p66 map5 1D n=16 k z attonly @avx512fp16+avx512vl
 vcvtps2phx VX,WY:256 : ev1 p66 map5 1D n=32 b=4 k z @avx512fp16+avx512vl
 vcvtps2phxy VX,M256 : ev1 p66 map5 1D n=32 b=4 bn=4 k z attonly @avx512fp16+avx512vl
+vcvtps2phxy VX,UY : ev1 p66 map5 1D n=32 k z attonly @avx512fp16+avx512vl
 vcvtps2phx VY,WZ:512 : ev2 p66 map5 1D n=64 b=4 k z er rcp=2 @avx512fp16
 vcvtps2qq VX,WX:64 : ev0 p66 0F 7B n=8 b=4 k z @avx512dq+avx512vl
 vcvtps2qq VY,WX:128 : ev1 p66 0F 7B n=16 b=4 k z @avx512dq+avx512vl
@@ -579,14 +594,19 @@ vcvtqq2pd VY,WY:256 : ev1 evw1 pf3 0F E6 n=32 b=8 k z @avx512dq+avx512vl
 vcvtqq2pd VZ,WZ:512 : ev2 evw1 pf3 0F E6 n=64 b=8 k z er rcp=2 @avx512dq
 vcvtqq2ph VX,WX:128 : ev0 evw1 map5 5B n=16 b=8 k z @avx512fp16+avx512vl
 vcvtqq2phx VX,M128 : ev0 evw1 map5 5B n=16 b=8 k z attonly @avx512fp16+avx512vl
+vcvtqq2phx VX,UX : ev0 evw1 map5 5B n=16 k z attonly @avx512fp16+avx512vl
 vcvtqq2ph VX,WY:256 : ev1 evw1 map5 5B n=32 b=8 k z @avx512fp16+avx512vl
 vcvtqq2phy VX,M256 : ev1 evw1 map5 5B n=32 b=8 k z attonly @avx512fp16+avx512vl
+vcvtqq2phy VX,UY : ev1 evw1 map5 5B n=32 k z attonly @avx512fp16+avx512vl
 vcvtqq2ph VX,WZ:512 : ev2 evw1 map5 5B n=64 b=8 k z er rcp=2 @avx512fp16
 vcvtqq2phz VX,M512 : ev2 evw1 map5 5B n=64 b=8 k z er rcp=2 attonly @avx512fp16
+vcvtqq2phz VX,UZ : ev2 evw1 map5 5B n=64 k z er rcp=2 attonly @avx512fp16
 vcvtqq2ps VX,WX:128 : ev0 evw1 0F 5B n=16 b=8 k z @avx512dq+avx512vl
 vcvtqq2psx VX,M128 : ev0 evw1 0F 5B n=16 b=8 k z attonly @avx512dq+avx512vl
+vcvtqq2psx VX,UX : ev0 evw1 0F 5B n=16 k z attonly @avx512dq+avx512vl
 vcvtqq2ps VX,WY:256 : ev1 evw1 0F 5B n=32 b=8 k z @avx512dq+avx512vl
 vcvtqq2psy VX,M256 : ev1 evw1 0F 5B n=32 b=8 k z attonly @avx512dq+avx512vl
+vcvtqq2psy VX,UY : ev1 evw1 0F 5B n=32 k z attonly @avx512dq+avx512vl
 vcvtqq2ps VY,WZ:512 : ev2 evw1 0F 5B n=64 b=8 k z er rcp=2 @avx512dq
 vcvtsd2sh VX,HX,WX:64 : ev0 evw1 pf2 map5 5A n=8 k z er rcp=3 @avx512fp16
 vcvtsd2si Gd,WX:64 : ev0 pf2 0F 2D n=8 er rcp=2 @avx512f
@@ -626,16 +646,20 @@ vcvtss2usi Gq,WX:32 : ev0 evw1 pf3 0F 79 n=4 er rcp=2 @avx512f
 vcvtss2usiq Gq,WX:32 : ev0 evw1 pf3 0F 79 n=4 er rcp=2 attonly @avx512f
 vcvttpd2dq VX,WX:128 : ev0 evw1 p66 0F E6 n=16 b=8 k z @avx512f+avx512vl
 vcvttpd2dqx VX,M128 : ev0 evw1 p66 0F E6 n=16 b=8 k z attonly @avx512f+avx512vl
+vcvttpd2dqx VX,UX : ev0 evw1 p66 0F E6 n=16 k z attonly @avx512f+avx512vl
 vcvttpd2dq VX,WY:256 : ev1 evw1 p66 0F E6 n=32 b=8 k z @avx512f+avx512vl
 vcvttpd2dqy VX,M256 : ev1 evw1 p66 0F E6 n=32 b=8 k z attonly @avx512f+avx512vl
+vcvttpd2dqy VX,UY : ev1 evw1 p66 0F E6 n=32 k z attonly @avx512f+avx512vl
 vcvttpd2dq VY,WZ:512 : ev2 evw1 p66 0F E6 n=64 b=8 k z sae rcp=2 @avx512f
 vcvttpd2qq VX,WX:128 : ev0 evw1 p66 0F 7A n=16 b=8 k z @avx512dq+avx512vl
 vcvttpd2qq VY,WY:256 : ev1 evw1 p66 0F 7A n=32 b=8 k z @avx512dq+avx512vl
 vcvttpd2qq VZ,WZ:512 : ev2 evw1 p66 0F 7A n=64 b=8 k z sae rcp=2 @avx512dq
 vcvttpd2udq VX,WX:128 : ev0 evw1 0F 78 n=16 b=8 k z @avx512f+avx512vl
 vcvttpd2udqx VX,M128 : ev0 evw1 0F 78 n=16 b=8 k z attonly @avx512f+avx512vl
+vcvttpd2udqx VX,UX : ev0 evw1 0F 78 n=16 k z attonly @avx512f+avx512vl
 vcvttpd2udq VX,WY:256 : ev1 evw1 0F 78 n=32 b=8 k z @avx512f+avx512vl
 vcvttpd2udqy VX,M256 : ev1 evw1 0F 78 n=32 b=8 k z attonly @avx512f+avx512vl
+vcvttpd2udqy VX,UY : ev1 evw1 0F 78 n=32 k z attonly @avx512f+avx512vl
 vcvttpd2udq VY,WZ:512 : ev2 evw1 0F 78 n=64 b=8 k z sae rcp=2 @avx512f
 vcvttpd2uqq VX,WX:128 : ev0 evw1 p66 0F 78 n=16 b=8 k z @avx512dq+avx512vl
 vcvttpd2uqq VY,WY:256 : ev1 evw1 p66 0F 78 n=32 b=8 k z @avx512dq+avx512vl
@@ -693,8 +717,10 @@ vcvtudq2pd VY,WX:128 : ev1 pf3 0F 7A n=16 b=4 k z @avx512f+avx512vl
 vcvtudq2pd VZ,WY:256 : ev2 pf3 0F 7A n=32 b=4 k z @avx512f
 vcvtudq2ph VX,WX:128 : ev0 pf2 map5 7A n=16 b=4 k z @avx512fp16+avx512vl
 vcvtudq2phx VX,M128 : ev0 pf2 map5 7A n=16 b=4 bn=2 k z attonly @avx512fp16+avx512vl
+vcvtudq2phx VX,UX : ev0 pf2 map5 7A n=16 k z attonly @avx512fp16+avx512vl
 vcvtudq2ph VX,WY:256 : ev1 pf2 map5 7A n=32 b=4 k z @avx512fp16+avx512vl
 vcvtudq2phy VX,M256 : ev1 pf2 map5 7A n=32 b=4 bn=4 k z attonly @avx512fp16+avx512vl
+vcvtudq2phy VX,UY : ev1 pf2 map5 7A n=32 k z attonly @avx512fp16+avx512vl
 vcvtudq2ph VY,WZ:512 : ev2 pf2 map5 7A n=64 b=4 k z er rcp=2 @avx512fp16
 vcvtudq2ps VX,WX:128 : ev0 pf2 0F 7A n=16 b=4 k z @avx512f+avx512vl
 vcvtudq2ps VY,WY:256 : ev1 pf2 0F 7A n=32 b=4 k z @avx512f+avx512vl
@@ -704,14 +730,19 @@ vcvtuqq2pd VY,WY:256 : ev1 evw1 pf3 0F 7A n=32 b=8 k z @avx512dq+avx512vl
 vcvtuqq2pd VZ,WZ:512 : ev2 evw1 pf3 0F 7A n=64 b=8 k z er rcp=2 @avx512dq
 vcvtuqq2ph VX,WX:128 : ev0 evw1 pf2 map5 7A n=16 b=8 k z @avx512fp16+avx512vl
 vcvtuqq2phx VX,M128 : ev0 evw1 pf2 map5 7A n=16 b=8 k z attonly @avx512fp16+avx512vl
+vcvtuqq2phx VX,UX : ev0 evw1 pf2 map5 7A n=16 k z attonly @avx512fp16+avx512vl
 vcvtuqq2ph VX,WY:256 : ev1 evw1 pf2 map5 7A n=32 b=8 k z @avx512fp16+avx512vl
 vcvtuqq2phy VX,M256 : ev1 evw1 pf2 map5 7A n=32 b=8 k z attonly @avx512fp16+avx512vl
+vcvtuqq2phy VX,UY : ev1 evw1 pf2 map5 7A n=32 k z attonly @avx512fp16+avx512vl
 vcvtuqq2ph VX,WZ:512 : ev2 evw1 pf2 map5 7A n=64 b=8 k z er rcp=2 @avx512fp16
 vcvtuqq2phz VX,M512 : ev2 evw1 pf2 map5 7A n=64 b=8 k z er rcp=2 attonly @avx512fp16
+vcvtuqq2phz VX,UZ : ev2 evw1 pf2 map5 7A n=64 k z er rcp=2 attonly @avx512fp16
 vcvtuqq2ps VX,WX:128 : ev0 evw1 pf2 0F 7A n=16 b=8 k z @avx512dq+avx512vl
 vcvtuqq2psx VX,M128 : ev0 evw1 pf2 0F 7A n=16 b=8 k z attonly @avx512dq+avx512vl
+vcvtuqq2psx VX,UX : ev0 evw1 pf2 0F 7A n=16 k z attonly @avx512dq+avx512vl
 vcvtuqq2ps VX,WY:256 : ev1 evw1 pf2 0F 7A n=32 b=8 k z @avx512dq+avx512vl
 vcvtuqq2psy VX,M256 : ev1 evw1 pf2 0F 7A n=32 b=8 k z attonly @avx512dq+avx512vl
+vcvtuqq2psy VX,UY : ev1 evw1 pf2 0F 7A n=32 k z attonly @avx512dq+avx512vl
 vcvtuqq2ps VY,WZ:512 : ev2 evw1 pf2 0F 7A n=64 b=8 k z er rcp=2 @avx512dq
 vcvtusi2sd VX,HX,Ed : ev0 pf2 0F 7B n=4 dflt32 @avx512f
 vcvtusi2sdl VX,HX,Ed : ev0 pf2 0F 7B n=4 attonly @avx512f
@@ -768,6 +799,7 @@ vextracti64x2 WX:128,VY,Ib : ev1 evw1 p66 0F 3A 39 n=16 k z @avx512dq+avx512vl
 vextracti64x2 WX:128,VZ,Ib : ev2 evw1 p66 0F 3A 39 n=16 k z @avx512dq
 vextracti64x4 WY:256,VZ,Ib : ev2 evw1 p66 0F 3A 3B n=32 k z @avx512f
 vextractps Ed,VX,Ib : ev0 p66 0F 3A 17 n=4 @avx512f
+vextractps Rq,VX,Ib : ev0 p66 0F 3A 17 n=4 @avx512f
 vfcmaddcph VX,HX,WX:128 : ev0 pf2 map6 56 n=16 b=4 k z @avx512fp16+avx512vl
 vfcmaddcph VY,HY,WY:256 : ev1 pf2 map6 56 n=32 b=4 k z @avx512fp16+avx512vl
 vfcmaddcph VZ,HZ,WZ:512 : ev2 pf2 map6 56 n=64 b=4 k z er rcp=3 @avx512fp16
@@ -992,22 +1024,31 @@ vfnmsub231sh VX,HX,WX:16 : ev0 p66 map6 BF n=2 k z er rcp=3 @avx512fp16
 vfnmsub231ss VX,HX,WX:32 : ev0 p66 0F 38 BF n=4 k z er rcp=3 @avx512f
 vfpclasspd VK,WX:128,Ib : ev0 evw1 p66 0F 3A 66 n=16 b=8 k @avx512dq+avx512vl
 vfpclasspdx VK,M128,Ib : ev0 evw1 p66 0F 3A 66 n=16 b=8 k attonly @avx512dq+avx512vl
+vfpclasspdx VK,UX,Ib : ev0 evw1 p66 0F 3A 66 n=16 k attonly @avx512dq+avx512vl
 vfpclasspd VK,WY:256,Ib : ev1 evw1 p66 0F 3A 66 n=32 b=8 k @avx512dq+avx512vl
 vfpclasspdy VK,M256,Ib : ev1 evw1 p66 0F 3A 66 n=32 b=8 k attonly @avx512dq+avx512vl
+vfpclasspdy VK,UY,Ib : ev1 evw1 p66 0F 3A 66 n=32 k attonly @avx512dq+avx512vl
 vfpclasspd VK,WZ:512,Ib : ev2 evw1 p66 0F 3A 66 n=64 b=8 k @avx512dq
 vfpclasspdz VK,M512,Ib : ev2 evw1 p66 0F 3A 66 n=64 b=8 k attonly @avx512dq
+vfpclasspdz VK,UZ,Ib : ev2 evw1 p66 0F 3A 66 n=64 k attonly @avx512dq
 vfpclassph VK,WX:128,Ib : ev0 0F 3A 66 n=16 b=2 k @avx512f+avx512vl
 vfpclassphx VK,M128,Ib : ev0 0F 3A 66 n=16 b=2 k attonly @avx512f+avx512vl
+vfpclassphx VK,UX,Ib : ev0 0F 3A 66 n=16 k attonly @avx512f+avx512vl
 vfpclassph VK,WY:256,Ib : ev1 0F 3A 66 n=32 b=2 k @avx512f+avx512vl
 vfpclassphy VK,M256,Ib : ev1 0F 3A 66 n=32 b=2 k attonly @avx512f+avx512vl
+vfpclassphy VK,UY,Ib : ev1 0F 3A 66 n=32 k attonly @avx512f+avx512vl
 vfpclassph VK,WZ:512,Ib : ev2 0F 3A 66 n=64 b=2 k @avx512f
 vfpclassphz VK,M512,Ib : ev2 0F 3A 66 n=64 b=2 k attonly @avx512f
+vfpclassphz VK,UZ,Ib : ev2 0F 3A 66 n=64 k attonly @avx512f
 vfpclassps VK,WX:128,Ib : ev0 p66 0F 3A 66 n=16 b=4 k @avx512dq+avx512vl
 vfpclasspsx VK,M128,Ib : ev0 p66 0F 3A 66 n=16 b=4 k attonly @avx512dq+avx512vl
+vfpclasspsx VK,UX,Ib : ev0 p66 0F 3A 66 n=16 k attonly @avx512dq+avx512vl
 vfpclassps VK,WY:256,Ib : ev1 p66 0F 3A 66 n=32 b=4 k @avx512dq+avx512vl
 vfpclasspsy VK,M256,Ib : ev1 p66 0F 3A 66 n=32 b=4 k attonly @avx512dq+avx512vl
+vfpclasspsy VK,UY,Ib : ev1 p66 0F 3A 66 n=32 k attonly @avx512dq+avx512vl
 vfpclassps VK,WZ:512,Ib : ev2 p66 0F 3A 66 n=64 b=4 k @avx512dq
 vfpclasspsz VK,M512,Ib : ev2 p66 0F 3A 66 n=64 b=4 k attonly @avx512dq
+vfpclasspsz VK,UZ,Ib : ev2 p66 0F 3A 66 n=64 k attonly @avx512dq
 vfpclasssd VK,WX:64,Ib : ev0 evw1 p66 0F 3A 67 n=8 k @avx512dq
 vfpclasssh VK,WX:16,Ib : ev0 0F 3A 67 n=2 k @avx512f
 vfpclassss VK,WX:32,Ib : ev0 p66 0F 3A 67 n=4 k @avx512dq
@@ -1639,10 +1680,12 @@ vpextrw Gd,UX,Ib : ev0 p66 0F C5 n=0 @avx512bw
 vpextrw M16,VX,Ib : ev0 p66 0F 3A 15 n=2 @avx512bw
 vpinsrb VX,HX,M8,Ib : ev0 p66 0F 3A 20 n=1 @avx512bw
 vpinsrb VX,HX,Rd,Ib : ev0 p66 0F 3A 20 n=0 @avx512bw
+vpinsrb VX,HX,Rq,Ib : ev0 p66 0F 3A 20 n=0 @avx512bw
 vpinsrd VX,HX,Ed,Ib : ev0 p66 0F 3A 22 n=4 @avx512dq
 vpinsrq VX,HX,Eq,Ib : ev0 evw1 p66 0F 3A 22 n=8 @avx512dq
 vpinsrw VX,HX,M16,Ib : ev0 p66 0F C4 n=2 @avx512bw
 vpinsrw VX,HX,Rd,Ib : ev0 p66 0F C4 n=0 @avx512bw
+vpinsrw VX,HX,Rq,Ib : ev0 p66 0F C4 n=0 @avx512bw
 vplzcntd VX,WX:128 : ev0 p66 0F 38 44 n=16 b=4 k z @avx512cd+avx512vl
 vplzcntd VY,WY:256 : ev1 p66 0F 38 44 n=32 b=4 k z @avx512cd+avx512vl
 vplzcntd VZ,WZ:512 : ev2 p66 0F 38 44 n=64 b=4 k z @avx512cd
@@ -2264,81 +2307,6 @@ vpxor VZ,HZ,M512 : ev2 evw1 p66 0F EF n=64 b=8 k z attonly @avx512f
 
 /// Instruction families that exist in LLVM but are out of scope, for error messages.
 pub fn unsupported_family(mnem: &str) -> Option<&'static str> {
-    const AVX10_2: &[&str] = &[
-        "vaddbf16",
-        "vcmpbf16",
-        "vcomisbf16",
-        "vcomxsd",
-        "vcomxsh",
-        "vcomxss",
-        "vcvt2ph2bf8",
-        "vcvt2ph2bf8s",
-        "vcvt2ph2hf8",
-        "vcvt2ph2hf8s",
-        "vcvt2ps2phx",
-        "vcvtbf162ibs",
-        "vcvtbf162iubs",
-        "vcvtbiasph2bf8",
-        "vcvtbiasph2bf8s",
-        "vcvtbiasph2hf8",
-        "vcvtbiasph2hf8s",
-        "vcvthf82ph",
-        "vcvtph2bf8",
-        "vcvtph2bf8s",
-        "vcvtph2hf8",
-        "vcvtph2hf8s",
-        "vcvtph2ibs",
-        "vcvtph2iubs",
-        "vcvtps2ibs",
-        "vcvtps2iubs",
-        "vcvttbf162ibs",
-        "vcvttbf162iubs",
-        "vcvttpd2dqs",
-        "vcvttpd2qqs",
-        "vcvttpd2udqs",
-        "vcvttpd2uqqs",
-        "vcvttph2ibs",
-        "vcvttph2iubs",
-        "vcvttps2dqs",
-        "vcvttps2ibs",
-        "vcvttps2iubs",
-        "vcvttps2qqs",
-        "vcvttps2udqs",
-        "vcvttps2uqqs",
-        "vcvttsd2sis",
-        "vcvttsd2usis",
-        "vcvttss2sis",
-        "vcvttss2usis",
-        "vdivbf16",
-        "vdpphps",
-        "vfpclassbf16",
-        "vgetexpbf16",
-        "vgetmantbf16",
-        "vmaxbf16",
-        "vminbf16",
-        "vminmaxbf16",
-        "vminmaxpd",
-        "vminmaxph",
-        "vminmaxps",
-        "vminmaxsd",
-        "vminmaxsh",
-        "vminmaxss",
-        "vmovrsb",
-        "vmovrsd",
-        "vmovrsq",
-        "vmovrsw",
-        "vmulbf16",
-        "vrcpbf16",
-        "vreducebf16",
-        "vrndscalebf16",
-        "vrsqrtbf16",
-        "vscalefbf16",
-        "vsqrtbf16",
-        "vsubbf16",
-        "vucomxsd",
-        "vucomxsh",
-        "vucomxss",
-    ];
     const PHI: &[&str] = &[
         "v4fmaddps",
         "v4fmaddss",
@@ -2373,9 +2341,7 @@ pub fn unsupported_family(mnem: &str) -> Option<&'static str> {
         "vscatterpf1qpd",
         "vscatterpf1qps",
     ];
-    if AVX10_2.contains(&mnem) {
-        Some("AVX10.2")
-    } else if PHI.contains(&mnem) {
+    if PHI.contains(&mnem) {
         Some("Xeon Phi (AVX512ER/PF/4FMAPS/4VNNIW)")
     } else {
         None

@@ -19,6 +19,9 @@ FULL_ATTR = ("+avx512f,+avx512bw,+avx512dq,+avx512vl,+avx512cd,+avx512ifma,+avx5
              "+avx512vp2intersect,+gfni,+vaes,+vpclmulqdq")
 
 
+# Extra `-mattr` features of the disassembler, e.g. `+avx10.2-512,+movrs` for tools/x86_evex/avx102.py.
+FULL_ATTR += os.environ.get("EVEX_ATTR_EXTRA", "")
+
 LIM = os.environ.get("EVEX_LIM")  # optional resource-limit wrapper for every LLVM tool
 
 

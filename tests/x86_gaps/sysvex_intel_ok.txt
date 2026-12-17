@@ -1,0 +1,360 @@
+aesdec128kl xmm1, [rax]
+aesdec128kl xmm1, byte ptr [rax]
+aesdec128kl xmm1, word ptr [rax]
+aesdec128kl xmm1, dword ptr [rax]
+aesdec128kl xmm1, qword ptr [rax]
+aesdec128kl xmm1, xmmword ptr [rax]
+aesdec128kl xmm1, ymmword ptr [rax]
+aesdec128kl xmm1, zmmword ptr [rax]
+aesdec256kl xmm1, [rax]
+aesdec256kl xmm1, byte ptr [rax]
+aesdec256kl xmm1, word ptr [rax]
+aesdec256kl xmm1, dword ptr [rax]
+aesdec256kl xmm1, qword ptr [rax]
+aesdec256kl xmm1, xmmword ptr [rax]
+aesdec256kl xmm1, ymmword ptr [rax]
+aesdec256kl xmm1, zmmword ptr [rax]
+aesdecwide128kl [rax]
+aesdecwide128kl byte ptr [rax]
+aesdecwide128kl word ptr [rax]
+aesdecwide128kl dword ptr [rax]
+aesdecwide128kl qword ptr [rax]
+aesdecwide128kl xmmword ptr [rax]
+aesdecwide128kl ymmword ptr [rax]
+aesdecwide128kl zmmword ptr [rax]
+aesdecwide256kl [rax]
+aesdecwide256kl byte ptr [rax]
+aesdecwide256kl word ptr [rax]
+aesdecwide256kl dword ptr [rax]
+aesdecwide256kl qword ptr [rax]
+aesdecwide256kl xmmword ptr [rax]
+aesdecwide256kl ymmword ptr [rax]
+aesdecwide256kl zmmword ptr [rax]
+aesenc128kl xmm1, [rax]
+aesenc128kl xmm1, byte ptr [rax]
+aesenc128kl xmm1, word ptr [rax]
+aesenc128kl xmm1, dword ptr [rax]
+aesenc128kl xmm1, qword ptr [rax]
+aesenc128kl xmm1, xmmword ptr [rax]
+aesenc128kl xmm1, ymmword ptr [rax]
+aesenc128kl xmm1, zmmword ptr [rax]
+aesenc256kl xmm1, [rax]
+aesenc256kl xmm1, byte ptr [rax]
+aesenc256kl xmm1, word ptr [rax]
+aesenc256kl xmm1, dword ptr [rax]
+aesenc256kl xmm1, qword ptr [rax]
+aesenc256kl xmm1, xmmword ptr [rax]
+aesenc256kl xmm1, ymmword ptr [rax]
+aesenc256kl xmm1, zmmword ptr [rax]
+aesencwide128kl [rax]
+aesencwide128kl byte ptr [rax]
+aesencwide128kl word ptr [rax]
+aesencwide128kl dword ptr [rax]
+aesencwide128kl qword ptr [rax]
+aesencwide128kl xmmword ptr [rax]
+aesencwide128kl ymmword ptr [rax]
+aesencwide128kl zmmword ptr [rax]
+aesencwide256kl [rax]
+aesencwide256kl byte ptr [rax]
+aesencwide256kl word ptr [rax]
+aesencwide256kl dword ptr [rax]
+aesencwide256kl qword ptr [rax]
+aesencwide256kl xmmword ptr [rax]
+aesencwide256kl ymmword ptr [rax]
+aesencwide256kl zmmword ptr [rax]
+clgi
+clrssbsy [rax]
+clrssbsy dword ptr [rax]
+clui
+clzero
+clzero rax
+encls
+enclu
+enclv
+encodekey128 eax, eax
+encodekey256 eax, eax
+extrq xmm1, xmm1
+extrq xmm1, 1, 1
+fcompi
+fcompi st(1)
+fcompi st
+fcompi st, st(1)
+fcompi st, st
+femms
+fucompi
+fucompi st(1)
+fucompi st
+fucompi st, st(1)
+fucompi st, st
+getsec
+hreset 1
+incsspd eax
+incsspq rax
+insertq xmm1, xmm1
+insertq xmm1, xmm1, 1, 1
+invlpga
+invlpgb
+lfs eax, [rax]
+lfs eax, byte ptr [rax]
+lfs eax, word ptr [rax]
+lfs eax, dword ptr [rax]
+lfs eax, qword ptr [rax]
+lfs eax, xmmword ptr [rax]
+lfs eax, ymmword ptr [rax]
+lfs eax, zmmword ptr [rax]
+lfs rax, [rax]
+lfs rax, byte ptr [rax]
+lfs rax, word ptr [rax]
+lfs rax, dword ptr [rax]
+lfs rax, qword ptr [rax]
+lfs rax, xmmword ptr [rax]
+lfs rax, ymmword ptr [rax]
+lfs rax, zmmword ptr [rax]
+lfs ax, [rax]
+lfs ax, byte ptr [rax]
+lfs ax, word ptr [rax]
+lfs ax, dword ptr [rax]
+lfs ax, qword ptr [rax]
+lfs ax, xmmword ptr [rax]
+lfs ax, ymmword ptr [rax]
+lfs ax, zmmword ptr [rax]
+lgs eax, [rax]
+lgs eax, byte ptr [rax]
+lgs eax, word ptr [rax]
+lgs eax, dword ptr [rax]
+lgs eax, qword ptr [rax]
+lgs eax, xmmword ptr [rax]
+lgs eax, ymmword ptr [rax]
+lgs eax, zmmword ptr [rax]
+lgs rax, [rax]
+lgs rax, byte ptr [rax]
+lgs rax, word ptr [rax]
+lgs rax, dword ptr [rax]
+lgs rax, qword ptr [rax]
+lgs rax, xmmword ptr [rax]
+lgs rax, ymmword ptr [rax]
+lgs rax, zmmword ptr [rax]
+lgs ax, [rax]
+lgs ax, byte ptr [rax]
+lgs ax, word ptr [rax]
+lgs ax, dword ptr [rax]
+lgs ax, qword ptr [rax]
+lgs ax, xmmword ptr [rax]
+lgs ax, ymmword ptr [rax]
+lgs ax, zmmword ptr [rax]
+lkgs ax
+lkgs [rax]
+lkgs word ptr [rax]
+loadiwkey xmm1, xmm1
+lss eax, [rax]
+lss eax, byte ptr [rax]
+lss eax, word ptr [rax]
+lss eax, dword ptr [rax]
+lss eax, qword ptr [rax]
+lss eax, xmmword ptr [rax]
+lss eax, ymmword ptr [rax]
+lss eax, zmmword ptr [rax]
+lss rax, [rax]
+lss rax, byte ptr [rax]
+lss rax, word ptr [rax]
+lss rax, dword ptr [rax]
+lss rax, qword ptr [rax]
+lss rax, xmmword ptr [rax]
+lss rax, ymmword ptr [rax]
+lss rax, zmmword ptr [rax]
+lss ax, [rax]
+lss ax, byte ptr [rax]
+lss ax, word ptr [rax]
+lss ax, dword ptr [rax]
+lss ax, qword ptr [rax]
+lss ax, xmmword ptr [rax]
+lss ax, ymmword ptr [rax]
+lss ax, zmmword ptr [rax]
+monitorx
+montmul
+movntsd [rax], xmm1
+movntsd qword ptr [rax], xmm1
+movntss [rax], xmm1
+movntss dword ptr [rax], xmm1
+movrs eax, [rax]
+movrs eax, dword ptr [rax]
+movrs rax, [rax]
+movrs rax, qword ptr [rax]
+movrs ax, [rax]
+movrs ax, word ptr [rax]
+movrs al, [rax]
+movrs al, byte ptr [rax]
+mwaitx
+pconfig
+prefetchit0 [rax]
+prefetchit0 byte ptr [rax]
+prefetchit1 [rax]
+prefetchit1 byte ptr [rax]
+prefetchrst2 [rax]
+prefetchrst2 byte ptr [rax]
+psmash
+psmash rax
+ptwrite eax
+ptwrite rax
+ptwrite dword ptr [rax]
+ptwrite qword ptr [rax]
+pvalidate
+rdpkru
+rdpru
+rdsspd eax
+rdsspq rax
+rmpadjust
+rmpquery
+rmpupdate
+rstorssp [rax]
+rstorssp dword ptr [rax]
+saveprevssp
+seamcall
+seamret
+senduipi rax
+setssbsy
+skinit
+skinit eax
+stgi
+stui
+tdcall
+testui
+tlbsync
+tpause eax
+tpause rax
+uiret
+umonitor eax
+umonitor rax
+umwait eax
+umwait rax
+urdmsr rax, rax
+urdmsr rax, 1
+uwrmsr rax, rax
+uwrmsr 1, rax
+vmcall
+vmclear [rax]
+vmclear qword ptr [rax]
+vmfunc
+vmlaunch
+vmload
+vmload rax
+vmmcall
+vmptrld [rax]
+vmptrld qword ptr [rax]
+vmptrst [rax]
+vmptrst qword ptr [rax]
+vmread rax, rax
+vmread [rax], rax
+vmread qword ptr [rax], rax
+vmresume
+vmrun
+vmrun rax
+vmsave
+vmsave rax
+vmwrite rax, rax
+vmwrite rax, [rax]
+vmwrite rax, qword ptr [rax]
+vmxoff
+vmxon [rax]
+vmxon qword ptr [rax]
+wrmsrns
+wrmsrns 1, rax
+wrpkru
+xcryptcbc
+xcryptcfb
+xcryptctr
+xcryptecb
+xcryptofb
+xresldtrk
+xsha1
+xsha256
+xstorerng
+xsusldtrk
+vpdpbssd xmm1, xmm1, xmm1
+vpdpbssd xmm1, xmm1, xmmword ptr [rax]
+vpdpbssd ymm1, ymm1, ymm1
+vpdpbssd zmm1, zmm1, zmm1
+vpdpbssds xmm1, xmm1, xmm1
+vpdpbssds xmm1, xmm1, xmmword ptr [rax]
+vpdpbssds ymm1, ymm1, ymm1
+vpdpbssds zmm1, zmm1, zmm1
+vpdpbsud xmm1, xmm1, xmm1
+vpdpbsud xmm1, xmm1, xmmword ptr [rax]
+vpdpbsud ymm1, ymm1, ymm1
+vpdpbsud zmm1, zmm1, zmm1
+vpdpbsuds xmm1, xmm1, xmm1
+vpdpbsuds xmm1, xmm1, xmmword ptr [rax]
+vpdpbsuds ymm1, ymm1, ymm1
+vpdpbsuds zmm1, zmm1, zmm1
+vpdpbuud xmm1, xmm1, xmm1
+vpdpbuud xmm1, xmm1, xmmword ptr [rax]
+vpdpbuud ymm1, ymm1, ymm1
+vpdpbuud zmm1, zmm1, zmm1
+vpdpbuuds xmm1, xmm1, xmm1
+vpdpbuuds xmm1, xmm1, xmmword ptr [rax]
+vpdpbuuds ymm1, ymm1, ymm1
+vpdpbuuds zmm1, zmm1, zmm1
+vpdpwsud xmm1, xmm1, xmm1
+vpdpwsud xmm1, xmm1, xmmword ptr [rax]
+vpdpwsud ymm1, ymm1, ymm1
+vpdpwsud zmm1, zmm1, zmm1
+vpdpwsuds xmm1, xmm1, xmm1
+vpdpwsuds xmm1, xmm1, xmmword ptr [rax]
+vpdpwsuds ymm1, ymm1, ymm1
+vpdpwsuds zmm1, zmm1, zmm1
+vpdpwusd xmm1, xmm1, xmm1
+vpdpwusd xmm1, xmm1, xmmword ptr [rax]
+vpdpwusd ymm1, ymm1, ymm1
+vpdpwusd zmm1, zmm1, zmm1
+vpdpwusds xmm1, xmm1, xmm1
+vpdpwusds xmm1, xmm1, xmmword ptr [rax]
+vpdpwusds ymm1, ymm1, ymm1
+vpdpwusds zmm1, zmm1, zmm1
+vpdpwuud xmm1, xmm1, xmm1
+vpdpwuud xmm1, xmm1, xmmword ptr [rax]
+vpdpwuud ymm1, ymm1, ymm1
+vpdpwuud zmm1, zmm1, zmm1
+vpdpwuuds xmm1, xmm1, xmm1
+vpdpwuuds xmm1, xmm1, xmmword ptr [rax]
+vpdpwuuds ymm1, ymm1, ymm1
+vpdpwuuds zmm1, zmm1, zmm1
+vbcstnebf162ps xmm1, [rax]
+vbcstnebf162ps xmm1, word ptr [rax]
+vbcstnebf162ps ymm1, [rax]
+vbcstnebf162ps ymm1, word ptr [rax]
+vbcstnesh2ps xmm1, [rax]
+vbcstnesh2ps xmm1, word ptr [rax]
+vbcstnesh2ps ymm1, [rax]
+vbcstnesh2ps ymm1, word ptr [rax]
+vcvtneebf162ps xmm1, [rax]
+vcvtneebf162ps xmm1, xmmword ptr [rax]
+vcvtneebf162ps ymm1, [rax]
+vcvtneebf162ps ymm1, ymmword ptr [rax]
+vcvtneeph2ps xmm1, [rax]
+vcvtneeph2ps xmm1, xmmword ptr [rax]
+vcvtneeph2ps ymm1, [rax]
+vcvtneeph2ps ymm1, ymmword ptr [rax]
+vcvtneobf162ps xmm1, [rax]
+vcvtneobf162ps xmm1, xmmword ptr [rax]
+vcvtneobf162ps ymm1, [rax]
+vcvtneobf162ps ymm1, ymmword ptr [rax]
+vcvtneoph2ps xmm1, [rax]
+vcvtneoph2ps xmm1, xmmword ptr [rax]
+vcvtneoph2ps ymm1, [rax]
+vcvtneoph2ps ymm1, ymmword ptr [rax]
+vsha512msg1 ymm1, xmm1
+vsha512msg2 ymm1, ymm1
+vsha512rnds2 ymm1, ymm1, xmm1
+vsm3msg1 xmm1, xmm1, xmm1
+vsm3msg1 xmm1, xmm1, xmmword ptr [rax]
+vsm3msg2 xmm1, xmm1, xmm1
+vsm3msg2 xmm1, xmm1, xmmword ptr [rax]
+vsm3rnds2 xmm1, xmm1, xmm1, 1
+vsm4key4 xmm1, xmm1, xmm1
+vsm4key4 xmm1, xmm1, xmmword ptr [rax]
+vsm4key4 ymm1, ymm1, ymm1
+vsm4key4 zmm1, zmm1, zmm1
+vsm4rnds4 xmm1, xmm1, xmm1
+vsm4rnds4 xmm1, xmm1, xmmword ptr [rax]
+vsm4rnds4 ymm1, ymm1, ymm1
+vsm4rnds4 zmm1, zmm1, zmm1

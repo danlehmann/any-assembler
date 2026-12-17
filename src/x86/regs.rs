@@ -15,6 +15,8 @@ pub enum RegClass {
     Ymm,
     Zmm,
     Mmx,
+    /// AMX tile register.
+    Tmm,
     /// x87 `st(i)`.
     St,
     Cr,
@@ -126,6 +128,9 @@ pub fn parse_reg(name: &str) -> Option<Reg> {
     }
     if let Some(n) = numbered(name, "zmm", 32) {
         return Some(Reg::new(Zmm, n));
+    }
+    if let Some(n) = numbered(name, "tmm", 8) {
+        return Some(Reg::new(Tmm, n));
     }
     if let Some(n) = numbered(name, "mm", 8) {
         return Some(Reg::new(Mmx, n));

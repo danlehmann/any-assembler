@@ -1,0 +1,2500 @@
+add dword ptr [rax], 1
+addr32 call rax
+addr32 cs data16 fclex
+addr32 cs data16 fstsw word ptr [r9]
+addr32 cs data16 mov sil, al
+addr32 cs data16 movdqa xmm1, xmmword ptr [r9]
+addr32 cs data16 movsb
+addr32 cs fs fclex
+addr32 cs lock add word ptr [rax], 1
+addr32 cs lock movsb
+addr32 cs notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 cs rep call rax
+addr32 cs rep xsha1
+addr32 cs rex64 fstsw word ptr [r9]
+addr32 cs xacquire call rax
+addr32 cs xacquire fstsw word ptr [r9]
+addr32 cs xacquire xsha1
+addr32 cs xrelease mov sil, al
+addr32 cs xrelease xsha1
+addr32 cs {disp32} mov ecx, eax
+addr32 cs {disp32} mov sil, al
+addr32 cs {disp8} montmul
+addr32 cs {nf} add dword ptr [rax], 1
+addr32 cs {nf} add word ptr [rax], 1
+addr32 cs {rex2} movdqa xmm1, xmmword ptr [r9]
+addr32 cs {rex} mov ecx, dword ptr [rax+1]
+addr32 data16 cs cmpxchg dword ptr [rax], eax
+addr32 data16 fclex
+addr32 data16 fs pause
+addr32 data16 lock add word ptr [rax], 1
+addr32 data16 notrack cmpxchg dword ptr [rax], eax
+addr32 data16 notrack montmul
+addr32 data16 notrack mov ecx, dword ptr fs:[eax+1]
+addr32 data16 notrack movsb
+addr32 data16 rep mov ecx, eax
+addr32 data16 repne pause
+addr32 data16 rex64 fclex
+addr32 data16 rex64 mov sil, al
+addr32 data16 rex64 movdqa xmm1, xmmword ptr [r9]
+addr32 data16 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 data16 xacquire mov ecx, dword ptr [rax+1]
+addr32 data16 xrelease call rax
+addr32 data16 xrelease mov ecx, eax
+addr32 data16 {disp32} mov ecx, dword ptr [rax+1]
+addr32 data16 {disp8} montmul
+addr32 data16 {disp8} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 data16 {rex2} mov ecx, dword ptr [rax+1]
+addr32 data16 {rex} cmpxchg dword ptr [rax], eax
+addr32 data16 {rex} movdqa xmm1, xmmword ptr [r9]
+addr32 fs cs mov sil, al
+addr32 fs data16 add word ptr [rax], 1
+addr32 fs data16 movsb
+addr32 fs fstsw word ptr [r9]
+addr32 fs notrack montmul
+addr32 fs notrack mov sil, al
+addr32 fs rep fstsw word ptr [r9]
+addr32 fs rep xsha1
+addr32 fs rex64 fclex
+addr32 fs xacquire montmul
+addr32 fs xacquire movsb
+addr32 fs xacquire xsha1
+addr32 fs {disp32} xsha1
+addr32 fs {disp8} add word ptr [rax], 1
+addr32 fs {disp8} mov ecx, eax
+addr32 fs {rex} mov ecx, dword ptr [rax+1]
+addr32 lock fclex
+addr32 lock mov ecx, dword ptr fs:[eax+1]
+addr32 lock notrack fstsw word ptr [r9]
+addr32 lock notrack mov ecx, dword ptr [rax+1]
+addr32 lock notrack mov ecx, eax
+addr32 lock repne add dword ptr [rax], 1
+addr32 lock repne fstsw word ptr [r9]
+addr32 notrack lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 notrack lock xsha1
+addr32 notrack repne fstsw word ptr [r9]
+addr32 notrack xsha1
+addr32 rep lock mov sil, al
+addr32 rep pause
+addr32 rep repne call rax
+addr32 rep xsha1
+addr32 repne lock fclex
+addr32 repne notrack add dword ptr [rax], 1
+addr32 repne notrack fclex
+addr32 repne notrack montmul
+addr32 repne notrack mov sil, al
+addr32 repne notrack movsb
+addr32 repne rep add dword ptr [rax], 1
+addr32 repne rep call rax
+addr32 repne rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 rex64 data16 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 rex64 fs add dword ptr [rax], 1
+addr32 rex64 lock montmul
+addr32 rex64 lock mov ecx, dword ptr fs:[eax+1]
+addr32 rex64 mov ecx, dword ptr [rax+1]
+addr32 rex64 mov ecx, eax
+addr32 rex64 notrack fstsw word ptr [r9]
+addr32 rex64 rep fstsw word ptr [r9]
+addr32 rex64 repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 rex64 xacquire xsha1
+addr32 rex64 xrelease call rax
+addr32 rex64 {disp32} movdqa xmm1, xmmword ptr [r9]
+addr32 rex64 {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 rex64 {rex2} fclex
+addr32 rex64 {rex} pause
+addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 xacquire add word ptr [rax], 1
+addr32 xacquire data16 add word ptr [rax], 1
+addr32 xacquire fs mov ecx, eax
+addr32 xacquire fs pause
+addr32 xacquire lock call rax
+addr32 xacquire montmul
+addr32 xacquire mov ecx, eax
+addr32 xacquire notrack montmul
+addr32 xacquire rep fstsw word ptr [r9]
+addr32 xacquire repne cmpxchg dword ptr [rax], eax
+addr32 xacquire repne movsb
+addr32 xacquire rex64 mov ecx, dword ptr [rax+1]
+addr32 xacquire xrelease mov sil, al
+addr32 xacquire {disp32} fclex
+addr32 xacquire {disp32} mov ecx, dword ptr fs:[eax+1]
+addr32 xacquire {disp32} pause
+addr32 xacquire {disp8} fclex
+addr32 xacquire {disp8} fstsw word ptr [r9]
+addr32 xacquire {rex2} fstsw word ptr [r9]
+addr32 xacquire {rex2} mov ecx, eax
+addr32 xacquire {rex} call rax
+addr32 xacquire {rex} cmpxchg dword ptr [rax], eax
+addr32 xrelease add dword ptr [rax], 1
+addr32 xrelease data16 fstsw word ptr [r9]
+addr32 xrelease lock mov sil, al
+addr32 xrelease montmul
+addr32 xrelease notrack add dword ptr [rax], 1
+addr32 xrelease notrack call rax
+addr32 xrelease rep add word ptr [rax], 1
+addr32 xrelease rep montmul
+addr32 xrelease repne montmul
+addr32 xrelease rex64 montmul
+addr32 xrelease xacquire fstsw word ptr [r9]
+addr32 xrelease xacquire xsha1
+addr32 xrelease {disp32} add word ptr [rax], 1
+addr32 xrelease {disp32} fstsw word ptr [r9]
+addr32 xrelease {disp8} mov ecx, dword ptr fs:[eax+1]
+addr32 xrelease {disp8} xsha1
+addr32 xrelease {rex2} cmpxchg dword ptr [rax], eax
+addr32 xrelease {rex2} montmul
+addr32 xrelease {rex2} movsb
+addr32 xrelease {rex} call rax
+addr32 xrelease {rex} mov ecx, eax
+addr32 {disp32} cs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 {disp32} fs mov ecx, dword ptr fs:[eax+1]
+addr32 {disp32} fs xsha1
+addr32 {disp32} lock fstsw word ptr [r9]
+addr32 {disp32} notrack montmul
+addr32 {disp32} rep montmul
+addr32 {disp32} rep mov ecx, eax
+addr32 {disp32} rex64 add dword ptr [rax], 1
+addr32 {disp32} rex64 mov ecx, eax
+addr32 {disp32} xacquire add dword ptr [rax], 1
+addr32 {disp32} xacquire add word ptr [rax], 1
+addr32 {disp32} xacquire movdqa xmm1, xmmword ptr [r9]
+addr32 {disp32} xrelease call rax
+addr32 {disp32} xsha1
+addr32 {disp32} {disp8} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 {disp32} {rex2} add word ptr [rax], 1
+addr32 {disp32} {rex} call rax
+addr32 {disp32} {rex} fstsw word ptr [r9]
+addr32 {disp32} {rex} montmul
+addr32 {disp32} {rex} movdqa xmm1, xmmword ptr [r9]
+addr32 {disp8} fs add dword ptr [rax], 1
+addr32 {disp8} fs montmul
+addr32 {disp8} lock montmul
+addr32 {disp8} lock mov ecx, dword ptr fs:[eax+1]
+addr32 {disp8} movdqa xmm1, xmmword ptr [r9]
+addr32 {disp8} notrack xsha1
+addr32 {disp8} rep mov ecx, dword ptr fs:[eax+1]
+addr32 {disp8} repne xsha1
+addr32 {disp8} rex64 xsha1
+addr32 {disp8} xacquire add dword ptr [rax], 1
+addr32 {disp8} xacquire movsb
+addr32 {disp8} xrelease mov ecx, dword ptr fs:[eax+1]
+addr32 {disp8} xrelease vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 {disp8} xrelease xsha1
+addr32 {disp8} {disp32} fstsw word ptr [r9]
+addr32 {disp8} {disp32} montmul
+addr32 {disp8} {disp32} mov ecx, dword ptr fs:[eax+1]
+addr32 {disp8} {disp32} movdqa xmm1, xmmword ptr [r9]
+addr32 {disp8} {evex} add word ptr [rax], 1
+addr32 {disp8} {nf} add dword ptr [rax], 1
+addr32 {disp8} {rex} fclex
+addr32 {disp8} {rex} mov ecx, eax
+addr32 {evex} rep add word ptr [rax], 1
+addr32 {evex} repne add word ptr [rax], 1
+addr32 {evex} {nf} add word ptr [rax], 1
+addr32 {evex} {rex2} pause
+addr32 {evex} {rex} montmul
+addr32 {nf} lock add dword ptr [rax], 1
+addr32 {rex2} data16 mov sil, al
+addr32 {rex2} data16 movsb
+addr32 {rex2} lock fclex
+addr32 {rex2} movsb
+addr32 {rex2} rep fstsw word ptr [r9]
+addr32 {rex2} rep mov sil, al
+addr32 {rex2} rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 {rex2} xsha1
+addr32 {rex2} {disp8} cmpxchg dword ptr [rax], eax
+addr32 {rex2} {rex} mov sil, al
+addr32 {rex} cs pause
+addr32 {rex} fs call rax
+addr32 {rex} fs cmpxchg dword ptr [rax], eax
+addr32 {rex} fs fclex
+addr32 {rex} fs mov sil, al
+addr32 {rex} fs xsha1
+addr32 {rex} mov sil, al
+addr32 {rex} notrack add dword ptr [rax], 1
+addr32 {rex} repne cmpxchg dword ptr [rax], eax
+addr32 {rex} rex64 add dword ptr [rax], 1
+addr32 {rex} rex64 add word ptr [rax], 1
+addr32 {rex} rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 {rex} xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+addr32 {rex} {disp32} xsha1
+addr32 {rex} {rex2} xsha1
+addr32 {vex3} {rex2} add dword ptr [rax], 1
+addr32 {vex3} {rex2} montmul
+addr32 {vex3} {rex} fclex
+addr32 {vex3} {rex} montmul
+addr32 {vex} {rex2} add dword ptr [rax], 1
+addr32 {vex} {rex2} add word ptr [rax], 1
+addr32 {vex} {rex2} mov ecx, dword ptr fs:[eax+1]
+addr32 {vex} {rex} movdqa xmm1, xmmword ptr [r9]
+addr32 {vex} {rex} xsha1
+cs addr32 data16 cmpxchg dword ptr [rax], eax
+cs addr32 data16 movdqa xmm1, xmmword ptr [r9]
+cs addr32 fs call rax
+cs addr32 fs mov sil, al
+cs addr32 lock add dword ptr [rax], 1
+cs addr32 movsb
+cs addr32 notrack xsha1
+cs addr32 rep fclex
+cs addr32 rep fstsw word ptr [r9]
+cs addr32 rep mov sil, al
+cs addr32 repne montmul
+cs addr32 repne mov ecx, dword ptr fs:[eax+1]
+cs addr32 repne pause
+cs addr32 rex64 mov ecx, dword ptr [rax+1]
+cs addr32 rex64 mov sil, al
+cs addr32 xacquire fclex
+cs addr32 xacquire montmul
+cs addr32 xrelease mov sil, al
+cs addr32 {disp32} add dword ptr [rax], 1
+cs addr32 {disp32} montmul
+cs addr32 {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs addr32 {disp8} call rax
+cs addr32 {disp8} mov ecx, eax
+cs addr32 {evex} add dword ptr [rax], 1
+cs addr32 {rex} mov ecx, dword ptr fs:[eax+1]
+cs data16 addr32 movsb
+cs data16 fs add word ptr [rax], 1
+cs data16 lock movdqa xmm1, xmmword ptr [r9]
+cs data16 rep mov ecx, eax
+cs data16 repne fclex
+cs data16 repne mov sil, al
+cs data16 xacquire xsha1
+cs data16 xrelease xsha1
+cs data16 {disp32} movdqa xmm1, xmmword ptr [r9]
+cs data16 {disp8} cmpxchg dword ptr [rax], eax
+cs data16 {rex2} xsha1
+cs fs addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs fs addr32 xsha1
+cs fs cmpxchg dword ptr [rax], eax
+cs fs data16 mov ecx, dword ptr [rax+1]
+cs fs data16 pause
+cs fs lock mov ecx, eax
+cs fs lock movdqa xmm1, xmmword ptr [r9]
+cs fs lock movsb
+cs fs notrack movdqa xmm1, xmmword ptr [r9]
+cs fs notrack xsha1
+cs fs rex64 mov ecx, eax
+cs fs xacquire cmpxchg dword ptr [rax], eax
+cs fs xacquire fstsw word ptr [r9]
+cs fs xacquire mov ecx, dword ptr [rax+1]
+cs fs xacquire pause
+cs fs {disp32} fclex
+cs fs {disp32} movdqa xmm1, xmmword ptr [r9]
+cs fs {disp32} pause
+cs fs {rex2} add word ptr [rax], 1
+cs fs {rex} fstsw word ptr [r9]
+cs fs {rex} movsb
+cs fs {rex} xsha1
+cs lock movdqa xmm1, xmmword ptr [r9]
+cs lock repne montmul
+cs notrack lock fstsw word ptr [r9]
+cs notrack rep cmpxchg dword ptr [rax], eax
+cs notrack rep mov sil, al
+cs notrack rep movsb
+cs notrack repne call rax
+cs notrack repne fclex
+cs notrack repne fstsw word ptr [r9]
+cs notrack repne mov ecx, dword ptr [rax+1]
+cs notrack repne movsb
+cs rep lock call rax
+cs rep mov ecx, eax
+cs rep movsb
+cs rep notrack mov ecx, dword ptr fs:[eax+1]
+cs rep notrack xsha1
+cs rep repne mov ecx, dword ptr [rax+1]
+cs rep repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs repne cmpxchg dword ptr [rax], eax
+cs repne lock call rax
+cs repne mov ecx, dword ptr fs:[eax+1]
+cs repne movdqa xmm1, xmmword ptr [r9]
+cs repne notrack add word ptr [rax], 1
+cs repne pause
+cs repne rep cmpxchg dword ptr [rax], eax
+cs rex64 data16 movdqa xmm1, xmmword ptr [r9]
+cs rex64 fs add dword ptr [rax], 1
+cs rex64 lock fstsw word ptr [r9]
+cs rex64 pause
+cs rex64 rep add dword ptr [rax], 1
+cs rex64 rep fstsw word ptr [r9]
+cs rex64 rep mov ecx, dword ptr [rax+1]
+cs rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs rex64 xrelease pause
+cs rex64 {nf} add word ptr [rax], 1
+cs rex64 {rex2} add word ptr [rax], 1
+cs rex64 {rex2} cmpxchg dword ptr [rax], eax
+cs rex64 {rex2} pause
+cs rex64 {rex} call rax
+cs xacquire add dword ptr [rax], 1
+cs xacquire fs add word ptr [rax], 1
+cs xacquire fs fstsw word ptr [r9]
+cs xacquire mov ecx, eax
+cs xacquire notrack mov ecx, dword ptr [rax+1]
+cs xacquire notrack mov sil, al
+cs xacquire rep mov ecx, dword ptr fs:[eax+1]
+cs xacquire repne fclex
+cs xacquire xrelease add word ptr [rax], 1
+cs xacquire xrelease fstsw word ptr [r9]
+cs xacquire xrelease mov sil, al
+cs xacquire {disp32} montmul
+cs xacquire {disp8} add word ptr [rax], 1
+cs xacquire {disp8} fclex
+cs xacquire {rex} call rax
+cs xacquire {rex} mov ecx, eax
+cs xrelease addr32 montmul
+cs xrelease addr32 pause
+cs xrelease data16 add word ptr [rax], 1
+cs xrelease data16 movsb
+cs xrelease fs movdqa xmm1, xmmword ptr [r9]
+cs xrelease fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs xrelease lock add dword ptr [rax], 1
+cs xrelease lock mov ecx, eax
+cs xrelease notrack call rax
+cs xrelease repne mov sil, al
+cs xrelease xacquire movsb
+cs xrelease xacquire xsha1
+cs xrelease {disp32} add dword ptr [rax], 1
+cs xrelease {disp32} mov sil, al
+cs xrelease {disp8} mov ecx, dword ptr fs:[eax+1]
+cs xrelease {rex} pause
+cs {disp32} add word ptr [rax], 1
+cs {disp32} addr32 mov ecx, eax
+cs {disp32} addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs {disp32} data16 call rax
+cs {disp32} data16 movsb
+cs {disp32} rep cmpxchg dword ptr [rax], eax
+cs {disp32} rex64 mov ecx, dword ptr [rax+1]
+cs {disp32} xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs {disp32} xrelease mov ecx, dword ptr fs:[eax+1]
+cs {disp32} {disp8} movsb
+cs {disp32} {disp8} xsha1
+cs {disp32} {rex2} mov ecx, dword ptr [rax+1]
+cs {disp32} {rex} add word ptr [rax], 1
+cs {disp32} {rex} fclex
+cs {disp32} {rex} mov ecx, dword ptr fs:[eax+1]
+cs {disp8} addr32 add dword ptr [rax], 1
+cs {disp8} addr32 montmul
+cs {disp8} addr32 pause
+cs {disp8} addr32 xsha1
+cs {disp8} call rax
+cs {disp8} data16 fstsw word ptr [r9]
+cs {disp8} data16 mov sil, al
+cs {disp8} fs movdqa xmm1, xmmword ptr [r9]
+cs {disp8} notrack add word ptr [rax], 1
+cs {disp8} notrack call rax
+cs {disp8} notrack fclex
+cs {disp8} notrack mov ecx, dword ptr [rax+1]
+cs {disp8} rep add word ptr [rax], 1
+cs {disp8} rep fclex
+cs {disp8} repne add dword ptr [rax], 1
+cs {disp8} repne mov ecx, dword ptr fs:[eax+1]
+cs {disp8} repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs {disp8} rex64 add dword ptr [rax], 1
+cs {disp8} xacquire add word ptr [rax], 1
+cs {disp8} xacquire mov sil, al
+cs {disp8} xrelease mov sil, al
+cs {disp8} {disp32} cmpxchg dword ptr [rax], eax
+cs {disp8} {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs {disp8} {rex2} call rax
+cs {evex} {disp8} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs {evex} {rex2} xsha1
+cs {nf} add word ptr [rax], 1
+cs {rex2} addr32 call rax
+cs {rex2} addr32 mov sil, al
+cs {rex2} addr32 xsha1
+cs {rex2} data16 mov ecx, dword ptr [rax+1]
+cs {rex2} fs add word ptr [rax], 1
+cs {rex2} lock add word ptr [rax], 1
+cs {rex2} mov ecx, dword ptr fs:[eax+1]
+cs {rex2} notrack cmpxchg dword ptr [rax], eax
+cs {rex2} notrack movsb
+cs {rex2} repne fstsw word ptr [r9]
+cs {rex2} repne xsha1
+cs {rex2} rex64 movsb
+cs {rex2} rex64 pause
+cs {rex2} {disp32} add word ptr [rax], 1
+cs {rex2} {disp32} fstsw word ptr [r9]
+cs {rex2} {rex} cmpxchg dword ptr [rax], eax
+cs {rex2} {rex} pause
+cs {rex} addr32 add dword ptr [rax], 1
+cs {rex} cmpxchg dword ptr [rax], eax
+cs {rex} data16 call rax
+cs {rex} fclex
+cs {rex} fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs {rex} lock mov ecx, dword ptr [rax+1]
+cs {rex} mov ecx, dword ptr [rax+1]
+cs {rex} notrack fstsw word ptr [r9]
+cs {rex} pause
+cs {rex} repne add dword ptr [rax], 1
+cs {rex} repne add word ptr [rax], 1
+cs {rex} repne fclex
+cs {rex} rex64 pause
+cs {rex} xacquire call rax
+cs {rex} xacquire mov sil, al
+cs {rex} xrelease add dword ptr [rax], 1
+cs {rex} xrelease fstsw word ptr [r9]
+cs {rex} {disp32} pause
+cs {rex} {disp8} call rax
+cs {rex} {disp8} mov sil, al
+cs {vex3} {rex2} fclex
+cs {vex3} {rex} add dword ptr [rax], 1
+cs {vex3} {rex} add word ptr [rax], 1
+cs {vex3} {rex} xsha1
+cs {vex} rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+cs {vex} {rex2} mov sil, al
+cs {vex} {rex} cmpxchg dword ptr [rax], eax
+cs {vex} {rex} mov ecx, dword ptr [rax+1]
+data16 addr32 add dword ptr [rax], 1
+data16 addr32 lock pause
+data16 addr32 mov ecx, eax
+data16 addr32 notrack fstsw word ptr [r9]
+data16 addr32 notrack pause
+data16 addr32 repne mov ecx, dword ptr fs:[eax+1]
+data16 addr32 repne movsb
+data16 addr32 rex64 add word ptr [rax], 1
+data16 addr32 rex64 fclex
+data16 addr32 rex64 mov ecx, dword ptr [rax+1]
+data16 addr32 xacquire montmul
+data16 addr32 xacquire movdqa xmm1, xmmword ptr [r9]
+data16 addr32 xrelease movdqa xmm1, xmmword ptr [r9]
+data16 addr32 {disp8} movdqa xmm1, xmmword ptr [r9]
+data16 addr32 {rex2} call rax
+data16 addr32 {rex2} mov ecx, eax
+data16 addr32 {rex} mov ecx, dword ptr [rax+1]
+data16 cs addr32 movdqa xmm1, xmmword ptr [r9]
+data16 cs addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 cs cmpxchg dword ptr [rax], eax
+data16 cs fs add dword ptr [rax], 1
+data16 cs fs call rax
+data16 cs fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 cs lock add word ptr [rax], 1
+data16 cs notrack fclex
+data16 cs notrack montmul
+data16 cs rep fstsw word ptr [r9]
+data16 cs rep mov ecx, dword ptr fs:[eax+1]
+data16 cs rep pause
+data16 cs repne fstsw word ptr [r9]
+data16 cs repne mov ecx, dword ptr fs:[eax+1]
+data16 cs rex64 call rax
+data16 cs rex64 xsha1
+data16 cs xrelease mov sil, al
+data16 cs xrelease vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 cs {disp32} fstsw word ptr [r9]
+data16 cs {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 cs {disp8} fclex
+data16 cs {disp8} montmul
+data16 cs {rex2} mov sil, al
+data16 cs {rex2} movdqa xmm1, xmmword ptr [r9]
+data16 cs {rex2} pause
+data16 cs {rex} mov ecx, eax
+data16 fs addr32 cmpxchg dword ptr [rax], eax
+data16 fs cs add word ptr [rax], 1
+data16 fs lock add dword ptr [rax], 1
+data16 fs lock movdqa xmm1, xmmword ptr [r9]
+data16 fs lock movsb
+data16 fs mov sil, al
+data16 fs notrack xsha1
+data16 fs rep add word ptr [rax], 1
+data16 fs rep cmpxchg dword ptr [rax], eax
+data16 fs rep fclex
+data16 fs rep fstsw word ptr [r9]
+data16 fs rep montmul
+data16 fs repne mov ecx, dword ptr [rax+1]
+data16 fs repne xsha1
+data16 fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 fs xrelease mov ecx, dword ptr [rax+1]
+data16 fs {disp32} mov ecx, dword ptr fs:[eax+1]
+data16 fs {disp32} xsha1
+data16 fs {disp8} add dword ptr [rax], 1
+data16 fs {disp8} cmpxchg dword ptr [rax], eax
+data16 fs {disp8} fclex
+data16 fs {evex} add dword ptr [rax], 1
+data16 fs {rex2} cmpxchg dword ptr [rax], eax
+data16 fs {rex} movsb
+data16 fs {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 lock notrack fstsw word ptr [r9]
+data16 lock rep add word ptr [rax], 1
+data16 movsb
+data16 notrack add word ptr [rax], 1
+data16 notrack lock add dword ptr [rax], 1
+data16 notrack lock call rax
+data16 notrack lock cmpxchg dword ptr [rax], eax
+data16 notrack montmul
+data16 notrack mov ecx, dword ptr [rax+1]
+data16 notrack rep add word ptr [rax], 1
+data16 notrack rep montmul
+data16 notrack repne mov sil, al
+data16 rep mov sil, al
+data16 rep pause
+data16 rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 repne call rax
+data16 repne lock fclex
+data16 repne notrack movdqa xmm1, xmmword ptr [r9]
+data16 rex64 addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 rex64 cs mov ecx, eax
+data16 rex64 montmul
+data16 rex64 notrack add word ptr [rax], 1
+data16 rex64 notrack mov ecx, dword ptr fs:[eax+1]
+data16 rex64 rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 rex64 rep xsha1
+data16 rex64 repne mov ecx, eax
+data16 rex64 {disp32} mov ecx, dword ptr [rax+1]
+data16 rex64 {disp32} mov ecx, dword ptr fs:[eax+1]
+data16 rex64 {disp8} fstsw word ptr [r9]
+data16 rex64 {rex2} add word ptr [rax], 1
+data16 rex64 {rex} fclex
+data16 xacquire addr32 cmpxchg dword ptr [rax], eax
+data16 xacquire addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 xacquire cmpxchg dword ptr [rax], eax
+data16 xacquire cs pause
+data16 xacquire lock xsha1
+data16 xacquire notrack call rax
+data16 xacquire notrack fclex
+data16 xacquire rep mov ecx, eax
+data16 xacquire rep movsb
+data16 xacquire repne mov sil, al
+data16 xacquire repne xsha1
+data16 xacquire rex64 add dword ptr [rax], 1
+data16 xacquire rex64 movdqa xmm1, xmmword ptr [r9]
+data16 xacquire xrelease fclex
+data16 xacquire xrelease xsha1
+data16 xacquire {disp32} mov ecx, eax
+data16 xacquire {disp8} mov sil, al
+data16 xacquire {nf} add word ptr [rax], 1
+data16 xacquire {rex2} cmpxchg dword ptr [rax], eax
+data16 xrelease add dword ptr [rax], 1
+data16 xrelease addr32 add word ptr [rax], 1
+data16 xrelease call rax
+data16 xrelease cs movdqa xmm1, xmmword ptr [r9]
+data16 xrelease fs mov ecx, dword ptr [rax+1]
+data16 xrelease fs movsb
+data16 xrelease lock add word ptr [rax], 1
+data16 xrelease notrack mov ecx, eax
+data16 xrelease rep call rax
+data16 xrelease rep mov ecx, dword ptr fs:[eax+1]
+data16 xrelease repne add word ptr [rax], 1
+data16 xrelease repne fclex
+data16 xrelease xacquire cmpxchg dword ptr [rax], eax
+data16 xrelease xacquire movdqa xmm1, xmmword ptr [r9]
+data16 xrelease {disp32} add word ptr [rax], 1
+data16 xrelease {disp8} call rax
+data16 xrelease {evex} add word ptr [rax], 1
+data16 xrelease {rex2} mov ecx, eax
+data16 xrelease {rex} add word ptr [rax], 1
+data16 xrelease {rex} fstsw word ptr [r9]
+data16 xrelease {rex} montmul
+data16 xrelease {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 xsha1
+data16 {disp32} addr32 mov ecx, dword ptr fs:[eax+1]
+data16 {disp32} fs movsb
+data16 {disp32} fs pause
+data16 {disp32} lock xsha1
+data16 {disp32} rep mov ecx, dword ptr [rax+1]
+data16 {disp32} rep movsb
+data16 {disp32} rep pause
+data16 {disp32} rex64 fstsw word ptr [r9]
+data16 {disp32} rex64 mov ecx, dword ptr [rax+1]
+data16 {disp32} rex64 mov ecx, eax
+data16 {disp32} xacquire add dword ptr [rax], 1
+data16 {disp32} xacquire add word ptr [rax], 1
+data16 {disp32} xacquire movdqa xmm1, xmmword ptr [r9]
+data16 {disp32} xrelease add word ptr [rax], 1
+data16 {disp32} xrelease mov sil, al
+data16 {disp32} {disp8} call rax
+data16 {disp32} {rex2} montmul
+data16 {disp32} {rex2} mov sil, al
+data16 {disp32} {rex} add dword ptr [rax], 1
+data16 {disp8} cs call rax
+data16 {disp8} fs add dword ptr [rax], 1
+data16 {disp8} fs xsha1
+data16 {disp8} lock mov ecx, eax
+data16 {disp8} mov sil, al
+data16 {disp8} notrack add dword ptr [rax], 1
+data16 {disp8} pause
+data16 {disp8} rep add word ptr [rax], 1
+data16 {disp8} rep mov ecx, dword ptr [rax+1]
+data16 {disp8} rep movdqa xmm1, xmmword ptr [r9]
+data16 {disp8} rep xsha1
+data16 {disp8} repne fclex
+data16 {disp8} rex64 cmpxchg dword ptr [rax], eax
+data16 {disp8} rex64 pause
+data16 {disp8} xacquire call rax
+data16 {disp8} xacquire fclex
+data16 {disp8} xacquire pause
+data16 {disp8} {evex} add word ptr [rax], 1
+data16 {disp8} {rex2} fstsw word ptr [r9]
+data16 {disp8} {rex} call rax
+data16 {disp8} {rex} movdqa xmm1, xmmword ptr [r9]
+data16 {disp8} {rex} movsb
+data16 {disp8} {rex} xsha1
+data16 {disp8} {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 {evex} {rex2} movdqa xmm1, xmmword ptr [r9]
+data16 {evex} {rex} call rax
+data16 {evex} {rex} fclex
+data16 {evex} {rex} mov ecx, dword ptr fs:[eax+1]
+data16 {rex2} addr32 mov ecx, dword ptr fs:[eax+1]
+data16 {rex2} cs pause
+data16 {rex2} fs cmpxchg dword ptr [rax], eax
+data16 {rex2} fs fclex
+data16 {rex2} fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 {rex2} lock movsb
+data16 {rex2} notrack montmul
+data16 {rex2} notrack mov ecx, dword ptr [rax+1]
+data16 {rex2} rep fstsw word ptr [r9]
+data16 {rex2} repne mov sil, al
+data16 {rex2} repne pause
+data16 {rex2} rex64 mov ecx, dword ptr [rax+1]
+data16 {rex2} xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 {rex2} xrelease add dword ptr [rax], 1
+data16 {rex2} xrelease movsb
+data16 {rex2} xrelease vaddps xmm3, xmm2, xmmword ptr [rax+1]
+data16 {rex2} {disp32} montmul
+data16 {rex2} {disp8} pause
+data16 {rex2} {rex} add word ptr [rax], 1
+data16 {rex2} {rex} mov sil, al
+data16 {rex} call rax
+data16 {rex} cs fclex
+data16 {rex} cs mov ecx, eax
+data16 {rex} fs fclex
+data16 {rex} fs movsb
+data16 {rex} lock fclex
+data16 {rex} lock mov ecx, dword ptr fs:[eax+1]
+data16 {rex} mov ecx, eax
+data16 {rex} rep mov ecx, dword ptr fs:[eax+1]
+data16 {rex} rep movsb
+data16 {rex} rep pause
+data16 {rex} repne mov sil, al
+data16 {rex} repne movdqa xmm1, xmmword ptr [r9]
+data16 {rex} rex64 add word ptr [rax], 1
+data16 {rex} rex64 montmul
+data16 {rex} rex64 mov ecx, dword ptr fs:[eax+1]
+data16 {rex} rex64 xsha1
+data16 {rex} xacquire call rax
+data16 {rex} {disp8} mov ecx, eax
+data16 {rex} {rex2} mov ecx, dword ptr [rax+1]
+data16 {vex3} {rex2} call rax
+data16 {vex3} {rex2} mov sil, al
+data16 {vex3} {rex} movdqa xmm1, xmmword ptr [r9]
+data16 {vex3} {rex} movsb
+data16 {vex} {rex2} mov sil, al
+data16 {vex} {rex} add dword ptr [rax], 1
+data16 {vex} {rex} fclex
+data16 {vex} {rex} mov ecx, dword ptr [rax+1]
+data16 {vex} {rex} mov ecx, eax
+fs add word ptr [rax], 1
+fs addr32 cs movsb
+fs addr32 mov ecx, dword ptr [rax+1]
+fs addr32 notrack add word ptr [rax], 1
+fs addr32 notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs addr32 rep add dword ptr [rax], 1
+fs addr32 rep pause
+fs addr32 repne add dword ptr [rax], 1
+fs addr32 xacquire montmul
+fs addr32 xrelease add word ptr [rax], 1
+fs addr32 xrelease call rax
+fs addr32 {disp32} call rax
+fs addr32 {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs addr32 {disp8} add word ptr [rax], 1
+fs addr32 {rex2} add dword ptr [rax], 1
+fs addr32 {rex2} cmpxchg dword ptr [rax], eax
+fs addr32 {rex2} pause
+fs addr32 {rex} cmpxchg dword ptr [rax], eax
+fs cs data16 movsb
+fs cs notrack mov ecx, dword ptr [rax+1]
+fs cs notrack mov ecx, eax
+fs cs rep movdqa xmm1, xmmword ptr [r9]
+fs cs repne call rax
+fs cs repne montmul
+fs cs repne mov ecx, eax
+fs cs rex64 movdqa xmm1, xmmword ptr [r9]
+fs cs rex64 pause
+fs cs xacquire mov ecx, dword ptr fs:[eax+1]
+fs cs xacquire mov ecx, eax
+fs cs xrelease mov ecx, eax
+fs cs {disp8} montmul
+fs cs {nf} add dword ptr [rax], 1
+fs cs {rex2} cmpxchg dword ptr [rax], eax
+fs cs {rex} mov ecx, eax
+fs data16 call rax
+fs data16 cs xsha1
+fs data16 lock add dword ptr [rax], 1
+fs data16 lock mov ecx, eax
+fs data16 notrack montmul
+fs data16 xrelease xsha1
+fs data16 {disp32} fstsw word ptr [r9]
+fs data16 {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs data16 {rex} mov ecx, dword ptr [rax+1]
+fs data16 {rex} mov ecx, dword ptr fs:[eax+1]
+fs lock add dword ptr [rax], 1
+fs lock movsb
+fs lock pause
+fs lock rep call rax
+fs lock repne call rax
+fs lock repne mov ecx, eax
+fs lock repne pause
+fs lock xsha1
+fs notrack lock cmpxchg dword ptr [rax], eax
+fs notrack lock fstsw word ptr [r9]
+fs notrack lock mov sil, al
+fs notrack lock movdqa xmm1, xmmword ptr [r9]
+fs notrack lock pause
+fs notrack movsb
+fs rep fstsw word ptr [r9]
+fs rep movsb
+fs rep notrack mov ecx, dword ptr fs:[eax+1]
+fs rep notrack pause
+fs rep repne fstsw word ptr [r9]
+fs rep repne xsha1
+fs repne notrack mov ecx, eax
+fs repne notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs repne rep add dword ptr [rax], 1
+fs repne rep pause
+fs rex64 addr32 montmul
+fs rex64 addr32 movdqa xmm1, xmmword ptr [r9]
+fs rex64 addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs rex64 lock pause
+fs rex64 mov ecx, eax
+fs rex64 repne fclex
+fs rex64 {disp32} add word ptr [rax], 1
+fs rex64 {disp32} fstsw word ptr [r9]
+fs rex64 {disp8} mov ecx, dword ptr fs:[eax+1]
+fs rex64 {disp8} movdqa xmm1, xmmword ptr [r9]
+fs rex64 {evex} add word ptr [rax], 1
+fs rex64 {rex2} mov ecx, dword ptr [rax+1]
+fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs xacquire addr32 add dword ptr [rax], 1
+fs xacquire addr32 mov sil, al
+fs xacquire addr32 pause
+fs xacquire cs add dword ptr [rax], 1
+fs xacquire cs xsha1
+fs xacquire data16 add word ptr [rax], 1
+fs xacquire data16 mov ecx, dword ptr fs:[eax+1]
+fs xacquire fclex
+fs xacquire lock montmul
+fs xacquire lock xsha1
+fs xacquire montmul
+fs xacquire rep add dword ptr [rax], 1
+fs xacquire rep montmul
+fs xacquire xrelease montmul
+fs xacquire xrelease mov sil, al
+fs xacquire {disp32} montmul
+fs xacquire {disp32} xsha1
+fs xacquire {disp8} fclex
+fs xacquire {rex2} pause
+fs xacquire {rex} mov ecx, eax
+fs xrelease addr32 fclex
+fs xrelease addr32 fstsw word ptr [r9]
+fs xrelease data16 movsb
+fs xrelease lock movdqa xmm1, xmmword ptr [r9]
+fs xrelease lock movsb
+fs xrelease notrack call rax
+fs xrelease rep montmul
+fs xrelease repne fclex
+fs xrelease repne mov sil, al
+fs xrelease xacquire movdqa xmm1, xmmword ptr [r9]
+fs xrelease {disp32} montmul
+fs xrelease {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs xrelease {disp8} add dword ptr [rax], 1
+fs xrelease {rex} fclex
+fs xrelease {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs {disp32} addr32 movsb
+fs {disp32} cs mov ecx, dword ptr [rax+1]
+fs {disp32} data16 add word ptr [rax], 1
+fs {disp32} data16 mov ecx, dword ptr [rax+1]
+fs {disp32} data16 mov ecx, dword ptr fs:[eax+1]
+fs {disp32} lock fstsw word ptr [r9]
+fs {disp32} notrack movdqa xmm1, xmmword ptr [r9]
+fs {disp32} notrack xsha1
+fs {disp32} rep mov ecx, eax
+fs {disp32} repne add word ptr [rax], 1
+fs {disp32} rex64 movsb
+fs {disp32} rex64 xsha1
+fs {disp32} xacquire call rax
+fs {disp32} xacquire cmpxchg dword ptr [rax], eax
+fs {disp32} xrelease mov ecx, eax
+fs {disp32} {disp8} fclex
+fs {disp32} {disp8} mov ecx, dword ptr fs:[eax+1]
+fs {disp32} {disp8} mov sil, al
+fs {disp32} {disp8} movsb
+fs {disp32} {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs {disp32} {nf} add word ptr [rax], 1
+fs {disp32} {rex2} fclex
+fs {disp32} {rex} add word ptr [rax], 1
+fs {disp32} {rex} mov ecx, dword ptr fs:[eax+1]
+fs {disp32} {rex} mov ecx, eax
+fs {disp8} add dword ptr [rax], 1
+fs {disp8} addr32 mov ecx, dword ptr fs:[eax+1]
+fs {disp8} cs fclex
+fs {disp8} cs movdqa xmm1, xmmword ptr [r9]
+fs {disp8} cs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs {disp8} data16 fclex
+fs {disp8} data16 montmul
+fs {disp8} lock mov ecx, eax
+fs {disp8} notrack xsha1
+fs {disp8} rep add dword ptr [rax], 1
+fs {disp8} rep add word ptr [rax], 1
+fs {disp8} rep fstsw word ptr [r9]
+fs {disp8} repne cmpxchg dword ptr [rax], eax
+fs {disp8} rex64 mov ecx, dword ptr [rax+1]
+fs {disp8} rex64 movsb
+fs {disp8} xrelease add word ptr [rax], 1
+fs {disp8} {disp32} mov ecx, dword ptr fs:[eax+1]
+fs {disp8} {rex2} cmpxchg dword ptr [rax], eax
+fs {disp8} {rex2} movdqa xmm1, xmmword ptr [r9]
+fs {disp8} {rex2} pause
+fs {disp8} {rex} mov ecx, dword ptr [rax+1]
+fs {disp8} {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs {evex} notrack add word ptr [rax], 1
+fs {evex} rep add word ptr [rax], 1
+fs {evex} {rex2} montmul
+fs {evex} {rex} call rax
+fs {rex2} addr32 fclex
+fs {rex2} cs fstsw word ptr [r9]
+fs {rex2} cs mov ecx, eax
+fs {rex2} data16 add word ptr [rax], 1
+fs {rex2} data16 mov ecx, dword ptr fs:[eax+1]
+fs {rex2} fstsw word ptr [r9]
+fs {rex2} notrack mov ecx, dword ptr [rax+1]
+fs {rex2} notrack movdqa xmm1, xmmword ptr [r9]
+fs {rex2} rep fstsw word ptr [r9]
+fs {rex2} repne fclex
+fs {rex2} repne movsb
+fs {rex2} rex64 fstsw word ptr [r9]
+fs {rex2} rex64 pause
+fs {rex2} xacquire mov sil, al
+fs {rex2} xrelease mov ecx, eax
+fs {rex2} {rex} fclex
+fs {rex2} {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+fs {rex} addr32 add dword ptr [rax], 1
+fs {rex} addr32 cmpxchg dword ptr [rax], eax
+fs {rex} addr32 fstsw word ptr [r9]
+fs {rex} addr32 mov ecx, dword ptr fs:[eax+1]
+fs {rex} data16 mov sil, al
+fs {rex} notrack fclex
+fs {rex} notrack movdqa xmm1, xmmword ptr [r9]
+fs {rex} rep call rax
+fs {rex} rep mov sil, al
+fs {rex} rex64 montmul
+fs {rex} {disp8} add dword ptr [rax], 1
+fs {rex} {evex} add word ptr [rax], 1
+fs {vex3} {rex} add dword ptr [rax], 1
+fs {vex3} {rex} add word ptr [rax], 1
+fs {vex} {rex} cmpxchg dword ptr [rax], eax
+lock mov ecx, eax
+lock notrack rep montmul
+lock notrack rep mov ecx, eax
+lock notrack xsha1
+lock rep call rax
+lock rep repne xsha1
+lock repne notrack cmpxchg dword ptr [rax], eax
+lock repne rep fstsw word ptr [r9]
+lock repne rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+lock repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+notrack add dword ptr [rax], 1
+notrack lock rep add word ptr [rax], 1
+notrack lock repne mov ecx, dword ptr fs:[eax+1]
+notrack lock repne movdqa xmm1, xmmword ptr [r9]
+notrack lock repne pause
+notrack rep lock fclex
+notrack rep repne add dword ptr [rax], 1
+notrack rep repne call rax
+notrack repne add dword ptr [rax], 1
+notrack repne fclex
+notrack repne lock fclex
+notrack repne rep montmul
+rep cmpxchg dword ptr [rax], eax
+rep lock repne mov sil, al
+rep notrack fclex
+rep notrack fstsw word ptr [r9]
+rep notrack lock movsb
+rep notrack montmul
+rep notrack mov sil, al
+rep notrack movdqa xmm1, xmmword ptr [r9]
+rep notrack repne fstsw word ptr [r9]
+rep repne mov ecx, eax
+rep repne notrack call rax
+rep repne notrack montmul
+repne lock fstsw word ptr [r9]
+repne lock notrack fclex
+repne lock notrack fstsw word ptr [r9]
+repne lock notrack montmul
+repne lock notrack mov ecx, dword ptr [rax+1]
+repne lock notrack mov ecx, dword ptr fs:[eax+1]
+repne lock notrack xsha1
+repne lock rep add word ptr [rax], 1
+repne lock rep fclex
+repne notrack add word ptr [rax], 1
+repne notrack lock call rax
+repne notrack lock movdqa xmm1, xmmword ptr [r9]
+repne notrack lock movsb
+repne notrack mov ecx, eax
+repne notrack rep movdqa xmm1, xmmword ptr [r9]
+repne rep add word ptr [rax], 1
+repne rep call rax
+repne rep lock call rax
+repne rep lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+repne rep notrack fclex
+repne rep notrack fstsw word ptr [r9]
+repne rep notrack mov ecx, dword ptr fs:[eax+1]
+repne rep notrack pause
+rex64 addr32 data16 add dword ptr [rax], 1
+rex64 addr32 data16 movsb
+rex64 addr32 repne add word ptr [rax], 1
+rex64 addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 addr32 xacquire mov ecx, eax
+rex64 addr32 xrelease mov ecx, dword ptr fs:[eax+1]
+rex64 addr32 {disp8} movdqa xmm1, xmmword ptr [r9]
+rex64 addr32 {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 cs addr32 call rax
+rex64 cs data16 mov ecx, eax
+rex64 cs lock add dword ptr [rax], 1
+rex64 cs lock fclex
+rex64 cs lock mov ecx, dword ptr fs:[eax+1]
+rex64 cs lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 cs notrack call rax
+rex64 cs notrack cmpxchg dword ptr [rax], eax
+rex64 cs notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 cs notrack xsha1
+rex64 cs rep add word ptr [rax], 1
+rex64 cs rep mov ecx, dword ptr fs:[eax+1]
+rex64 cs rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 cs repne mov ecx, dword ptr [rax+1]
+rex64 cs repne mov ecx, eax
+rex64 cs repne pause
+rex64 cs xacquire add word ptr [rax], 1
+rex64 cs xacquire movsb
+rex64 cs xrelease montmul
+rex64 cs xrelease mov ecx, dword ptr [rax+1]
+rex64 cs {disp32} cmpxchg dword ptr [rax], eax
+rex64 cs {disp32} xsha1
+rex64 cs {evex} add dword ptr [rax], 1
+rex64 cs {rex2} add word ptr [rax], 1
+rex64 cs {rex2} mov ecx, eax
+rex64 cs {rex2} movsb
+rex64 cs {rex} add dword ptr [rax], 1
+rex64 data16 addr32 add dword ptr [rax], 1
+rex64 data16 addr32 fstsw word ptr [r9]
+rex64 data16 addr32 movdqa xmm1, xmmword ptr [r9]
+rex64 data16 cs mov ecx, eax
+rex64 data16 cs xsha1
+rex64 data16 fs cmpxchg dword ptr [rax], eax
+rex64 data16 fs mov ecx, dword ptr fs:[eax+1]
+rex64 data16 fs movsb
+rex64 data16 lock fstsw word ptr [r9]
+rex64 data16 lock movdqa xmm1, xmmword ptr [r9]
+rex64 data16 rep add dword ptr [rax], 1
+rex64 data16 rep movsb
+rex64 data16 repne mov ecx, dword ptr fs:[eax+1]
+rex64 data16 xacquire add word ptr [rax], 1
+rex64 data16 xacquire fstsw word ptr [r9]
+rex64 data16 xacquire pause
+rex64 data16 xrelease add dword ptr [rax], 1
+rex64 data16 xrelease call rax
+rex64 data16 xrelease fstsw word ptr [r9]
+rex64 data16 xrelease mov ecx, dword ptr [rax+1]
+rex64 data16 xrelease movdqa xmm1, xmmword ptr [r9]
+rex64 data16 xrelease pause
+rex64 data16 xrelease xsha1
+rex64 data16 {disp8} add dword ptr [rax], 1
+rex64 data16 {nf} add word ptr [rax], 1
+rex64 data16 {rex} add word ptr [rax], 1
+rex64 data16 {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 fs cs cmpxchg dword ptr [rax], eax
+rex64 fs data16 add dword ptr [rax], 1
+rex64 fs data16 add word ptr [rax], 1
+rex64 fs mov ecx, dword ptr fs:[eax+1]
+rex64 fs repne mov ecx, eax
+rex64 fs xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 fs {disp32} add dword ptr [rax], 1
+rex64 fs {disp32} add word ptr [rax], 1
+rex64 fs {disp8} fclex
+rex64 fs {disp8} mov ecx, dword ptr [rax+1]
+rex64 fs {rex2} movdqa xmm1, xmmword ptr [r9]
+rex64 fs {rex} call rax
+rex64 fs {rex} montmul
+rex64 lock fstsw word ptr [r9]
+rex64 lock notrack fstsw word ptr [r9]
+rex64 lock notrack montmul
+rex64 lock rep call rax
+rex64 lock rep mov ecx, eax
+rex64 notrack rep movsb
+rex64 notrack rep pause
+rex64 rep lock add word ptr [rax], 1
+rex64 rep notrack add word ptr [rax], 1
+rex64 rep notrack fclex
+rex64 rep notrack pause
+rex64 rep repne mov ecx, dword ptr fs:[eax+1]
+rex64 repne lock mov ecx, eax
+rex64 repne lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 repne movsb
+rex64 repne notrack cmpxchg dword ptr [rax], eax
+rex64 repne rep add word ptr [rax], 1
+rex64 xacquire add word ptr [rax], 1
+rex64 xacquire addr32 call rax
+rex64 xacquire cmpxchg dword ptr [rax], eax
+rex64 xacquire data16 fstsw word ptr [r9]
+rex64 xacquire fs cmpxchg dword ptr [rax], eax
+rex64 xacquire fs xsha1
+rex64 xacquire lock montmul
+rex64 xacquire mov ecx, dword ptr fs:[eax+1]
+rex64 xacquire notrack cmpxchg dword ptr [rax], eax
+rex64 xacquire notrack pause
+rex64 xacquire repne add dword ptr [rax], 1
+rex64 xacquire repne montmul
+rex64 xacquire repne mov ecx, dword ptr [rax+1]
+rex64 xacquire {disp32} add dword ptr [rax], 1
+rex64 xacquire {disp32} movdqa xmm1, xmmword ptr [r9]
+rex64 xacquire {disp8} fstsw word ptr [r9]
+rex64 xacquire {rex2} movdqa xmm1, xmmword ptr [r9]
+rex64 xacquire {rex} montmul
+rex64 xacquire {rex} pause
+rex64 xrelease addr32 movsb
+rex64 xrelease data16 fstsw word ptr [r9]
+rex64 xrelease data16 xsha1
+rex64 xrelease lock mov ecx, dword ptr [rax+1]
+rex64 xrelease rep xsha1
+rex64 xrelease repne add dword ptr [rax], 1
+rex64 xrelease xacquire mov sil, al
+rex64 xrelease {disp32} add dword ptr [rax], 1
+rex64 xrelease {disp32} mov ecx, dword ptr fs:[eax+1]
+rex64 xrelease {disp32} movdqa xmm1, xmmword ptr [r9]
+rex64 xrelease {evex} add word ptr [rax], 1
+rex64 xrelease {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 xrelease {nf} add dword ptr [rax], 1
+rex64 xrelease {rex} fstsw word ptr [r9]
+rex64 {disp32} addr32 xsha1
+rex64 {disp32} cs call rax
+rex64 {disp32} data16 mov ecx, dword ptr [rax+1]
+rex64 {disp32} data16 mov sil, al
+rex64 {disp32} data16 pause
+rex64 {disp32} fs cmpxchg dword ptr [rax], eax
+rex64 {disp32} fs fclex
+rex64 {disp32} lock add dword ptr [rax], 1
+rex64 {disp32} lock mov ecx, dword ptr [rax+1]
+rex64 {disp32} notrack movsb
+rex64 {disp32} rep add dword ptr [rax], 1
+rex64 {disp32} rep xsha1
+rex64 {disp32} repne pause
+rex64 {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {disp32} xacquire fstsw word ptr [r9]
+rex64 {disp32} xacquire montmul
+rex64 {disp32} xacquire movdqa xmm1, xmmword ptr [r9]
+rex64 {disp32} xacquire movsb
+rex64 {disp32} xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {disp32} xrelease fclex
+rex64 {disp32} xrelease vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {disp32} {disp8} montmul
+rex64 {disp32} {disp8} mov ecx, dword ptr fs:[eax+1]
+rex64 {disp32} {evex} add word ptr [rax], 1
+rex64 {disp32} {rex2} add dword ptr [rax], 1
+rex64 {disp32} {rex2} fclex
+rex64 {disp32} {rex2} movdqa xmm1, xmmword ptr [r9]
+rex64 {disp32} {rex} cmpxchg dword ptr [rax], eax
+rex64 {disp32} {rex} montmul
+rex64 {disp32} {rex} mov ecx, eax
+rex64 {disp32} {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {disp8} addr32 add dword ptr [rax], 1
+rex64 {disp8} addr32 fstsw word ptr [r9]
+rex64 {disp8} fs cmpxchg dword ptr [rax], eax
+rex64 {disp8} fs pause
+rex64 {disp8} mov ecx, dword ptr [rax+1]
+rex64 {disp8} movsb
+rex64 {disp8} notrack mov ecx, dword ptr [rax+1]
+rex64 {disp8} rep cmpxchg dword ptr [rax], eax
+rex64 {disp8} xacquire montmul
+rex64 {disp8} xacquire pause
+rex64 {disp8} xrelease movdqa xmm1, xmmword ptr [r9]
+rex64 {disp8} {disp32} fstsw word ptr [r9]
+rex64 {disp8} {disp32} mov ecx, dword ptr [rax+1]
+rex64 {disp8} {disp32} mov sil, al
+rex64 {disp8} {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {disp8} {evex} add dword ptr [rax], 1
+rex64 {disp8} {rex2} pause
+rex64 {disp8} {rex} add word ptr [rax], 1
+rex64 {disp8} {rex} call rax
+rex64 {disp8} {rex} pause
+rex64 {disp8} {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {evex} add word ptr [rax], 1
+rex64 {evex} rep add dword ptr [rax], 1
+rex64 {evex} repne add word ptr [rax], 1
+rex64 {evex} {disp8} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {evex} {rex2} mov sil, al
+rex64 {evex} {rex} movsb
+rex64 {nf} add dword ptr [rax], 1
+rex64 {nf} notrack add dword ptr [rax], 1
+rex64 {nf} {disp32} add dword ptr [rax], 1
+rex64 {rex2} addr32 fclex
+rex64 {rex2} cs mov sil, al
+rex64 {rex2} cs xsha1
+rex64 {rex2} fs add dword ptr [rax], 1
+rex64 {rex2} fs mov ecx, dword ptr fs:[eax+1]
+rex64 {rex2} lock call rax
+rex64 {rex2} mov ecx, dword ptr fs:[eax+1]
+rex64 {rex2} movsb
+rex64 {rex2} rep montmul
+rex64 {rex2} repne add word ptr [rax], 1
+rex64 {rex2} repne fstsw word ptr [r9]
+rex64 {rex2} repne mov ecx, dword ptr [rax+1]
+rex64 {rex2} repne mov ecx, dword ptr fs:[eax+1]
+rex64 {rex2} xacquire fstsw word ptr [r9]
+rex64 {rex2} xacquire movdqa xmm1, xmmword ptr [r9]
+rex64 {rex2} {disp32} add dword ptr [rax], 1
+rex64 {rex2} {disp32} fclex
+rex64 {rex2} {disp32} pause
+rex64 {rex2} {rex} add dword ptr [rax], 1
+rex64 {rex} addr32 cmpxchg dword ptr [rax], eax
+rex64 {rex} addr32 fstsw word ptr [r9]
+rex64 {rex} cs montmul
+rex64 {rex} cs mov ecx, dword ptr fs:[eax+1]
+rex64 {rex} notrack movsb
+rex64 {rex} rep mov ecx, eax
+rex64 {rex} {disp8} montmul
+rex64 {rex} {disp8} mov ecx, eax
+rex64 {vex3} notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {vex3} {rex2} fclex
+rex64 {vex3} {rex2} mov sil, al
+rex64 {vex3} {rex2} movsb
+rex64 {vex3} {rex2} xsha1
+rex64 {vex3} {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {vex} notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {vex} {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {vex} {disp8} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+rex64 {vex} {rex2} add word ptr [rax], 1
+rex64 {vex} {rex2} call rax
+rex64 {vex} {rex} mov ecx, dword ptr [rax+1]
+rex64 {vex} {rex} movdqa xmm1, xmmword ptr [r9]
+xacquire addr32 cs pause
+xacquire addr32 lock add word ptr [rax], 1
+xacquire addr32 lock mov ecx, dword ptr fs:[eax+1]
+xacquire addr32 lock xsha1
+xacquire addr32 notrack call rax
+xacquire addr32 notrack cmpxchg dword ptr [rax], eax
+xacquire addr32 notrack xsha1
+xacquire addr32 rep mov ecx, dword ptr [rax+1]
+xacquire addr32 rex64 add dword ptr [rax], 1
+xacquire addr32 rex64 mov ecx, dword ptr [rax+1]
+xacquire addr32 {disp32} add dword ptr [rax], 1
+xacquire addr32 {disp32} call rax
+xacquire addr32 {disp32} cmpxchg dword ptr [rax], eax
+xacquire addr32 {disp8} call rax
+xacquire addr32 {rex2} movdqa xmm1, xmmword ptr [r9]
+xacquire addr32 {rex2} xsha1
+xacquire addr32 {rex} fclex
+xacquire cs data16 movdqa xmm1, xmmword ptr [r9]
+xacquire cs data16 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire cs fs add word ptr [rax], 1
+xacquire cs fs fstsw word ptr [r9]
+xacquire cs lock movdqa xmm1, xmmword ptr [r9]
+xacquire cs mov ecx, dword ptr fs:[eax+1]
+xacquire cs notrack add dword ptr [rax], 1
+xacquire cs notrack mov ecx, dword ptr [rax+1]
+xacquire cs notrack movdqa xmm1, xmmword ptr [r9]
+xacquire cs rep montmul
+xacquire cs repne add dword ptr [rax], 1
+xacquire cs repne call rax
+xacquire cs repne fstsw word ptr [r9]
+xacquire cs xrelease add word ptr [rax], 1
+xacquire cs xrelease call rax
+xacquire cs xrelease fclex
+xacquire cs xrelease movsb
+xacquire cs {disp8} movdqa xmm1, xmmword ptr [r9]
+xacquire cs {disp8} xsha1
+xacquire cs {rex2} pause
+xacquire cs {rex} montmul
+xacquire cs {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire data16 addr32 movsb
+xacquire data16 cmpxchg dword ptr [rax], eax
+xacquire data16 cs add dword ptr [rax], 1
+xacquire data16 cs fclex
+xacquire data16 cs mov ecx, dword ptr [rax+1]
+xacquire data16 cs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire data16 lock add dword ptr [rax], 1
+xacquire data16 lock mov ecx, dword ptr fs:[eax+1]
+xacquire data16 lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire data16 notrack pause
+xacquire data16 repne call rax
+xacquire data16 repne mov ecx, dword ptr [rax+1]
+xacquire data16 repne mov sil, al
+xacquire data16 rex64 mov sil, al
+xacquire data16 xrelease movsb
+xacquire data16 xrelease xsha1
+xacquire data16 {disp32} mov ecx, dword ptr fs:[eax+1]
+xacquire data16 {disp8} call rax
+xacquire data16 {disp8} fstsw word ptr [r9]
+xacquire data16 {disp8} movsb
+xacquire data16 {rex2} call rax
+xacquire data16 {rex} add word ptr [rax], 1
+xacquire data16 {rex} mov ecx, eax
+xacquire fclex
+xacquire fs addr32 fstsw word ptr [r9]
+xacquire fs addr32 pause
+xacquire fs cs fclex
+xacquire fs cs mov ecx, eax
+xacquire fs data16 add dword ptr [rax], 1
+xacquire fs data16 xsha1
+xacquire fs montmul
+xacquire fs rep movdqa xmm1, xmmword ptr [r9]
+xacquire fs repne call rax
+xacquire fs rex64 fstsw word ptr [r9]
+xacquire fs xrelease call rax
+xacquire fs {disp32} call rax
+xacquire fs {disp8} add word ptr [rax], 1
+xacquire fs {disp8} mov ecx, eax
+xacquire fs {rex2} movsb
+xacquire lock add word ptr [rax], 1
+xacquire lock mov sil, al
+xacquire lock notrack xsha1
+xacquire lock pause
+xacquire lock rep fclex
+xacquire lock repne movdqa xmm1, xmmword ptr [r9]
+xacquire lock repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire mov ecx, eax
+xacquire notrack lock montmul
+xacquire notrack rep add word ptr [rax], 1
+xacquire notrack repne mov ecx, eax
+xacquire rep add word ptr [rax], 1
+xacquire rep lock call rax
+xacquire rep lock movdqa xmm1, xmmword ptr [r9]
+xacquire rep notrack pause
+xacquire repne fstsw word ptr [r9]
+xacquire repne lock mov ecx, dword ptr fs:[eax+1]
+xacquire repne movdqa xmm1, xmmword ptr [r9]
+xacquire repne movsb
+xacquire repne rep fclex
+xacquire rex64 addr32 mov ecx, dword ptr [rax+1]
+xacquire rex64 cs cmpxchg dword ptr [rax], eax
+xacquire rex64 fs movsb
+xacquire rex64 mov ecx, dword ptr [rax+1]
+xacquire rex64 notrack add dword ptr [rax], 1
+xacquire rex64 notrack fclex
+xacquire rex64 notrack mov ecx, eax
+xacquire rex64 pause
+xacquire rex64 rep fstsw word ptr [r9]
+xacquire rex64 rep mov sil, al
+xacquire rex64 rep movsb
+xacquire rex64 repne cmpxchg dword ptr [rax], eax
+xacquire rex64 xrelease mov ecx, dword ptr fs:[eax+1]
+xacquire rex64 xrelease mov ecx, eax
+xacquire rex64 xrelease movdqa xmm1, xmmword ptr [r9]
+xacquire rex64 {disp32} cmpxchg dword ptr [rax], eax
+xacquire rex64 {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire rex64 {rex2} mov ecx, dword ptr [rax+1]
+xacquire rex64 {rex2} mov ecx, dword ptr fs:[eax+1]
+xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire xrelease addr32 mov ecx, dword ptr [rax+1]
+xacquire xrelease addr32 mov ecx, dword ptr fs:[eax+1]
+xacquire xrelease cs fstsw word ptr [r9]
+xacquire xrelease data16 fstsw word ptr [r9]
+xacquire xrelease fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire xrelease lock fstsw word ptr [r9]
+xacquire xrelease notrack add dword ptr [rax], 1
+xacquire xrelease notrack mov ecx, eax
+xacquire xrelease rep montmul
+xacquire xrelease repne montmul
+xacquire xrelease repne mov ecx, eax
+xacquire xrelease repne movsb
+xacquire xrelease rex64 mov ecx, eax
+xacquire xrelease rex64 movdqa xmm1, xmmword ptr [r9]
+xacquire xrelease vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire xrelease {disp32} add word ptr [rax], 1
+xacquire xrelease {disp8} add dword ptr [rax], 1
+xacquire xrelease {rex2} cmpxchg dword ptr [rax], eax
+xacquire xrelease {rex2} mov ecx, eax
+xacquire xrelease {rex2} xsha1
+xacquire xrelease {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire {disp32} addr32 add dword ptr [rax], 1
+xacquire {disp32} cs mov sil, al
+xacquire {disp32} data16 pause
+xacquire {disp32} fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire {disp32} lock movdqa xmm1, xmmword ptr [r9]
+xacquire {disp32} movdqa xmm1, xmmword ptr [r9]
+xacquire {disp32} repne mov ecx, eax
+xacquire {disp32} repne movdqa xmm1, xmmword ptr [r9]
+xacquire {disp32} xrelease add word ptr [rax], 1
+xacquire {disp32} xrelease mov ecx, dword ptr [rax+1]
+xacquire {disp32} {disp8} mov sil, al
+xacquire {disp32} {rex} add word ptr [rax], 1
+xacquire {disp32} {rex} call rax
+xacquire {disp8} addr32 fclex
+xacquire {disp8} addr32 montmul
+xacquire {disp8} addr32 mov ecx, dword ptr [rax+1]
+xacquire {disp8} cs mov sil, al
+xacquire {disp8} fs mov ecx, dword ptr [rax+1]
+xacquire {disp8} fs movdqa xmm1, xmmword ptr [r9]
+xacquire {disp8} lock mov ecx, dword ptr [rax+1]
+xacquire {disp8} notrack cmpxchg dword ptr [rax], eax
+xacquire {disp8} notrack xsha1
+xacquire {disp8} pause
+xacquire {disp8} rep mov ecx, dword ptr [rax+1]
+xacquire {disp8} rex64 mov ecx, eax
+xacquire {disp8} rex64 movsb
+xacquire {disp8} xrelease fclex
+xacquire {disp8} xrelease mov sil, al
+xacquire {disp8} xrelease vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire {disp8} xsha1
+xacquire {disp8} {rex2} fclex
+xacquire {disp8} {rex} mov sil, al
+xacquire {evex} {disp8} add dword ptr [rax], 1
+xacquire {evex} {rex} call rax
+xacquire {evex} {rex} mov ecx, dword ptr fs:[eax+1]
+xacquire {evex} {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire {nf} add word ptr [rax], 1
+xacquire {nf} repne add dword ptr [rax], 1
+xacquire {rex2} add dword ptr [rax], 1
+xacquire {rex2} addr32 xsha1
+xacquire {rex2} cs mov ecx, eax
+xacquire {rex2} cs movdqa xmm1, xmmword ptr [r9]
+xacquire {rex2} data16 cmpxchg dword ptr [rax], eax
+xacquire {rex2} fs mov ecx, eax
+xacquire {rex2} fs movsb
+xacquire {rex2} fstsw word ptr [r9]
+xacquire {rex2} lock montmul
+xacquire {rex2} lock mov ecx, eax
+xacquire {rex2} notrack mov ecx, dword ptr fs:[eax+1]
+xacquire {rex2} rep montmul
+xacquire {rex2} rep mov ecx, dword ptr [rax+1]
+xacquire {rex2} rep mov ecx, dword ptr fs:[eax+1]
+xacquire {rex2} repne call rax
+xacquire {rex2} repne mov ecx, dword ptr [rax+1]
+xacquire {rex2} repne mov ecx, eax
+xacquire {rex2} repne movdqa xmm1, xmmword ptr [r9]
+xacquire {rex2} rex64 cmpxchg dword ptr [rax], eax
+xacquire {rex2} rex64 movdqa xmm1, xmmword ptr [r9]
+xacquire {rex2} xrelease add dword ptr [rax], 1
+xacquire {rex2} xrelease mov sil, al
+xacquire {rex2} {disp32} movdqa xmm1, xmmword ptr [r9]
+xacquire {rex} addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire {rex} call rax
+xacquire {rex} fs add dword ptr [rax], 1
+xacquire {rex} fs fstsw word ptr [r9]
+xacquire {rex} fs mov ecx, dword ptr [rax+1]
+xacquire {rex} lock fstsw word ptr [r9]
+xacquire {rex} lock mov sil, al
+xacquire {rex} montmul
+xacquire {rex} notrack add dword ptr [rax], 1
+xacquire {rex} rep montmul
+xacquire {rex} repne mov ecx, dword ptr [rax+1]
+xacquire {rex} rex64 cmpxchg dword ptr [rax], eax
+xacquire {rex} rex64 mov sil, al
+xacquire {rex} {disp32} movdqa xmm1, xmmword ptr [r9]
+xacquire {rex} {disp8} montmul
+xacquire {rex} {disp8} mov ecx, dword ptr fs:[eax+1]
+xacquire {rex} {disp8} pause
+xacquire {rex} {evex} add word ptr [rax], 1
+xacquire {rex} {rex2} mov ecx, eax
+xacquire {vex3} {rex2} cmpxchg dword ptr [rax], eax
+xacquire {vex3} {rex2} mov ecx, dword ptr [rax+1]
+xacquire {vex} lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xacquire {vex} {rex} add dword ptr [rax], 1
+xrelease add dword ptr [rax], 1
+xrelease addr32 data16 montmul
+xrelease addr32 data16 mov ecx, dword ptr fs:[eax+1]
+xrelease addr32 data16 pause
+xrelease addr32 fs add dword ptr [rax], 1
+xrelease addr32 fs add word ptr [rax], 1
+xrelease addr32 fs fclex
+xrelease addr32 lock montmul
+xrelease addr32 lock mov ecx, dword ptr fs:[eax+1]
+xrelease addr32 mov ecx, dword ptr [rax+1]
+xrelease addr32 mov ecx, eax
+xrelease addr32 movsb
+xrelease addr32 notrack add word ptr [rax], 1
+xrelease addr32 notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease addr32 rep mov ecx, eax
+xrelease addr32 repne mov ecx, eax
+xrelease addr32 repne pause
+xrelease addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease addr32 xacquire add word ptr [rax], 1
+xrelease addr32 xacquire mov ecx, eax
+xrelease addr32 {disp32} fstsw word ptr [r9]
+xrelease addr32 {disp8} add dword ptr [rax], 1
+xrelease call rax
+xrelease cs data16 montmul
+xrelease cs data16 mov sil, al
+xrelease cs fs movsb
+xrelease cs lock fclex
+xrelease cs lock montmul
+xrelease cs movsb
+xrelease cs notrack add dword ptr [rax], 1
+xrelease cs rep movsb
+xrelease cs rex64 add word ptr [rax], 1
+xrelease cs rex64 montmul
+xrelease cs xacquire mov ecx, eax
+xrelease cs xacquire mov sil, al
+xrelease cs {disp32} pause
+xrelease cs {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease cs {disp8} fstsw word ptr [r9]
+xrelease cs {nf} add word ptr [rax], 1
+xrelease cs {rex} add dword ptr [rax], 1
+xrelease cs {rex} add word ptr [rax], 1
+xrelease cs {rex} fstsw word ptr [r9]
+xrelease cs {rex} montmul
+xrelease cs {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease data16 addr32 cmpxchg dword ptr [rax], eax
+xrelease data16 cs call rax
+xrelease data16 cs cmpxchg dword ptr [rax], eax
+xrelease data16 cs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease data16 fs movdqa xmm1, xmmword ptr [r9]
+xrelease data16 repne mov ecx, dword ptr [rax+1]
+xrelease data16 rex64 add dword ptr [rax], 1
+xrelease data16 rex64 mov ecx, dword ptr [rax+1]
+xrelease data16 {disp32} cmpxchg dword ptr [rax], eax
+xrelease data16 {evex} add word ptr [rax], 1
+xrelease data16 {rex2} call rax
+xrelease data16 {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease fs cs add word ptr [rax], 1
+xrelease fs cs mov ecx, dword ptr [rax+1]
+xrelease fs cs mov ecx, eax
+xrelease fs data16 add word ptr [rax], 1
+xrelease fs data16 fclex
+xrelease fs data16 mov ecx, eax
+xrelease fs data16 movdqa xmm1, xmmword ptr [r9]
+xrelease fs lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease fs mov ecx, dword ptr [rax+1]
+xrelease fs mov ecx, dword ptr fs:[eax+1]
+xrelease fs notrack fclex
+xrelease fs rep montmul
+xrelease fs rep mov ecx, dword ptr [rax+1]
+xrelease fs rep movsb
+xrelease fs repne call rax
+xrelease fs repne mov sil, al
+xrelease fs repne pause
+xrelease fs {disp8} mov ecx, dword ptr [rax+1]
+xrelease fs {rex2} fstsw word ptr [r9]
+xrelease fs {rex2} mov ecx, dword ptr fs:[eax+1]
+xrelease fs {rex} movsb
+xrelease fs {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease lock mov ecx, dword ptr fs:[eax+1]
+xrelease lock rep cmpxchg dword ptr [rax], eax
+xrelease lock rep fstsw word ptr [r9]
+xrelease lock repne call rax
+xrelease lock repne mov ecx, dword ptr fs:[eax+1]
+xrelease notrack lock mov ecx, dword ptr [rax+1]
+xrelease notrack movdqa xmm1, xmmword ptr [r9]
+xrelease notrack rep add word ptr [rax], 1
+xrelease notrack rep mov sil, al
+xrelease notrack rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease notrack repne mov sil, al
+xrelease rep lock pause
+xrelease rep mov ecx, dword ptr [rax+1]
+xrelease rep notrack call rax
+xrelease rep notrack fclex
+xrelease rep notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease rep pause
+xrelease rep repne cmpxchg dword ptr [rax], eax
+xrelease rep repne fclex
+xrelease rep repne fstsw word ptr [r9]
+xrelease repne lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease repne movdqa xmm1, xmmword ptr [r9]
+xrelease rex64 addr32 movsb
+xrelease rex64 addr32 xsha1
+xrelease rex64 cs mov ecx, dword ptr fs:[eax+1]
+xrelease rex64 data16 fclex
+xrelease rex64 data16 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease rex64 fs movdqa xmm1, xmmword ptr [r9]
+xrelease rex64 lock cmpxchg dword ptr [rax], eax
+xrelease rex64 lock xsha1
+xrelease rex64 mov ecx, dword ptr [rax+1]
+xrelease rex64 notrack add word ptr [rax], 1
+xrelease rex64 notrack call rax
+xrelease rex64 repne movsb
+xrelease rex64 repne pause
+xrelease rex64 repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease rex64 xacquire cmpxchg dword ptr [rax], eax
+xrelease rex64 xacquire fclex
+xrelease rex64 xsha1
+xrelease rex64 {disp32} mov ecx, dword ptr fs:[eax+1]
+xrelease rex64 {disp8} cmpxchg dword ptr [rax], eax
+xrelease rex64 {disp8} mov ecx, eax
+xrelease rex64 {rex2} xsha1
+xrelease rex64 {rex} fstsw word ptr [r9]
+xrelease xacquire call rax
+xrelease xacquire cs cmpxchg dword ptr [rax], eax
+xrelease xacquire cs movsb
+xrelease xacquire cs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease xacquire data16 call rax
+xrelease xacquire data16 montmul
+xrelease xacquire data16 mov ecx, dword ptr fs:[eax+1]
+xrelease xacquire fs cmpxchg dword ptr [rax], eax
+xrelease xacquire lock fstsw word ptr [r9]
+xrelease xacquire rep call rax
+xrelease xacquire {disp32} movdqa xmm1, xmmword ptr [r9]
+xrelease xacquire {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease xacquire {rex2} cmpxchg dword ptr [rax], eax
+xrelease xacquire {rex2} mov ecx, eax
+xrelease xacquire {rex2} pause
+xrelease xacquire {rex} fclex
+xrelease {disp32} cs pause
+xrelease {disp32} cs xsha1
+xrelease {disp32} data16 cmpxchg dword ptr [rax], eax
+xrelease {disp32} data16 movsb
+xrelease {disp32} data16 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease {disp32} fs mov sil, al
+xrelease {disp32} rep movsb
+xrelease {disp32} rep xsha1
+xrelease {disp32} rex64 fstsw word ptr [r9]
+xrelease {disp32} {disp8} movdqa xmm1, xmmword ptr [r9]
+xrelease {disp32} {evex} add word ptr [rax], 1
+xrelease {disp32} {rex} add word ptr [rax], 1
+xrelease {disp32} {rex} cmpxchg dword ptr [rax], eax
+xrelease {disp8} addr32 add dword ptr [rax], 1
+xrelease {disp8} addr32 mov sil, al
+xrelease {disp8} addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease {disp8} cs mov ecx, eax
+xrelease {disp8} data16 montmul
+xrelease {disp8} data16 movsb
+xrelease {disp8} lock pause
+xrelease {disp8} rep montmul
+xrelease {disp8} rep movdqa xmm1, xmmword ptr [r9]
+xrelease {disp8} repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease {disp8} rex64 montmul
+xrelease {disp8} xacquire pause
+xrelease {disp8} xsha1
+xrelease {disp8} {disp32} call rax
+xrelease {disp8} {disp32} cmpxchg dword ptr [rax], eax
+xrelease {disp8} {rex2} xsha1
+xrelease {evex} lock add word ptr [rax], 1
+xrelease {evex} {nf} add word ptr [rax], 1
+xrelease {evex} {rex} call rax
+xrelease {evex} {rex} mov sil, al
+xrelease {nf} notrack add dword ptr [rax], 1
+xrelease {rex2} addr32 mov ecx, eax
+xrelease {rex2} addr32 pause
+xrelease {rex2} addr32 xsha1
+xrelease {rex2} fs mov sil, al
+xrelease {rex2} fs movsb
+xrelease {rex2} lock add dword ptr [rax], 1
+xrelease {rex2} notrack add word ptr [rax], 1
+xrelease {rex2} repne cmpxchg dword ptr [rax], eax
+xrelease {rex2} repne xsha1
+xrelease {rex2} rex64 pause
+xrelease {rex2} xacquire add dword ptr [rax], 1
+xrelease {rex2} {disp32} montmul
+xrelease {rex2} {disp8} pause
+xrelease {rex2} {rex} montmul
+xrelease {rex} add word ptr [rax], 1
+xrelease {rex} addr32 add word ptr [rax], 1
+xrelease {rex} cs movsb
+xrelease {rex} data16 mov ecx, dword ptr fs:[eax+1]
+xrelease {rex} fs call rax
+xrelease {rex} fs fclex
+xrelease {rex} fs fstsw word ptr [r9]
+xrelease {rex} lock fclex
+xrelease {rex} mov ecx, dword ptr [rax+1]
+xrelease {rex} mov sil, al
+xrelease {rex} notrack cmpxchg dword ptr [rax], eax
+xrelease {rex} notrack mov ecx, eax
+xrelease {rex} rep xsha1
+xrelease {rex} repne add dword ptr [rax], 1
+xrelease {rex} repne call rax
+xrelease {rex} repne movsb
+xrelease {rex} rex64 call rax
+xrelease {rex} rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease {rex} xacquire call rax
+xrelease {rex} xacquire pause
+xrelease {rex} xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease {rex} {disp32} add dword ptr [rax], 1
+xrelease {rex} {disp32} cmpxchg dword ptr [rax], eax
+xrelease {rex} {disp8} add word ptr [rax], 1
+xrelease {rex} {disp8} movsb
+xrelease {rex} {rex2} movsb
+xrelease {rex} {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease {vex3} {evex} add word ptr [rax], 1
+xrelease {vex3} {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease {vex3} {rex2} fclex
+xrelease {vex3} {rex} movsb
+xrelease {vex} lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+xrelease {vex} {rex} pause
+{disp32} addr32 add dword ptr [rax], 1
+{disp32} addr32 cs add dword ptr [rax], 1
+{disp32} addr32 data16 xsha1
+{disp32} addr32 fs add word ptr [rax], 1
+{disp32} addr32 lock fclex
+{disp32} addr32 lock montmul
+{disp32} addr32 montmul
+{disp32} addr32 mov ecx, dword ptr fs:[eax+1]
+{disp32} addr32 movsb
+{disp32} addr32 notrack montmul
+{disp32} addr32 rex64 mov ecx, eax
+{disp32} addr32 xacquire fclex
+{disp32} addr32 xacquire xsha1
+{disp32} addr32 xrelease montmul
+{disp32} addr32 xrelease movsb
+{disp32} addr32 {nf} add dword ptr [rax], 1
+{disp32} addr32 {rex} call rax
+{disp32} addr32 {rex} xsha1
+{disp32} call rax
+{disp32} cs addr32 movdqa xmm1, xmmword ptr [r9]
+{disp32} cs data16 movdqa xmm1, xmmword ptr [r9]
+{disp32} cs fs fclex
+{disp32} cs fs mov ecx, dword ptr fs:[eax+1]
+{disp32} cs fs mov sil, al
+{disp32} cs fs movdqa xmm1, xmmword ptr [r9]
+{disp32} cs lock call rax
+{disp32} cs lock mov ecx, dword ptr [rax+1]
+{disp32} cs lock mov ecx, dword ptr fs:[eax+1]
+{disp32} cs lock mov ecx, eax
+{disp32} cs lock movdqa xmm1, xmmword ptr [r9]
+{disp32} cs mov sil, al
+{disp32} cs pause
+{disp32} cs rep cmpxchg dword ptr [rax], eax
+{disp32} cs rep fclex
+{disp32} cs rep movdqa xmm1, xmmword ptr [r9]
+{disp32} cs rep xsha1
+{disp32} cs xacquire fstsw word ptr [r9]
+{disp32} cs xrelease montmul
+{disp32} data16 addr32 mov ecx, dword ptr fs:[eax+1]
+{disp32} data16 fs fstsw word ptr [r9]
+{disp32} data16 fs mov sil, al
+{disp32} data16 fstsw word ptr [r9]
+{disp32} data16 lock mov sil, al
+{disp32} data16 notrack add dword ptr [rax], 1
+{disp32} data16 notrack mov ecx, eax
+{disp32} data16 rep movsb
+{disp32} data16 rep xsha1
+{disp32} data16 repne mov ecx, eax
+{disp32} data16 rex64 add dword ptr [rax], 1
+{disp32} data16 rex64 xsha1
+{disp32} data16 xrelease call rax
+{disp32} data16 {disp8} fstsw word ptr [r9]
+{disp32} data16 {rex2} pause
+{disp32} data16 {rex} mov ecx, dword ptr fs:[eax+1]
+{disp32} fs addr32 fclex
+{disp32} fs lock add dword ptr [rax], 1
+{disp32} fs lock call rax
+{disp32} fs lock fstsw word ptr [r9]
+{disp32} fs mov ecx, dword ptr fs:[eax+1]
+{disp32} fs rep add word ptr [rax], 1
+{disp32} fs rep fstsw word ptr [r9]
+{disp32} fs repne mov ecx, dword ptr fs:[eax+1]
+{disp32} fs rex64 mov ecx, dword ptr [rax+1]
+{disp32} fs xrelease fstsw word ptr [r9]
+{disp32} fs {disp8} add dword ptr [rax], 1
+{disp32} fs {rex2} fstsw word ptr [r9]
+{disp32} fs {rex2} pause
+{disp32} fs {rex} fclex
+{disp32} lock notrack call rax
+{disp32} lock notrack movdqa xmm1, xmmword ptr [r9]
+{disp32} lock notrack xsha1
+{disp32} lock rep fclex
+{disp32} lock rep montmul
+{disp32} lock repne cmpxchg dword ptr [rax], eax
+{disp32} montmul
+{disp32} notrack mov ecx, dword ptr fs:[eax+1]
+{disp32} notrack rep call rax
+{disp32} notrack rep montmul
+{disp32} rep cmpxchg dword ptr [rax], eax
+{disp32} rep lock mov ecx, eax
+{disp32} rep notrack fclex
+{disp32} rep notrack xsha1
+{disp32} rep repne pause
+{disp32} repne fclex
+{disp32} repne lock mov ecx, eax
+{disp32} repne notrack add word ptr [rax], 1
+{disp32} repne notrack fstsw word ptr [r9]
+{disp32} repne notrack mov ecx, dword ptr [rax+1]
+{disp32} repne notrack mov ecx, dword ptr fs:[eax+1]
+{disp32} repne notrack mov ecx, eax
+{disp32} repne notrack mov sil, al
+{disp32} repne notrack movdqa xmm1, xmmword ptr [r9]
+{disp32} repne notrack movsb
+{disp32} repne notrack pause
+{disp32} repne rep mov ecx, dword ptr fs:[eax+1]
+{disp32} rex64 addr32 add dword ptr [rax], 1
+{disp32} rex64 addr32 mov sil, al
+{disp32} rex64 cs mov ecx, dword ptr [rax+1]
+{disp32} rex64 fs movsb
+{disp32} rex64 lock fstsw word ptr [r9]
+{disp32} rex64 lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp32} rex64 repne cmpxchg dword ptr [rax], eax
+{disp32} rex64 repne mov ecx, eax
+{disp32} rex64 xrelease fclex
+{disp32} rex64 xrelease mov ecx, dword ptr [rax+1]
+{disp32} rex64 {disp8} movsb
+{disp32} xacquire add dword ptr [rax], 1
+{disp32} xacquire addr32 xsha1
+{disp32} xacquire cs montmul
+{disp32} xacquire cs mov ecx, dword ptr [rax+1]
+{disp32} xacquire data16 montmul
+{disp32} xacquire fs xsha1
+{disp32} xacquire lock call rax
+{disp32} xacquire notrack montmul
+{disp32} xacquire notrack mov ecx, dword ptr fs:[eax+1]
+{disp32} xacquire rep mov ecx, dword ptr [rax+1]
+{disp32} xacquire rep mov ecx, dword ptr fs:[eax+1]
+{disp32} xacquire rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp32} xacquire repne mov ecx, dword ptr [rax+1]
+{disp32} xacquire repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp32} xacquire rex64 cmpxchg dword ptr [rax], eax
+{disp32} xacquire rex64 mov ecx, dword ptr [rax+1]
+{disp32} xacquire rex64 mov sil, al
+{disp32} xacquire rex64 movsb
+{disp32} xacquire xrelease add word ptr [rax], 1
+{disp32} xacquire xrelease montmul
+{disp32} xacquire xrelease mov sil, al
+{disp32} xacquire xrelease pause
+{disp32} xacquire {disp8} mov ecx, dword ptr fs:[eax+1]
+{disp32} xacquire {disp8} xsha1
+{disp32} xacquire {nf} add word ptr [rax], 1
+{disp32} xacquire {rex2} call rax
+{disp32} xacquire {rex2} mov ecx, dword ptr [rax+1]
+{disp32} xacquire {rex2} mov ecx, eax
+{disp32} xrelease add word ptr [rax], 1
+{disp32} xrelease cs pause
+{disp32} xrelease data16 mov ecx, eax
+{disp32} xrelease fs add dword ptr [rax], 1
+{disp32} xrelease fs fstsw word ptr [r9]
+{disp32} xrelease fs mov sil, al
+{disp32} xrelease fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp32} xrelease lock mov sil, al
+{disp32} xrelease movsb
+{disp32} xrelease notrack fclex
+{disp32} xrelease rep mov ecx, eax
+{disp32} xrelease rep pause
+{disp32} xrelease repne pause
+{disp32} xrelease rex64 movdqa xmm1, xmmword ptr [r9]
+{disp32} xrelease {rex2} mov ecx, dword ptr [rax+1]
+{disp32} xrelease {rex} add dword ptr [rax], 1
+{disp32} xrelease {rex} mov ecx, dword ptr [rax+1]
+{disp32} xrelease {rex} movsb
+{disp32} {disp8} addr32 movdqa xmm1, xmmword ptr [r9]
+{disp32} {disp8} cs mov ecx, dword ptr fs:[eax+1]
+{disp32} {disp8} data16 movdqa xmm1, xmmword ptr [r9]
+{disp32} {disp8} fs mov ecx, eax
+{disp32} {disp8} fs pause
+{disp32} {disp8} montmul
+{disp32} {disp8} movdqa xmm1, xmmword ptr [r9]
+{disp32} {disp8} notrack movsb
+{disp32} {disp8} pause
+{disp32} {disp8} rex64 mov sil, al
+{disp32} {disp8} xacquire mov sil, al
+{disp32} {disp8} xrelease add dword ptr [rax], 1
+{disp32} {disp8} xrelease mov ecx, eax
+{disp32} {nf} repne add word ptr [rax], 1
+{disp32} {rex2} addr32 call rax
+{disp32} {rex2} addr32 montmul
+{disp32} {rex2} addr32 xsha1
+{disp32} {rex2} data16 montmul
+{disp32} {rex2} data16 mov ecx, dword ptr fs:[eax+1]
+{disp32} {rex2} data16 xsha1
+{disp32} {rex2} fs fstsw word ptr [r9]
+{disp32} {rex2} fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp32} {rex2} fstsw word ptr [r9]
+{disp32} {rex2} lock fstsw word ptr [r9]
+{disp32} {rex2} lock movsb
+{disp32} {rex2} notrack mov ecx, dword ptr fs:[eax+1]
+{disp32} {rex2} rex64 cmpxchg dword ptr [rax], eax
+{disp32} {rex2} rex64 montmul
+{disp32} {rex2} xacquire cmpxchg dword ptr [rax], eax
+{disp32} {rex2} xrelease fstsw word ptr [r9]
+{disp32} {rex2} xrelease movsb
+{disp32} {rex} addr32 add word ptr [rax], 1
+{disp32} {rex} addr32 xsha1
+{disp32} {rex} cs montmul
+{disp32} {rex} data16 fclex
+{disp32} {rex} data16 movdqa xmm1, xmmword ptr [r9]
+{disp32} {rex} fclex
+{disp32} {rex} mov ecx, dword ptr [rax+1]
+{disp32} {rex} notrack montmul
+{disp32} {rex} pause
+{disp32} {rex} rep movsb
+{disp32} {rex} rex64 pause
+{disp32} {rex} xacquire fstsw word ptr [r9]
+{disp32} {rex} xacquire mov sil, al
+{disp32} {rex} xrelease movdqa xmm1, xmmword ptr [r9]
+{disp32} {vex3} lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp32} {vex} notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} addr32 data16 cmpxchg dword ptr [rax], eax
+{disp8} addr32 fs mov sil, al
+{disp8} addr32 lock add dword ptr [rax], 1
+{disp8} addr32 repne add word ptr [rax], 1
+{disp8} addr32 rex64 fstsw word ptr [r9]
+{disp8} addr32 rex64 mov ecx, eax
+{disp8} addr32 xacquire add word ptr [rax], 1
+{disp8} addr32 xrelease call rax
+{disp8} addr32 xsha1
+{disp8} addr32 {disp32} fstsw word ptr [r9]
+{disp8} addr32 {rex} movdqa xmm1, xmmword ptr [r9]
+{disp8} cs add word ptr [rax], 1
+{disp8} cs addr32 add word ptr [rax], 1
+{disp8} cs addr32 call rax
+{disp8} cs addr32 fstsw word ptr [r9]
+{disp8} cs data16 fstsw word ptr [r9]
+{disp8} cs data16 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} cs fs mov ecx, eax
+{disp8} cs lock mov sil, al
+{disp8} cs montmul
+{disp8} cs notrack cmpxchg dword ptr [rax], eax
+{disp8} cs rep call rax
+{disp8} cs rep fclex
+{disp8} cs rex64 add word ptr [rax], 1
+{disp8} cs rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} cs xacquire add dword ptr [rax], 1
+{disp8} cs {disp32} montmul
+{disp8} cs {disp32} mov ecx, eax
+{disp8} data16 addr32 mov ecx, dword ptr [rax+1]
+{disp8} data16 cs movsb
+{disp8} data16 fs mov ecx, dword ptr [rax+1]
+{disp8} data16 fs mov ecx, eax
+{disp8} data16 fs mov sil, al
+{disp8} data16 fs pause
+{disp8} data16 lock montmul
+{disp8} data16 lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} data16 notrack fstsw word ptr [r9]
+{disp8} data16 notrack mov sil, al
+{disp8} data16 notrack pause
+{disp8} data16 rep add dword ptr [rax], 1
+{disp8} data16 repne add word ptr [rax], 1
+{disp8} data16 repne pause
+{disp8} data16 rex64 add word ptr [rax], 1
+{disp8} data16 xacquire movdqa xmm1, xmmword ptr [r9]
+{disp8} data16 {disp32} fstsw word ptr [r9]
+{disp8} data16 {disp32} mov ecx, dword ptr fs:[eax+1]
+{disp8} data16 {rex2} add word ptr [rax], 1
+{disp8} data16 {rex2} call rax
+{disp8} data16 {rex} fclex
+{disp8} fs cs mov ecx, dword ptr [rax+1]
+{disp8} fs data16 pause
+{disp8} fs lock movdqa xmm1, xmmword ptr [r9]
+{disp8} fs mov ecx, dword ptr [rax+1]
+{disp8} fs mov ecx, dword ptr fs:[eax+1]
+{disp8} fs mov sil, al
+{disp8} fs notrack movsb
+{disp8} fs notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} fs rep movdqa xmm1, xmmword ptr [r9]
+{disp8} fs repne movsb
+{disp8} fs xacquire xsha1
+{disp8} fs xrelease fclex
+{disp8} fs xrelease movsb
+{disp8} fs {disp32} fstsw word ptr [r9]
+{disp8} fs {disp32} xsha1
+{disp8} fs {rex2} cmpxchg dword ptr [rax], eax
+{disp8} fs {rex2} mov sil, al
+{disp8} fs {rex} add word ptr [rax], 1
+{disp8} fs {rex} mov sil, al
+{disp8} lock movsb
+{disp8} lock notrack add dword ptr [rax], 1
+{disp8} lock notrack montmul
+{disp8} lock rep pause
+{disp8} lock repne add word ptr [rax], 1
+{disp8} lock repne mov ecx, dword ptr fs:[eax+1]
+{disp8} notrack call rax
+{disp8} notrack lock call rax
+{disp8} notrack lock cmpxchg dword ptr [rax], eax
+{disp8} notrack rep movdqa xmm1, xmmword ptr [r9]
+{disp8} notrack repne pause
+{disp8} rep notrack fstsw word ptr [r9]
+{disp8} repne lock fclex
+{disp8} repne notrack add word ptr [rax], 1
+{disp8} rex64 addr32 movdqa xmm1, xmmword ptr [r9]
+{disp8} rex64 data16 fstsw word ptr [r9]
+{disp8} rex64 data16 movdqa xmm1, xmmword ptr [r9]
+{disp8} rex64 fs cmpxchg dword ptr [rax], eax
+{disp8} rex64 lock add word ptr [rax], 1
+{disp8} rex64 lock montmul
+{disp8} rex64 lock movsb
+{disp8} rex64 notrack montmul
+{disp8} rex64 repne add word ptr [rax], 1
+{disp8} rex64 xacquire cmpxchg dword ptr [rax], eax
+{disp8} rex64 xacquire mov sil, al
+{disp8} rex64 xacquire movsb
+{disp8} rex64 {rex2} mov sil, al
+{disp8} xacquire addr32 add dword ptr [rax], 1
+{disp8} xacquire cs mov ecx, dword ptr fs:[eax+1]
+{disp8} xacquire fs montmul
+{disp8} xacquire fs mov ecx, eax
+{disp8} xacquire fs movsb
+{disp8} xacquire lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} xacquire lock xsha1
+{disp8} xacquire mov ecx, dword ptr [rax+1]
+{disp8} xacquire movsb
+{disp8} xacquire notrack mov sil, al
+{disp8} xacquire rep add dword ptr [rax], 1
+{disp8} xacquire repne mov ecx, dword ptr [rax+1]
+{disp8} xacquire repne xsha1
+{disp8} xacquire {disp32} cmpxchg dword ptr [rax], eax
+{disp8} xacquire {disp32} movdqa xmm1, xmmword ptr [r9]
+{disp8} xacquire {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} xacquire {evex} add dword ptr [rax], 1
+{disp8} xacquire {evex} add word ptr [rax], 1
+{disp8} xacquire {rex2} mov sil, al
+{disp8} xacquire {rex} add word ptr [rax], 1
+{disp8} xacquire {rex} cmpxchg dword ptr [rax], eax
+{disp8} xrelease add dword ptr [rax], 1
+{disp8} xrelease add word ptr [rax], 1
+{disp8} xrelease addr32 montmul
+{disp8} xrelease addr32 mov ecx, dword ptr [rax+1]
+{disp8} xrelease cs add dword ptr [rax], 1
+{disp8} xrelease fs pause
+{disp8} xrelease mov ecx, dword ptr fs:[eax+1]
+{disp8} xrelease notrack fclex
+{disp8} xrelease rex64 add dword ptr [rax], 1
+{disp8} xrelease rex64 mov ecx, dword ptr fs:[eax+1]
+{disp8} xrelease rex64 mov sil, al
+{disp8} xrelease rex64 movdqa xmm1, xmmword ptr [r9]
+{disp8} xrelease xacquire fclex
+{disp8} xrelease xacquire mov ecx, dword ptr [rax+1]
+{disp8} xrelease xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} xrelease {disp32} fstsw word ptr [r9]
+{disp8} xrelease {disp32} montmul
+{disp8} xrelease {evex} add word ptr [rax], 1
+{disp8} xrelease {rex} cmpxchg dword ptr [rax], eax
+{disp8} xrelease {rex} fstsw word ptr [r9]
+{disp8} xrelease {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} {disp32} add word ptr [rax], 1
+{disp8} {disp32} addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} {disp32} addr32 xsha1
+{disp8} {disp32} data16 montmul
+{disp8} {disp32} fs mov sil, al
+{disp8} {disp32} fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} {disp32} fs xsha1
+{disp8} {disp32} notrack call rax
+{disp8} {disp32} notrack mov ecx, eax
+{disp8} {disp32} pause
+{disp8} {disp32} rep mov sil, al
+{disp8} {disp32} repne add dword ptr [rax], 1
+{disp8} {disp32} repne call rax
+{disp8} {disp32} rex64 mov ecx, dword ptr fs:[eax+1]
+{disp8} {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} {disp32} xacquire add word ptr [rax], 1
+{disp8} {disp32} xacquire fclex
+{disp8} {disp32} xrelease add dword ptr [rax], 1
+{disp8} {disp32} xrelease movdqa xmm1, xmmword ptr [r9]
+{disp8} {evex} add word ptr [rax], 1
+{disp8} {evex} repne add word ptr [rax], 1
+{disp8} {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} {nf} notrack add dword ptr [rax], 1
+{disp8} {nf} rep add dword ptr [rax], 1
+{disp8} {rex2} addr32 call rax
+{disp8} {rex2} cmpxchg dword ptr [rax], eax
+{disp8} {rex2} cs montmul
+{disp8} {rex2} fs fclex
+{disp8} {rex2} lock pause
+{disp8} {rex2} pause
+{disp8} {rex2} repne pause
+{disp8} {rex2} rex64 movdqa xmm1, xmmword ptr [r9]
+{disp8} {rex2} xacquire fclex
+{disp8} {rex2} xacquire movsb
+{disp8} {rex2} xrelease mov ecx, eax
+{disp8} {rex2} xrelease vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{disp8} {rex} addr32 mov ecx, eax
+{disp8} {rex} cs fclex
+{disp8} {rex} cs mov sil, al
+{disp8} {rex} cs pause
+{disp8} {rex} data16 montmul
+{disp8} {rex} fs add word ptr [rax], 1
+{disp8} {rex} fs mov ecx, dword ptr fs:[eax+1]
+{disp8} {rex} lock movsb
+{disp8} {rex} notrack fclex
+{disp8} {rex} notrack movdqa xmm1, xmmword ptr [r9]
+{disp8} {rex} repne call rax
+{disp8} {rex} rex64 call rax
+{disp8} {rex} rex64 mov ecx, eax
+{disp8} {rex} rex64 pause
+{disp8} {rex} xacquire add dword ptr [rax], 1
+{disp8} {rex} xrelease montmul
+{disp8} {vex} lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{evex} add word ptr [rax], 1
+{evex} rep lock add dword ptr [rax], 1
+{evex} repne rep add dword ptr [rax], 1
+{evex} repne rep add word ptr [rax], 1
+{evex} {disp32} add word ptr [rax], 1
+{evex} {disp8} rep add word ptr [rax], 1
+{evex} {rex2} addr32 cmpxchg dword ptr [rax], eax
+{evex} {rex2} addr32 movsb
+{evex} {rex2} addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{evex} {rex2} cs call rax
+{evex} {rex2} cs movdqa xmm1, xmmword ptr [r9]
+{evex} {rex2} cs pause
+{evex} {rex2} cs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{evex} {rex2} data16 mov sil, al
+{evex} {rex2} data16 xsha1
+{evex} {rex2} fs fclex
+{evex} {rex2} lock mov ecx, dword ptr fs:[eax+1]
+{evex} {rex2} mov ecx, dword ptr [rax+1]
+{evex} {rex2} mov ecx, dword ptr fs:[eax+1]
+{evex} {rex2} notrack movdqa xmm1, xmmword ptr [r9]
+{evex} {rex2} rep cmpxchg dword ptr [rax], eax
+{evex} {rex2} rep montmul
+{evex} {rex2} rep mov sil, al
+{evex} {rex2} repne call rax
+{evex} {rex2} repne mov sil, al
+{evex} {rex2} xacquire call rax
+{evex} {rex2} xacquire mov sil, al
+{evex} {rex2} xrelease add dword ptr [rax], 1
+{evex} {rex} add word ptr [rax], 1
+{evex} {rex} cs add dword ptr [rax], 1
+{evex} {rex} data16 fclex
+{evex} {rex} data16 mov ecx, dword ptr fs:[eax+1]
+{evex} {rex} data16 pause
+{evex} {rex} data16 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{evex} {rex} fs pause
+{evex} {rex} lock fclex
+{evex} {rex} lock movsb
+{evex} {rex} montmul
+{evex} {rex} mov ecx, dword ptr fs:[eax+1]
+{evex} {rex} notrack cmpxchg dword ptr [rax], eax
+{evex} {rex} repne mov ecx, dword ptr fs:[eax+1]
+{evex} {rex} rex64 cmpxchg dword ptr [rax], eax
+{evex} {rex} xacquire call rax
+{evex} {rex} xacquire xsha1
+{evex} {rex} xrelease xsha1
+{nf} add dword ptr [rax], 1
+{nf} notrack repne add word ptr [rax], 1
+{nf} rep notrack add dword ptr [rax], 1
+{nf} {disp32} repne add dword ptr [rax], 1
+{rex2} addr32 data16 movdqa xmm1, xmmword ptr [r9]
+{rex2} addr32 data16 movsb
+{rex2} addr32 lock mov ecx, dword ptr [rax+1]
+{rex2} addr32 lock pause
+{rex2} addr32 pause
+{rex2} addr32 rep add word ptr [rax], 1
+{rex2} addr32 rex64 fstsw word ptr [r9]
+{rex2} addr32 rex64 mov sil, al
+{rex2} addr32 xacquire pause
+{rex2} addr32 xrelease add word ptr [rax], 1
+{rex2} addr32 {disp8} call rax
+{rex2} addr32 {disp8} cmpxchg dword ptr [rax], eax
+{rex2} call rax
+{rex2} cs add dword ptr [rax], 1
+{rex2} cs data16 mov ecx, eax
+{rex2} cs fclex
+{rex2} cs lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} cs notrack movdqa xmm1, xmmword ptr [r9]
+{rex2} cs rep add word ptr [rax], 1
+{rex2} cs rep call rax
+{rex2} cs rep fclex
+{rex2} cs rep pause
+{rex2} cs rex64 add dword ptr [rax], 1
+{rex2} cs xacquire mov ecx, dword ptr [rax+1]
+{rex2} cs xacquire mov sil, al
+{rex2} cs xrelease movdqa xmm1, xmmword ptr [r9]
+{rex2} cs {disp8} movdqa xmm1, xmmword ptr [r9]
+{rex2} cs {vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} data16 addr32 add word ptr [rax], 1
+{rex2} data16 cs add word ptr [rax], 1
+{rex2} data16 cs cmpxchg dword ptr [rax], eax
+{rex2} data16 cs montmul
+{rex2} data16 fs add dword ptr [rax], 1
+{rex2} data16 fs pause
+{rex2} data16 lock fclex
+{rex2} data16 mov ecx, dword ptr [rax+1]
+{rex2} data16 rep fstsw word ptr [r9]
+{rex2} data16 rep movsb
+{rex2} data16 rep xsha1
+{rex2} data16 repne mov ecx, eax
+{rex2} data16 rex64 add word ptr [rax], 1
+{rex2} data16 xrelease fclex
+{rex2} data16 xrelease movdqa xmm1, xmmword ptr [r9]
+{rex2} data16 {disp32} pause
+{rex2} data16 {disp8} pause
+{rex2} data16 {evex} add dword ptr [rax], 1
+{rex2} data16 {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} data16 {rex} call rax
+{rex2} fs addr32 montmul
+{rex2} fs cs call rax
+{rex2} fs cs movdqa xmm1, xmmword ptr [r9]
+{rex2} fs data16 mov ecx, dword ptr fs:[eax+1]
+{rex2} fs lock movsb
+{rex2} fs notrack fclex
+{rex2} fs pause
+{rex2} fs rep movdqa xmm1, xmmword ptr [r9]
+{rex2} fs rep pause
+{rex2} fs repne fclex
+{rex2} fs repne mov ecx, dword ptr [rax+1]
+{rex2} fs repne mov ecx, dword ptr fs:[eax+1]
+{rex2} fs repne mov sil, al
+{rex2} fs rex64 call rax
+{rex2} fs rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} fs xacquire mov ecx, eax
+{rex2} fs xrelease mov ecx, dword ptr fs:[eax+1]
+{rex2} fs {disp32} mov ecx, eax
+{rex2} fs {disp8} add dword ptr [rax], 1
+{rex2} fs {disp8} mov ecx, eax
+{rex2} fs {rex} add dword ptr [rax], 1
+{rex2} fs {rex} mov ecx, dword ptr [rax+1]
+{rex2} fstsw word ptr [r9]
+{rex2} lock cmpxchg dword ptr [rax], eax
+{rex2} lock notrack fstsw word ptr [r9]
+{rex2} lock repne mov sil, al
+{rex2} mov sil, al
+{rex2} notrack fstsw word ptr [r9]
+{rex2} notrack lock mov ecx, dword ptr fs:[eax+1]
+{rex2} notrack lock mov sil, al
+{rex2} notrack mov ecx, eax
+{rex2} notrack rep montmul
+{rex2} notrack rep mov ecx, dword ptr [rax+1]
+{rex2} notrack rep xsha1
+{rex2} rep call rax
+{rex2} rep lock add word ptr [rax], 1
+{rex2} rep notrack fclex
+{rex2} rep pause
+{rex2} rep repne fclex
+{rex2} rep repne montmul
+{rex2} repne add dword ptr [rax], 1
+{rex2} repne lock add dword ptr [rax], 1
+{rex2} repne rep call rax
+{rex2} repne rep movsb
+{rex2} repne xsha1
+{rex2} rex64 addr32 montmul
+{rex2} rex64 addr32 mov sil, al
+{rex2} rex64 call rax
+{rex2} rex64 fs add dword ptr [rax], 1
+{rex2} rex64 lock mov ecx, eax
+{rex2} rex64 lock mov sil, al
+{rex2} rex64 notrack add word ptr [rax], 1
+{rex2} rex64 notrack montmul
+{rex2} rex64 notrack mov ecx, dword ptr [rax+1]
+{rex2} rex64 notrack mov ecx, eax
+{rex2} rex64 repne mov ecx, dword ptr [rax+1]
+{rex2} rex64 repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} rex64 xacquire mov sil, al
+{rex2} rex64 xrelease cmpxchg dword ptr [rax], eax
+{rex2} rex64 {disp8} add word ptr [rax], 1
+{rex2} rex64 {disp8} mov ecx, dword ptr fs:[eax+1]
+{rex2} rex64 {evex} add word ptr [rax], 1
+{rex2} xacquire add word ptr [rax], 1
+{rex2} xacquire addr32 mov ecx, dword ptr fs:[eax+1]
+{rex2} xacquire cs mov ecx, dword ptr [rax+1]
+{rex2} xacquire cs mov ecx, dword ptr fs:[eax+1]
+{rex2} xacquire cs mov ecx, eax
+{rex2} xacquire cs pause
+{rex2} xacquire fs cmpxchg dword ptr [rax], eax
+{rex2} xacquire fstsw word ptr [r9]
+{rex2} xacquire mov ecx, dword ptr fs:[eax+1]
+{rex2} xacquire notrack mov ecx, dword ptr [rax+1]
+{rex2} xacquire notrack mov ecx, eax
+{rex2} xacquire pause
+{rex2} xacquire rep fclex
+{rex2} xacquire rep vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} xacquire repne call rax
+{rex2} xacquire repne fclex
+{rex2} xacquire repne movdqa xmm1, xmmword ptr [r9]
+{rex2} xacquire repne pause
+{rex2} xacquire vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} xacquire xrelease movdqa xmm1, xmmword ptr [r9]
+{rex2} xacquire xrelease vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} xacquire {disp32} add dword ptr [rax], 1
+{rex2} xacquire {disp8} fstsw word ptr [r9]
+{rex2} xacquire {disp8} pause
+{rex2} xrelease add word ptr [rax], 1
+{rex2} xrelease addr32 add dword ptr [rax], 1
+{rex2} xrelease fclex
+{rex2} xrelease fs add word ptr [rax], 1
+{rex2} xrelease fs movsb
+{rex2} xrelease lock fstsw word ptr [r9]
+{rex2} xrelease lock mov ecx, dword ptr [rax+1]
+{rex2} xrelease rep add word ptr [rax], 1
+{rex2} xrelease repne add dword ptr [rax], 1
+{rex2} xrelease rex64 add word ptr [rax], 1
+{rex2} xrelease rex64 mov ecx, dword ptr fs:[eax+1]
+{rex2} xrelease xacquire add word ptr [rax], 1
+{rex2} xrelease {disp32} mov ecx, dword ptr fs:[eax+1]
+{rex2} xrelease {disp8} add word ptr [rax], 1
+{rex2} {disp32} addr32 movsb
+{rex2} {disp32} data16 movdqa xmm1, xmmword ptr [r9]
+{rex2} {disp32} fs fstsw word ptr [r9]
+{rex2} {disp32} fs movsb
+{rex2} {disp32} lock mov ecx, dword ptr fs:[eax+1]
+{rex2} {disp32} montmul
+{rex2} {disp32} notrack fclex
+{rex2} {disp32} repne add word ptr [rax], 1
+{rex2} {disp32} repne mov ecx, eax
+{rex2} {disp32} repne movsb
+{rex2} {disp32} rex64 fstsw word ptr [r9]
+{rex2} {disp32} rex64 mov sil, al
+{rex2} {disp32} xrelease montmul
+{rex2} {disp32} xrelease movsb
+{rex2} {disp8} addr32 mov ecx, dword ptr fs:[eax+1]
+{rex2} {disp8} fs fstsw word ptr [r9]
+{rex2} {disp8} lock mov ecx, dword ptr fs:[eax+1]
+{rex2} {disp8} notrack mov ecx, eax
+{rex2} {disp8} rep mov ecx, eax
+{rex2} {disp8} repne mov ecx, eax
+{rex2} {disp8} rex64 mov ecx, eax
+{rex2} {rex} cs add word ptr [rax], 1
+{rex2} {rex} data16 xsha1
+{rex2} {rex} fs mov ecx, dword ptr [rax+1]
+{rex2} {rex} fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex2} {rex} notrack add word ptr [rax], 1
+{rex2} {rex} notrack movdqa xmm1, xmmword ptr [r9]
+{rex2} {rex} rep movsb
+{rex2} {rex} xacquire fstsw word ptr [r9]
+{rex2} {rex} xacquire movsb
+{rex2} {rex} xrelease call rax
+{rex} addr32 call rax
+{rex} addr32 cs cmpxchg dword ptr [rax], eax
+{rex} addr32 cs mov sil, al
+{rex} addr32 lock mov ecx, dword ptr fs:[eax+1]
+{rex} addr32 lock movdqa xmm1, xmmword ptr [r9]
+{rex} addr32 repne cmpxchg dword ptr [rax], eax
+{rex} addr32 repne montmul
+{rex} addr32 rex64 fclex
+{rex} addr32 rex64 mov ecx, dword ptr [rax+1]
+{rex} addr32 rex64 mov sil, al
+{rex} addr32 rex64 xsha1
+{rex} addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} addr32 xacquire call rax
+{rex} addr32 xacquire mov ecx, dword ptr [rax+1]
+{rex} addr32 xacquire mov ecx, eax
+{rex} addr32 xacquire movdqa xmm1, xmmword ptr [r9]
+{rex} addr32 {rex2} mov sil, al
+{rex} cs addr32 fstsw word ptr [r9]
+{rex} cs fclex
+{rex} cs fs add dword ptr [rax], 1
+{rex} cs lock mov sil, al
+{rex} cs mov ecx, dword ptr fs:[eax+1]
+{rex} cs notrack add word ptr [rax], 1
+{rex} cs notrack mov ecx, dword ptr [rax+1]
+{rex} cs notrack xsha1
+{rex} cs rep add dword ptr [rax], 1
+{rex} cs rep fstsw word ptr [r9]
+{rex} cs rep mov ecx, dword ptr [rax+1]
+{rex} cs repne mov sil, al
+{rex} cs repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} cs xacquire cmpxchg dword ptr [rax], eax
+{rex} cs xacquire mov sil, al
+{rex} cs xacquire xsha1
+{rex} cs xrelease mov sil, al
+{rex} cs {disp32} mov ecx, eax
+{rex} cs {evex} add dword ptr [rax], 1
+{rex} cs {evex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} cs {nf} add dword ptr [rax], 1
+{rex} data16 addr32 movsb
+{rex} data16 fs pause
+{rex} data16 fs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} data16 notrack add word ptr [rax], 1
+{rex} data16 notrack pause
+{rex} data16 rep fstsw word ptr [r9]
+{rex} data16 repne mov ecx, dword ptr fs:[eax+1]
+{rex} data16 repne movdqa xmm1, xmmword ptr [r9]
+{rex} data16 rex64 fstsw word ptr [r9]
+{rex} data16 rex64 mov ecx, dword ptr fs:[eax+1]
+{rex} data16 xacquire pause
+{rex} data16 xrelease movdqa xmm1, xmmword ptr [r9]
+{rex} data16 xrelease xsha1
+{rex} data16 {disp32} call rax
+{rex} data16 {disp8} call rax
+{rex} data16 {disp8} cmpxchg dword ptr [rax], eax
+{rex} data16 {disp8} mov ecx, dword ptr [rax+1]
+{rex} fs add dword ptr [rax], 1
+{rex} fs addr32 mov ecx, dword ptr [rax+1]
+{rex} fs addr32 mov ecx, eax
+{rex} fs addr32 mov sil, al
+{rex} fs cs fstsw word ptr [r9]
+{rex} fs rep movdqa xmm1, xmmword ptr [r9]
+{rex} fs repne fclex
+{rex} fs repne movdqa xmm1, xmmword ptr [r9]
+{rex} fs rex64 mov ecx, dword ptr [rax+1]
+{rex} fs xacquire xsha1
+{rex} fs {disp32} fclex
+{rex} fs {disp32} montmul
+{rex} fs {rex2} add word ptr [rax], 1
+{rex} fs {rex2} fclex
+{rex} fs {vex3} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} lock notrack call rax
+{rex} lock rep add word ptr [rax], 1
+{rex} lock repne add word ptr [rax], 1
+{rex} lock repne xsha1
+{rex} mov sil, al
+{rex} notrack fclex
+{rex} notrack fstsw word ptr [r9]
+{rex} notrack rep call rax
+{rex} rep add word ptr [rax], 1
+{rex} rep lock fclex
+{rex} rep movsb
+{rex} rep repne add word ptr [rax], 1
+{rex} repne lock montmul
+{rex} repne mov ecx, dword ptr [rax+1]
+{rex} repne notrack call rax
+{rex} repne notrack montmul
+{rex} repne rep add dword ptr [rax], 1
+{rex} rex64 addr32 movsb
+{rex} rex64 cs add dword ptr [rax], 1
+{rex} rex64 cs mov ecx, eax
+{rex} rex64 fstsw word ptr [r9]
+{rex} rex64 notrack mov ecx, dword ptr [rax+1]
+{rex} rex64 pause
+{rex} rex64 repne mov ecx, dword ptr [rax+1]
+{rex} rex64 repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} rex64 repne xsha1
+{rex} rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} rex64 xacquire add word ptr [rax], 1
+{rex} rex64 xacquire montmul
+{rex} rex64 xacquire mov ecx, dword ptr [rax+1]
+{rex} rex64 xrelease cmpxchg dword ptr [rax], eax
+{rex} rex64 xrelease movsb
+{rex} rex64 {disp32} add dword ptr [rax], 1
+{rex} rex64 {disp32} add word ptr [rax], 1
+{rex} rex64 {disp32} call rax
+{rex} rex64 {disp32} mov ecx, dword ptr fs:[eax+1]
+{rex} rex64 {disp8} mov ecx, eax
+{rex} rex64 {rex2} fclex
+{rex} rex64 {rex2} mov ecx, eax
+{rex} xacquire addr32 mov sil, al
+{rex} xacquire addr32 xsha1
+{rex} xacquire cmpxchg dword ptr [rax], eax
+{rex} xacquire cs movdqa xmm1, xmmword ptr [r9]
+{rex} xacquire cs pause
+{rex} xacquire data16 xsha1
+{rex} xacquire fclex
+{rex} xacquire fs add dword ptr [rax], 1
+{rex} xacquire fs mov ecx, dword ptr [rax+1]
+{rex} xacquire fs movsb
+{rex} xacquire lock montmul
+{rex} xacquire lock movsb
+{rex} xacquire mov ecx, dword ptr fs:[eax+1]
+{rex} xacquire notrack mov ecx, dword ptr [rax+1]
+{rex} xacquire rep mov ecx, dword ptr [rax+1]
+{rex} xacquire repne add word ptr [rax], 1
+{rex} xacquire repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} xacquire rex64 mov ecx, dword ptr fs:[eax+1]
+{rex} xacquire rex64 movdqa xmm1, xmmword ptr [r9]
+{rex} xacquire rex64 movsb
+{rex} xacquire xrelease cmpxchg dword ptr [rax], eax
+{rex} xacquire {disp32} call rax
+{rex} xacquire {disp32} mov ecx, dword ptr fs:[eax+1]
+{rex} xacquire {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} xacquire {rex2} fstsw word ptr [r9]
+{rex} xrelease add dword ptr [rax], 1
+{rex} xrelease addr32 add word ptr [rax], 1
+{rex} xrelease addr32 mov ecx, eax
+{rex} xrelease addr32 mov sil, al
+{rex} xrelease cs add dword ptr [rax], 1
+{rex} xrelease cs add word ptr [rax], 1
+{rex} xrelease cs fclex
+{rex} xrelease data16 movdqa xmm1, xmmword ptr [r9]
+{rex} xrelease fs add word ptr [rax], 1
+{rex} xrelease fs cmpxchg dword ptr [rax], eax
+{rex} xrelease lock mov sil, al
+{rex} xrelease lock movsb
+{rex} xrelease lock pause
+{rex} xrelease notrack mov ecx, eax
+{rex} xrelease notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} xrelease rep fstsw word ptr [r9]
+{rex} xrelease rep movdqa xmm1, xmmword ptr [r9]
+{rex} xrelease repne fclex
+{rex} xrelease rex64 add dword ptr [rax], 1
+{rex} xrelease rex64 call rax
+{rex} xrelease rex64 cmpxchg dword ptr [rax], eax
+{rex} xrelease rex64 mov sil, al
+{rex} xrelease xacquire cmpxchg dword ptr [rax], eax
+{rex} xrelease {disp8} movdqa xmm1, xmmword ptr [r9]
+{rex} xrelease {disp8} xsha1
+{rex} xrelease {rex2} call rax
+{rex} {disp32} addr32 call rax
+{rex} {disp32} addr32 montmul
+{rex} {disp32} cs mov ecx, dword ptr fs:[eax+1]
+{rex} {disp32} cs movdqa xmm1, xmmword ptr [r9]
+{rex} {disp32} cs movsb
+{rex} {disp32} data16 fstsw word ptr [r9]
+{rex} {disp32} data16 mov ecx, dword ptr fs:[eax+1]
+{rex} {disp32} fstsw word ptr [r9]
+{rex} {disp32} lock mov sil, al
+{rex} {disp32} notrack cmpxchg dword ptr [rax], eax
+{rex} {disp32} rep mov ecx, dword ptr [rax+1]
+{rex} {disp32} repne call rax
+{rex} {disp32} repne montmul
+{rex} {disp32} rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{rex} {disp32} xacquire call rax
+{rex} {disp32} xacquire fstsw word ptr [r9]
+{rex} {disp8} add word ptr [rax], 1
+{rex} {disp8} addr32 mov ecx, dword ptr [rax+1]
+{rex} {disp8} data16 call rax
+{rex} {disp8} data16 fstsw word ptr [r9]
+{rex} {disp8} pause
+{rex} {disp8} repne mov ecx, dword ptr fs:[eax+1]
+{rex} {disp8} xacquire xsha1
+{rex} {disp8} xrelease cmpxchg dword ptr [rax], eax
+{rex} {disp8} xrelease fclex
+{rex} {disp8} xrelease mov ecx, eax
+{rex} {rex2} addr32 add dword ptr [rax], 1
+{rex} {rex2} addr32 movdqa xmm1, xmmword ptr [r9]
+{rex} {rex2} cs call rax
+{rex} {rex2} cs movsb
+{rex} {rex2} data16 mov ecx, dword ptr [rax+1]
+{rex} {rex2} data16 movsb
+{rex} {rex2} fclex
+{rex} {rex2} fs fclex
+{rex} {rex2} lock montmul
+{rex} {rex2} mov ecx, dword ptr fs:[eax+1]
+{rex} {rex2} rex64 call rax
+{rex} {rex2} rex64 montmul
+{rex} {rex2} xacquire montmul
+{rex} {rex2} xacquire movsb
+{rex} {vex} notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} repne notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} {disp32} notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} {disp32} repne vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} {disp32} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} {rex2} addr32 movdqa xmm1, xmmword ptr [r9]
+{vex3} {rex2} addr32 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} {rex2} addr32 xsha1
+{vex3} {rex2} cs add dword ptr [rax], 1
+{vex3} {rex2} data16 mov ecx, eax
+{vex3} {rex2} fs call rax
+{vex3} {rex2} lock call rax
+{vex3} {rex2} notrack fstsw word ptr [r9]
+{vex3} {rex2} repne add dword ptr [rax], 1
+{vex3} {rex2} repne xsha1
+{vex3} {rex2} rex64 fstsw word ptr [r9]
+{vex3} {rex2} xacquire add word ptr [rax], 1
+{vex3} {rex2} xacquire mov ecx, dword ptr [rax+1]
+{vex3} {rex2} xacquire mov ecx, dword ptr fs:[eax+1]
+{vex3} {rex2} xacquire pause
+{vex3} {rex} add word ptr [rax], 1
+{vex3} {rex} addr32 mov ecx, eax
+{vex3} {rex} cs fclex
+{vex3} {rex} cs mov sil, al
+{vex3} {rex} cs vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} {rex} data16 montmul
+{vex3} {rex} fs add word ptr [rax], 1
+{vex3} {rex} notrack montmul
+{vex3} {rex} notrack mov ecx, eax
+{vex3} {rex} rep montmul
+{vex3} {rex} rex64 pause
+{vex3} {rex} rex64 vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex3} {rex} xacquire add word ptr [rax], 1
+{vex3} {rex} xacquire mov ecx, dword ptr [rax+1]
+{vex3} {rex} xrelease call rax
+{vex3} {rex} xrelease movsb
+{vex3} {rex} xrelease pause
+{vex} lock notrack vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex} notrack lock vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex} vaddps xmm3, xmm2, xmmword ptr [rax+1]
+{vex} {rex2} call rax
+{vex} {rex2} cs mov ecx, dword ptr fs:[eax+1]
+{vex} {rex2} cs movdqa xmm1, xmmword ptr [r9]
+{vex} {rex2} data16 add word ptr [rax], 1
+{vex} {rex2} data16 call rax
+{vex} {rex2} data16 pause
+{vex} {rex2} fs add dword ptr [rax], 1
+{vex} {rex2} lock mov ecx, dword ptr fs:[eax+1]
+{vex} {rex2} notrack add word ptr [rax], 1
+{vex} {rex2} notrack call rax
+{vex} {rex2} rep mov ecx, dword ptr [rax+1]
+{vex} {rex2} rep mov ecx, eax
+{vex} {rex2} repne add word ptr [rax], 1
+{vex} {rex2} repne mov ecx, dword ptr [rax+1]
+{vex} {rex2} repne movsb
+{vex} {rex2} xacquire pause
+{vex} {rex2} xrelease movsb
+{vex} {rex} addr32 mov ecx, dword ptr [rax+1]
+{vex} {rex} cs add dword ptr [rax], 1
+{vex} {rex} cs movsb
+{vex} {rex} data16 montmul
+{vex} {rex} data16 mov ecx, eax
+{vex} {rex} lock cmpxchg dword ptr [rax], eax
+{vex} {rex} montmul
+{vex} {rex} mov ecx, dword ptr fs:[eax+1]
+{vex} {rex} movsb
+{vex} {rex} rep add word ptr [rax], 1
+{vex} {rex} rep xsha1
+{vex} {rex} rex64 add word ptr [rax], 1
+{vex} {rex} rex64 mov sil, al
+{vex} {rex} xacquire fstsw word ptr [r9]
+{vex} {rex} xacquire montmul
+{vex} {rex} xacquire mov ecx, dword ptr [rax+1]

@@ -32,6 +32,19 @@
 //! name (`avx10.1`, `avx10.1-512`) enables the AVX-512 subfeatures it implies.
 //! The EVEX table in `tableevex.rs` is generated from LLVM by `tools/x86_evex`.
 //!
+//! Also covered, each gated by its `llc` feature name: AVX10.2 (the generated EVEX table
+//! `tableavx102.rs`, built by `EVEX_AVX102=1 tools/x86_evex/avx102.py`: BF16 arithmetic, min/max,
+//! saturating conversions, FP8 conversions, `vmovrs*`, `vcomxs*`, the EVEX VNNI-INT8/INT16 forms
+//! and the register-to-register `vmovd`/`vmovw`), AVX-VNNI-INT8/INT16, AVX-NE-CONVERT, SHA512,
+//! SM3, SM4, AMX (tile, int8, bf16, fp16, complex, fp8 and the AMX-AVX512 row moves, with the
+//! SIB-only tile memory operand), TBM, LWP, XOP and FMA4 (0x8F-prefixed encodings), SSE4a, CET
+//! (`incssp`, `rdssp`, ...), VMX and SVM, user MSR access, `rdmsrlist`/`wrmsrlist`, FRED, UINTR,
+//! Key Locker, SGX, WAITPKG, PTWRITE, PREFETCHI, HRESET, MOVRS, `lkgs`, TDX/SEAM, SNP
+//! (`pvalidate`, `rmpupdate`, ...) and a few AMD/VIA extras (`clzero`, `mwaitx`, `rdpru`, PadLock).
+//! The hand-written part of that is `tablesys.rs`.  The pseudo prefixes `{rex}`, `{rex2}`,
+//! `{vex}`, `{vex3}`, `{evex}`, `{disp8}`, `{disp32}`, the raw `rex64` prefix and prefix-only
+//! lines are supported.
+//!
 //! APX (Advanced Performance Extensions) is covered as LLVM 23 assembles it: the extended
 //! general registers `r16`-`r31` (and their `d`/`w`/`b` forms) in every legacy instruction that
 //! has a REX2 form (prefix `0xD5`, opcode maps 0 and 0F), in the VEX instructions that have an
@@ -51,8 +64,8 @@
 //! `size` and similar metadata directives are accepted and ignored.
 //!
 //! Not covered, and rejected with an error: 16- and 32-bit modes
-//! (`.code16`, `.code32`), 16-bit addressing, AVX10.2, the Xeon Phi extensions (AVX512ER/PF,
-//! 4FMAPS, 4VNNIW), AMX, MPX (`bnd`),
+//! (`.code16`, `.code32`), 16-bit addressing, the Xeon Phi extensions (AVX512ER/PF,
+//! 4FMAPS, 4VNNIW), AMX-MOVRS and AMX-TRANSPOSE (LLVM rejects them as well), MPX (`bnd`),
 //! the `{load}`/`{store}` pseudo prefixes (LLVM rejects them in assembly
 //! too), relocation specifiers such as `@PLT`, and references to undefined
 //! symbols (the output has no relocations).
@@ -62,43 +75,54 @@
 //! * Symbols in other sections are resolved to absolute addresses from the
 //!   configured section bases instead of emitting relocations.
 //! * Some forms that LLVM rejects are accepted (an accepted superset; the
-//!   bytes are the natural encoding): `movsxd` and `ud0` with operands, AT&T
-//!   `insd`/`outsd`/`cmpsd` and `retf` spellings, Intel `xlat`/`lret`, Intel
-//!   `jmp near ptr`, AT&T-only spellings such as `movsbl`, `fadds` and
-//!   `cvtsi2sdl` in Intel syntax, `rep` after a segment prefix and `[2*rax*2]`.
+//!   bytes are the natural encoding): `rep` after a segment prefix and `[2*rax*2]`.
+//!   (AT&T-only spellings such as `movsbl`, `fadds` and `cvtsi2sdl` are rejected in Intel
+//!   syntax, and `movsxd`, `insd`, `retf` ... in AT&T syntax, as LLVM does.)
+//! * LLVM encodes `call`/`jmp` with a non-qword `ptr` size (`call byte ptr [rax]`) as the far
+//!   forms (`ff 18`); these are rejected here.
 //! * Some Intel operand forms that LLVM accepts are rejected: `fword ptr`
 //!   operands, adjacent brackets (`[rbx][rax*2]`) and bit operators inside
 //!   brackets (`[rax+3&1]`).
-//! * Accepted by LLVM but rejected here with a clear error: the AVX10.2 instructions and the
-//!   AVX10.2-only forms of `vmovd`/`vmovw` (register to register) and `vmpsadbw`, the
-//!   x/y/z-suffixed register conversions (`vcvtpd2psx %xmm1, ...`), `.s` mnemonics,
-//!   `$imm` rounding operands, BMM, VNNI-INT8/INT16, SHA512/SM3/SM4 and XOP.  Of the VEX
-//!   AVX-NE-CONVERT instructions only `{vex} vcvtneps2bf16` is implemented.
+//! * Accepted by LLVM but rejected here: `vpermil2ps`/`vpermil2pd` (XOP-era is4 plus a 4-bit
+//!   immediate), the `$1` / trailing `1` spelling of an embedded-rounding operand of a few
+//!   AVX10.2 conversions (`vcvtph2ibs $1, %zmm1, %zmm1`), `.s`, `.d8` and `.d32` mnemonic suffixes, BMM, a vector register
+//!   as the index of a tile memory operand and the other AVX10.2 spellings LLVM only accepts for
+//!   historical reasons.  LLVM rejects `{rn-sae}` on 256-bit operands even with AVX10.2-512, and
+//!   so does this assembler; `{sae}` on the 256-bit `vcvttpd2dqs`, `vcvttpd2qqs`, `vcvttps2qqs`
+//!   and their `u` variants is accepted (and encoded with EVEX.U clear) as LLVM does.  LLVM also
+//!   reads a lone `{rn-sae}` on `vgetmantbf16`, `vreducebf16`, `vrndscalebf16`, `vminmax*` and
+//!   `vcmpbf16` as an implicit `$0` immediate; that is rejected here.
+//! * `{evex}` on the APX-promoted MSR-immediate (`rdmsr $1, %rax`, `urdmsr`) and AMX
+//!   (`tileloadd`, `ldtilecfg`) instructions, and `{rex}` together with an extended register
+//!   (`{rex} movl %r16d, %eax`, which LLVM encodes with REX2), are rejected here.
 //! * AVX-VNNI and AVX-IFMA instructions (`vpdpbusd`, `vpmadd52luq`, ...) always select
 //!   EVEX unless `{vex}` is written, as LLVM does; the VEX forms need `avxvnni`/`avxifma`.
 //! * `--cpu` gating makes this assembler stricter than `llc`, which does not
 //!   reject instructions of extensions missing from `-mattr`.  This includes APX: `llc`
 //!   accepts extended registers, `{nf}`, `push2` and so on without any `-mattr`, while here
 //!   they need `egpr`, `nf`, `push2pop2`, ... (all of them are on with `--cpu max`).
-//! * APX instructions of ISA extensions this assembler does not implement at all (`senduipi`,
-//!   `rdsspd`, `incsspd`, `umonitor`, `tpause`, `ptwrite`, `encodekey128`, `loadiwkey`, ...)
-//!   have no REX2 forms either.  `jmpabs` takes a constant only (LLVM emits a relocation for a
+//! * `jmpabs` takes a constant only (LLVM emits a relocation for a
 //!   symbol).  LLVM accepts a vector register as the index of an ordinary (non-VSIB) memory
 //!   operand and encodes its number as a general index register (`vaddps (%rax,%xmm1), ...`
 //!   is `(%rax,%rcx)`); that is rejected here.
-//! * APX coverage holes, all rejected with an error although LLVM accepts them: the `{rex}`
-//!   pseudo prefix and prefix-only lines (`{evex}` or `rep` alone on a line); `rex64 jmpabs`;
-//!   the EVEX-promoted `movbe` with two register operands; extended registers in the memory
-//!   operands of AMX, CET, Processor Trace, WAITPKG, UINTR and PREFETCHI instructions (these
-//!   instructions are mostly not implemented at all); `saveprevssp`; `lar`/`lsl` with a 16-bit
-//!   or wider extended register; the TBM `bextr` immediate form with extended registers; and
-//!   `$imm` as a rounding-control operand.
+//! * APX coverage holes, all rejected with an error although LLVM accepts them:
+//!   `rex64 jmpabs`; the EVEX-promoted `movbe` with two register operands; extended registers in the memory
+//!   operands of AMX tile instructions and `movrs`; `saveprevssp`; `lar`/`lsl` with a 16-bit
+//!   or wider extended register; and
+//!   `$imm` as a rounding-control operand.  The `--cpu` tables list only the features each CPU
+//!   is known to have; the newest ones (AVX10.2, AMX-FP8, ...) are only on with `--cpu max` or
+//!   an explicit `--extensions`.
+//! * `{rex}` and the raw `rex64` prefix are supported; LLVM's other raw REX spellings are not.
 //! * LLVM accepts `{evex} test %ah, %al`, `{evex} testb $1, %ah` and `{evex} cmpb $1, %bh`
 //!   but encodes `ah`/`bh` as `spl`/`bpl` (the EVEX form cannot name a high-byte register);
 //!   this assembler rejects them, as it does every other EVEX form with a high-byte register.
-//! * Duplicate prefixes are collapsed rather than repeated.  Prefix orders LLVM
-//!   rejects (`rep data16 movsb`, `lock xacquire ...`) are accepted.
-//! * `rex64` and the other raw REX prefixes are not supported.
+//! * Prefixes follow LLVM's model: `data16`, `addr32`, `rex64`, segment prefixes and
+//!   `xacquire`/`xrelease` are instructions of their own (written order, repeats kept, a pseudo
+//!   prefix written before one belongs to it), while `lock`, `rep`, `repne` and `notrack` are
+//!   flags emitted in LLVM's fixed order (repeats collapse) and must come last.  Sampled
+//!   orderings are in `tests/x86_gaps/prefix_*`.  A line of several prefixes without an
+//!   instruction assembles to their bytes in order, except that combinations with `lock`/`rep*`
+//!   among them (`rep data16`, which LLVM accepts) are rejected.
 //! * Branch relaxation follows LLVM's pass structure (earlier labels exact, later
 //!   ones stale plus the growth so far), validated on tens of thousands of
 //!   random programs; sizes that depend on later labels (`.fill (L2-L1)/64`) are
@@ -110,6 +134,7 @@
 //!   different sizes (self-referential `.fill (L2-L1)/64`), results may differ.
 //! * A label difference that does not fit a one-byte field (`cmpb $(L0-L5),%al`)
 //!   is an error here; LLVM truncates it silently.
+//! * The character literal `'\\0'` is 0 here; LLVM gives 0x30 (a bug in LLVM).
 //! * Expressions are limited to 200 nesting levels and 5000 operators.
 
 mod ast;
@@ -120,9 +145,11 @@ mod parser;
 mod regs;
 mod table;
 mod tableapx;
+mod tableavx102;
 mod tabledata;
 mod tableevex;
 mod tableevexhand;
+mod tablesys;
 mod tablevec;
 mod tablevex;
 

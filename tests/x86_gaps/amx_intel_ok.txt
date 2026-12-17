@@ -1,0 +1,58 @@
+tilezero tmm1
+tilerelease
+ldtilecfg [rax]
+ldtilecfg byte ptr [rax]
+ldtilecfg word ptr [rax]
+ldtilecfg dword ptr [rax]
+ldtilecfg qword ptr [rax]
+ldtilecfg xmmword ptr [rax]
+ldtilecfg ymmword ptr [rax]
+ldtilecfg zmmword ptr [rax]
+sttilecfg [rax]
+sttilecfg byte ptr [rax]
+sttilecfg word ptr [rax]
+sttilecfg dword ptr [rax]
+sttilecfg qword ptr [rax]
+sttilecfg xmmword ptr [rax]
+sttilecfg ymmword ptr [rax]
+sttilecfg zmmword ptr [rax]
+tileloadd tmm1, [rax]
+tileloadd tmm1, byte ptr [rax]
+tileloadd tmm1, word ptr [rax]
+tileloadd tmm1, dword ptr [rax]
+tileloadd tmm1, qword ptr [rax]
+tileloadd tmm1, xmmword ptr [rax]
+tileloadd tmm1, ymmword ptr [rax]
+tileloadd tmm1, zmmword ptr [rax]
+tileloaddt1 tmm1, [rax]
+tileloaddt1 tmm1, byte ptr [rax]
+tileloaddt1 tmm1, word ptr [rax]
+tileloaddt1 tmm1, dword ptr [rax]
+tileloaddt1 tmm1, qword ptr [rax]
+tileloaddt1 tmm1, xmmword ptr [rax]
+tileloaddt1 tmm1, ymmword ptr [rax]
+tileloaddt1 tmm1, zmmword ptr [rax]
+tilestored [rax], tmm1
+tilestored byte ptr [rax], tmm1
+tilestored word ptr [rax], tmm1
+tilestored dword ptr [rax], tmm1
+tilestored qword ptr [rax], tmm1
+tilestored xmmword ptr [rax], tmm1
+tilestored ymmword ptr [rax], tmm1
+tilestored zmmword ptr [rax], tmm1
+tdpbf8ps tmm1, tmm1, tmm1
+tdpbhf8ps tmm1, tmm1, tmm1
+tdphbf8ps tmm1, tmm1, tmm1
+tdphf8ps tmm1, tmm1, tmm1
+tcvtrowd2ps zmm1, tmm1, eax
+tcvtrowd2ps zmm1, tmm1, 1
+tcvtrowps2bf16h zmm1, tmm1, eax
+tcvtrowps2bf16h zmm1, tmm1, 1
+tcvtrowps2bf16l zmm1, tmm1, eax
+tcvtrowps2bf16l zmm1, tmm1, 1
+tcvtrowps2phh zmm1, tmm1, eax
+tcvtrowps2phh zmm1, tmm1, 1
+tcvtrowps2phl zmm1, tmm1, eax
+tcvtrowps2phl zmm1, tmm1, 1
+tilemovrow zmm1, tmm1, eax
+tilemovrow zmm1, tmm1, 1
