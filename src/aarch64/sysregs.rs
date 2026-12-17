@@ -15,9 +15,18 @@ pub fn feature_ok(feats: Features, name: &str) -> Result<(), String> {
     if name.is_empty() {
         return Ok(());
     }
-    match Features::lookup(name) {
-        Ok(f) if feats.contains(f) => Ok(()),
-        _ => Err(format!("instruction requires: {name}")),
+    // `a+b` requires both, `a|b` either.
+    let ok = name.split('|').any(|alt| {
+        alt.split('+')
+            .all(|n| Features::lookup(n).is_ok_and(|f| feats.contains(f)))
+    });
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "instruction requires: {}",
+            name.replace('+', ", ").replace('|', " or ")
+        ))
     }
 }
 

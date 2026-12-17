@@ -4,12 +4,12 @@
 ///
 /// The names match LLVM's `-mattr` feature names (`lse`, `crc`, `fullfp16`, ...).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Features(u128);
+pub struct Features([u128; 2]);
 
 macro_rules! features {
     ($(($konst:ident, $bit:expr, $name:expr)),* $(,)?) => {
         impl Features {
-            $(pub const $konst: Features = Features(1 << $bit);)*
+            $(pub const $konst: Features = Features::bit($bit);)*
         }
         const NAMES: &[(&str, Features)] = &[$(($name, Features::$konst)),*];
     };
@@ -104,56 +104,158 @@ features! {
     (F8F32MM, 85, "f8f32mm"),
     (TLB_RMI, 86, "tlb-rmi"),
     (XS, 87, "xs"),
+    (AMVS, 88, "amvs"),
+    (BRBE, 89, "brbe"),
+    (CCIDX, 90, "ccidx"),
+    (ECV, 91, "ecv"),
+    (FGT, 92, "fgt"),
+    (ITE, 93, "ite"),
+    (MEC, 94, "mec"),
+    (NV, 95, "nv"),
+    (OCCMO, 96, "occmo"),
+    (POPS, 97, "pops"),
+    (RASV2, 98, "rasv2"),
+    (RME, 99, "rme"),
+    (SEL2, 100, "sel2"),
+    (SPE_EEF, 101, "spe-eef"),
+    (THE, 102, "the"),
+    (LS64, 103, "ls64"),
+    (WFXT, 104, "wfxt"),
+    (HBC, 105, "hbc"),
+    (MOPS, 106, "mops"),
+    (MOPS_GO, 107, "mops-go"),
+    (CPA, 108, "cpa"),
+    (CSSC, 109, "cssc"),
+    (LSE128, 110, "lse128"),
+    (D128, 111, "d128"),
+    (RCPC3, 112, "rcpc3"),
+    (LSUI, 113, "lsui"),
+    (LSFE, 114, "lsfe"),
+    (CMPBR, 115, "cmpbr"),
+    (FAMINMAX, 116, "faminmax"),
+    (FPRCVT, 117, "fprcvt"),
+    (F16F32DOT, 118, "f16f32dot"),
+    (F16F32MM, 119, "f16f32mm"),
+    (F16MM, 120, "f16mm"),
+    (GCS, 121, "gcs"),
+    (LSE2, 122, "lse2"),
+    (MTETC, 123, "mtetc"),
+    (PAUTH_LR, 124, "pauth-lr"),
+    (TLBID, 125, "tlbid"),
+    (HINTE, 126, "hinte"),
+    (CHK, 127, "chk"),
+    (POE2, 128, "poe2"),
+    (PERFMON, 129, "perfmon"),
+    (TRBE, 130, "trbe"),
+    (TEV, 131, "tev"),
+    (MPAM, 132, "mpam"),
+    (ETE, 133, "ete"),
+    (FPAC, 134, "fpac"),
+    (LSCP, 135, "lscp"),
+    (GCIE, 136, "gcie"),
+    (TLBIW, 137, "tlbiw"),
+    (BTIE, 138, "btie"),
+    (V8_1A, 150, "v8.1a"),
+    (V8_2A, 151, "v8.2a"),
+    (V8R, 152, "v8r"),
+    (V8A, 153, "v8a"),
+    (AM, 139, "am"),
 }
 
 impl Features {
     /// No features.
-    pub const NONE: Features = Features(0);
+    pub const NONE: Features = Features([0, 0]);
     /// The default feature set: Armv8.0-A with floating point and Advanced SIMD.
     /// Unlike LLVM's `generic` CPU it also enables `el3` (`smc`) and `el2vmsa`
     /// (the EL2 translation table registers), which bare-metal code needs.
-    pub const BASELINE: Features =
-        Features(Self::FP.0 | Self::NEON.0 | Self::EL3.0 | Self::EL2VMSA.0);
+    pub const BASELINE: Features = Self::FP.or(Self::NEON).or(Self::EL3).or(Self::EL2VMSA);
     /// Armv8.1-A.
-    const V8_1: Features =
-        Features(Self::CRC.0 | Self::LSE.0 | Self::RDM.0 | Self::PAN.0 | Self::LOR.0 | Self::VH.0);
-    const V8_2: Features =
-        Features(Self::V8_1.0 | Self::RAS.0 | Self::PAN_RWV.0 | Self::CCPP.0 | Self::UAO.0);
-    const V8_3: Features = Features(
-        Self::V8_2.0 | Self::PAUTH.0 | Self::JSCVT.0 | Self::FCMA.0 | Self::RCPC.0 | Self::FP16.0,
-    );
-    const V8_4: Features = Features(
-        Self::V8_3.0
-            | Self::DOTPROD.0
-            | Self::FLAGM.0
-            | Self::RCPC_IMMO.0
-            | Self::TRACE.0
-            | Self::DIT.0
-            | Self::TLB_RMI.0,
-    );
-    const V8_5: Features = Features(
-        Self::V8_4.0
-            | Self::SB.0
-            | Self::SSBS.0
-            | Self::PREDRES.0
-            | Self::BTI.0
-            | Self::CCDP.0
-            | Self::FRINTTS.0
-            | Self::SPECRES2.0,
-    );
-    const V8_6: Features = Features(Self::V8_5.0 | Self::BF16.0 | Self::I8MM.0);
-    const V8_7: Features = Features(Self::V8_6.0 | Self::XS.0);
+    const V8_1: Features = Self::V8A
+        .or(Self::V8_1A)
+        .or(Self::CRC)
+        .or(Self::LSE)
+        .or(Self::RDM)
+        .or(Self::PAN)
+        .or(Self::LOR)
+        .or(Self::VH);
+    const V8_2: Features = Self::V8_1
+        .or(Self::V8_2A)
+        .or(Self::RAS)
+        .or(Self::PAN_RWV)
+        .or(Self::CCPP)
+        .or(Self::UAO);
+    const V8_3: Features = Self::V8_2
+        .or(Self::PAUTH)
+        .or(Self::JSCVT)
+        .or(Self::FCMA)
+        .or(Self::RCPC)
+        .or(Self::FP16);
+    const V8_4: Features = Self::V8_3
+        .or(Self::DOTPROD)
+        .or(Self::FLAGM)
+        .or(Self::RCPC_IMMO)
+        .or(Self::TRACE)
+        .or(Self::DIT)
+        .or(Self::TLB_RMI)
+        .or(Self::AM)
+        .or(Self::NV)
+        .or(Self::SEL2);
+    const V8_5: Features = Self::V8_4
+        .or(Self::SB)
+        .or(Self::PREDRES)
+        .or(Self::BTI)
+        .or(Self::CCDP)
+        .or(Self::FRINTTS)
+        .or(Self::SPECRES2);
+    const V8_6: Features = Self::V8_5
+        .or(Self::BF16)
+        .or(Self::I8MM)
+        .or(Self::AMVS)
+        .or(Self::ECV)
+        .or(Self::FGT);
+    const V8_7: Features = Self::V8_6.or(Self::XS).or(Self::WFXT);
+    const V8_8: Features = Self::V8_7.or(Self::NMI).or(Self::HBC).or(Self::MOPS);
+    const V8_9: Features = Self::V8_8.or(Self::CSSC).or(Self::RASV2);
+    /// Armv8-R AArch64.
+    const V8R_SET: Features = Self::V8R
+        .or(Self::DIT)
+        .or(Self::LSE)
+        .or(Self::PAN)
+        .or(Self::PAUTH)
+        .or(Self::RAS)
+        .or(Self::RCPC)
+        .or(Self::RCPC_IMMO)
+        .or(Self::SEL2)
+        .or(Self::SPECRES2)
+        .or(Self::TRACE)
+        .or(Self::UAO)
+        .or(Self::TLB_RMI)
+        .or(Self::PAN_RWV)
+        .or(Self::CRC);
 
     pub const fn contains(self, other: Features) -> bool {
-        self.0 & other.0 == other.0
+        self.0[0] & other.0[0] == other.0[0] && self.0[1] & other.0[1] == other.0[1]
+    }
+
+    /// The feature with number `n`.
+    const fn bit(n: u32) -> Features {
+        if n < 128 {
+            Features([1 << n, 0])
+        } else {
+            Features([0, 1 << (n - 128)])
+        }
+    }
+
+    const fn or(self, other: Features) -> Features {
+        Features([self.0[0] | other.0[0], self.0[1] | other.0[1]])
     }
 
     pub const fn union(self, other: Features) -> Features {
-        Features(self.0 | other.0)
+        self.or(other)
     }
 
     pub const fn without(self, other: Features) -> Features {
-        Features(self.0 & !other.0)
+        Features([self.0[0] & !other.0[0], self.0[1] & !other.0[1]])
     }
 
     /// Features implied by `self` being enabled (`fullfp16` implies `fp-armv8`, ...).
@@ -234,6 +336,23 @@ impl Features {
         }
 
         imply(&mut f, Self::JSCVT, Self::FP);
+        for (a, b) in [
+            (Self::SVE, Self::FP16),
+            (Self::AMVS, Self::AM),
+            (Self::SME, Self::FP16),
+            (Self::F16F32DOT, Self::FP16),
+            (Self::F16F32MM, Self::FP16),
+            (Self::F16MM, Self::FP16),
+            (Self::MEC, Self::RME),
+            (Self::RASV2, Self::RAS),
+            (Self::MOPS_GO, Self::MOPS.or(Self::MTETC)),
+            (Self::MTETC, Self::MTE),
+            (Self::LSE128, Self::LSE),
+            (Self::D128, Self::LSE128),
+            (Self::RCPC3, Self::RCPC_IMMO),
+        ] {
+            imply(&mut f, a, b);
+        }
         f
     }
 
@@ -269,6 +388,15 @@ impl Features {
             "fp" | "fp-armv8" => Self::FP,
             "simd" | "neon" => Self::NEON,
             "crypto" => Self::AES.union(Self::SHA2),
+            "v8r" => Self::V8R_SET,
+            _ if n.starts_with('v') && n.ends_with('a') => {
+                let v = n[1..n.len() - 1].trim_start_matches('v');
+                let base = if v == "8" { "8.0" } else { v };
+                return Self::arch_version(base)
+                    .map(Features::implied)
+                    .ok_or_else(|| format!("unknown AArch64 extension `{name}`"));
+            }
+            "all" => NAMES.iter().fold(Self::NONE, |f, (_, b)| f.union(*b)),
             "jscvt" | "jsconv" => Self::JSCVT,
             "fcma" | "complxnum" => Self::FCMA,
             "fp16" | "fullfp16" => Self::FP16,
@@ -297,7 +425,7 @@ impl Features {
     pub fn name(self) -> &'static str {
         NAMES
             .iter()
-            .find(|(_, f)| self.contains(*f) && f.0 != 0)
+            .find(|(_, f)| self.contains(*f) && f.0 != [0, 0])
             .map(|(n, _)| *n)
             .unwrap_or("?")
     }
@@ -321,6 +449,65 @@ impl Features {
         Ok(self)
     }
 
+    /// Features of an architecture version number such as `8.2` (without the baseline).
+    pub(crate) fn arch_version(v: &str) -> Option<Features> {
+        let feats = match v {
+            "8" | "8.0" => Self::V8A.or(Self::EL2VMSA),
+            "8.1" => Self::V8_1,
+            "8.2" => Self::V8_2,
+            "8.3" => Self::V8_3,
+            "8.4" => Self::V8_4,
+            "8.5" => Self::V8_5,
+            "8.6" => Self::V8_6,
+            "8.7" => Self::V8_7,
+            "8.8" => Self::V8_8,
+            "8.9" => Self::V8_9,
+            // Armv9.0-A is Armv8.5-A, each later Armv9 release adds its Armv8 twin
+            // (`-mattr=+v9a` does not enable SVE2; `--march armv9-a` does, see `from_arch`).
+            "9" | "9.0" => Self::V8_5,
+            "9.1" => Self::V8_6,
+            "9.2" => Self::V8_7,
+            "9.3" => Self::V8_8,
+            "9.4" => Self::V8_9,
+            "9.5" => Self::V8_9.or(Self::CPA),
+            "9.6" => Self::V8_9
+                .or(Self::CPA)
+                .or(Self::CMPBR)
+                .or(Self::LSUI)
+                .or(Self::OCCMO),
+            "9.7" => Self::V8_9
+                .or(Self::CPA)
+                .or(Self::CMPBR)
+                .or(Self::LSUI)
+                .or(Self::OCCMO)
+                .or(Self::F16F32DOT)
+                .or(Self::FPRCVT)
+                .or(Self::SVE2P3),
+            _ => return None,
+        };
+        // The Armv8.3 baseline does not include FP16 (`fullfp16` is Armv8.2 optional).
+        let feats = if v.starts_with('9')
+            || matches!(v, "8.3" | "8.4" | "8.5" | "8.6" | "8.7" | "8.8" | "8.9")
+        {
+            feats.without(Self::FP16)
+        } else {
+            feats
+        };
+        Some(feats)
+    }
+
+    /// What `--march armv9.x-a` adds to the Armv8 twin: SVE2 (and later SVE and lookup
+    /// table extensions).
+    fn v9_sve(v: &str) -> Features {
+        match v {
+            "9" | "9.0" | "9.1" | "9.2" | "9.3" => Self::SVE2,
+            "9.4" => Self::SVE2P1,
+            "9.5" | "9.6" => Self::SVE2P1.or(Self::LUT),
+            "9.7" => Self::LUT,
+            _ => Self::NONE,
+        }
+    }
+
     /// Features of an architecture version name such as `armv8.2-a` or `v8.4a`.
     pub fn from_arch(name: &str) -> Result<Features, String> {
         let lower = name.trim().to_ascii_lowercase();
@@ -336,42 +523,9 @@ impl Features {
             .strip_suffix("-a")
             .or_else(|| v.strip_suffix('a'))
             .unwrap_or(v);
-        let feats = match v {
-            "8" | "8.0" => Self::NONE,
-            "8.1" => Self::V8_1,
-            "8.2" => Self::V8_2,
-            "8.3" => Self::V8_3,
-            "8.4" => Self::V8_4,
-            "8.5" => Self::V8_5,
-            // Armv8.7-A adds XS (and WFxT, not implemented).
-            "8.6" => Self::V8_6,
-            "8.7" => Self::V8_7,
-            // Armv8.8-A adds non-maskable interrupts (and HBC and MOPS, not implemented).
-            "8.8" | "8.9" => Self::V8_7.union(Self::NMI),
-            // Armv9.0-A is Armv8.5-A plus SVE2; each later Armv9 release adds its Armv8 twin.
-            "9" | "9.0" => Self::V8_5.union(Self::SVE2),
-            "9.1" => Self::V8_6.union(Self::SVE2),
-            "9.2" => Self::V8_7.union(Self::SVE2),
-            "9.3" => Self::V8_7.union(Self::SVE2).union(Self::NMI),
-            // Armv9.4-A adds SVE2.1.
-            "9.4" => Self::V8_7.union(Self::SVE2P1).union(Self::NMI),
-            // Armv9.5-A adds lookup tables, Armv9.7-A SVE2.3.
-            "9.5" | "9.6" => Self::V8_7
-                .union(Self::SVE2P1)
-                .union(Self::NMI)
-                .union(Self::LUT),
-            "9.7" => Self::V8_7
-                .union(Self::SVE2P3)
-                .union(Self::NMI)
-                .union(Self::LUT),
-            _ => return Err(format!("unsupported architecture `{name}`")),
-        };
-        // The Armv8.3 baseline does not include FP16 (`fullfp16` is Armv8.2 optional).
-        let feats = if matches!(v, "8.3" | "8.4" | "8.5" | "8.6" | "8.7" | "8.8" | "8.9") {
-            feats.without(Self::FP16)
-        } else {
-            feats
-        };
+        let feats = Self::arch_version(v)
+            .ok_or_else(|| format!("unsupported architecture `{name}`"))?
+            .or(Self::v9_sve(v));
         let mut f = Self::BASELINE.union(feats);
         if let Some(e) = ext {
             f = f.apply_list(e)?;

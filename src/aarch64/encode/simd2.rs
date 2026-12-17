@@ -817,6 +817,17 @@ pub fn dispatch2(m: &str, a: &Args) -> Option<R> {
         "sm3tt2b" => sm3tt(a, 0xce408c00),
         "sdot" => dot(a, 0),
         "udot" => dot(a, 1),
+        "bfdot" => bfdot(a),
+        "bfmmla" => mmla(a, Features::BF16, 0x6e40ec00, Arr::H8),
+        "smmla" => mmla(a, Features::I8MM, 0x4e80a400, Arr::B16),
+        "ummla" => mmla(a, Features::I8MM, 0x6e80a400, Arr::B16),
+        "usmmla" => mmla(a, Features::I8MM, 0x4e80ac00, Arr::B16),
+        "bfmlalb" => bfmlal(a, 0),
+        "bfmlalt" => bfmlal(a, 1),
+        "usdot" => usdot(a, 0x0e809c00, 0x0f80f000),
+        "sudot" => usdot_elem_only(a),
+        "bfcvtn" | "bfcvtn2" => bfcvtn(a),
+        "frint32z" | "frint32x" | "frint64z" | "frint64x" => frint_ts_vec(a),
         "sqrdmlah" => rdm_vec(a, 0x2e008400),
         "sqrdmlsh" => rdm_vec(a, 0x2e008c00),
         "fcmla" => fcmla(a),
@@ -1141,6 +1152,152 @@ fn dot(a: &Args, u: u32) -> R {
         return bad_arr();
     }
     Ok(0x0e809400 | (q << 30) | (u << 29) | rm(m) | rn(n) | rd(d))
+}
+
+/// `smmla`/`ummla`/`usmmla`/`bfmmla Vd.4S, Vn.<T>, Vm.<T>` (always 128-bit).
+fn mmla(a: &Args, feat: Features, base: u32, arr: Arr) -> R {
+    a.need_feat(feat)?;
+    a.exact(3)?;
+    let (d, ad) = vv(a, 0)?;
+    let (n, an) = vv(a, 1)?;
+    let (m, am) = vv(a, 2)?;
+    if ad != Arr::S4 || an != arr || am != arr {
+        return bad_arr();
+    }
+    Ok(base | rm(m) | rn(n) | rd(d))
+}
+
+/// A `Vm.2H[idx]` element operand: (register, index).
+fn h2_elem(a: &Args, i: usize) -> Result<(u32, u32), String> {
+    match a.ops.get(i) {
+        Some(Operand::Vec {
+            num,
+            arr: Some(Arr::H2),
+            lane: Some(l),
+        }) => {
+            let idx = (a.cx.ev)(l)?.v;
+            if !(0..=3).contains(&idx) {
+                return Err(range_err(0, 3));
+            }
+            Ok((*num as u32, idx as u32))
+        }
+        _ => Err(ERR_OPS.into()),
+    }
+}
+
+fn bfdot(a: &Args) -> R {
+    a.need_feat(Features::BF16)?;
+    a.exact(3)?;
+    let (d, ad) = vv(a, 0)?;
+    let (n, an) = vv(a, 1)?;
+    let q = (ad == Arr::S4) as u32;
+    if !matches!(ad, Arr::S2 | Arr::S4) || an != if q == 1 { Arr::H8 } else { Arr::H4 } {
+        return bad_arr();
+    }
+    if is_elem(a, 2) {
+        let (m, idx) = h2_elem(a, 2)?;
+        let ebits = elem_bits(Arr::ES, idx, m)?;
+        return Ok(0x0f40f000 | (q << 30) | ebits | rn(n) | rd(d));
+    }
+    let (m, am) = vv(a, 2)?;
+    if am != an {
+        return bad_arr();
+    }
+    Ok(0x2e40fc00 | (q << 30) | rm(m) | rn(n) | rd(d))
+}
+
+/// `bfmlalb`/`bfmlalt Vd.4S, Vn.8H, Vm.8H` or `Vm.H[idx]`.
+fn bfmlal(a: &Args, top: u32) -> R {
+    a.need_feat(Features::BF16)?;
+    a.exact(3)?;
+    let (d, ad) = vv(a, 0)?;
+    let (n, an) = vv(a, 1)?;
+    if ad != Arr::S4 || an != Arr::H8 {
+        return bad_arr();
+    }
+    if is_elem(a, 2) {
+        let (m, arr, idx) = ve(a, 2)?;
+        if arr != Arr::EH {
+            return bad_arr();
+        }
+        let ebits = elem_bits(Arr::EH, idx, m)?;
+        return Ok(0x0fc0f000 | (top << 30) | ebits | rn(n) | rd(d));
+    }
+    let (m, am) = vv(a, 2)?;
+    if am != Arr::H8 {
+        return bad_arr();
+    }
+    Ok(0x2ec0fc00 | (top << 30) | rm(m) | rn(n) | rd(d))
+}
+
+/// `usdot Vd.<2S|4S>, Vn.<8B|16B>, Vm.<8B|16B>` or `Vm.4B[idx]` (FEAT_I8MM).
+fn usdot(a: &Args, vec_base: u32, elem_base: u32) -> R {
+    a.need_feat(Features::I8MM)?;
+    a.exact(3)?;
+    let (d, ad) = vv(a, 0)?;
+    let (n, an) = vv(a, 1)?;
+    let q = (ad == Arr::S4) as u32;
+    if !matches!(ad, Arr::S2 | Arr::S4) || an != if q == 1 { Arr::B16 } else { Arr::B8 } {
+        return bad_arr();
+    }
+    if is_elem(a, 2) {
+        let (m, arr, idx) = ve(a, 2)?;
+        if arr != Arr::E4B {
+            return bad_arr();
+        }
+        let ebits = elem_bits(Arr::ES, idx, m)?;
+        return Ok(elem_base | (q << 30) | ebits | rn(n) | rd(d));
+    }
+    if vec_base == 0 {
+        return Err(ERR_OPS.into());
+    }
+    let (m, am) = vv(a, 2)?;
+    if am != an {
+        return bad_arr();
+    }
+    Ok(vec_base | (q << 30) | rm(m) | rn(n) | rd(d))
+}
+
+/// `sudot` has only the by-element form.
+fn usdot_elem_only(a: &Args) -> R {
+    usdot(a, 0, 0x0f00f000)
+}
+
+/// `bfcvtn Vd.4H, Vn.4S` and `bfcvtn2 Vd.8H, Vn.4S`.
+fn bfcvtn(a: &Args) -> R {
+    a.need_feat(Features::BF16)?;
+    a.exact(2)?;
+    let (d, ad) = vv(a, 0)?;
+    let (n, an) = vv(a, 1)?;
+    let q = (a.m == "bfcvtn2") as u32;
+    if an != Arr::S4 || ad != if q == 1 { Arr::H8 } else { Arr::H4 } {
+        return bad_arr();
+    }
+    Ok(0x0ea16800 | (q << 30) | rn(n) | rd(d))
+}
+
+/// Vector `frint32z`/`frint32x`/`frint64z`/`frint64x` (FEAT_FRINTTS).
+fn frint_ts_vec(a: &Args) -> R {
+    a.need_feat(Features::FRINTTS)?;
+    a.exact(2)?;
+    let (d, ad) = vv(a, 0)?;
+    let (n, an) = vv(a, 1)?;
+    if ad != an {
+        return bad_arr();
+    }
+    let (q, sz) = match ad {
+        Arr::S2 => (0, 0),
+        Arr::S4 => (1, 0),
+        Arr::D2 => (1, 1),
+        _ => return bad_arr(),
+    };
+    let (u, op) = match a.m {
+        "frint32z" => (0, 0x0000),
+        "frint32x" => (1, 0x0000),
+        "frint64z" => (0, 0x1000),
+        _ => (1, 0x1000),
+    };
+    Ok(0x0e21e800 | (q << 30) | (u << 29) | (sz << 22) | op | rn(n) | rd(d))
 }
 
 fn rdm_vec(a: &Args, base: u32) -> R {
