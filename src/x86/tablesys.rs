@@ -5,6 +5,14 @@
 //! `tests/x86_64_sys_reference.rs`.  Instructions LLVM does not gate on a feature use `@base`.
 
 pub const SYS: &str = r#"
+rdmsrlist - : pf2 0F 01 C6
+wrmsrlist - : pf3 0F 01 C6
+eretu - : pf3 0F 01 CA
+erets - : pf2 0F 01 CA
+pbndkb - : 0F 01 C7
+seamops - : p66 0F 01 CE
+incssp Rq : pf3 w 0F AE /5 @shstk attonly
+rdssp Rq : pf3 w 0F 1E /1 @shstk attonly
 tcvtrowd2ps VZ,UT,Bd : ev2 pf3 0F 38 4A @amx-avx512
 tcvtrowd2ps VZ,UT,Ib : ev2 pf3 0F 3A 07 @amx-avx512
 tcvtrowps2bf16h VZ,UT,Bd : ev2 pf2 0F 38 6D @amx-avx512
@@ -80,6 +88,8 @@ stgi - : 0F 01 DC
 clgi - : 0F 01 DD
 skinit - : 0F 01 DE
 invlpga - : 0F 01 DF
+invlpga RAX,ECX : 0F 01 DF intelonly
+invlpga ECX,RAX : 0F 01 DF attonly
 invlpgb - : 0F 01 FE
 tlbsync - : 0F 01 FF
 extrq UX,Ib,Ib : p66 0F 78 /0 @sse4a

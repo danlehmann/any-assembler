@@ -58,6 +58,8 @@ pub enum K {
     M(u16),
     Acc(u16),
     Cl,
+    /// `%ecx`.
+    Ecx,
     Dx,
     One,
     Fs,
@@ -277,6 +279,7 @@ fn kind(tok: &str, osz: u16) -> Result<K, String> {
         "EAX" => K::Acc(32),
         "RAX" => K::Acc(64),
         "CL" => K::Cl,
+        "ECX" => K::Ecx,
         "DX" => K::Dx,
         "1" => K::One,
         "FS" => K::Fs,
@@ -472,6 +475,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
             "vexp" => form.vexp = true,
             "attonly" => form.att_only = true,
             "sib" => form.sib = true,
+            "intelonly" => form.intel_only = true,
             "k" => ev.mask = true,
             "z" => ev.zero = true,
             "er" => ev.er = true,
@@ -896,6 +900,8 @@ pub fn table() -> &'static Table {
             if let Some(v) = &mut f.vex
                 && f.evex.is_none()
             {
+                // The XOP-encoded TBM `bextr` has no APX promotion.
+                let gpr = gpr && v.map < 8;
                 v.promo = match f.mnem.as_str() {
                     "kmovb" | "kmovw" | "kmovd" | "kmovq" => 1,
                     "andn" | "bextr" | "bzhi" | "blsi" | "blsmsk" | "blsr" if gpr => 2,

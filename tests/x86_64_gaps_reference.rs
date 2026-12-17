@@ -669,3 +669,61 @@ fn amx() {
         m,
     );
 }
+
+/// Instructions without an LLVM feature flag (`rdmsrlist`, FRED, TDX/SEAM, `invlpga`) and the
+/// AT&T-only `rdssp`/`incssp` spellings.
+#[test]
+fn ungated_system_instructions() {
+    const SRC: &str = "rdmsrlist\nwrmsrlist\neretu\nerets\npbndkb\nseamops\nseamcall\nseamret\ntdcall\ninvlpga\ninvlpgb\n";
+    check(SRC, "x86-64", None);
+    check(&format!("{INTEL}{SRC}"), "x86-64", None);
+    check("invlpga %rax, %ecx\n", "x86-64", None);
+    check(&format!("{INTEL}invlpga rax, ecx\n"), "x86-64", None);
+    for bad in [
+        "invlpga %eax, %ecx",
+        "invlpga %ecx, %rax",
+        "invlpga %rax",
+        "invlpga %rax, %rcx",
+    ] {
+        check_rejects(bad, "", "x86-64", None);
+    }
+    check(
+        "rdssp %rax\nincssp %rax\nrdsspq %rax\nincsspq %rax\n",
+        "x86-64",
+        Some("+shstk"),
+    );
+    for bad in ["rdssp %eax", "incssp %eax", "rdsspd %rax"] {
+        check_rejects(bad, "", "x86-64", Some("+shstk"));
+    }
+    check_rejects(&format!("{INTEL}rdssp rax"), "", "x86-64", Some("+shstk"));
+}
+
+/// The XOP-encoded TBM `bextr $imm` has no APX (EVEX) promotion: extended registers are an error.
+#[test]
+fn tbm_bextr_has_no_apx_form() {
+    let m = Some("+egpr,+tbm");
+    check("bextr $1, %r9d, %eax\nbextr $1, %eax, %r15d\n", "x86-64", m);
+    check_rejects("bextr $1, %r16d, %eax", "", "x86-64", m);
+    check_rejects("bextr $1, %eax, %r16d", "", "x86-64", m);
+}
+
+/// `--cpu max` enables every new extension; without it they are rejected.
+#[test]
+fn new_extensions_are_gated() {
+    let src = "tdpbssd %tmm1, %tmm2, %tmm3\nvpdpbssd %xmm1, %xmm2, %xmm3\nblcfill %ecx, %eax\n\
+               vpcmov %xmm1, %xmm2, %xmm3, %xmm4\nvfmaddps %xmm1, %xmm2, %xmm3, %xmm4\n\
+               vaddbf16 %zmm1, %zmm2, %zmm3\nvsm3msg1 %xmm1, %xmm2, %xmm3\nrdssp %rax\n";
+    let expected = llc(
+        src,
+        "x86-64",
+        Some("+amx-tile,+amx-int8,+avxvnniint8,+tbm,+xop,+fma4,+avx10.2-512,+sm3,+shstk"),
+    )
+    .unwrap();
+    assert_eq!(mine(src, "max", None).unwrap(), expected);
+    for line in src.lines() {
+        assert!(
+            mine(line, "x86-64", None).is_err(),
+            "{line} needs its feature"
+        );
+    }
+}

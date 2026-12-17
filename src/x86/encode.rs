@@ -246,6 +246,7 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
             _ => false,
         },
         K::M(b) => mem.is_some_and(|m| mem_size_ok(m, b) && mem_encodable(m, env)),
+        K::Ecx => reg.is_some_and(|r| r.class == RegClass::G32 && r.num == 1),
         K::Cl => reg.is_some_and(|r| r.class == RegClass::G8 && r.num == 1),
         K::Dx => reg.is_some_and(|r| r.class == RegClass::G16 && r.num == 2),
         K::Fs => reg.is_some_and(|r| r.class == RegClass::Seg && r.num == 4),
