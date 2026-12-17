@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 default = ["arm", "riscv", "aarch64", "x86", "mips", "powerpc"]
 # One feature per architecture backend.  Disable the ones you do not need to
 # cut compile time and binary size.
-arm = ["dep:bitbybit", "dep:arbitrary-int"]
+arm = []
 riscv = []
 aarch64 = []
 x86 = []
@@ -16,8 +16,6 @@ mips = []
 powerpc = []
 
 [dependencies]
-bitbybit = { version = "2.0", optional = true }
-arbitrary-int = { version = "2.1", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
