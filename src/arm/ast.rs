@@ -231,18 +231,14 @@ pub enum Mnemonic {
     Ldmia,
     Ldmfd,
     Ldmib,
-    Ldmed,
     Ldmda,
-    Ldmfa,
     Ldmdb,
     Ldmea,
     Stm,
     Stmia,
     Stmea,
     Stmib,
-    Stmfa,
     Stmda,
-    Stmed,
     Stmdb,
     Stmfd,
     Push,
@@ -411,6 +407,83 @@ impl Mnemonic {
         !matches!(self, Self::Mov | Self::Mvn)
     }
 
+    /// Whether the mnemonic has a flag-setting `S` form (`adds`, `movs`,
+    /// `muls`, ...).  Everything else, `smmuls` and `ldrs` included, is not
+    /// an instruction.
+    pub fn accepts_flag_suffix(self) -> bool {
+        use Mnemonic::*;
+        matches!(
+            self,
+            Adc | Add
+                | And
+                | Asr
+                | Bic
+                | Eor
+                | Lsl
+                | Lsr
+                | Mla
+                | Mov
+                | Mul
+                | Mvn
+                | Neg
+                | Orn
+                | Orr
+                | Ror
+                | Rrx
+                | Rsb
+                | Rsc
+                | Sbc
+                | Smlal
+                | Smull
+                | Sub
+                | Umlal
+                | Umull
+        )
+    }
+
+    /// The mnemonic's name in upper case, as written in [`MNEMONICS`].
+    pub fn name(self) -> &'static str {
+        MNEMONICS
+            .iter()
+            .find(|(_, mnemonic)| *mnemonic == self)
+            .map_or("INSTRUCTION", |(name, _)| *name)
+    }
+
+    /// The most operands any form of this mnemonic takes, counting a shifted
+    /// register (`r1, lsl #2`) and a whole memory operand (`[r1], #4`) as one
+    /// operand each.  `None` for mnemonics with their own operand syntax.
+    pub fn max_operands(self) -> Option<usize> {
+        use Mnemonic::*;
+        Some(match self {
+            Nop | Yield | Wfe | Wfi | Sev | Clrex => 0,
+            Bx | Blx | B | Bl | Svc | Bkpt | Udf | Dmb | Dsb | Isb | Dbg | Setend | Pld | Pldw
+            | Pli | Push | Pop | Tbb | Tbh | Vpush | Vpop => 1,
+            Mov | Mvn | Cmp | Cmn | Tst | Teq | Rrx | Neg | Movw | Movt | Clz | Rbit | Rev
+            | Rev16 | Revsh | Sxth | Sxtb | Uxth | Uxtb | Sxtb16 | Uxtb16 | Adr | Cbz | Cbnz
+            | Cpsie | Cpsid | Ldr | Ldrb | Ldrh | Ldrsb | Ldrsh | Str | Strb | Strh | Ldm
+            | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea | Stm | Stmia | Stmea | Stmib
+            | Stmda | Stmdb | Stmfd | Ldrex | Ldrexb | Ldrexh | Ldrt | Strt | Ldrbt | Strbt
+            | Ldrht | Strht | Ldrsbt | Ldrsht | Vsqrt | Vabs | Vneg | Vcmp | Vcmpe | Vcvtr
+            | Vldr | Vstr => 2,
+            Add | Adc | Sub | Sbc | Rsb | Rsc | And | Orr | Orn | Eor | Bic | Lsl | Lsr | Asr
+            | Ror | Addw | Subw | Mul | Sdiv | Udiv | Smulbb | Smulbt | Smultb | Smultt
+            | Smulwb | Smulwt | Smuad | Smuadx | Smusd | Smusdx | Usad8 | Ldrd | Strd | Strex
+            | Strexb | Strexh | Ldrexd | Ssat | Usat | Ssat16 | Usat16 | Bfc | Pkhbt | Pkhtb
+            | Sel | Qadd | Qdadd | Qsub | Qdsub | Sxtab | Sxtah | Uxtab | Uxtah | Sxtab16
+            | Uxtab16 | Sadd16 | Sadd8 | Ssub16 | Ssub8 | Uadd16 | Uadd8 | Usub16 | Usub8
+            | Qadd16 | Qadd8 | Qsub16 | Qsub8 | Shadd16 | Shadd8 | Shsub16 | Shsub8 | Uhadd16
+            | Uhadd8 | Uhsub16 | Uhsub8 | Uqadd16 | Uqadd8 | Uqsub16 | Uqsub8 | Sasx | Ssax
+            | Uasx | Usax | Qasx | Qsax | Shasx | Shsax | Uhasx | Uhsax | Uqasx | Uqsax | Swp
+            | Swpb | Vadd | Vsub | Vmul | Vdiv | Vcvt => 3,
+            Mla | Mls | Umull | Smull | Umlal | Smlal | Umaal | Smmla | Smmlar | Smmls | Smmlsr
+            | Smlabb | Smlabt | Smlatb | Smlatt | Smlawb | Smlawt | Smlalbb | Smlalbt | Smlaltb
+            | Smlaltt | Smlad | Smladx | Smlsd | Smlsdx | Smlald | Smlaldx | Smlsld | Smlsldx
+            | Usada8 | Strexd | Bfi | Ubfx | Sbfx | Vmov => 4,
+            // SMMUL and SMMULR check their operands themselves.
+            It | Mrs | Msr | Vmrs | Vmsr | Smmul | Smmulr => return None,
+        })
+    }
+
     /// Whether this mnemonic writes to Rd (vs test/compare instructions).
     #[allow(dead_code)]
     pub fn writes_rd(self) -> bool {
@@ -488,17 +561,13 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("LDMIA", Mnemonic::Ldmia),
     ("LDMFD", Mnemonic::Ldmfd),
     ("LDMIB", Mnemonic::Ldmib),
-    ("LDMED", Mnemonic::Ldmed),
     ("LDMDA", Mnemonic::Ldmda),
-    ("LDMFA", Mnemonic::Ldmfa),
     ("LDMDB", Mnemonic::Ldmdb),
     ("LDMEA", Mnemonic::Ldmea),
     ("STMIA", Mnemonic::Stmia),
     ("STMEA", Mnemonic::Stmea),
     ("STMIB", Mnemonic::Stmib),
-    ("STMFA", Mnemonic::Stmfa),
     ("STMDA", Mnemonic::Stmda),
-    ("STMED", Mnemonic::Stmed),
     ("STMDB", Mnemonic::Stmdb),
     ("STMFD", Mnemonic::Stmfd),
     // --- 5 characters ---
@@ -829,6 +898,8 @@ pub struct Instruction {
     pub condition: Option<Condition>,
     pub set_flags: bool,
     pub wide: bool,
+    /// Written with a `.n` suffix (which only Thumb has).
+    pub narrow: bool,
     pub writeback: bool,
     pub operands: Vec<Operand>,
     pub line: usize,
@@ -869,8 +940,12 @@ pub enum Directive {
     },
     /// Literal bytes from `.ascii`/`.asciz`/`.string`.
     Bytes(Vec<u8>),
+    /// `.thumb` and `.arm` align the code; `.code 16` and `.code 32` (and
+    /// the spellings LLVM does not have) only switch.
     Thumb,
     Arm,
+    CodeThumb,
+    CodeArm,
     Equ(String, Expr),
     Pool,
     /// Accepted for compatibility; has no effect on the output.

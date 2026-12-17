@@ -428,11 +428,13 @@ impl<'a> Parser<'a> {
                 }
                 Ok(Directive::Bytes(bytes))
             }
-            ".thumb" | ".code16" | ".force_thumb" => Ok(Directive::Thumb),
-            ".arm" | ".code32" => Ok(Directive::Arm),
+            ".thumb" => Ok(Directive::Thumb),
+            ".code16" | ".force_thumb" => Ok(Directive::CodeThumb),
+            ".arm" => Ok(Directive::Arm),
+            ".code32" => Ok(Directive::CodeArm),
             ".code" => match self.parse_number()? {
-                16 => Ok(Directive::Thumb),
-                32 => Ok(Directive::Arm),
+                16 => Ok(Directive::CodeThumb),
+                32 => Ok(Directive::CodeArm),
                 _ => Err(AsmError::new(line, ".code expects 16 or 32")),
             },
             ".syntax" => {
@@ -544,6 +546,16 @@ impl<'a> Parser<'a> {
 
         let (mnemonic, condition, set_flags, wide, fp_size, vcvt_kind) =
             parse_mnemonic(&raw, line)?;
+        let narrow = raw.to_ascii_lowercase().ends_with(".n");
+        if set_flags && !mnemonic.accepts_flag_suffix() {
+            return Err(AsmError::new(
+                line,
+                format!(
+                    "{}: there is no flag-setting form (`s` suffix)",
+                    mnemonic.name()
+                ),
+            ));
+        }
 
         // Special handling for IT blocks: parse T/E pattern and condition operand
         if mnemonic == Mnemonic::It {
@@ -565,6 +577,12 @@ impl<'a> Parser<'a> {
                 AsmError::new(line, format!("IT: unknown condition '{cond_str}'"))
             })?;
 
+            if cond == Condition::Al && it_pattern.contains('E') {
+                return Err(AsmError::new(
+                    line,
+                    "IT: unpredictable IT predicate sequence",
+                ));
+            }
             let firstcond = cond.bits();
             let n = it_pattern.len();
             let mut mask: u8 = 0;
@@ -585,6 +603,7 @@ impl<'a> Parser<'a> {
                 condition: Some(cond),
                 set_flags: false,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![Operand::Imm(mask as i64)],
                 line,
@@ -603,6 +622,7 @@ impl<'a> Parser<'a> {
                 condition,
                 set_flags,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![Operand::Reg(rd), Operand::SysReg(sysm)],
                 line,
@@ -619,6 +639,7 @@ impl<'a> Parser<'a> {
                 condition,
                 set_flags,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![Operand::SysReg(sysm), Operand::Reg(rn)],
                 line,
@@ -638,6 +659,7 @@ impl<'a> Parser<'a> {
                 condition,
                 set_flags,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![first, second],
                 line,
@@ -655,6 +677,7 @@ impl<'a> Parser<'a> {
                 condition,
                 set_flags,
                 wide,
+                narrow,
                 writeback: false,
                 operands: vec![first, second],
                 line,
@@ -694,11 +717,32 @@ impl<'a> Parser<'a> {
             }
         }
 
+        if let Some(max) = mnemonic.max_operands()
+            && operands.len() > max
+        {
+            return Err(AsmError::new(
+                line,
+                format!("{}: too many operands", mnemonic.name()),
+            ));
+        }
+        check_operand_forms(mnemonic, &operands, line)?;
+
+        // As in LLVM, `pkhtb Rd, Rn, Rm` with no shift is `pkhbt Rd, Rm, Rn`.
+        let mut mnemonic = mnemonic;
+        if mnemonic == Mnemonic::Pkhtb
+            && operands.len() == 3
+            && !matches!(operands[2], Operand::Shifted(..))
+        {
+            mnemonic = Mnemonic::Pkhbt;
+            operands.swap(1, 2);
+        }
+
         Ok(Instruction {
             mnemonic,
             condition,
             set_flags,
             wide,
+            narrow,
             writeback,
             operands,
             line,
@@ -759,9 +803,21 @@ impl<'a> Parser<'a> {
     }
 
     /// A memory offset immediate, which must fit in 32 bits.
+    /// Parse an immediate memory offset.
+    ///
+    /// Like LLVM, `#-0` means "subtract zero" and is represented as
+    /// `i32::MIN`, as is any negative multiple of 2^32 (LLVM keeps only the
+    /// low 32 bits there) and -2^31 itself.  No offset field is anywhere near
+    /// that wide, so every other out-of-range value is an error.
     fn parse_offset(&mut self) -> Result<i32, AsmError> {
         let line = self.line();
+        let minus = *self.peek_kind() == TokenKind::Minus;
         let value = self.parse_number()?;
+        if (minus && value == 0)
+            || (value < 0 && (value == i64::from(i32::MIN) || value as i32 == 0))
+        {
+            return Ok(i32::MIN);
+        }
         i32::try_from(value)
             .map_err(|_| AsmError::new(line, format!("memory offset {value} is out of range")))
     }
@@ -843,9 +899,9 @@ impl<'a> Parser<'a> {
             }
             // Check for post-index: [Rn], #imm or [Rn], Rm{, shift #amt}
             if self.eat(&TokenKind::Comma) {
-                let (offset, neg) = if self.eat(&TokenKind::Hash) {
+                let offset = if self.eat(&TokenKind::Hash) {
                     let val = self.parse_offset()?;
-                    (MemOffset::Imm(val), false)
+                    MemOffset::Imm(val)
                 } else {
                     let neg = self.eat(&TokenKind::Minus);
                     let rm = self.parse_reg()?;
@@ -863,18 +919,10 @@ impl<'a> Parser<'a> {
                         let line = self.line();
                         let (shift_type, amount) =
                             check_shift(shift_type, self.parse_number()?, line)?;
-                        (MemOffset::RegShift(rm, shift_type, amount, neg), false)
+                        MemOffset::RegShift(rm, shift_type, amount, neg)
                     } else {
-                        (MemOffset::Reg(rm, neg), false)
+                        MemOffset::Reg(rm, neg)
                     }
-                };
-                let offset = if neg {
-                    match offset {
-                        MemOffset::Imm(v) => MemOffset::Imm(-v),
-                        other => other,
-                    }
-                } else {
-                    offset
                 };
                 return Ok(Operand::Memory {
                     base,
@@ -893,9 +941,9 @@ impl<'a> Parser<'a> {
 
         self.expect(&TokenKind::Comma)?;
 
-        let (offset, neg) = if self.eat(&TokenKind::Hash) {
+        let offset = if self.eat(&TokenKind::Hash) {
             let val = self.parse_offset()?;
-            (MemOffset::Imm(val), false)
+            MemOffset::Imm(val)
         } else {
             let neg = self.eat(&TokenKind::Minus);
             let rm = self.parse_reg()?;
@@ -912,24 +960,14 @@ impl<'a> Parser<'a> {
                 self.eat(&TokenKind::Hash);
                 let line = self.line();
                 let (shift_type, amount) = check_shift(shift_type, self.parse_number()?, line)?;
-                (MemOffset::RegShift(rm, shift_type, amount, neg), false)
+                MemOffset::RegShift(rm, shift_type, amount, neg)
             } else {
-                (MemOffset::Reg(rm, neg), false)
+                MemOffset::Reg(rm, neg)
             }
         };
 
         self.expect(&TokenKind::RBracket)?;
         let writeback = self.eat(&TokenKind::Bang);
-
-        // Apply negation for immediate offsets
-        let offset = if neg {
-            match offset {
-                MemOffset::Imm(v) => MemOffset::Imm(-v),
-                other => other,
-            }
-        } else {
-            offset
-        };
 
         Ok(Operand::Memory {
             base,
@@ -947,6 +985,9 @@ impl<'a> Parser<'a> {
             let reg = self.parse_reg()?;
             if self.eat(&TokenKind::Minus) {
                 let end_reg = self.parse_reg()?;
+                if end_reg < reg {
+                    return Err(AsmError::new(self.line(), "bad range in register list"));
+                }
                 for r in reg..=end_reg {
                     mask |= 1 << r;
                 }
@@ -1511,20 +1552,6 @@ fn parse_mnemonic(raw: &str, line: usize) -> Result<ParsedMnemonic, AsmError> {
         }
     }
 
-    // Try: base + cond + S
-    if main.len() >= 4 && main.ends_with('S') {
-        let without_s = &main[..main.len() - 1];
-        if without_s.len() >= 3 {
-            let cond_str = &without_s[without_s.len() - 2..];
-            if let Some(cond) = Condition::from_str(cond_str) {
-                let base = &without_s[..without_s.len() - 2];
-                if let Some(mnemonic) = lookup_mnemonic(base) {
-                    return Ok((mnemonic, Some(cond), true, wide, fp_size, vcvt_kind));
-                }
-            }
-        }
-    }
-
     // Try: base + cond
     if main.len() >= 3 {
         let cond_str = &main[main.len() - 2..];
@@ -1664,6 +1691,71 @@ fn is_vfp_mnemonic(m: Mnemonic) -> bool {
             | Mnemonic::Vpush
             | Mnemonic::Vpop
     )
+}
+
+/// Operand shapes that no form of `mnemonic` accepts, which LLVM rejects but
+/// the encoders would otherwise silently reinterpret or ignore.
+fn check_operand_forms(
+    mnemonic: Mnemonic,
+    operands: &[Operand],
+    line: usize,
+) -> Result<(), AsmError> {
+    use Mnemonic::*;
+    let name = mnemonic.name();
+    let error = |message: &str| Err(AsmError::new(line, format!("{name}: {message}")));
+    match mnemonic {
+        // The two destination halves of a long multiply must differ.
+        Umull | Smull | Umlal | Smlal | Umaal | Smlalbb | Smlalbt | Smlaltb | Smlaltt | Smlald
+        | Smlaldx | Smlsld | Smlsldx => {
+            if let [Operand::Reg(lo), Operand::Reg(hi), ..] = operands
+                && lo == hi
+            {
+                return error("RdLo and RdHi must be different registers");
+            }
+        }
+        // PKHBT shifts left and PKHTB shifts right (by 1 to 32).
+        Pkhbt | Pkhtb => {
+            if let Some(Operand::Shifted(_, shift, amount)) = operands.get(2) {
+                let wanted = if mnemonic == Pkhbt {
+                    ShiftType::Lsl
+                } else {
+                    ShiftType::Asr
+                };
+                let zero = matches!(**amount, Operand::Imm(0));
+                if *shift != wanted || (mnemonic == Pkhtb && zero) {
+                    return error("invalid shift");
+                }
+            }
+        }
+        // Only LDR has the `=constant` pseudo-instruction form.
+        _ if mnemonic != Ldr && operands.iter().any(|o| matches!(o, Operand::Pool(_))) => {
+            return error("`=value` operands are only valid on LDR");
+        }
+        // The shifted register of a shift instruction must be a register.
+        Lsl | Lsr | Asr | Ror => {
+            if let [_, source, _] = operands
+                && !matches!(source, Operand::Reg(_))
+            {
+                return error("the register to shift must be a register");
+            }
+        }
+        // These accept [Rn] only, never a post-indexed or written-back form.
+        Ldrex | Ldrexb | Ldrexh | Ldrexd | Strex | Strexb | Strexh | Strexd | Pld | Pldw | Pli => {
+            for operand in operands {
+                if let Operand::Memory {
+                    pre_index,
+                    writeback,
+                    ..
+                } = operand
+                    && (!pre_index || *writeback)
+                {
+                    return error("post-indexed and written-back addressing is not allowed");
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
-use super::bits::put32;
-use super::{EncodedInst, resolve_expr_u32};
+use super::bits::{put32, split_offset};
+use super::{EncodedInst, check_dual_registers, check_writeback_base, resolve_expr_u32};
 
 // ---------------------------------------------------------------------------
 // A32 instruction formats
@@ -1148,8 +1148,8 @@ pub fn encode_a32(
         Strh => encode_strh_a32(inst),
         Ldrd => encode_ldrd_a32(inst),
         Strd => encode_strd_a32(inst),
-        Ldm | Ldmia | Ldmfd | Ldmib | Ldmed | Ldmda | Ldmfa | Ldmdb | Ldmea => encode_ldm_a32(inst),
-        Stm | Stmia | Stmea | Stmib | Stmfa | Stmda | Stmed | Stmdb | Stmfd => encode_stm_a32(inst),
+        Ldm | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea => encode_ldm_a32(inst),
+        Stm | Stmia | Stmea | Stmib | Stmda | Stmdb | Stmfd => encode_stm_a32(inst),
         B | Bl => encode_branch_a32(inst, offset, symbols, equs, local_labels, section),
         Bx => encode_bx_a32(inst),
         Blx => encode_blx_a32(inst, offset, symbols, equs, local_labels, section),
@@ -1542,11 +1542,8 @@ fn encode_ldr_a32(
                 writeback,
             },
         ] => {
-            let (add, abs_imm) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
+            let (add, abs_imm) = split_offset(*imm);
             if abs_imm > 4095 {
                 return Err(AsmError::new(line, "LDR: offset out of range (max 4095)"));
             }
@@ -1573,6 +1570,7 @@ fn encode_ldr_a32(
                 writeback,
             },
         ] => {
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             let enc = LdrStrReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1595,6 +1593,7 @@ fn encode_ldr_a32(
                 writeback,
             },
         ] => {
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             let enc = LdrStrReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1652,11 +1651,8 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
-            let (add, abs_imm) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
+            let (add, abs_imm) = split_offset(*imm);
             if abs_imm > 4095 {
                 return Err(AsmError::new(line, "STR: offset out of range (max 4095)"));
             }
@@ -1682,6 +1678,7 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             let enc = LdrStrReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1704,6 +1701,7 @@ fn encode_str_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             let enc = LdrStrReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -1848,7 +1846,14 @@ fn encode_pop_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_mul_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
-    match inst.operands.as_slice() {
+    // MUL Rd, Rm is MUL Rd, Rd, Rm.
+    let operands = match inst.operands.as_slice() {
+        [Operand::Reg(rd), Operand::Reg(rm)] => {
+            vec![Operand::Reg(*rd), Operand::Reg(*rd), Operand::Reg(*rm)]
+        }
+        operands => operands.to_vec(),
+    };
+    match operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rm), Operand::Reg(rs)] => {
             // MUL: op=0000000, rdhi=Rd, rdlo=0, rm=Rs, rn=Rm
             let enc = MulLong::new()
@@ -1959,7 +1964,10 @@ fn encode_shift_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn encode_movw_movt_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, imm16) = match inst.operands.as_slice() {
-        [Operand::Reg(rd), Operand::Imm(imm)] => (*rd, *imm as u32),
+        [Operand::Reg(rd), Operand::Imm(imm)] if (0..=0xFFFF).contains(imm) => (*rd, *imm as u32),
+        [Operand::Reg(_), Operand::Imm(_)] => {
+            return Err(AsmError::new(line, "MOVW/MOVT: immediate out of range"));
+        }
         _ => return Err(AsmError::new(line, "MOVW/MOVT: need Rd, #imm16")),
     };
     if imm16 > 0xFFFF {
@@ -2008,11 +2016,8 @@ fn encode_ldr_half_a32(
                 writeback,
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
+            let (add, abs) = split_offset(*imm);
             if abs > 255 {
                 return Err(AsmError::new(
                     line,
@@ -2042,6 +2047,7 @@ fn encode_ldr_half_a32(
                 writeback,
             },
         ] => {
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             let enc = HalfWordReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -2100,11 +2106,8 @@ fn encode_strh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
+            let (add, abs) = split_offset(*imm);
             if abs > 255 {
                 return Err(AsmError::new(line, "STRH offset out of range"));
             }
@@ -2131,6 +2134,7 @@ fn encode_strh_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
+            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
             let enc = HalfWordReg::new()
                 .with_cond(cond_val(inst))
                 .with_pre(*pre_index)
@@ -2157,7 +2161,7 @@ fn encode_ldrd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [
             Operand::Reg(rt),
-            Operand::Reg(_rt2),
+            Operand::Reg(rt2),
             Operand::Memory {
                 base,
                 offset: MemOffset::Imm(imm),
@@ -2165,11 +2169,9 @@ fn encode_ldrd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            check_dual_registers(line, *rt, *rt2)?;
+            check_writeback_base(line, &[*rt, *rt2], *base, *pre_index, *writeback)?;
+            let (add, abs) = split_offset(*imm);
             if abs > 255 {
                 return Err(AsmError::new(line, "LDRD offset out of range"));
             }
@@ -2197,7 +2199,7 @@ fn encode_strd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         [
             Operand::Reg(rt),
-            Operand::Reg(_rt2),
+            Operand::Reg(rt2),
             Operand::Memory {
                 base,
                 offset: MemOffset::Imm(imm),
@@ -2205,11 +2207,9 @@ fn encode_strd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 writeback,
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            check_dual_registers(line, *rt, *rt2)?;
+            check_writeback_base(line, &[*rt, *rt2], *base, *pre_index, *writeback)?;
+            let (add, abs) = split_offset(*imm);
             if abs > 255 {
                 return Err(AsmError::new(line, "STRD offset out of range"));
             }
@@ -2245,8 +2245,8 @@ fn encode_ldm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // IA(FD): P=0 U=1, IB(ED): P=1 U=1, DA(FA): P=0 U=0, DB(EA): P=1 U=0
     let (pre, add) = match inst.mnemonic {
         Mnemonic::Ldm | Mnemonic::Ldmia | Mnemonic::Ldmfd => (false, true),
-        Mnemonic::Ldmib | Mnemonic::Ldmed => (true, true),
-        Mnemonic::Ldmda | Mnemonic::Ldmfa => (false, false),
+        Mnemonic::Ldmib => (true, true),
+        Mnemonic::Ldmda => (false, false),
         Mnemonic::Ldmdb | Mnemonic::Ldmea => (true, false),
         _ => unreachable!(),
     };
@@ -2269,8 +2269,8 @@ fn encode_stm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     };
     let (pre, add) = match inst.mnemonic {
         Mnemonic::Stm | Mnemonic::Stmia | Mnemonic::Stmea => (false, true),
-        Mnemonic::Stmib | Mnemonic::Stmfa => (true, true),
-        Mnemonic::Stmda | Mnemonic::Stmed => (false, false),
+        Mnemonic::Stmib => (true, true),
+        Mnemonic::Stmda => (false, false),
         Mnemonic::Stmdb | Mnemonic::Stmfd => (true, false),
         _ => unreachable!(),
     };
@@ -2563,7 +2563,10 @@ fn encode_extend_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Shifted(rm, ShiftType::Ror, amount),
         ] => {
             let rot = match amount.as_ref() {
-                Operand::Imm(n) => (*n as u32 / 8) & 3,
+                Operand::Imm(n @ (0 | 8 | 16 | 24)) => *n as u32 / 8,
+                Operand::Imm(_) => {
+                    return Err(AsmError::new(line, "rotate amount must be 8, 16, or 24"));
+                }
                 _ => return Err(AsmError::new(line, "extend: rotation must be immediate")),
             };
             (*rd, *rm, rot)
@@ -2599,7 +2602,10 @@ fn encode_extend_add_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
             Operand::Shifted(rm, ShiftType::Ror, amount),
         ] => {
             let rot = match amount.as_ref() {
-                Operand::Imm(n) => (*n as u32 / 8) & 3,
+                Operand::Imm(n @ (0 | 8 | 16 | 24)) => *n as u32 / 8,
+                Operand::Imm(_) => {
+                    return Err(AsmError::new(line, "rotate amount must be 8, 16, or 24"));
+                }
                 _ => {
                     return Err(AsmError::new(
                         line,
@@ -2711,15 +2717,21 @@ fn encode_ldrex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         ] => (*rt, *base),
         [
             Operand::Reg(rt),
-            Operand::Reg(_rt2),
+            Operand::Reg(rt2),
             Operand::Memory {
                 base,
                 offset: MemOffset::Imm(0),
                 ..
             },
-        ] => (*rt, *base),
+        ] => {
+            check_dual_registers(line, *rt, *rt2)?;
+            (*rt, *base)
+        }
         _ => return Err(AsmError::new(line, "LDREXB/H/D: need Rt, [Rn]")),
     };
+    if inst.mnemonic == Mnemonic::Ldrexd {
+        check_dual_registers(line, rt, rt.wrapping_add(1))?;
+    }
     let c = cond_bits(inst);
     let op = match inst.mnemonic {
         Mnemonic::Ldrexb => 0x01D0_0F9Fu32,
@@ -2747,15 +2759,21 @@ fn encode_strex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         [
             Operand::Reg(rd),
             Operand::Reg(rt),
-            Operand::Reg(_rt2),
+            Operand::Reg(rt2),
             Operand::Memory {
                 base,
                 offset: MemOffset::Imm(0),
                 ..
             },
-        ] => (*rd, *rt, *base),
+        ] => {
+            check_dual_registers(line, *rt, *rt2)?;
+            (*rd, *rt, *base)
+        }
         _ => return Err(AsmError::new(line, "STREXB/H/D: need Rd, Rt, [Rn]")),
     };
+    if inst.mnemonic == Mnemonic::Strexd {
+        check_dual_registers(line, rt, rt.wrapping_add(1))?;
+    }
     let c = cond_bits(inst);
     let op = match inst.mnemonic {
         Mnemonic::Strexb => 0x01C0_0F90u32,
@@ -2781,7 +2799,7 @@ fn encode_mrs_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     // cond 0001 0R00 1111 Rd 0000 0000 0000
     let mut enc: u32 = (c << 28) | 0x010F_0000 | ((rd as u32) << 12);
     // MRS reads the whole register: no field suffix.
-    if sysm & 0x80 != 0 && sysm & 0x0F != 0x0F {
+    if sysm & 0x80 != 0 && (sysm & 0x0F != 0x0F || sysm & 0x20 == 0) {
         return Err(AsmError::new(line, "MRS: CPSR/SPSR takes no field suffix"));
     }
     // A-profile CPSR/SPSR: bit 7 set, bit 4 = R (SPSR)
@@ -3377,11 +3395,8 @@ fn encode_ldr_unpriv_a32(
                 ..
             },
         ] => {
-            let (u, abs) = if *imm >= 0 {
-                (1u32, *imm as u32)
-            } else {
-                (0, (-*imm) as u32)
-            };
+            let (u, abs) = split_offset(*imm);
+            let u = u32::from(u);
             if abs > 4095 {
                 return Err(AsmError::new(
                     line,
@@ -3495,11 +3510,8 @@ fn encode_ldrh_unpriv_a32(
                 ..
             },
         ] => {
-            let (u, abs) = if *imm >= 0 {
-                (1u32, *imm as u32)
-            } else {
-                (0, (-*imm) as u32)
-            };
+            let (u, abs) = split_offset(*imm);
+            let u = u32::from(u);
             if abs > 255 {
                 return Err(AsmError::new(
                     line,
@@ -3531,7 +3543,7 @@ fn encode_ldrh_unpriv_a32(
                 pre_index: true,
                 writeback: false,
             },
-        ] => {
+        ] if load => {
             let c = cond_bits(inst);
             let enc: u32 = (c << 28)
                 | (1 << 23)
@@ -3567,11 +3579,7 @@ fn encode_pld_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ..
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 4095 {
                 return Err(AsmError::new(line, "PLD: offset out of range"));
             }
@@ -3599,11 +3607,7 @@ fn encode_pli_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ..
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 4095 {
                 return Err(AsmError::new(line, "PLI: offset out of range"));
             }
@@ -3829,11 +3833,7 @@ fn encode_pldw_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ..
             },
         ] => {
-            let (add, abs) = if *imm >= 0 {
-                (true, *imm as u32)
-            } else {
-                (false, (-*imm) as u32)
-            };
+            let (add, abs) = split_offset(*imm);
             if abs > 4095 {
                 return Err(AsmError::new(line, "PLDW: offset out of range"));
             }
