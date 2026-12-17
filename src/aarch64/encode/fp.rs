@@ -93,6 +93,7 @@ fn dispatch(m: &str, a: &Args) -> Option<R> {
             }
         }
         "frint32z" | "frint32x" | "frint64z" | "frint64x" if fpr_kinds(a) => Some(frint_ts(a, m)),
+        "bfcvt" => Some(bfcvt(a)),
         _ => None,
     }
 }
@@ -173,6 +174,18 @@ fn fcvt(a: &Args) -> R {
         return Err("fcvt requires different source and destination types".into());
     }
     Ok(0x1e224000 | (st << 22) | (dt << 15) | rn(s) | rd(d))
+}
+
+/// `bfcvt Hd, Sn` (FEAT_BF16).
+fn bfcvt(a: &Args) -> R {
+    a.need_feat(Features::BF16)?;
+    a.exact(2)?;
+    match (a.ops.first(), a.ops.get(1)) {
+        (Some(Operand::Fpr { size: 1, num: d }), Some(Operand::Fpr { size: 2, num: n })) => {
+            Ok(0x1e634000 | rn(*n as u32) | rd(*d as u32))
+        }
+        _ => Err(ERR_OPS.into()),
+    }
 }
 
 fn frint_ts(a: &Args, m: &str) -> R {

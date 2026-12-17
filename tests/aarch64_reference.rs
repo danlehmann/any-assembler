@@ -1470,3 +1470,11 @@ fn corpus_wfxt_hbc_cpa_cssc_xs_and_hints() {
         include_str!("aarch64/gaps_misc.err.s"),
     );
 }
+
+#[test]
+fn corpus_bf16_i8mm_and_frint3264_vectors() {
+    corpus_sections(
+        include_str!("aarch64/gaps_bf16_i8mm.s"),
+        include_str!("aarch64/gaps_bf16_i8mm.err.s"),
+    );
+}
