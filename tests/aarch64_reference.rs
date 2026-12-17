@@ -1452,3 +1452,21 @@ fn extended_register_operands_of_w_registers() {
                     add w0, w1, w2, sxtx #5\n";
     assert_all_rejected(rejected, None);
 }
+
+#[test]
+fn corpus_mops() {
+    corpus_sections(
+        include_str!("aarch64/gaps_mops.s"),
+        include_str!("aarch64/gaps_mops.err.s"),
+    );
+}
+
+#[test]
+fn corpus_wfxt_hbc_cpa_cssc_xs_and_hints() {
+    // wfet/wfit, bc.cond, addpt/subpt/maddpt/msubpt, abs/cnt/ctz/smax/smin/umax/umin,
+    // `dsb <x>nxs`, rprfm and chkfeat (the last two need no feature).
+    corpus_sections(
+        include_str!("aarch64/gaps_misc.s"),
+        include_str!("aarch64/gaps_misc.err.s"),
+    );
+}

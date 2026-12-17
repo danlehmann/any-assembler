@@ -106,9 +106,10 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "cbnz" => cbz(a, 0x35000000),
         "tbz" => tbz(a, 0x36000000),
         "tbnz" => tbz(a, 0x37000000),
-        _ if m.starts_with("b.") => bcond(a, &m[2..]),
+        _ if m.starts_with("b.") => bcond(a, &m[2..], false),
+        _ if m.starts_with("bc.") => bcond(a, &m[3..], true),
         _ if m.len() == 3 && m.starts_with('b') && cond_code(&m[1..]).is_some() => {
-            bcond(a, &m[1..])
+            bcond(a, &m[1..], false)
         }
         _ => return None,
     })
@@ -1037,10 +1038,14 @@ fn uncond(a: &Args, base: u32) -> R {
     Ok(base | a.branch(0, 26)?)
 }
 
-fn bcond(a: &Args, cond: &str) -> R {
+/// `b.cond`, or `bc.cond` (FEAT_HBC, a branch the processor may treat as consistent).
+fn bcond(a: &Args, cond: &str, consistent: bool) -> R {
+    if consistent {
+        a.need_feat(Features::HBC)?;
+    }
     a.exact(1)?;
     let c = cond_code(cond).ok_or_else(|| format!("invalid condition code `{cond}`"))?;
-    Ok(0x54000000 | (a.branch(0, 19)? << 5) | c)
+    Ok(0x54000000 | (a.branch(0, 19)? << 5) | ((consistent as u32) << 4) | c)
 }
 
 fn cbz(a: &Args, base: u32) -> R {

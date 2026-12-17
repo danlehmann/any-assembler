@@ -46,7 +46,7 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "pssbb" => a.exact(0).map(|_| 0xd503349f),
         "clrex" => clrex(a),
         "dmb" => barrier(a, 0xd50330bf),
-        "dsb" => barrier(a, 0xd503309f),
+        "dsb" => dsb(a),
         "isb" => isb(a),
         "svc" => exception(a, 0xd4000001, true),
         "hvc" => exception(a, 0xd4000002, true),
@@ -153,6 +153,30 @@ fn barrier_crm(a: &Args, i: usize) -> Result<u32, String> {
     }
     let n = a.name(i)?;
     sysregs::barrier(&n).ok_or_else(|| "invalid barrier option name".to_string())
+}
+
+/// `dsb`: the plain barriers plus the `nXS` variants (FEAT_XS).
+fn dsb(a: &Args) -> R {
+    a.exact(1)?;
+    let nxs = if a.is_expr(0) && a.expr(0)?.as_name().is_none() {
+        let v = a.imm(0)?;
+        matches!(v, 16 | 20 | 24 | 28).then_some(v as u32)
+    } else {
+        match a.name(0)?.as_str() {
+            "oshnxs" => Some(16),
+            "nshnxs" => Some(20),
+            "ishnxs" => Some(24),
+            "synxs" => Some(28),
+            _ => None,
+        }
+    };
+    match nxs {
+        Some(v) => {
+            a.need_feat(Features::XS)?;
+            Ok(0xd503323f | (((v - 16) / 4) << 10))
+        }
+        None => barrier(a, 0xd503309f),
+    }
 }
 
 fn barrier(a: &Args, base: u32) -> R {

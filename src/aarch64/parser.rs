@@ -193,6 +193,8 @@ pub enum MemOff {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Operand {
     Gpr(Gpr),
+    /// A register with write-back, `x2!` (the size operand of `cpyp` and `setp`).
+    GprWb(Gpr),
     /// Scalar FP/SIMD register: `size` is log2 of bytes (b=0 .. q=4).
     Fpr {
         size: u8,
@@ -558,6 +560,12 @@ impl Cursor<'_> {
                         let e = self.parse_expr()?;
                         self.expect(']')?;
                         *lane = Some(e);
+                    }
+                    if let Operand::Gpr(g) = op
+                        && self.peek() == Some(&Tok::Punct('!'))
+                    {
+                        self.pos += 1;
+                        return Ok(Operand::GprWb(g));
                     }
                     return Ok(op);
                 }

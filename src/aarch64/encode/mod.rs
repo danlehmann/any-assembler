@@ -5,6 +5,7 @@
 //! through [`Ctx::ev`] so keyword operands (condition codes, barrier options,
 //! system register names) can share the expression syntax.
 
+mod ext;
 mod fp;
 mod int;
 mod ldst;
@@ -78,6 +79,7 @@ pub fn encode(insn: &Insn, cx: &Ctx) -> R {
     }
     let m = a.m;
     let r = int::encode(m, &a)
+        .or_else(|| ext::encode(m, &a))
         .or_else(|| ldst::encode(m, &a))
         .or_else(|| system::encode(m, &a))
         .or_else(|| fp::encode(m, &a))
