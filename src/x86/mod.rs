@@ -87,8 +87,14 @@
 //!   immediate), the `$1` / trailing `1` spelling of an embedded-rounding operand of a few
 //!   AVX10.2 conversions (`vcvtph2ibs $1, %zmm1, %zmm1`), `.s` mnemonics, BMM, a vector register
 //!   as the index of a tile memory operand and the other AVX10.2 spellings LLVM only accepts for
-//!   historical reasons.  LLVM rejects `{rn-sae}`/`{sae}` on 256-bit operands even with AVX10.2-512,
-//!   and so does this assembler.
+//!   historical reasons.  LLVM rejects `{rn-sae}` on 256-bit operands even with AVX10.2-512, and
+//!   so does this assembler; `{sae}` on the 256-bit `vcvttpd2dqs`, `vcvttpd2qqs`, `vcvttps2qqs`
+//!   and their `u` variants is accepted (and encoded with EVEX.U clear) as LLVM does.  LLVM also
+//!   reads a lone `{rn-sae}` on `vgetmantbf16`, `vreducebf16`, `vrndscalebf16`, `vminmax*` and
+//!   `vcmpbf16` as an implicit `$0` immediate; that is rejected here.
+//! * `{evex}` on the APX-promoted MSR-immediate (`rdmsr $1, %rax`, `urdmsr`) and AMX
+//!   (`tileloadd`, `ldtilecfg`) instructions, and `{rex}` together with an extended register
+//!   (`{rex} movl %r16d, %eax`, which LLVM encodes with REX2), are rejected here.
 //! * AVX-VNNI and AVX-IFMA instructions (`vpdpbusd`, `vpmadd52luq`, ...) always select
 //!   EVEX unless `{vex}` is written, as LLVM does; the VEX forms need `avxvnni`/`avxifma`.
 //! * `--cpu` gating makes this assembler stricter than `llc`, which does not
@@ -110,8 +116,13 @@
 //! * LLVM accepts `{evex} test %ah, %al`, `{evex} testb $1, %ah` and `{evex} cmpb $1, %bh`
 //!   but encodes `ah`/`bh` as `spl`/`bpl` (the EVEX form cannot name a high-byte register);
 //!   this assembler rejects them, as it does every other EVEX form with a high-byte register.
-//! * Duplicate prefixes are collapsed rather than repeated.  Prefix orders LLVM
-//!   rejects (`rep data16 movsb`, `lock xacquire ...`) are accepted.
+//! * Prefixes follow LLVM's model: `data16`, `addr32`, `rex64`, segment prefixes and
+//!   `xacquire`/`xrelease` are instructions of their own (written order, repeats kept, a pseudo
+//!   prefix written before one belongs to it), while `lock`, `rep`, `repne` and `notrack` are
+//!   flags emitted in LLVM's fixed order (repeats collapse) and must come last.  Sampled
+//!   orderings are in `tests/x86_gaps/prefix_*`.  A line of several prefixes without an
+//!   instruction assembles to their bytes in order, except that combinations with `lock`/`rep*`
+//!   among them (`rep data16`, which LLVM accepts) are rejected.
 //! * Branch relaxation follows LLVM's pass structure (earlier labels exact, later
 //!   ones stale plus the growth so far), validated on tens of thousands of
 //!   random programs; sizes that depend on later labels (`.fill (L2-L1)/64`) are

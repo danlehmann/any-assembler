@@ -727,3 +727,247 @@ fn new_extensions_are_gated() {
         );
     }
 }
+
+const PREFIX_MATTR: &str = "+egpr,+avx,+nf,+avx512f,+avx512vl";
+
+/// Prefix handling: `data16`/`addr32`/`rex64`/segment/`xacquire`/`xrelease` are instructions of
+/// their own (written order), `lock`/`rep`/`repne`/`notrack` are flags emitted in LLVM's fixed
+/// order, the `{rex}`/`{rex2}`/`{disp8}` ... pseudo prefixes attach to the next standalone
+/// prefix or, failing that, to the instruction; the padlock `rep` form and `fwait` come first.
+/// Sampled from a sweep of every ordering of up to three prefixes over 24 instructions.
+#[test]
+fn prefix_orderings() {
+    let m = Some(PREFIX_MATTR);
+    check_corpus(
+        include_str!("x86_gaps/prefix_att_ok.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+    check_corpus(
+        include_str!("x86_gaps/prefix_intel_ok.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/prefix_att_err.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/prefix_intel_err.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+}
+
+#[test]
+fn prefix_reviewer_cases() {
+    let m = Some(PREFIX_MATTR);
+    for src in [
+        "rep xsha1",
+        "repne montmul",
+        "lock xsha1",
+        "notrack montmul",
+        "rep fclex",
+        "rex64 {rex} movl %eax, %ecx",
+        "data16 {rex} movl %eax, %ecx",
+        "addr32 {rex} rep movl 1(%rax), %ecx",
+        "{rex} data16 movb %al, %sil",
+        "{rex} data16 {rex2} movl 1(%rax), %ecx",
+        "{disp32} data16 addl $1, 1(%rax)",
+    ] {
+        check(&format!("{src}\n"), "x86-64", m);
+    }
+}
+
+/// The 64-bit forms with an imm32 take a sign-extended 32-bit value (`0xffffffff` is invalid).
+#[test]
+fn imm32_sign_extended_range() {
+    let m = Some("+usermsr,+tbm");
+    for ok in [
+        "rdmsr $-1, %rax",
+        "rdmsr $0x7fffffff, %rax",
+        "urdmsr $-0x80000000, %rax",
+        "uwrmsr %rax, $0x7fffffff",
+        "wrmsrns %rax, $-1",
+        "bextr $0x7fffffff, %rax, %rax",
+        "bextr $0xffffffff, %eax, %eax",
+    ] {
+        check(&format!("{ok}\n"), "x86-64", m);
+    }
+    for bad in [
+        "rdmsr $0xffffffff, %rax",
+        "rdmsr $0x80000000, %rax",
+        "urdmsr $0xffffffff, %rax",
+        "uwrmsr %rax, $0xffffffff",
+        "wrmsrns %rax, $0x100000000",
+        "bextr $0xffffffff, %rax, %rax",
+    ] {
+        check_rejects(&format!("{bad}\n"), "", "x86-64", m);
+    }
+    for ok in [
+        "rdmsr rax, 0x7fffffff",
+        "uwrmsr -1, rax",
+        "bextr rax, rax, 0x7fffffff",
+    ] {
+        check(&format!("{INTEL}{ok}\n"), "x86-64", m);
+    }
+    for bad in [
+        "rdmsr rax, 0xffffffff",
+        "wrmsrns 0xffffffff, rax",
+        "bextr rax, rax, 0xffffffff",
+    ] {
+        check_rejects(&format!("{INTEL}{bad}\n"), "", "x86-64", m);
+    }
+}
+
+/// AT&T size suffixes are not accepted on instructions without a suffixed spelling in LLVM.
+#[test]
+fn no_size_suffix_on_fixed_size_instructions() {
+    let m = Some("+egpr,+usermsr,+lwp,+waitpkg,+uintr,+kl,+shstk,+clzero,+movdir64b,+enqcmd");
+    for bad in [
+        "tpausel %eax",
+        "vmrunq %rax",
+        "vmloadq %rax",
+        "rdmsrq $1, %rax",
+        "clzeroq %rax",
+        "encodekey128l %eax, %ecx",
+        "incsspdl %eax",
+        "invlpgaq %rax, %ecx",
+        "llwpcbl %eax",
+        "llwpcbq %rax",
+        "lwpinsl $1, %ecx, %eax",
+        "lwpvalq $1, %ecx, %rax",
+        "psmashq %rax",
+        "rdsspdl %eax",
+        "senduipiq %rax",
+        "skinitl %eax",
+        "slwpcbq %rax",
+        "umonitorq %rax",
+        "umwaitl %eax",
+        "urdmsrq %rax, %rcx",
+        "uwrmsrq %rax, %rcx",
+        "wrmsrnsq %rax, $1",
+        "enqcmdq (%rax), %rax",
+        "inveptq (%rax), %rax",
+        "movdir64bq (%rax), %rax",
+        "cwtdw",
+        "pushpq %rax",
+        "push2l %rax, %rcx",
+    ] {
+        check_rejects(&format!("{bad}\n"), "", "x86-64", m);
+    }
+}
+
+/// The suffixed register spellings of the narrowing conversions take no write mask in LLVM
+/// (only the memory forms and the unsuffixed spellings do).
+#[test]
+fn suffixed_conversion_masks() {
+    let m = Some("+avx10.2-512,+avx512bf16,+avx512vl,+avxneconvert");
+    check_corpus(include_str!("x86_gaps/mask_att_ok.txt"), false, "x86-64", m);
+    check_corpus_err(
+        include_str!("x86_gaps/mask_att_err.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+}
+
+/// `{vex}`, `{vex2}` and `{vex3}` do not apply to the XOP-encoded instructions (FMA4 is VEX).
+#[test]
+fn vex_pseudo_on_xop() {
+    let m = Some("+tbm,+lwp,+xop,+fma4");
+    for p in ["{vex}", "{vex2}", "{vex3}"] {
+        for bad in [
+            "blcfill %ecx, %eax",
+            "bextr $1, %ecx, %eax",
+            "llwpcb %eax",
+            "lwpins $1, %ecx, %eax",
+            "vpcmov %xmm1,%xmm2,%xmm3,%xmm4",
+            "vprotb $3,%xmm1,%xmm2",
+            "vphaddbw %xmm1,%xmm2",
+        ] {
+            check_rejects(&format!("{p} {bad}\n"), "", "x86-64", m);
+        }
+        check(
+            &format!("{p} vfmaddps %xmm1,%xmm2,%xmm3,%xmm4\n"),
+            "x86-64",
+            m,
+        );
+    }
+}
+
+/// AVX10.2 allows `{sae}` on the 256-bit forms of a few truncating conversions (EVEX.U clear).
+#[test]
+fn avx10_2_256_bit_sae() {
+    let m = Some("+avx10.2-512,+avx512vl");
+    check_corpus(
+        include_str!("x86_gaps/sae256_att_ok.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/sae256_att_err.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+}
+
+/// Non-ASCII text in an expression is an error (it used to panic); `mov.intel` is not an
+/// instruction; the APX promotion of BMI instructions takes no mask or rounding control.
+#[test]
+fn rejects_non_ascii_and_internal_names_and_bmi_decorations() {
+    for bad in [
+        "addl $'é', %eax\n",
+        "movl $1é, %eax\n",
+        "movl $'ab', %eax\n",
+        "mov.intel %ds, %ax\n",
+    ] {
+        check_rejects(bad, "", "x86-64", None);
+    }
+    for bad in ["mov eax, é\n", "mov eax, 1 shl é\n", "mov.intel ds, ax\n"] {
+        check_rejects(&format!("{INTEL}{bad}"), "", "x86-64", None);
+    }
+    check("movl $'a', %eax\n", "x86-64", None);
+    let m = Some("+egpr,+bmi,+bmi2,+nf");
+    for bad in [
+        "bextr %eax, %r16d, %ecx {%k1}",
+        "bextr %eax, %ebx, %ecx {%k1}",
+        "bextr {rn-sae}, %eax, %ebx, %ecx",
+        "andn %eax, %ebx, %ecx {%k1}",
+        "{nf} andn %eax, %ebx, %ecx {%k1}",
+    ] {
+        check_rejects(&format!("{bad}\n"), "", "x86-64", m);
+    }
+    check(
+        "bextr %eax, %r16d, %ecx\nandn %eax, %r16d, %ecx\n",
+        "x86-64",
+        m,
+    );
+}
+
+/// Lines that hold nothing but prefixes assemble to the prefix bytes in written order; a
+/// pseudo prefix is consumed by the next prefix.  (Combinations with `lock`/`rep` among
+/// several prefixes are rejected here although LLVM accepts some of them.)
+#[test]
+fn prefix_only_lines_in_order() {
+    let m = Some("+egpr,+nf");
+    check_corpus(
+        include_str!("x86_gaps/prefixonly_att_ok.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/prefixonly_att_err.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+}

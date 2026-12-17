@@ -1,8 +1,9 @@
 //! System, virtualisation and small ISA-extension instructions: far-pointer loads, VMX/SVM,
 //! SSE4a, CET extras, WAITPKG, UINTR, Key Locker, PTWRITE, USER_MSR and friends.
 //!
-//! Hand-written in the DSL of `table.rs`; every line was checked against `llc` by
-//! `tests/x86_64_sys_reference.rs`.  Instructions LLVM does not gate on a feature use `@base`.
+//! Hand-written in the DSL of `table.rs`; the lines are checked against `llc` by the corpora of
+//! `tests/x86_64_gaps_reference.rs` (`tests/x86_gaps/`).  Instructions LLVM does not gate on a
+//! feature have no `@feature`.
 
 pub const SYS: &str = r#"
 rdmsrlist - : pf2 0F 01 C6
@@ -53,7 +54,8 @@ blsfill By,Ey : v0 map9 01 /2 @tbm
 blsic By,Ey : v0 map9 01 /6 @tbm
 t1mskc By,Ey : v0 map9 01 /7 @tbm
 tzmsk By,Ey : v0 map9 01 /4 @tbm
-bextr Gy,Ey,Id : v0 mapa 10 @tbm
+bextr Gd,Ed,Id : v0 mapa 10 @tbm
+bextr Gq,Eq,Is : v0 vw1 mapa 10 @tbm
 llwpcb Ry : v0 map9 12 /0 @lwp
 slwpcb Ry : v0 map9 12 /1 @lwp
 lwpins Bd,Ed,Id : v0 mapa 12 /0 @lwp
@@ -176,10 +178,10 @@ skinit EAX : 0F 01 DE
 vmload RAX : 0F 01 DA
 vmrun RAX : 0F 01 D8
 vmsave RAX : 0F 01 DB
-rdmsr Rq,Id : v0 pf2 map7 F6 /0
-wrmsrns Id,Rq : v0 pf3 map7 F6 /0
-urdmsr Rq,Id : v0 pf2 map7 F8 /0 @usermsr
-uwrmsr Id,Rq : v0 pf3 map7 F8 /0 @usermsr
+rdmsr Rq,Is : v0 pf2 map7 F6 /0
+wrmsrns Is,Rq : v0 pf3 map7 F6 /0
+urdmsr Rq,Is : v0 pf2 map7 F8 /0 @usermsr
+uwrmsr Is,Rq : v0 pf3 map7 F8 /0 @usermsr
 "#;
 
 /// VEX instructions of newer extensions, in the alternation syntax of `tablevec` (expanded

@@ -189,7 +189,12 @@ pub enum Pseudo {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instr {
+    /// Pseudo prefixes that apply to the instruction and the `lock`/`rep`/`repne`/`notrack` flags.
     pub prefixes: Vec<Prefix>,
+    /// The bytes of the standalone prefixes (`data16`, `addr32`, `rex64`, segment, `xacquire`,
+    /// `xrelease`) in written order.  LLVM emits each as an instruction of its own, so a pseudo
+    /// prefix written before one of them applies to it, not to the instruction.
+    pub lead: Vec<u8>,
     pub mnemonic: String,
     pub ops: Vec<Operand>,
     /// Parsed in Intel syntax (no size suffixes).

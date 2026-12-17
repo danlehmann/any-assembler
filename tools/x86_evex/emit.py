@@ -167,7 +167,23 @@ def main():
         regs = [("U" + {"128": "X", "256": "Y", "512": "Z"}[k[1:]]) if k.startswith("M") and k[1:].isdigit() else k
                 for k in ops]
         if regs != ops:
-            out[pos] += "\n" + line(dict(g, bcst=0), att, regs, feats, None, None, attonly=att_only)
+            reg_line = line(dict(g, bcst=0), att, regs, feats, None, None, attonly=att_only)
+            if att.startswith(("vcvtph2bf8", "vcvtph2hf8", "vcvtneps2bf16")):
+                # LLVM takes a mask on the suffixed spelling of these only with memory
+                reg_line = reg_line.replace(" k z ", " ").replace(" k ", " ")
+            out[pos] += "\n" + reg_line
+    if os.environ.get("EVEX_AVX102"):
+        # LLVM accepts `{sae}` on the 256-bit forms of these conversions (EVEX.b with L'L = 0)
+        sae256 = ("vcvttpd2dqs", "vcvttpd2udqs", "vcvttpd2qqs", "vcvttpd2uqqs", "vcvttps2qqs",
+                  "vcvttps2uqqs")
+        for i, ln in enumerate(out):
+            for part in ln.split("\n"):
+                name = part.split(" ", 1)[0]
+                if name.rstrip("y") in sae256 and " ev1 " in part and " M256 " not in part \
+                        and "VX,M256" not in part:
+                    new = part.replace(" @", " sae rcp=2 @", 1) if "attonly" not in part \
+                        else part.replace(" attonly @", " sae rcp=2 attonly @", 1)
+                    out[i] = out[i].replace(part, new)
     out = extra_lines(out)
     with open(sys.argv[2], "w") as fh:
         fh.write("//! EVEX (%s) instruction table.\n//!\n" % (

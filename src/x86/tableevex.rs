@@ -496,10 +496,10 @@ vcvtne2ps2bf16 VY,HY,WY:256 : ev1 pf2 0F 38 72 n=32 b=4 k z @avx512bf16+avx512vl
 vcvtne2ps2bf16 VZ,HZ,WZ:512 : ev2 pf2 0F 38 72 n=64 b=4 k z @avx512bf16
 vcvtneps2bf16 VX,WX:128 : ev0 pf3 0F 38 72 n=16 b=4 k z @avx512bf16+avx512vl
 vcvtneps2bf16x VX,M128 : ev0 pf3 0F 38 72 n=16 k z @avx512bf16+avx512vl
-vcvtneps2bf16x VX,UX : ev0 pf3 0F 38 72 n=16 k z @avx512bf16+avx512vl
+vcvtneps2bf16x VX,UX : ev0 pf3 0F 38 72 n=16 @avx512bf16+avx512vl
 vcvtneps2bf16 VX,WY:256 : ev1 pf3 0F 38 72 n=32 b=4 k z @avx512bf16+avx512vl
 vcvtneps2bf16y VX,M256 : ev1 pf3 0F 38 72 n=32 k z @avx512bf16+avx512vl
-vcvtneps2bf16y VX,UY : ev1 pf3 0F 38 72 n=32 k z @avx512bf16+avx512vl
+vcvtneps2bf16y VX,UY : ev1 pf3 0F 38 72 n=32 @avx512bf16+avx512vl
 vcvtneps2bf16 VY,WZ:512 : ev2 pf3 0F 38 72 n=64 b=4 k z @avx512bf16
 vcvtpd2dq VX,WX:128 : ev0 evw1 pf2 0F E6 n=16 b=8 k z @avx512f+avx512vl
 vcvtpd2dqx VX,M128 : ev0 evw1 pf2 0F E6 n=16 b=8 k z attonly @avx512f+avx512vl

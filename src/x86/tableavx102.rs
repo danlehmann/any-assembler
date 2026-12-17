@@ -51,31 +51,31 @@ vcvthf82ph VY,WX:128 : ev1 pf2 map5 1E n=16 k z @avx10.2
 vcvthf82ph VZ,WY:256 : ev2 pf2 map5 1E n=32 k z @avx10.2
 vcvtph2bf8 VX,WX:128 : ev0 pf3 0F 38 74 n=16 b=2 k z @avx10.2
 vcvtph2bf8x VX,M128 : ev0 pf3 0F 38 74 n=16 k z @avx10.2
-vcvtph2bf8x VX,UX : ev0 pf3 0F 38 74 n=16 k z @avx10.2
+vcvtph2bf8x VX,UX : ev0 pf3 0F 38 74 n=16 @avx10.2
 vcvtph2bf8 VX,WY:256 : ev1 pf3 0F 38 74 n=32 b=2 k z @avx10.2
 vcvtph2bf8y VX,M256 : ev1 pf3 0F 38 74 n=32 k z @avx10.2
-vcvtph2bf8y VX,UY : ev1 pf3 0F 38 74 n=32 k z @avx10.2
+vcvtph2bf8y VX,UY : ev1 pf3 0F 38 74 n=32 @avx10.2
 vcvtph2bf8 VY,WZ:512 : ev2 pf3 0F 38 74 n=64 b=2 k z @avx10.2
 vcvtph2bf8s VX,WX:128 : ev0 pf3 map5 74 n=16 b=2 k z @avx10.2
 vcvtph2bf8sx VX,M128 : ev0 pf3 map5 74 n=16 k z @avx10.2
-vcvtph2bf8sx VX,UX : ev0 pf3 map5 74 n=16 k z @avx10.2
+vcvtph2bf8sx VX,UX : ev0 pf3 map5 74 n=16 @avx10.2
 vcvtph2bf8s VX,WY:256 : ev1 pf3 map5 74 n=32 b=2 k z @avx10.2
 vcvtph2bf8sy VX,M256 : ev1 pf3 map5 74 n=32 k z @avx10.2
-vcvtph2bf8sy VX,UY : ev1 pf3 map5 74 n=32 k z @avx10.2
+vcvtph2bf8sy VX,UY : ev1 pf3 map5 74 n=32 @avx10.2
 vcvtph2bf8s VY,WZ:512 : ev2 pf3 map5 74 n=64 b=2 k z @avx10.2
 vcvtph2hf8 VX,WX:128 : ev0 pf3 map5 18 n=16 b=2 k z @avx10.2
 vcvtph2hf8x VX,M128 : ev0 pf3 map5 18 n=16 k z @avx10.2
-vcvtph2hf8x VX,UX : ev0 pf3 map5 18 n=16 k z @avx10.2
+vcvtph2hf8x VX,UX : ev0 pf3 map5 18 n=16 @avx10.2
 vcvtph2hf8 VX,WY:256 : ev1 pf3 map5 18 n=32 b=2 k z @avx10.2
 vcvtph2hf8y VX,M256 : ev1 pf3 map5 18 n=32 k z @avx10.2
-vcvtph2hf8y VX,UY : ev1 pf3 map5 18 n=32 k z @avx10.2
+vcvtph2hf8y VX,UY : ev1 pf3 map5 18 n=32 @avx10.2
 vcvtph2hf8 VY,WZ:512 : ev2 pf3 map5 18 n=64 b=2 k z @avx10.2
 vcvtph2hf8s VX,WX:128 : ev0 pf3 map5 1B n=16 b=2 k z @avx10.2
 vcvtph2hf8sx VX,M128 : ev0 pf3 map5 1B n=16 k z @avx10.2
-vcvtph2hf8sx VX,UX : ev0 pf3 map5 1B n=16 k z @avx10.2
+vcvtph2hf8sx VX,UX : ev0 pf3 map5 1B n=16 @avx10.2
 vcvtph2hf8s VX,WY:256 : ev1 pf3 map5 1B n=32 b=2 k z @avx10.2
 vcvtph2hf8sy VX,M256 : ev1 pf3 map5 1B n=32 k z @avx10.2
-vcvtph2hf8sy VX,UY : ev1 pf3 map5 1B n=32 k z @avx10.2
+vcvtph2hf8sy VX,UY : ev1 pf3 map5 1B n=32 @avx10.2
 vcvtph2hf8s VY,WZ:512 : ev2 pf3 map5 1B n=64 b=2 k z @avx10.2
 vcvtph2ibs VX,WX:128 : ev0 map5 69 n=16 b=2 k z @avx10.2
 vcvtph2ibs VY,WY:256 : ev1 map5 69 n=32 b=2 k z @avx10.2
@@ -98,22 +98,22 @@ vcvttbf162iubs VZ,WZ:512 : ev2 pf2 map5 6A n=64 b=2 k z @avx10.2
 vcvttpd2dqs VX,WX:128 : ev0 evw1 map5 6D n=16 b=8 k z @avx10.2
 vcvttpd2dqsx VX,M128 : ev0 evw1 map5 6D n=16 b=8 k z attonly @avx10.2
 vcvttpd2dqsx VX,UX : ev0 evw1 map5 6D n=16 k z attonly @avx10.2
-vcvttpd2dqs VX,WY:256 : ev1 evw1 map5 6D n=32 b=8 k z @avx10.2
+vcvttpd2dqs VX,WY:256 : ev1 evw1 map5 6D n=32 b=8 k z sae rcp=2 @avx10.2
 vcvttpd2dqsy VX,M256 : ev1 evw1 map5 6D n=32 b=8 k z attonly @avx10.2
-vcvttpd2dqsy VX,UY : ev1 evw1 map5 6D n=32 k z attonly @avx10.2
+vcvttpd2dqsy VX,UY : ev1 evw1 map5 6D n=32 k z sae rcp=2 attonly @avx10.2
 vcvttpd2dqs VY,WZ:512 : ev2 evw1 map5 6D n=64 b=8 k z sae rcp=2 @avx10.2
 vcvttpd2qqs VX,WX:128 : ev0 evw1 p66 map5 6D n=16 b=8 k z @avx10.2
-vcvttpd2qqs VY,WY:256 : ev1 evw1 p66 map5 6D n=32 b=8 k z @avx10.2
+vcvttpd2qqs VY,WY:256 : ev1 evw1 p66 map5 6D n=32 b=8 k z sae rcp=2 @avx10.2
 vcvttpd2qqs VZ,WZ:512 : ev2 evw1 p66 map5 6D n=64 b=8 k z sae rcp=2 @avx10.2
 vcvttpd2udqs VX,WX:128 : ev0 evw1 map5 6C n=16 b=8 k z @avx10.2
 vcvttpd2udqsx VX,M128 : ev0 evw1 map5 6C n=16 b=8 k z attonly @avx10.2
 vcvttpd2udqsx VX,UX : ev0 evw1 map5 6C n=16 k z attonly @avx10.2
-vcvttpd2udqs VX,WY:256 : ev1 evw1 map5 6C n=32 b=8 k z @avx10.2
+vcvttpd2udqs VX,WY:256 : ev1 evw1 map5 6C n=32 b=8 k z sae rcp=2 @avx10.2
 vcvttpd2udqsy VX,M256 : ev1 evw1 map5 6C n=32 b=8 k z attonly @avx10.2
-vcvttpd2udqsy VX,UY : ev1 evw1 map5 6C n=32 k z attonly @avx10.2
+vcvttpd2udqsy VX,UY : ev1 evw1 map5 6C n=32 k z sae rcp=2 attonly @avx10.2
 vcvttpd2udqs VY,WZ:512 : ev2 evw1 map5 6C n=64 b=8 k z sae rcp=2 @avx10.2
 vcvttpd2uqqs VX,WX:128 : ev0 evw1 p66 map5 6C n=16 b=8 k z @avx10.2
-vcvttpd2uqqs VY,WY:256 : ev1 evw1 p66 map5 6C n=32 b=8 k z @avx10.2
+vcvttpd2uqqs VY,WY:256 : ev1 evw1 p66 map5 6C n=32 b=8 k z sae rcp=2 @avx10.2
 vcvttpd2uqqs VZ,WZ:512 : ev2 evw1 p66 map5 6C n=64 b=8 k z sae rcp=2 @avx10.2
 vcvttph2ibs VX,WX:128 : ev0 map5 68 n=16 b=2 k z @avx10.2
 vcvttph2ibs VY,WY:256 : ev1 map5 68 n=32 b=2 k z @avx10.2
@@ -131,13 +131,13 @@ vcvttps2iubs VX,WX:128 : ev0 p66 map5 6A n=16 b=4 k z @avx10.2
 vcvttps2iubs VY,WY:256 : ev1 p66 map5 6A n=32 b=4 k z @avx10.2
 vcvttps2iubs VZ,WZ:512 : ev2 p66 map5 6A n=64 b=4 k z sae rcp=2 @avx10.2
 vcvttps2qqs VX,WX:64 : ev0 p66 map5 6D n=8 b=4 k z @avx10.2
-vcvttps2qqs VY,WX:128 : ev1 p66 map5 6D n=16 b=4 k z @avx10.2
+vcvttps2qqs VY,WX:128 : ev1 p66 map5 6D n=16 b=4 k z sae rcp=2 @avx10.2
 vcvttps2qqs VZ,WY:256 : ev2 p66 map5 6D n=32 b=4 k z sae rcp=2 @avx10.2
 vcvttps2udqs VX,WX:128 : ev0 map5 6C n=16 b=4 k z @avx10.2
 vcvttps2udqs VY,WY:256 : ev1 map5 6C n=32 b=4 k z @avx10.2
 vcvttps2udqs VZ,WZ:512 : ev2 map5 6C n=64 b=4 k z sae rcp=2 @avx10.2
 vcvttps2uqqs VX,WX:64 : ev0 p66 map5 6C n=8 b=4 k z @avx10.2
-vcvttps2uqqs VY,WX:128 : ev1 p66 map5 6C n=16 b=4 k z @avx10.2
+vcvttps2uqqs VY,WX:128 : ev1 p66 map5 6C n=16 b=4 k z sae rcp=2 @avx10.2
 vcvttps2uqqs VZ,WY:256 : ev2 p66 map5 6C n=32 b=4 k z sae rcp=2 @avx10.2
 vcvttsd2sis Gd,WX:64 : ev0 pf2 map5 6D n=8 sae rcp=2 @avx10.2
 vcvttsd2sis Gq,WX:64 : ev0 evw1 pf2 map5 6D n=8 sae rcp=2 @avx10.2
