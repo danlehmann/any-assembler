@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use super::Equs;
+
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
@@ -649,34 +651,6 @@ impl NarrowLdmStm {
     }
 }
 
-/// Narrow CPS (CPSIE/CPSID)
-/// Bits [15:5]=10110110011 [4]=im [3]=0 [2]=A [1]=I [0]=F
-#[derive(Clone, Copy)]
-struct CpsNarrow(u16);
-
-impl CpsNarrow {
-    const ZERO: Self = Self(0);
-
-    const fn raw_value(self) -> u16 {
-        self.0
-    }
-
-    /// Sets `flags`: bits 0..=2.
-    const fn with_flags(self, v: u8) -> Self {
-        Self(put16(self.0, 0, 3, v as u32))
-    }
-
-    /// Sets `im`: bit 4.
-    const fn with_im(self, v: bool) -> Self {
-        Self(put16(self.0, 4, 1, v as u32))
-    }
-
-    /// Sets `prefix`: bits 5..=15.
-    const fn with_prefix(self, v: u16) -> Self {
-        Self(put16(self.0, 5, 11, v as u32))
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Thumb-2 (32-bit) instruction formats
 // ---------------------------------------------------------------------------
@@ -1258,7 +1232,7 @@ fn t2_dp_opcode(m: Mnemonic) -> u8 {
         Mnemonic::Sbc => 0b1011,
         Mnemonic::Sub | Mnemonic::Cmp => 0b1101,
         Mnemonic::Rsb | Mnemonic::Neg => 0b1110,
-        _ => panic!("not a T2 DP opcode: {:?}", m),
+        _ => panic!("not a T2 DP opcode: {}", m.name()),
     }
 }
 
@@ -1595,6 +1569,12 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
         },
         Rev | Rev16 | Revsh | Sxth | Sxtb | Uxth | Uxtb => match inst.operands.as_slice() {
             [Operand::Reg(rd), Operand::Reg(rm)] if *rd > 7 || *rm > 7 => 4,
+            // A rotation has no 16-bit form, except `ror #0`.
+            [Operand::Reg(rd), Operand::Shifted(rm, _, amount)]
+                if *rd > 7 || *rm > 7 || !matches!(**amount, Operand::Imm(0)) =>
+            {
+                4
+            }
             _ => 2,
         },
         Neg => match inst.operands.as_slice() {
@@ -1619,11 +1599,15 @@ pub fn encode_thumb(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
     use Mnemonic::*;
+
+    if super::system::is_system(inst.mnemonic) {
+        return super::system::encode(inst, Isa::Thumb);
+    }
 
     if let Some(canonical) = single_register_multiple(inst) {
         return encode_thumb_wide(&canonical, offset, symbols, equs, local_labels, section);
@@ -1702,7 +1686,7 @@ pub fn encode_thumb(
         Rsb => Err(AsmError::new(inst.line, "RSB requires wide encoding")),
         _ => Err(AsmError::new(
             inst.line,
-            format!("{:?} not supported in narrow Thumb", inst.mnemonic),
+            format!("{} is not supported in narrow Thumb", inst.mnemonic.name()),
         )),
     };
 
@@ -1746,6 +1730,8 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Ldrex
             | Strex
             | Ldrexb
+            | Ldrexd
+            | Strexd
             | Strexb
             | Ldrexh
             | Strexh
@@ -1787,6 +1773,22 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Smlsd
             | Smlald
             | Smlsld
+            | Smuadx
+            | Smusdx
+            | Smladx
+            | Smlsdx
+            | Smmulr
+            | Smmlar
+            | Smmlsr
+            | Smulwb
+            | Smulwt
+            | Smlawb
+            | Smlawt
+            | Smlaldx
+            | Smlsldx
+            | Umaal
+            | Ssat16
+            | Usat16
             | Usad8
             | Usada8
             | Sadd16
@@ -1840,10 +1842,9 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Uxtab16
             | Sxtb16
             | Uxtb16
-            | Cpsie
-            | Cpsid
             // VFP (always 32-bit)
             | Vadd | Vsub | Vmul | Vdiv
+            | Vmla | Vmls | Vnmla | Vnmls | Vnmul | Vfma | Vfms | Vfnma | Vfnms
             | Vsqrt | Vabs | Vneg
             | Vmov | Vcmp | Vcmpe
             | Vcvt | Vcvtr
@@ -1861,7 +1862,7 @@ fn encode_thumb_wide(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1903,6 +1904,7 @@ fn encode_thumb_wide(
         Ldrex => encode_t2_ldrex(inst),
         Strex => encode_t2_strex(inst),
         Ldrexb | Ldrexh => encode_t2_ldrex_bh(inst),
+        Ldrexd | Strexd => encode_t2_exclusive_double(inst),
         Strexb | Strexh => encode_t2_strex_bh(inst),
         Clrex => Ok(emit32_thumb(0xF3BF, 0x8F2F)),
         // System
@@ -1919,9 +1921,15 @@ fn encode_thumb_wide(
         // Extend and add
         Sxtab | Sxtah | Uxtab | Uxtah | Sxtab16 | Uxtab16 => encode_t2_extend_add(inst),
         // DSP multiply
-        Smmul | Smmla | Smmls | Smulbb | Smulbt | Smultb | Smultt | Smlabb | Smlabt | Smlatb
-        | Smlatt | Smuad | Smusd | Smlad | Smlsd | Usad8 | Usada8 => encode_t2_dsp_mul(inst),
-        Smlalbb | Smlalbt | Smlaltb | Smlaltt | Smlald | Smlsld => encode_t2_dsp_long_mul(inst),
+        Smmul | Smmulr | Smmla | Smmlar | Smmls | Smmlsr | Smulbb | Smulbt | Smultb | Smultt
+        | Smlabb | Smlabt | Smlatb | Smlatt | Smulwb | Smulwt | Smlawb | Smlawt | Smuad
+        | Smuadx | Smusd | Smusdx | Smlad | Smladx | Smlsd | Smlsdx | Usad8 | Usada8 => {
+            encode_t2_dsp_mul(inst)
+        }
+        Smlalbb | Smlalbt | Smlaltb | Smlaltt | Smlald | Smlaldx | Smlsld | Smlsldx | Umaal => {
+            encode_t2_dsp_long_mul(inst)
+        }
+        Ssat16 | Usat16 => encode_t2_sat16(inst),
         // Parallel arithmetic
         Sadd16 | Sadd8 | Ssub16 | Ssub8 | Uadd16 | Uadd8 | Usub16 | Usub8 | Qadd16 | Qadd8
         | Qsub16 | Qsub8 | Shadd16 | Shadd8 | Shsub16 | Shsub8 | Uhadd16 | Uhadd8 | Uhsub16
@@ -1956,12 +1964,11 @@ fn encode_thumb_wide(
         Ldrt | Ldrbt | Ldrht | Ldrsbt | Ldrsht | Strt | Strbt | Strht => {
             encode_t2_ldr_str_unpriv(inst)
         }
-        Cpsie | Cpsid => encode_t2_cps(inst),
         Pld | Pli => encode_t2_preload(inst),
         Adr => encode_adr_wide(inst, offset, symbols, equs, local_labels, section),
         _ => Err(AsmError::new(
             inst.line,
-            format!("{:?} not supported in Thumb mode", inst.mnemonic),
+            format!("{} is not supported in Thumb state", inst.mnemonic.name()),
         )),
     }
 }
@@ -2051,7 +2058,7 @@ fn encode_add(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2403,9 +2410,22 @@ fn encode_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     match inst.operands.as_slice() {
         // LSL/LSR/ASR Rd, Rm, #imm5 (Format 1)
         // Narrow encoding always sets flags; require set_flags (or IT block) for unified syntax.
-        [Operand::Reg(rd), Operand::Reg(rm), Operand::Imm(imm)]
+        [Operand::Reg(rd), Operand::Reg(_), Operand::Imm(imm)]
+        | [Operand::Reg(rd), Operand::Imm(imm)]
             if inst.set_flags != inst.condition.is_some() =>
         {
+            // `lsls Rd, #imm` is `lsls Rd, Rd, #imm`.
+            let rm = match inst.operands.as_slice() {
+                [_, Operand::Reg(rm), _] => rm,
+                _ => rd,
+            };
+            let valid = match inst.mnemonic {
+                Mnemonic::Lsl => (0..=31).contains(imm),
+                _ => (1..=32).contains(imm),
+            };
+            if !valid {
+                return Err(AsmError::new(line, "shift amount out of range"));
+            }
             // ARM encodes LSR #32 and ASR #32 as imm5=0
             let imm5 = (*imm as u8) & 0x1F;
             let hw = ShiftImm::ZERO
@@ -2470,7 +2490,7 @@ fn encode_ldr(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2876,7 +2896,7 @@ fn encode_branch(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2931,7 +2951,7 @@ fn encode_bl(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3023,7 +3043,7 @@ fn encode_adr(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3047,6 +3067,16 @@ fn encode_adr(
                 .with_imm8((disp / 4) as u8);
             Ok(emit16(hw.raw_value()))
         }
+        // `adr r0, #offset` is the offset from the word-aligned PC itself.
+        [Operand::Reg(rd), Operand::Imm(offset)]
+            if *rd <= 7 && offset % 4 == 0 && (0..=1020).contains(offset) =>
+        {
+            let hw = LoadAddr::ZERO
+                .with_prefix(0b1010)
+                .with_rd(*rd)
+                .with_imm8((offset / 4) as u8);
+            Ok(emit16(hw.raw_value()))
+        }
         _ => Err(AsmError::new(line, "ADR requires low register and label")),
     }
 }
@@ -3055,7 +3085,7 @@ fn encode_adr_wide(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3097,34 +3127,7 @@ fn encode_bkpt(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 }
 
 fn encode_barrier_thumb(inst: &Instruction, barrier_op: u8) -> Result<EncodedInst, AsmError> {
-    let option: u16 = match inst.operands.as_slice() {
-        [] => 0xF, // default SY
-        [Operand::Expr(Expr::Symbol(s))] => match s.to_ascii_uppercase().as_str() {
-            "SY" => 0xF,
-            "ST" => 0xE,
-            "LD" => 0xD,
-            "ISH" => 0xB,
-            "ISHST" => 0xA,
-            "ISHLD" => 0x9,
-            "NSH" => 0x7,
-            "NSHST" => 0x6,
-            "NSHLD" => 0x5,
-            "OSH" => 0x3,
-            "OSHST" => 0x2,
-            "OSHLD" => 0x1,
-            _ => {
-                return Err(AsmError::new(
-                    inst.line,
-                    format!("unknown barrier option: {s}"),
-                ));
-            }
-        },
-        [Operand::Imm(n)] if (0..=15).contains(n) => *n as u16,
-        [Operand::Imm(_)] => {
-            return Err(AsmError::new(inst.line, "barrier option must be 0..15"));
-        }
-        _ => return Err(AsmError::new(inst.line, "barrier: need option")),
-    };
+    let option = super::system::barrier_option(inst)?;
     // base_lo has the barrier type in the high nibble (e.g. 0x50 for DMB)
     let hw1 = T2Hw1Rn::ZERO.with_prefix(0xF3B).with_rn(PC);
     let hw2 = T2MulHw2::ZERO
@@ -3139,6 +3142,18 @@ fn encode_misc_thumb(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
     let (rd, rm) = match inst.operands.as_slice() {
         [Operand::Reg(rd), Operand::Reg(rm)] => (*rd, *rm),
+        // `ror #0` rotates by nothing, which the 16-bit forms do too.
+        [
+            Operand::Reg(rd),
+            Operand::Shifted(rm, ShiftType::Ror, amount),
+        ] if matches!(**amount, Operand::Imm(0))
+            && matches!(
+                inst.mnemonic,
+                Mnemonic::Sxth | Mnemonic::Sxtb | Mnemonic::Uxth | Mnemonic::Uxtb
+            ) =>
+        {
+            (*rd, *rm)
+        }
         _ => return Err(AsmError::new(line, "expected two registers")),
     };
     if rd > 7 || rm > 7 {
@@ -3167,7 +3182,7 @@ fn encode_cbz_cbnz(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3335,7 +3350,7 @@ fn encode_t2_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => Err(AsmError::new(
             line,
-            format!("invalid operands for {:?}.W", m),
+            format!("invalid operands for {}.W", m.name()),
         )),
     }
 }
@@ -3570,7 +3585,7 @@ fn encode_t2_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => Err(AsmError::new(
             line,
-            format!("invalid operands for {:?}", inst.mnemonic),
+            format!("invalid operands for {}", inst.mnemonic.name()),
         )),
     }
 }
@@ -3648,7 +3663,7 @@ fn encode_t2_ldr_str(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3819,7 +3834,7 @@ fn encode_t2_ldr_str(
         }
         _ => Err(AsmError::new(
             line,
-            format!("invalid operands for {:?}.W", m),
+            format!("invalid operands for {}.W", m.name()),
         )),
     }
 }
@@ -3832,7 +3847,7 @@ fn encode_t2_ldrd_strd(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -4031,7 +4046,7 @@ fn encode_t2_branch(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -4243,6 +4258,42 @@ fn encode_t2_strex(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         .with_rt(rt)
         .with_rt2(rd)
         .with_imm8((imm / 4) as u8);
+    Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
+}
+
+/// LDREXD Rt, Rt2, [Rn] and STREXD Rd, Rt, Rt2, [Rn].
+fn encode_t2_exclusive_double(inst: &Instruction) -> Result<EncodedInst, AsmError> {
+    let line = inst.line;
+    let load = inst.mnemonic == Mnemonic::Ldrexd;
+    let (rd, rt, rt2, rn) = match inst.operands.as_slice() {
+        [
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] if load => (0, *rt, *rt2, *base),
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] if !load => (*rd, *rt, *rt2, *base),
+        _ => return Err(AsmError::new(line, "LDREXD/STREXD: need Rt, Rt2, [Rn]")),
+    };
+    let hw1 = T2Hw1Rn::ZERO
+        .with_prefix(if load { 0xE8D } else { 0xE8C })
+        .with_rn(rn);
+    let hw2 = T2DualRegImm8::ZERO
+        .with_rt(rt)
+        .with_rt2(rt2)
+        .with_imm8(if load { 0x7F } else { 0x70 | rd });
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
@@ -4585,8 +4636,13 @@ fn encode_t2_dsp_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 fn dsp_mul_opcode_3(m: Mnemonic, line: usize) -> Result<(u16, u8), AsmError> {
     Ok(match m {
         Mnemonic::Smmul => (0xFB5, 0x0), // Ra=1111
+        Mnemonic::Smmulr => (0xFB5, 0x1),
         Mnemonic::Smuad => (0xFB2, 0x0),
+        Mnemonic::Smuadx => (0xFB2, 0x1),
         Mnemonic::Smusd => (0xFB4, 0x0),
+        Mnemonic::Smusdx => (0xFB4, 0x1),
+        Mnemonic::Smulwb => (0xFB3, 0x0),
+        Mnemonic::Smulwt => (0xFB3, 0x1),
         Mnemonic::Usad8 => (0xFB7, 0x0),
         Mnemonic::Smulbb => (0xFB1, 0x0),
         Mnemonic::Smulbt => (0xFB1, 0x1),
@@ -4599,9 +4655,15 @@ fn dsp_mul_opcode_3(m: Mnemonic, line: usize) -> Result<(u16, u8), AsmError> {
 fn dsp_mul_opcode_4(m: Mnemonic, line: usize) -> Result<(u16, u8), AsmError> {
     Ok(match m {
         Mnemonic::Smmla => (0xFB5, 0x0),
+        Mnemonic::Smmlar => (0xFB5, 0x1),
         Mnemonic::Smmls => (0xFB6, 0x0),
+        Mnemonic::Smmlsr => (0xFB6, 0x1),
         Mnemonic::Smlad => (0xFB2, 0x0),
+        Mnemonic::Smladx => (0xFB2, 0x1),
         Mnemonic::Smlsd => (0xFB4, 0x0),
+        Mnemonic::Smlsdx => (0xFB4, 0x1),
+        Mnemonic::Smlawb => (0xFB3, 0x0),
+        Mnemonic::Smlawt => (0xFB3, 0x1),
         Mnemonic::Usada8 => (0xFB7, 0x0),
         Mnemonic::Smlabb => (0xFB1, 0x0),
         Mnemonic::Smlabt => (0xFB1, 0x1),
@@ -4609,6 +4671,27 @@ fn dsp_mul_opcode_4(m: Mnemonic, line: usize) -> Result<(u16, u8), AsmError> {
         Mnemonic::Smlatt => (0xFB1, 0x3),
         _ => return Err(AsmError::new(line, "unexpected DSP mul mnemonic")),
     })
+}
+
+/// SSAT16 and USAT16 Rd, #sat, Rn.
+fn encode_t2_sat16(inst: &Instruction) -> Result<EncodedInst, AsmError> {
+    let line = inst.line;
+    let signed = inst.mnemonic == Mnemonic::Ssat16;
+    let (rd, imm, rn) = match inst.operands.as_slice() {
+        [Operand::Reg(rd), Operand::Imm(imm), Operand::Reg(rn)] => (*rd, *imm, *rn),
+        _ => return Err(AsmError::new(line, "SSAT16/USAT16: need Rd, #sat, Rn")),
+    };
+    let field = if signed {
+        (1..=16).contains(&imm).then(|| imm - 1)
+    } else {
+        (0..=15).contains(&imm).then_some(imm)
+    }
+    .ok_or_else(|| AsmError::new(line, "saturation position out of range"))?;
+    let hw1 = T2Hw1Rn::ZERO
+        .with_prefix(if signed { 0xF32 } else { 0xF3A })
+        .with_rn(rn);
+    let hw2 = T2MulHw2::ZERO.with_rd(rd).with_rm(field as u8);
+    Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 
 fn encode_t2_dsp_long_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
@@ -4628,7 +4711,10 @@ fn encode_t2_dsp_long_mul(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Smlaltb => (0xFBC, 0xA),
         Mnemonic::Smlaltt => (0xFBC, 0xB),
         Mnemonic::Smlald => (0xFBC, 0xC),
+        Mnemonic::Smlaldx => (0xFBC, 0xD),
         Mnemonic::Smlsld => (0xFBD, 0xC),
+        Mnemonic::Smlsldx => (0xFBD, 0xD),
+        Mnemonic::Umaal => (0xFBE, 0x6),
         _ => return Err(AsmError::new(line, "unexpected DSP long mul")),
     };
     let hw1 = T2Hw1Rn::ZERO.with_prefix(prefix).with_rn(rn);
@@ -4787,41 +4873,11 @@ fn encode_t2_sel(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 // ---------------------------------------------------------------------------
 
 fn encode_t2_dbg(inst: &Instruction) -> Result<EncodedInst, AsmError> {
-    let line = inst.line;
-    let opt = match inst.operands.as_slice() {
-        [Operand::Imm(n)] => *n as u16 & 0xF,
-        _ => return Err(AsmError::new(line, "DBG: need #option")),
-    };
+    let opt = super::system::dbg_option(inst)?;
     // DBG: hw1 = F3AF (fixed), hw2 = 80F0 | option
     let hw1 = T2Hw1Rn::ZERO.with_prefix(0xF3A).with_rn(PC);
     let hw2 = T2MulHw2::ZERO.with_ra(0x8).with_op(0xF).with_rm(opt as u8);
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
-}
-
-fn encode_t2_cps(inst: &Instruction) -> Result<EncodedInst, AsmError> {
-    let line = inst.line;
-    let enable = inst.mnemonic == Mnemonic::Cpsie;
-    let flags = match inst.operands.as_slice() {
-        [Operand::Expr(Expr::Symbol(s))] => {
-            let mut f = 0u8;
-            for ch in s.to_ascii_lowercase().chars() {
-                match ch {
-                    'a' => f |= 4,
-                    'i' => f |= 2,
-                    'f' => f |= 1,
-                    _ => return Err(AsmError::new(line, format!("CPS: unknown flag '{ch}'"))),
-                }
-            }
-            f
-        }
-        _ => return Err(AsmError::new(line, "CPSIE/CPSID: need flags (a, i, f)")),
-    };
-    // 16-bit CPS: 10110110011 im AIF 0
-    let hw = CpsNarrow::ZERO
-        .with_prefix(0b10110110011)
-        .with_im(!enable)
-        .with_flags(flags);
-    Ok(emit16(hw.raw_value()))
 }
 
 fn encode_t2_ldr_str_unpriv(inst: &Instruction) -> Result<EncodedInst, AsmError> {

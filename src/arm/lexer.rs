@@ -39,6 +39,55 @@ pub enum TokenKind {
     Eof,
 }
 
+impl TokenKind {
+    /// The token as it reads in source, for error messages.
+    pub fn describe(&self) -> String {
+        match self {
+            TokenKind::Ident(name) => format!("`{name}`"),
+            TokenKind::Number(value) => format!("number {value}"),
+            TokenKind::StringLit(_) => "a string".to_string(),
+            TokenKind::Newline => "end of line".to_string(),
+            TokenKind::Eof => "end of input".to_string(),
+            other => {
+                let text = match other {
+                    TokenKind::Comma => ",",
+                    TokenKind::LBracket => "[",
+                    TokenKind::RBracket => "]",
+                    TokenKind::LBrace => "{",
+                    TokenKind::RBrace => "}",
+                    TokenKind::Hash => "#",
+                    TokenKind::Colon => ":",
+                    TokenKind::Plus => "+",
+                    TokenKind::Minus => "-",
+                    TokenKind::Star => "*",
+                    TokenKind::Slash => "/",
+                    TokenKind::Percent => "%",
+                    TokenKind::LParen => "(",
+                    TokenKind::RParen => ")",
+                    TokenKind::Bang => "!",
+                    TokenKind::Tilde => "~",
+                    TokenKind::Amp => "&",
+                    TokenKind::Pipe => "|",
+                    TokenKind::Caret => "^",
+                    TokenKind::ShiftLeft => "<<",
+                    TokenKind::ShiftRight => ">>",
+                    TokenKind::EqEq => "==",
+                    TokenKind::NotEq => "!=",
+                    TokenKind::Lt => "<",
+                    TokenKind::Gt => ">",
+                    TokenKind::Le => "<=",
+                    TokenKind::Ge => ">=",
+                    TokenKind::AndAnd => "&&",
+                    TokenKind::OrOr => "||",
+                    TokenKind::Eq => "=",
+                    _ => "?",
+                };
+                format!("`{text}`")
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Token {
     pub kind: TokenKind,
