@@ -762,6 +762,25 @@ impl Parser {
             ".short" | ".hword" | ".2byte" => Ok(Directive::Short(self.parse_expr_list()?)),
             ".word" | ".long" | ".4byte" | ".int" => Ok(Directive::Word(self.parse_expr_list()?)),
             ".dword" | ".quad" | ".8byte" => Ok(Directive::Dword(self.parse_expr_list()?)),
+            ".dc.b" => Ok(Directive::Byte(self.parse_expr_list()?)),
+            ".dc.w" => Ok(Directive::Short(self.parse_expr_list()?)),
+            ".dc.l" => Ok(Directive::Word(self.parse_expr_list()?)),
+            ".dc.s" => Ok(Directive::Float(self.parse_expr_list()?)),
+            ".dc.d" => Ok(Directive::Double(self.parse_expr_list()?)),
+            ".ds.b" | ".ds.w" | ".ds.l" => {
+                let unit: i64 = match name.as_str() {
+                    ".ds.b" => 1,
+                    ".ds.w" => 2,
+                    _ => 4,
+                };
+                let count = self.parse_expr()?;
+                let size = Expr::Binary {
+                    op: BinaryOp::Mul,
+                    lhs: Box::new(count),
+                    rhs: Box::new(Expr::Const(unit.into())),
+                };
+                Ok(Directive::Space { size, fill: None })
+            }
             ".float" | ".single" => Ok(Directive::Float(self.parse_expr_list()?)),
             ".double" => Ok(Directive::Double(self.parse_expr_list()?)),
             ".space" | ".skip" | ".zero" => {
@@ -772,6 +791,15 @@ impl Parser {
                     None
                 };
                 Ok(Directive::Space { size, fill })
+            }
+            ".org" => {
+                let offset = self.parse_expr()?;
+                let fill = if self.eat_comma() {
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(Directive::Org { offset, fill })
             }
             ".fill" => {
                 let count = self.parse_expr()?;
@@ -790,7 +818,7 @@ impl Parser {
             ".rept" => Ok(Directive::Rept(self.parse_expr()?)),
             ".endr" => Ok(Directive::Endr),
             ".ascii" => Ok(Directive::Ascii(self.parse_string_list()?)),
-            ".asciz" | ".string" => Ok(Directive::Asciz(self.parse_string_list()?)),
+            ".asciz" | ".asciiz" | ".string" => Ok(Directive::Asciz(self.parse_string_list()?)),
             ".equ" | ".equiv" => self.parse_equ(),
             ".set" => {
                 // `.set sym, expr` defines a symbol; `.set option` changes state.
@@ -815,7 +843,8 @@ impl Parser {
             ".module" => self.parse_set(&directive, "module"),
             ".type" | ".size" | ".file" | ".ident" | ".end" | ".ent" | ".frame" | ".mask"
             | ".fmask" | ".extern" | ".local" | ".hidden" | ".protected" | ".nan" | ".abicalls"
-            | ".loc" | ".cfi_startproc" | ".cfi_endproc" => {
+            | ".loc" | ".cfi_startproc" | ".cfi_endproc" | ".internal" | ".insn" | ".line"
+            | ".warning" | ".print" => {
                 self.skip_to_end_of_statement();
                 Ok(Directive::Ignored)
             }
@@ -929,6 +958,14 @@ impl Parser {
                     TokenKind::Ident(name) => name.to_ascii_lowercase(),
                     _ => String::new(),
                 };
+                if name == "octeon" {
+                    let plus = matches!(self.cur().kind, TokenKind::Plus);
+                    if plus {
+                        self.advance();
+                    }
+                    self.skip_to_end_of_statement();
+                    return Ok(Directive::Set(SetOption::Octeon { plus }));
+                }
                 match MipsArch::parse(&name) {
                     Some(arch) => SetOption::Arch(arch),
                     None => {
@@ -958,9 +995,11 @@ impl Parser {
                 };
                 SetOption::Ext { on, ext }
             }
-            "mips3d" | "nomips3d" | "nomips16" | "hardfloat" | "oddspreg" | "nooddspreg" => {
-                SetOption::Ignored
-            }
+            "oddspreg" | "nooddspreg" => SetOption::Ext {
+                on: word == "nooddspreg",
+                ext: MipsExt::NOODDSPREG,
+            },
+            "mips3d" | "nomips3d" | "nomips16" | "hardfloat" => SetOption::Ignored,
             "mips16" | "softfloat" => {
                 return unsupported("(unimplemented ISA extension) option");
             }

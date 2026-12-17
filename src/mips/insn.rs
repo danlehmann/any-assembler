@@ -78,6 +78,10 @@ pub const NOMM: u32 = 1 << 25;
 pub const NOFP64: u32 = 1 << 26;
 /// Release 2 or later, even where microMIPS lends `mips32` the release 2 instructions.
 pub const R2S: u32 = 1 << 27;
+/// Cavium Octeon (cnMIPS) instructions.
+pub const OCTEON: u32 = 1 << 28;
+/// Octeon+ instructions.
+pub const OCTEONP: u32 = 1 << 29;
 
 #[derive(Debug, Clone)]
 pub struct Insn {
@@ -130,6 +134,8 @@ pub fn allowed(arch: MipsArch, fp: FpMode, ext: MipsExt, caps: u32) -> bool {
         (GINV, ext.contains(MipsExt::GINV) && arch.is_r6()),
         (NOMM, !ext.contains(MipsExt::MICROMIPS)),
         (NOFP64, fp != FpMode::Fp64),
+        (OCTEON, ext.contains(MipsExt::CNMIPS)),
+        (OCTEONP, ext.contains(MipsExt::CNMIPSP)),
     ];
     checks.iter().all(|(cap, ok)| caps & cap == 0 || *ok)
 }
@@ -224,6 +230,8 @@ fn parse_caps(spec: &str) -> u32 {
             "nomm" => NOMM,
             "nofp64" => NOFP64,
             "r2s" => R2S,
+            "octeon" => OCTEON,
+            "octeonp" => OCTEONP,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -368,6 +376,7 @@ seh d,t 7c000620 r2
 dsbh d,t 7c0000a4 r2+3
 dshd d,t 7c000164 r2+3
 rdhwr t,h 7c00003b -
+rdhwr t,h,@U6:3 7c00003b -
 lb t,m 80000000 -
 lh t,m 84000000 -
 lwl t,m 88000000 !6
@@ -387,17 +396,21 @@ cache o,m bc000000 ge3+!6
 ll t,m c0000000 2+!6
 lwc1 T,m c4000000 -
 lwc2 K,m c8000000 !6
+lwc3 K,m cc000000 !6
 pref o,m cc000000 ge3+!6
 lld t,m d0000000 3+!6
 ldc1 T,m d4000000 2
 ldc2 K,m d8000000 2+!6
+ldc3 K,m dc000000 2
 ld t,m dc000000 3
 sc t,m e0000000 2+!6
 swc1 T,m e4000000 -
 swc2 K,m e8000000 !6
+swc3 K,m ec000000 !6
 scd t,m f0000000 3+!6
 sdc1 T,m f4000000 2
 sdc2 K,m f8000000 2+!6
+sdc3 K,m fc000000 2
 sd t,m fc000000 3
 mfc0 t,C 40000000 -
 mfc0 t,C,E 40000000 -
@@ -416,7 +429,9 @@ mtc2 t,C 48800000 -
 mtc2 t,C,E 48800000 -
 mtc2 t,C,e 48800000 32
 dmfc2 t,C 48200000 3
+dmfc2 t,C,e 48200000 3
 dmtc2 t,C 48a00000 3
+dmtc2 t,C,e 48a00000 3
 tlbr - 42000001 -
 tlbwi - 42000002 -
 tlbwr - 42000006 -
@@ -636,6 +651,8 @@ fn build() -> Table {
         add(&format!("floor.l.{f}"), "D,S", cop1(f, 0xb), FPL | F64);
         add(&format!("round.w.{f}"), "D,S", cop1(f, 0xc), M2);
         add(&format!("trunc.w.{f}"), "D,S", cop1(f, 0xd), M2);
+        // LLVM accepts (and ignores) the scratch register of the MIPS I expansion.
+        add(&format!("trunc.w.{f}"), "D,S,@x", cop1(f, 0xd), M2);
         add(&format!("ceil.w.{f}"), "D,S", cop1(f, 0xe), M2);
         add(&format!("floor.w.{f}"), "D,S", cop1(f, 0xf), M2);
         add(&format!("recip.{f}"), "D,S", cop1(f, 0x15), RCP);

@@ -448,12 +448,12 @@ dpsub_u.h @W6,@W11,@W16 7aa00013 msa
 dpsub_u.w @W6,@W11,@W16 7ac00013 msa
 fadd.d @W6,@W11,@W16 7820001b msa
 fadd.w @W6,@W11,@W16 7800001b msa
+fcaf.d @W6,@W11,@W16 7820001a msa
+fcaf.w @W6,@W11,@W16 7800001a msa
 fceq.d @W6,@W11,@W16 78a0001a msa
 fceq.w @W6,@W11,@W16 7880001a msa
 fclass.d @W6,@W11 7b21001e msa
 fclass.w @W6,@W11 7b20001e msa
-fcaf.d @W6,@W11,@W16 7820001a msa
-fcaf.w @W6,@W11,@W16 7800001a msa
 fcle.d @W6,@W11,@W16 79a0001a msa
 fcle.w @W6,@W11,@W16 7980001a msa
 fclt.d @W6,@W11,@W16 7920001a msa
@@ -796,7 +796,56 @@ xor.v @W6,@W11,@W16 7860001e msa
 xori.b @W6,@W11,@U16:8 7b000000 msa
 ";
 
-pub const TABLES: &[&str] = &[DSP, MT, VIRT, EVA, GINV, MSA];
+const OCTEON: &str = "
+baddu @G11,@G21,@G16 70000028 octeon
+baddu @V11/21,@G16 70000028 octeon
+bbit0 @G21,@U16:5,b c8000000 octeon
+bbit0 @G21,@u16,b d8000000 octeon
+bbit032 @G21,@U16:5,b d8000000 octeon
+bbit1 @G21,@U16:5,b e8000000 octeon
+bbit1 @G21,@u16,b f8000000 octeon
+bbit132 @G21,@U16:5,b f8000000 octeon
+cins @G16,@G21,<,@U11:5 70000032 octeon
+cins @G16,@G21,>,@U11:5 70000033 octeon
+cins @V16/21,<,@U11:5 70000032 octeon
+cins @V16/21,>,@U11:5 70000033 octeon
+cins32 @G16,@G21,@U6:5,@U11:5 70000033 octeon
+cins32 @V16/21,@U6:5,@U11:5 70000033 octeon
+dmul @G11,@G21,@G16 70000003 octeon
+dmul @V11/21,@G16 70000003 octeon
+dpop @G11,@G21 7000002d octeon
+dpop @V11/21 7000002d octeon
+exts @G16,@G21,<,@U11:5 7000003a octeon
+exts @G16,@G21,>,@U11:5 7000003b octeon
+exts @V16/21,<,@U11:5 7000003a octeon
+exts @V16/21,>,@U11:5 7000003b octeon
+exts32 @G16,@G21,@U6:5,@U11:5 7000003b octeon
+exts32 @V16/21,@U6:5,@U11:5 7000003b octeon
+mtm0 @G21 70000008 octeon
+mtm1 @G21 7000000c octeon
+mtm2 @G21 7000000d octeon
+mtp0 @G21 70000009 octeon
+mtp1 @G21 7000000a octeon
+mtp2 @G21 7000000b octeon
+pop @G11,@G21 7000002c octeon
+pop @V11/21 7000002c octeon
+seq @G11,@G21,@G16 7000002a octeon
+seq @V11/21,@G16 7000002a octeon
+seqi @G16,@G21,@S6:10 7000002e octeon
+seqi @V16/21,@S6:10 7000002e octeon
+sne @G11,@G21,@G16 7000002b octeon
+sne @V11/21,@G16 7000002b octeon
+snei @G16,@G21,@S6:10 7000002f octeon
+snei @V16/21,@S6:10 7000002f octeon
+v3mulu @G11,@G21,@G16 70000011 octeon
+v3mulu @V11/21,@G16 70000011 octeon
+vmm0 @G11,@G21,@G16 70000010 octeon
+vmm0 @V11/21,@G16 70000010 octeon
+vmulu @G11,@G21,@G16 7000000f octeon
+vmulu @V11/21,@G16 7000000f octeon
+";
+
+pub const TABLES: &[&str] = &[DSP, MT, VIRT, EVA, GINV, MSA, OCTEON];
 #[allow(dead_code)]
 pub const NAMED: &[(&str, &str)] = &[
     ("DSP", DSP),
@@ -805,4 +854,5 @@ pub const NAMED: &[(&str, &str)] = &[
     ("EVA", EVA),
     ("GINV", GINV),
     ("MSA", MSA),
+    ("OCTEON", OCTEON),
 ];

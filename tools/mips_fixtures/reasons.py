@@ -210,6 +210,32 @@ def _dsub(F):
     return v is not None and mnemonic(F.ldis[0]) in ('daddi', 'daddiu') and int(ops[-1]) != -v
 
 
+@rule('llvm-bug', 'mulo/dmulo into $zero: LLVM keeps the low word of the product in $zero, so the '
+      'overflow check compares the high word with zero and the trap fires on the wrong products',
+      kinds=('reject',))
+def _mulo_zero(F):
+    if F.m not in ('mulo', 'dmulo') or not F.ldis or len(F.args) < 1 or regnum(F.args[0]) != 0:
+        return False
+    ms = mnemonics(F.ldis)
+    return 'mflo' in ms and any(
+        mnemonic(t) == 'beq' and operands(t)[0] == '$0' for t in F.ldis)
+
+
+@rule('llvm-bug', 'add/sub/dadd/dsub with a constant over 16 bits and $zero as destination: LLVM uses '
+      '$zero as the temporary for the constant, so the constant is lost and the overflow trap '
+      'tests rs + 0 (the trap is the only effect of the instruction); $at is the temporary here',
+      kinds=('differ',))
+def _trap_zero_temp(F):
+    if F.m not in ('add', 'sub', 'dadd', 'dsub') or not F.ldis or len(F.ldis) < 2:
+        return False
+    if len(F.args) < 1 or regnum(F.args[0]) != 0:
+        return False
+    first, last = F.ldis[0], F.ldis[-1]
+    return mnemonic(first) in ('lui', 'aui', 'ori', 'addiu') and operands(first)[0] == '$0' \
+        and mnemonic(last) in ('add', 'dadd') and operands(last)[0] == '$0' \
+        and '$0' in operands(last)[1:]
+
+
 @rule('llvm-bug', 'load into $zero through a temporary: LLVM uses $zero as the temporary, so the '
       'address is wrong', kinds=('differ',))
 def _zero_temp(F):

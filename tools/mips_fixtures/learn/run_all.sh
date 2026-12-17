@@ -9,6 +9,7 @@ LEARN_CAPS=mt:+mt L mt.spec be32 mips32r2 +mt > mt.out
 LEARN_CAPS=virt:+virt L virt.spec be32 mips32r5 +virt > virt.out
 LEARN_CAPS=eva:+eva L eva.spec be32 mips32r2 +eva > eva.out
 LEARN_CAPS=ginv:+ginv L ginv.spec be32 mips32r6 +ginv > ginv.out
+LEARN_CAPS=octeon:+cnmips,octeonp:+cnmipsp L octeon.spec be64 mips64r2 +cnmipsp > octeon.out
 T=$(mktemp -d -t mips_learn.XXXXXX); trap 'rm -rf "$T"' EXIT
 python3 gen_msa_spec.py > msa.spec
 split -n l/4 -d msa.spec "$T/part_"
@@ -16,4 +17,4 @@ for p in "$T"/part_??; do LEARN_CAPS=msa:+msa python3 learn.py "$p" be64 mips64r
 wait
 cat "$T"/part_??.out > msa.out
 grep -h FAILED *.out || true
-python3 gen_ase.py ../../../src/mips/ase.rs DSP=dsp.out,dsp_extra.txt MT=mt.out VIRT=virt.out,virt_extra.txt EVA=eva.out GINV=ginv.out,crc_extra.txt MSA=msa.out,msa_extra.txt
+python3 gen_ase.py ../../../src/mips/ase.rs DSP=dsp.out,dsp_extra.txt MT=mt.out VIRT=virt.out,virt_extra.txt EVA=eva.out GINV=ginv.out,crc_extra.txt MSA=msa.out,msa_extra.txt OCTEON=octeon.out,octeon_extra.txt

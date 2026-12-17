@@ -8,3 +8,5 @@ bnz.h @W16,@J 47a00000 msa
 bnz.w @W16,@J 47c00000 msa
 bnz.d @W16,@J 47e00000 msa
 bnz.v @W16,@J 45e00000 msa
+fcaf.d @W6,@W11,@W16 7820001a msa
+fcaf.w @W6,@W11,@W16 7800001a msa

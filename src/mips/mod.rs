@@ -22,7 +22,9 @@
 //!   strings, `.align`/`.p2align`/`.balign` (with fill and maximum skip),
 //!   `.space`/`.fill`, `.equ`/`.set` (each use sees the definition in effect,
 //!   a forward reference sees the first), `.rept`/`.endr`, `.set`
-//!   reorder/noreorder/at/noat/macro/nomacro/push/pop/arch, `.global`.
+//!   reorder/noreorder/at/noat/macro/nomacro/push/pop/arch, `.global`, `.org`
+//!   (a constant offset or an expression over labels defined before it, with a fill byte;
+//!   moving backwards is an error).
 //!
 //! In `.set reorder` mode (the default) every branch and jump gets a `nop` delay
 //! slot; on release 6 a conditional compact branch followed by another control
@@ -39,6 +41,16 @@
 //! survive `.set mipsN` and are reset by `.set mips0`.  Like LLVM, DSP r3 and EVA cannot be
 //! enabled by `.set`, and the DSP ASE does not exist on release 6.
 //!
+//! * Cavium Octeon (cnMIPS): `--cpu octeon` and `octeon+` (MIPS64 release 2 plus `baddu`,
+//!   `bbit0`/`bbit1`/`bbit032`/`bbit132`, `cins`/`cins32`, `exts`/`exts32`, `dmul`, `pop`/`dpop`,
+//!   `seq`/`seqi`/`sne`/`snei`, `v3mulu`/`vmm0`/`vmulu`, `mtm0`-`mtm2`/`mtp0`-`mtp2`, and with
+//!   Octeon+ `saa`/`saad`); `--extensions cnmips` and `cnmipsp` add them to any revision, like
+//!   `-mattr=+cnmips`.  `.set arch=octeon` and `arch=octeon+` select them in the source, and
+//!   a `.set mipsN` drops them, as in LLVM.  `seq`/`sne` take registers only (LLVM rejects the
+//!   macro forms with a constant on these CPUs); the two-operand shortcuts (`pop $4`,
+//!   `seqi $4, 5`, `cins $4, 3, 4`) and positions 32..63 of `cins`/`exts`/`bbit0`/`bbit1`
+//!   (which select the `32` opcodes) are supported.  `saa` with an offset adds it to the base
+//!   in `$at` first.
 //! * DSP, DSP r2 and r3 (r3 adds no instructions in LLVM), MT, the virtualization ASE
 //!   (`hypcall`, ...; release 5 and later), EVA, MSA (all `w0`-`w31` forms, element
 //!   suffixes, memory and immediate forms), the release 6 CRC and global-invalidate
@@ -65,11 +77,11 @@
 //! accepted but `addiu` and the other MIPS16 instructions are errors even with
 //! `+mips16`), so there is nothing to compare against; `.set mips16` and the `mips16`
 //! extension are rejected.  Also: `.set eva`/`.set dspr3` and other directive names LLVM
-//! rejects; the soft-float `.set softfloat`; the microMIPS `lwp`/`swp` of a symbol; the
-//! Octeon (cnMIPS) extension instructions (`baddu`, `bbit0`, `cins`, `exts`, `pop`,
-//! `saa`, `seqi`, `v3mulu`, ...) and the `lwc3`/`ldc3`/`swc3`/`sdc3` coprocessor 3
-//! accesses of the earliest ISAs; GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, `.cprestore`, ...),
-//! because the output is linked bytes rather than an object; the N32 ABI.
+//! rejects; the soft-float `.set softfloat`; the microMIPS `lwp`/`swp` of a symbol;
+//! GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, `.cprestore`, `.option pic2`,
+//! `.gpword`, ...), because the output is linked bytes rather than an object; the N32 ABI;
+//! `.comm`/`.lcomm`, `.pushsection`/`.previous`, `.symver`/`.weakref`, `.octa`,
+//! `.uleb128`/`.sleb128` and the `.p2alignw`/`.balignw` family.
 //!
 //! # Known differences from LLVM
 //!
@@ -142,8 +154,18 @@
 //!   The same ranges are used here for the forms that were checked against
 //!   LLVM; a few unsigned comparisons with negative constants below -2^31 are
 //!   errors where LLVM wraps the value.
-//! * `.set fp=32` and `fp=xx` on N64, the vendor CPUs `octeon`, `octeon+` and
-//!   `r5900`, and CPU names LLVM does not know are rejected.
+//! * `.set fp=32` and `fp=xx` on N64, the vendor CPU `r5900`, and CPU names LLVM does
+//!   not know are rejected.
+//! * `add`/`sub`/`dadd`/`dsub` with a constant that does not fit 16 bits and `$zero` as
+//!   destination: LLVM uses `$zero` as the temporary, so the constant is lost and the
+//!   overflow trap tests nothing (on microMIPS release 6 it assembles an `aui` word);
+//!   `$at` is used here, so the trap is kept.  Signed `mulo`/`dmulo` into `$zero` is an
+//!   error here (LLVM compares the high word with `$zero` and traps wrongly).
+//! * `.org` with a label defined later in the file is an error (LLVM accepts it).
+//!   `rdhwr` with a selector above 7 and `dsubi` with a constant outside 16 bits (LLVM
+//!   truncates) are errors; `saa`/`saad` with a symbolic offset are errors.
+//! * `.module` after code, `.set gp=...`, an unterminated `.cfi_startproc` and `.ent`/`.end`
+//!   mismatches are accepted here although LLVM rejects them.
 //! * Operands that LLVM accepts although they alias another instruction are
 //!   rejected: `beqzc`/`bnezc`/`bgezc`/`blezc`/`bgtzc`/`bltzc` and the `*alc`
 //!   forms (`beqzalc`, `bnezalc`, `blezalc`, `bgezalc`, `bgtzalc`, `bltzalc`) on `$zero`.
@@ -158,8 +180,8 @@
 //!   labels that are already defined is folded and a forward one is an error.
 //! * `li.s $4, -1` with a general register: LLVM reinterprets the 64 bits of the
 //!   integer as a double and narrows it; the same is done here for integers from -2^62.
-//! * `s.d` of a symbol on MIPS I (LLVM emits nothing), `.org`, and the unusual
-//!   `dmfc0`/`dmtc0` forms on MIPS I that LLVM accepts are not supported.
+//! * `s.d` of a symbol on MIPS I (LLVM emits nothing) and the unusual `dmfc0`/`dmtc0`
+//!   forms on MIPS I that LLVM accepts are not supported.
 //! * `sgeu`/`sgtu`/`sleu` with a negative constant are rejected on 32-bit CPUs
 //!   (as LLVM does); `lwc1`-style instructions take only 16-bit offsets or
 //!   symbols.
@@ -203,8 +225,8 @@ pub enum MipsArch {
 impl MipsArch {
     /// Parse an LLVM `-mcpu` style revision name (`mips32r2`, `mips64`, ...)
     /// or one of LLVM's named CPUs that matches a revision (`p5600`, `i6400`).
-    /// The vendor CPUs `octeon`, `octeon+` and `r5900` add instructions of
-    /// their own and are not supported.
+    /// The Octeon CPUs are [`MipsExt::for_cpu`] (they are MIPS64 release 2 with
+    /// extra instructions); the vendor CPU `r5900` is not supported.
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name.to_ascii_lowercase().as_str() {
             "mips1" => Self::Mips1,
@@ -293,6 +315,22 @@ impl MipsExt {
     pub const CRC: Self = Self(256);
     /// The release 6 global-invalidate ASE.
     pub const GINV: Self = Self(512);
+    /// Cavium Octeon (cnMIPS) instructions (`baddu`, `bbit0`, `cins`, `pop`, ...).
+    pub const CNMIPS: Self = Self(1024);
+    /// The Octeon+ additions to cnMIPS (`saa`, `saad`); implies [`Self::CNMIPS`].
+    pub const CNMIPSP: Self = Self(2048);
+    /// `nooddspreg`: single-precision instructions may not use odd-numbered FP registers.
+    pub const NOODDSPREG: Self = Self(4096);
+
+    /// The extensions that LLVM's vendor CPU `name` adds to its base revision (`octeon`,
+    /// `octeon+`, both MIPS64 release 2).
+    pub fn for_cpu(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "octeon" => Some(Self::CNMIPS),
+            "octeon+" => Some(Self::CNMIPS.with(Self::CNMIPSP)),
+            _ => None,
+        }
+    }
 
     /// Whether every extension in `other` is enabled.
     pub fn contains(self, other: Self) -> bool {
@@ -330,6 +368,9 @@ impl MipsExt {
                 "micromips" => Self::MICROMIPS,
                 "crc" => Self::CRC,
                 "ginv" => Self::GINV,
+                "cnmips" => Self::CNMIPS,
+                "cnmipsp" => Self::CNMIPS.with(Self::CNMIPSP),
+                "nooddspreg" => Self::NOODDSPREG,
                 "fp64" | "mips3d" => Self::NONE,
                 other => return Err(format!("unknown MIPS extension `{other}`")),
             });
@@ -412,6 +453,10 @@ impl MipsTarget {
         };
         let mut target = match name {
             None => Self::new(xlen, endian),
+            Some(name) if MipsExt::for_cpu(name).is_some() => {
+                Self::with_arch(xlen, endian, MipsArch::Mips64r2)
+                    .with_ext(MipsExt::for_cpu(name).unwrap_or(MipsExt::NONE))
+            }
             Some(name) => {
                 let arch = MipsArch::parse(name).ok_or_else(|| {
                     format!(
@@ -423,7 +468,7 @@ impl MipsTarget {
             }
         };
         if let Some(list) = extensions {
-            target.ext = MipsExt::parse_list(list)?;
+            target.ext = target.ext.with(MipsExt::parse_list(list)?);
             if list
                 .split(',')
                 .any(|n| n.trim().trim_start_matches('+') == "fp64")

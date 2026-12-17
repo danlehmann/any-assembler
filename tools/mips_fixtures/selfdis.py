@@ -34,7 +34,7 @@ ALIAS = {
     'mfc0': {'mfc0'}, 'mtc0': {'mtc0'}, 'li': {'addiu', 'ori', 'lui', 'li'},
     'beq': {'beqz', 'beq', 'b', 'bc'}, 'bne': {'bnez', 'bne'}, 'jal': {'jalr', 'jal'},
     'sll': {'sllv'}, 'srl': {'srlv'}, 'sra': {'srav'}, 'dsll': {'dsllv'}, 'dsrl': {'dsrlv'},
-    'dsra': {'dsrav'}, 'rotr': {'rotrv'},
+    'dsra': {'dsrav'}, 'rotr': {'rotrv'}, 'cins': {'cins32'}, 'bbit0': {'bbit032'}, 'bbit1': {'bbit132'}, 'exts': {'exts32'},
     'jalrc': {'jalrc', 'jalr'}, 'lui': {'aui', 'lui'}, 'nal': {'bltzal', 'nal'}, 'beql': {'beqzl', 'beql'}, 'bnel': {'bnezl', 'bnel'}, 'j': {'jr', 'j', 'jalr'}, 'swsp': {'sw'}, 'jrc': {'jic', 'jrc'}, 'addiupc': {'lapc', 'addiupc'}, 'jalrc': {'jalrc', 'jalr'}, 'lwsp': {'lw'}, 'jal': {'jalr', 'jal', 'jalx', 'balc', 'jalrc'}, 'dextm': {'dext'}, 'dextu': {'dext'}, 'dinsm': {'dins'}, 'dinsu': {'dins'}, 'bal': {'bgezal', 'bal'}, 'jalx': {'jalx'},
 }
 NUMSKIP = ('b', 'j', 'lapc', 'addiupc', 'lwpc', 'ldpc', 'lwupc', 'aluipc', 'auipc', 'nal')
@@ -196,6 +196,8 @@ def _check(line, odis):
             return 'macro'
         odis = non_nop
     dm = mnemonic(odis[0])
+    if dm.startswith('bbit') and sm in ('lwc3', 'swc3', 'ldc3', 'sdc3'):
+        return None  # the cnMIPS decoder reads the coprocessor 3 opcodes as bbit*
     if dm in ('mftr', 'mttr') and sm.startswith(('mft', 'mtt', 'cft', 'ctt')):
         return None  # the MT mnemonics are aliases of mftr/mttr with fixed fields
     ok_mn = fam(dm) == fam(sm) or dm in ALIAS.get(sm, ()) or fam(dm) in ALIAS.get(fam(sm), ())
@@ -203,6 +205,10 @@ def _check(line, odis):
         return 'mnemonic %s decodes as %s' % (sm, odis[0])
     sr, sn, ssym = regs_nums(src)
     dr, dn, dsym = regs_nums(odis[0])
+    if sm in ('bbit0', 'bbit1') and dm == sm + '32' and dn:
+        dn = [dn[0] + 32] + dn[1:]
+    if sm in ('cins', 'exts') and dm == sm + '32' and dn:
+        dn = [dn[0] + 32] + dn[1:]   # a position of 32..63 selects the `32` opcode
 
     def strip(r):
         return [x for x in r if x not in ('$0', '$31')]

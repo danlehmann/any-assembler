@@ -228,6 +228,30 @@ impl Asm<'_> {
                 }
                 *word |= ((v as u32) & ((1u32 << width) - 1)) << shift;
             }
+            // `@x`: a general register that is accepted and not encoded.
+            b'x' => match op {
+                Operand::Gpr(_) => {}
+                _ => return Err(Mismatch::Shape),
+            },
+            // `@u<shift>`: a constant 32..63, stored minus 32 (the Octeon `bbit0` and `bbit1`
+            // choose their `32` opcodes by it).
+            b'u' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                match self.imm_of(expr) {
+                    Ok(Imm::Const(v)) if (32..64).contains(&v) => {
+                        *word |= ((v - 32) as u32) << nums[0];
+                    }
+                    Ok(Imm::Const(_)) => {
+                        return Err(range("expected 6-bit unsigned immediate".into()));
+                    }
+                    Ok(Imm::Fix(..)) => {
+                        return Err(range("expected 6-bit unsigned immediate".into()));
+                    }
+                    Err(message) => return Err(Mismatch::Range(message)),
+                }
+            }
             b'M' => {
                 let (offset, base) = match op {
                     Operand::Mem { offset, base } => (offset, *base),
@@ -645,6 +669,14 @@ impl Asm<'_> {
                         "odd-numbered FP register used for a double with 32-bit FPRs".to_string(),
                     ));
                 }
+                if r & 1 != 0
+                    && self.opts.ext.contains(super::MipsExt::NOODDSPREG)
+                    && !fpr_is_pair(name, letter)
+                {
+                    return Err(Mismatch::Range(
+                        "odd-numbered FP register with `nooddspreg`".to_string(),
+                    ));
+                }
                 *word |= u32::from(r) << shift;
                 Ok(())
             }
@@ -838,7 +870,8 @@ impl Asm<'_> {
                 *word |= (v as u32) << shift;
             }
             b'f' | b'g' => match op {
-                Operand::Fcc(n) => {
+                // LLVM also takes a number below 8 written as a general register (`$4`).
+                Operand::Fcc(n) | Operand::Gpr(n) if matches!(op, Operand::Fcc(_)) || *n < 8 => {
                     *word |= u32::from(*n) << if letter == b'f' { 18 } else { 8 };
                 }
                 _ => return Err(Mismatch::Shape),
@@ -950,6 +983,10 @@ pub fn has_delay_slot(name: &str) -> bool {
             | "bal"
             | "beq"
             | "bne"
+            | "bbit0"
+            | "bbit1"
+            | "bbit032"
+            | "bbit132"
             | "blez"
             | "bgtz"
             | "bltz"
