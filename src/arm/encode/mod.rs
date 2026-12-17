@@ -1,4 +1,5 @@
 mod a32;
+mod arch;
 mod bits;
 mod thumb;
 mod vfp;
@@ -323,6 +324,7 @@ fn pass1(
             }
             Statement::Instruction(inst) => {
                 check_shift_instruction(inst, state.isa)?;
+                arch::check_architecture(inst, state.isa, state.cpu)?;
                 let replacement = ldr_constant_replacement(inst, state)
                     .or_else(|| nop_replacement(inst, state.isa, state.cpu))
                     .or_else(|| llvm_alias(inst, state.isa, state.cpu));

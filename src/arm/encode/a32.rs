@@ -2713,6 +2713,9 @@ fn encode_ldrex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => return Err(AsmError::new(line, "LDREXB/H/D: need Rt, [Rn]")),
     };
+    if inst.mnemonic == Mnemonic::Ldrexd {
+        check_dual_registers(line, rt, rt.wrapping_add(1))?;
+    }
     let c = cond_bits(inst);
     let op = match inst.mnemonic {
         Mnemonic::Ldrexb => 0x01D0_0F9Fu32,
@@ -2752,6 +2755,9 @@ fn encode_strex_bhd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => return Err(AsmError::new(line, "STREXB/H/D: need Rd, Rt, [Rn]")),
     };
+    if inst.mnemonic == Mnemonic::Strexd {
+        check_dual_registers(line, rt, rt.wrapping_add(1))?;
+    }
     let c = cond_bits(inst);
     let op = match inst.mnemonic {
         Mnemonic::Strexb => 0x01C0_0F90u32,
@@ -3521,7 +3527,7 @@ fn encode_ldrh_unpriv_a32(
                 pre_index: true,
                 writeback: false,
             },
-        ] => {
+        ] if load => {
             let c = cond_bits(inst);
             let enc: u32 = (c << 28)
                 | (1 << 23)

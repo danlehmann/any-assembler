@@ -544,6 +544,15 @@ impl<'a> Parser<'a> {
 
         let (mnemonic, condition, set_flags, wide, fp_size, vcvt_kind) =
             parse_mnemonic(&raw, line)?;
+        if set_flags && !mnemonic.accepts_flag_suffix() {
+            return Err(AsmError::new(
+                line,
+                format!(
+                    "{}: there is no flag-setting form (`s` suffix)",
+                    mnemonic.name()
+                ),
+            ));
+        }
 
         // Special handling for IT blocks: parse T/E pattern and condition operand
         if mnemonic == Mnemonic::It {
@@ -1512,20 +1521,6 @@ fn parse_mnemonic(raw: &str, line: usize) -> Result<ParsedMnemonic, AsmError> {
         if suffix.is_empty() || (suffix.len() <= 3 && suffix.chars().all(|c| c == 'T' || c == 'E'))
         {
             return Ok((Mnemonic::It, None, false, wide, fp_size, vcvt_kind));
-        }
-    }
-
-    // Try: base + cond + S
-    if main.len() >= 4 && main.ends_with('S') {
-        let without_s = &main[..main.len() - 1];
-        if without_s.len() >= 3 {
-            let cond_str = &without_s[without_s.len() - 2..];
-            if let Some(cond) = Condition::from_str(cond_str) {
-                let base = &without_s[..without_s.len() - 2];
-                if let Some(mnemonic) = lookup_mnemonic(base) {
-                    return Ok((mnemonic, Some(cond), true, wide, fp_size, vcvt_kind));
-                }
-            }
         }
     }
 

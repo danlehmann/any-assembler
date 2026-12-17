@@ -407,6 +407,40 @@ impl Mnemonic {
         !matches!(self, Self::Mov | Self::Mvn)
     }
 
+    /// Whether the mnemonic has a flag-setting `S` form (`adds`, `movs`,
+    /// `muls`, ...).  Everything else, `smmuls` and `ldrs` included, is not
+    /// an instruction.
+    pub fn accepts_flag_suffix(self) -> bool {
+        use Mnemonic::*;
+        matches!(
+            self,
+            Adc | Add
+                | And
+                | Asr
+                | Bic
+                | Eor
+                | Lsl
+                | Lsr
+                | Mla
+                | Mov
+                | Mul
+                | Mvn
+                | Neg
+                | Orn
+                | Orr
+                | Ror
+                | Rrx
+                | Rsb
+                | Rsc
+                | Sbc
+                | Smlal
+                | Smull
+                | Sub
+                | Umlal
+                | Umull
+        )
+    }
+
     /// The mnemonic's name in upper case, as written in [`MNEMONICS`].
     pub fn name(self) -> &'static str {
         MNEMONICS

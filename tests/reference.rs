@@ -4491,3 +4491,232 @@ fn invalid_operand_shapes_are_rejected_like_llvm() {
         check_rejected_like_llvm(source, Cpu::CortexM4, Isa::Thumb);
     }
 }
+
+/// `smmuls` (and every other `s` spelling of an instruction with no
+/// flag-setting form) is not an instruction; it used to assemble as `smmul`.
+#[test]
+fn flag_suffix_on_instructions_without_one_is_rejected_like_llvm() {
+    for (cpu, isa) in [
+        (Cpu::CortexA7, Isa::A32),
+        (Cpu::CortexR5, Isa::A32),
+        (Cpu::Arm7Tdmi, Isa::A32),
+        (Cpu::CortexA7, Isa::Thumb),
+        (Cpu::CortexM4, Isa::Thumb),
+    ] {
+        for source in [
+            "smmuls r0, r1, r2",
+            "smmlas r0, r1, r2, r3",
+            "smmulrs r0, r1, r2",
+            "cmps r0, r1",
+            "tsts r0, #1",
+            "ldms r0, {r1}",
+            "pushs {r0}",
+            "clzs r0, r1",
+            "sdivs r0, r1, r2",
+            "qadds r0, r1, r2",
+            "movws r0, #1",
+            "nops",
+        ] {
+            check_rejected_like_llvm(source, cpu, isa);
+        }
+    }
+    // The real flag-setting spellings are untouched.
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "adds r0, r1, r2",
+        "movs r0, r1",
+        "muls r0, r1, r2",
+        "mlas r0, r1, r2, r3",
+        "umulls r0, r1, r2, r3",
+        "smlals r0, r1, r2, r3",
+        "negs r0, r1",
+        "rsbs r0, r1, #1",
+        "rscs r0, r1, #1",
+        "mvns r0, r1",
+        "lsls r0, r1, #2",
+        "rrxs r0, r1",
+        "addseq r0, r1, r2",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    // Unified syntax has the `s` before the condition only.
+    check_rejected_like_llvm("addeqs r0, r1, r2", Cpu::CortexA7, Isa::A32);
+}
+
+/// The ARMv4T core (ARM7TDMI) has none of the ARMv5+ instructions; they used
+/// to assemble regardless of the CPU.  Instructions LLVM does accept on it
+/// (`ldrex`, `qadd`, `pld`, ... despite being newer) stay accepted.
+#[test]
+fn arm7tdmi_rejects_newer_instructions_like_llvm() {
+    for source in [
+        "blx r0",
+        "clz r0, r1",
+        "smlabb r0, r1, r2, r3",
+        "smulbb r0, r1, r2",
+        "smulwt r0, r1, r2",
+        "smlalbb r0, r1, r2, r3",
+        "ldrd r0, r1, [r2]",
+        "strd r0, r1, [r2, #8]",
+        "pkhbt r0, r1, r2",
+        "sel r0, r1, r2",
+        "smlad r0, r1, r2, r3",
+        "smuad r0, r1, r2",
+        "smmul r0, r1, r2",
+        "smmulr r0, r1, r2",
+        "smmla r0, r1, r2, r3",
+        "ssat16 r0, #8, r1",
+        "usat16 r0, #8, r1",
+        "ssat r0, #8, r1, lsl #2",
+        "umaal r0, r1, r2, r3",
+        "usad8 r0, r1, r2",
+        "usada8 r0, r1, r2, r3",
+        "rev r0, r1",
+        "rev16 r0, r1",
+        "revsh r0, r1",
+        "clrex",
+        "sev",
+        "wfe",
+        "wfi",
+        "yield",
+        "movw r0, #1",
+        "movt r0, #1",
+        "bfc r0, #1, #2",
+        "bfi r0, r1, #1, #2",
+        "sbfx r0, r1, #1, #2",
+        "ubfx r0, r1, #1, #2",
+        "rbit r0, r1",
+        "mls r0, r1, r2, r3",
+        "dmb",
+        "dsb ish",
+        "isb",
+        "dbg #1",
+        "sdiv r0, r1, r2",
+        "udiv r0, r1, r2",
+        "pli [r0]",
+        "pldw [r0]",
+        "vldr s0, [r0]",
+        "vadd.f32 s0, s1, s2",
+        "vmov s0, r0",
+        "vpush {d8}",
+    ] {
+        check_rejected_like_llvm(source, Cpu::Arm7Tdmi, Isa::A32);
+    }
+    for source in [
+        "blx r0",
+        "rev r0, r1",
+        "rev16 r0, r1",
+        "revsh r0, r1",
+        "sxtb r0, r1",
+        "sxth r0, r1",
+        "uxtb r0, r1",
+        "uxth r0, r1",
+        "sev",
+        "wfe",
+        "wfi",
+        "yield",
+        "mov r0, r1",
+        "add r0, r1",
+    ] {
+        check_rejected_like_llvm(source, Cpu::Arm7Tdmi, Isa::Thumb);
+    }
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "mul r0, r1, r2",
+        "smull r0, r1, r2, r3",
+        "umlal r0, r1, r2, r3",
+        "ldrh r0, [r1, #2]",
+        "ldrsb r0, [r1]",
+        "swp r0, r1, [r2]",
+        "bx lr",
+        "bkpt #1",
+        "nop",
+        "ldrex r0, [r1]",
+        "strex r0, r1, [r2]",
+        "qadd r0, r1, r2",
+        "pld [r0]",
+        "ssat r0, #8, r1",
+        "ldrexd r0, r1, [r2]",
+        "uxtb r0, r1",
+        "ldrht r0, [r1], #2",
+    ] {
+        batch.add(source, Cpu::Arm7Tdmi);
+    }
+    batch.check();
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "mov r8, r1",
+        "mov r0, r8",
+        "movs r0, r1",
+        "add r0, r8",
+        "bx r0",
+        "bkpt #1",
+    ] {
+        batch.add(source, Cpu::Arm7Tdmi);
+    }
+    batch.check();
+}
+
+/// The Cortex-M4's FPU is single precision with 16 double-word registers,
+/// the Cortex-R5's has no D16-D31 and no NEON, and PLDW needs the
+/// multiprocessing extensions the Cortex-A7 has and the Cortex-R5 lacks.
+#[test]
+fn fpu_and_extension_gating_matches_llvm() {
+    for source in [
+        "vadd.f64 d0, d1, d2",
+        "vsub.f64 d0, d1, d2",
+        "vmul.f64 d0, d1, d2",
+        "vdiv.f64 d0, d1, d2",
+        "vsqrt.f64 d0, d1",
+        "vabs.f64 d0, d1",
+        "vneg.f64 d0, d1",
+        "vmov.f64 d0, d1",
+        "vmov.f64 d0, #1.0",
+        "vcmp.f64 d0, d1",
+        "vcmpe.f64 d0, #0",
+        "vcvt.f64.f32 d0, s1",
+        "vcvt.f64.s32 d0, s1",
+        "vldr d16, [r0]",
+        "vpush {d16}",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexM4, Isa::Thumb);
+    }
+    // Loads, stores and moves of double registers are fine on the M4.
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "vldr d0, [r0]",
+        "vstr d15, [r0, #8]",
+        "vpush {d8, d9}",
+        "vmov d0, r0, r1",
+        "vmov r0, r1, d2",
+        "vadd.f32 s0, s1, s2",
+        "vsqrt.f32 s0, s1",
+    ] {
+        batch.add(source, Cpu::CortexM4);
+    }
+    batch.check();
+    for (isa, source) in [
+        (Isa::A32, "vadd.f64 d16, d0, d1"),
+        (Isa::A32, "vldr d31, [r0]"),
+        (Isa::A32, "vmov d0, d1"),
+        (Isa::Thumb, "vadd.f64 d0, d1, d17"),
+        (Isa::A32, "pldw [r0]"),
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexR5, isa);
+    }
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "vadd.f64 d15, d0, d1",
+        "vmov.f64 d0, d1",
+        "vldr d0, [r0]",
+        "pld [r0]",
+    ] {
+        batch.add(source, Cpu::CortexR5);
+    }
+    batch.check();
+    let mut batch = Batch::new(Isa::A32);
+    for source in ["pldw [r0]", "vadd.f64 d16, d0, d1"] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+}

@@ -1,0 +1,147 @@
+//! Which instructions each supported CPU implements.
+//!
+//! The tables follow LLVM's assembler (checked against `llc -mcpu=...` for
+//! every mnemonic): an instruction LLVM rejects for the CPU is rejected here
+//! with the architecture it needs.  The ARMv4T core is the one that lacks the
+//! most; the Cortex-M4's FPU is single precision only, and `PLDW` needs the
+//! multiprocessing extensions that only the Cortex-A7 of the supported CPUs
+//! has.  Differences in which *forms* of an instruction a CPU accepts, rather
+//! than whether it has the instruction at all, are the encoders' business.
+
+use crate::arm::ast::*;
+use crate::error::AsmError;
+
+/// Rejects `inst` if `cpu` does not implement it in `isa`.
+pub(super) fn check_architecture(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
+    use Mnemonic::*;
+    let requirement = match cpu {
+        Cpu::Arm7Tdmi => match inst.mnemonic {
+            Blx | Clz => Some("ARMv5T"),
+            Smlabb | Smlabt | Smlatb | Smlatt | Smlawb | Smlawt | Smlalbb | Smlalbt | Smlaltb
+            | Smlaltt | Smulbb | Smulbt | Smultb | Smultt | Smulwb | Smulwt => Some("ARMv5TE"),
+            Pkhbt | Pkhtb | Sel | Smlad | Smladx | Smlald | Smlaldx | Smlsd | Smlsdx | Smlsld
+            | Smlsldx | Smmla | Smmlar | Smmls | Smmlsr | Smmul | Smmulr | Smuad | Smuadx
+            | Smusd | Smusdx | Ssat16 | Usat16 | Umaal | Usad8 | Usada8 | Rev | Rev16 | Revsh => {
+                Some("ARMv6")
+            }
+            Sxtb | Sxth | Uxtb | Uxth if isa == Isa::Thumb => Some("ARMv6"),
+            // LLVM only rejects the offset-addressed dual-register transfers:
+            // the indexed forms (`!` and post-indexed) assemble on any core.
+            Ldrd | Strd
+                if matches!(
+                    inst.operands.as_slice(),
+                    [
+                        _,
+                        _,
+                        Operand::Memory {
+                            pre_index: true,
+                            writeback: false,
+                            ..
+                        }
+                    ]
+                ) =>
+            {
+                Some("ARMv5TE")
+            }
+            Ssat | Usat
+                if inst
+                    .operands
+                    .iter()
+                    .any(|operand| matches!(operand, Operand::Shifted(..))) =>
+            {
+                Some("ARMv6")
+            }
+            // Without the flag-setting `s`, a Thumb MOV or two-operand ADD of
+            // low registers is an ARMv6 encoding.
+            Mov | Add
+                if isa == Isa::Thumb
+                    && !inst.set_flags
+                    && matches!(
+                        inst.operands.as_slice(),
+                        [Operand::Reg(rd), Operand::Reg(rm)] if *rd <= 7 && *rm <= 7
+                    ) =>
+            {
+                Some("ARMv6")
+            }
+            Clrex | Sev | Wfe | Wfi | Yield => Some("ARMv6K"),
+            Movt | Movw | Bfc | Bfi | Sbfx | Ubfx | Rbit | Mls => Some("ARMv6T2"),
+            Dmb | Dsb | Isb | Dbg | Pli => Some("ARMv7"),
+            Sdiv | Udiv => Some("hardware integer division"),
+            Pldw => Some("the multiprocessing extensions"),
+            m if super::vfp::is_vfp(m) => Some("a floating-point unit"),
+            _ => None,
+        },
+        Cpu::CortexR5 => match inst.mnemonic {
+            Pldw => Some("the multiprocessing extensions"),
+            Vmov if untyped_double_move(inst) => Some("NEON"),
+            m if super::vfp::is_vfp(m) && uses_upper_double_registers(inst) => {
+                Some("the 32 double-precision registers of VFPv3-D32")
+            }
+            _ => None,
+        },
+        Cpu::CortexM4 => double_precision_requirement(inst).or_else(|| {
+            uses_upper_double_registers(inst)
+                .then_some("the 32 double-precision registers of VFPv3-D32")
+        }),
+        Cpu::CortexA7 => None,
+    };
+    match requirement {
+        Some(requirement) => Err(AsmError::new(
+            inst.line,
+            format!(
+                "{}: instruction requires {requirement}, which {} does not have",
+                inst.mnemonic.name(),
+                cpu.name()
+            ),
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Whether an operand names one of D16-D31, which the Cortex-R5's VFPv3-D16
+/// does not have.
+fn uses_upper_double_registers(inst: &Instruction) -> bool {
+    inst.operands.iter().any(|operand| match operand {
+        Operand::DReg(register) => *register >= 16,
+        Operand::FpRegList {
+            start,
+            count,
+            double: true,
+        } => u16::from(*start) + u16::from(*count) > 16,
+        _ => false,
+    })
+}
+
+/// `vmov d0, d1` with no data type is the NEON VORR alias.
+fn untyped_double_move(inst: &Instruction) -> bool {
+    inst.fp_size.is_none()
+        && matches!(
+            inst.operands.as_slice(),
+            [Operand::DReg(_), Operand::DReg(_)]
+        )
+}
+
+/// The Cortex-M4 FPU only does single-precision arithmetic: double registers
+/// can be loaded, stored, pushed and moved to or from core registers, but not
+/// operated on.  And a `vmov` between two D registers with no data type is
+/// the NEON VORR alias, which only the Cortex-A7 has.
+fn double_precision_requirement(inst: &Instruction) -> Option<&'static str> {
+    use Mnemonic::*;
+    let double_operand = inst
+        .operands
+        .iter()
+        .any(|operand| matches!(operand, Operand::DReg(_)));
+    let core_operand = inst
+        .operands
+        .iter()
+        .any(|operand| matches!(operand, Operand::Reg(_)));
+    match inst.mnemonic {
+        Vadd | Vsub | Vmul | Vdiv | Vsqrt | Vabs | Vneg | Vcmp | Vcmpe | Vcvt | Vcvtr
+            if double_operand || inst.fp_size == Some(FpSize::F64) =>
+        {
+            Some("double-precision floating point")
+        }
+        Vmov if double_operand && !core_operand => Some("double-precision floating point"),
+        _ => None,
+    }
+}
