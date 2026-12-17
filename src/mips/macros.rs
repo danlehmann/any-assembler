@@ -48,6 +48,24 @@ const TWO_OPERAND: &[&str] = &[
 
 impl Asm<'_> {
     pub fn assemble_instruction(&mut self, m: &str, ops: &[Operand]) -> Result<(), AsmError> {
+        if self.is_micro() && self.micro_unsupported(m, ops) {
+            return self.err("instruction requires a CPU feature not currently enabled");
+        }
+        if self.is_micro()
+            && let ("lwp" | "swp", [Operand::Gpr(rd), Operand::Mem { .. } | Operand::Expr(_)]) =
+                (m, ops)
+        {
+            let base = match &ops[1] {
+                Operand::Mem { base, .. } => base,
+                _ => &0,
+            };
+            if *rd == 31 {
+                return self.err("invalid operand for instruction");
+            }
+            if m == "lwp" && rd == base {
+                return self.err("source and destination must be different");
+            }
+        }
         if self.forbidden_slot {
             self.forbidden_slot = false;
             if ends_basic_block(m) {
@@ -55,7 +73,9 @@ impl Asm<'_> {
             }
         }
         self.assemble_one(m, ops)?;
-        if self.opts.reorder && self.opts.arch.is_r6() && has_forbidden_slot(m) {
+        // LLVM's microMIPS mode does not fill the forbidden slot.
+        if self.opts.reorder && self.opts.arch.is_r6() && !self.is_micro() && has_forbidden_slot(m)
+        {
             self.forbidden_slot = true;
         }
         Ok(())
@@ -66,7 +86,9 @@ impl Asm<'_> {
         let two_operand = match ops.as_slice() {
             [Operand::Gpr(_), Operand::Gpr(_)] => {
                 TWO_OPERAND.contains(&m)
-                    && !(self.opts.arch.is_r6() && matches!(m, "mul" | "ddiv" | "ddivu"))
+                    && !(self.opts.arch.is_r6()
+                        && !self.is_micro()
+                        && matches!(m, "mul" | "ddiv" | "ddivu"))
                     && !matches!(
                         m,
                         "nor"
@@ -110,10 +132,34 @@ impl Asm<'_> {
         if self.emit_table(m, &ops)? {
             return Ok(());
         }
-        if insn::table().contains_key(m) {
+        if insn::table_for(self.is_micro()).contains_key(m) {
             self.err(format!("invalid operands for instruction `{m}`"))
         } else {
             self.err(format!("unknown instruction `{m}`"))
+        }
+    }
+
+    /// Macros LLVM cannot expand in microMIPS mode: it reports a missing CPU feature.
+    fn micro_unsupported(&self, m: &str, ops: &[Operand]) -> bool {
+        use Operand::*;
+        match (m, ops) {
+            ("sle" | "sleu" | "sge" | "sgeu", _) => true,
+            ("j", [Gpr(_)]) => self.opts.arch.is_r6(),
+            ("sgt" | "sgtu", [_, _, Expr(_)] | [_, Expr(_)]) => true,
+            // Release 6 `ll`/`sc` have a 9-bit offset and no expansion.
+            ("ll" | "sc", [_, Mem { offset: e, .. } | Expr(e)]) if self.opts.arch.is_r6() => {
+                matches!(self.const_value(e), Ok(Some(v)) if !(-256..=255).contains(&v))
+            }
+            ("addi" | "addiu", [_, _, Expr(e)]) => matches!(
+                self.const_value(e),
+                Ok(Some(v)) if !(-32768..=32767).contains(&v)
+            ),
+            // The byte loads have no expansion for a constant offset beyond 16 bits.
+            ("lb" | "lbu", [_, Mem { offset: e, .. } | Expr(e)]) => matches!(
+                self.const_value(e),
+                Ok(Some(v)) if !(-32768..=32767).contains(&v)
+            ),
+            _ => false,
         }
     }
 
@@ -127,10 +173,18 @@ impl Asm<'_> {
 
     /// Emit a table instruction that must exist.
     pub fn op(&mut self, name: &str, ops: Vec<Operand>) -> Result<(), AsmError> {
-        if self.emit_table(name, &ops)? {
+        // Operands built by a macro have no source spelling.
+        let numeric = std::mem::replace(&mut self.numeric, !0);
+        let result = self.emit_table(name, &ops);
+        self.numeric = numeric;
+        if result? {
             Ok(())
         } else {
-            self.err(format!("internal error: cannot encode `{name}` here"))
+            // The expansion needs an instruction this CPU or mode does not have (`lld` and
+            // `sdr` with an offset that needs an address computation in microMIPS, ...).
+            self.err(format!(
+                "instruction requires a CPU feature not currently enabled (`{name}` in the expansion)"
+            ))
         }
     }
 
@@ -191,7 +245,12 @@ impl Asm<'_> {
             }
             ("bovc" | "bnvc", [Gpr(a), Gpr(b), target]) if self.opts.arch.is_r6() => {
                 let (lo, hi) = if a <= b { (*a, *b) } else { (*b, *a) };
-                self.op(m, vec![g(hi), g(lo), target.clone()])?;
+                let regs = if self.is_micro() {
+                    vec![g(lo), g(hi)]
+                } else {
+                    vec![g(hi), g(lo)]
+                };
+                self.op(m, vec![regs[0].clone(), regs[1].clone(), target.clone()])?;
             }
             (
                 "ext" | "ins" | "dext" | "dextm" | "dextu" | "dins" | "dinsm" | "dinsu",
@@ -204,6 +263,7 @@ impl Asm<'_> {
             ("nop", []) => {
                 self.emit(0, None)?;
             }
+            ("move", [Gpr(d), Gpr(s)]) if self.is_micro() => self.op("move", vec![g(*d), g(*s)])?,
             ("move", [Gpr(d), Gpr(s)]) => self.op("or", vec![g(*d), g(*s), g(0)])?,
             ("li", [Gpr(d), Expr(e)]) => self.li(*d, e, false)?,
             ("dli", [Gpr(d), Expr(e)]) => {
@@ -236,6 +296,20 @@ impl Asm<'_> {
                 }
                 self.op("sub", vec![g(*d), g(0), g(*s)])?;
             }
+            // microMIPS: a constant target in range selects the 16-bit `b16`.
+            ("b", [Expr(e)])
+                if self.is_micro()
+                    && self
+                        .const_value(e)?
+                        .is_some_and(|v| (-1024..=1022).contains(&v)) =>
+            {
+                self.op("b", ops.to_vec())?
+            }
+            // Release 6 microMIPS: LLVM emits `beq $0,$0` and still fills a delay slot.
+            ("b", [Expr(_)]) if self.is_micro() && self.opts.arch.is_r6() => {
+                self.op("b#r6", ops.to_vec())?;
+                self.delay_nop("b")?;
+            }
             ("b", [Expr(_)]) => self.op("beq", vec![g(0), g(0), ops[0].clone()])?,
             ("bal", [Expr(_)]) => self.op("bal", vec![ops[0].clone()])?,
             ("beqz" | "bnez" | "beqzl" | "bnezl", [Gpr(s), Expr(_)]) => {
@@ -253,18 +327,19 @@ impl Asm<'_> {
                 self.op(name, vec![g(*s)])?
             }
             ("jal", [Gpr(s)]) => self.op("jalr", vec![g(*s)])?,
+            ("jal", [Gpr(d), Gpr(s)]) if self.is_micro() && self.opts.arch.is_r6() => {
+                // `jalrc` has no delay slot; LLVM still appends the `nop`.
+                self.op("jalrc", vec![g(*d), g(*s)])?;
+                self.emit(0, None)?;
+            }
             ("jal", [Gpr(d), Gpr(s)]) => self.op("jalr", vec![g(*d), g(*s)])?,
             ("beq" | "bne" | "beql" | "bnel", [Gpr(s), Expr(imm), Expr(_)]) => {
                 let target = ops[2].clone();
-                match self.const_value(imm)? {
-                    Some(0) => self.op(m, vec![g(*s), g(0), target])?,
-                    Some(v) => {
-                        let at = self.at()?;
-                        self.load_addr_imm(at, v)?;
-                        self.op(m, vec![g(*s), g(at), target])?
-                    }
-                    None => return self.err("branch comparison value must be a constant"),
-                }
+                // LLVM fills the delay slot with a 32-bit nop here in microMIPS.
+                self.long_delay_nop = true;
+                let result = self.imm_branch(m, *s, imm, target);
+                self.long_delay_nop = false;
+                result?
             }
             (
                 "bgt" | "bge" | "blt" | "ble" | "bgtu" | "bgeu" | "bltu" | "bleu" | "bgtl" | "bgel"
@@ -424,7 +499,8 @@ impl Asm<'_> {
     /// The immediate of an operation that LLVM expands with a 32-bit load.
     fn require_imm32(&self, e: &Expr, what: &str) -> Result<i128, AsmError> {
         let v = self.require_const(e, what)?;
-        if !(-(1i128 << 32)..(1i128 << 33)).contains(&v) {
+        // LLVM also accepts -2^32..2^33 and silently drops the upper bits; that is an error here.
+        if !(-(1i128 << 31)..(1i128 << 32)).contains(&v) {
             return self.err("expected 32-bit immediate");
         }
         Ok(i128::from(v as u32 as i32))
@@ -782,11 +858,18 @@ impl Asm<'_> {
             "dadd" => "daddi",
             _ => "daddiu",
         };
-        if fits_i16(v) {
+        // Release 6 has no `addi`: microMIPS release 6 expands `add` with a constant through a
+        // temporary (LLVM emits a release 2 word that means `aui` here, except for the
+        // 0x8000..0xffff range where it does the same).
+        let r6_micro_add = self.is_micro() && self.opts.arch.is_r6() && m == "add";
+        if fits_i16(v) && !r6_micro_add {
             self.op(imm_name, vec![g(d), g(s), c(v)])?;
             return Ok(true);
         }
-        if self.opts.arch.is_r6() && matches!(m, "add" | "dadd") {
+        // LLVM's release 6 microMIPS expands `add` with an `ori` when the constant fits 16
+        // unsigned bits (a correct sequence); larger ones come out with base-ISA words.
+        let micro_ori = r6_micro_add;
+        if self.opts.arch.is_r6() && matches!(m, "add" | "dadd") && !micro_ori {
             return self.err("instruction requires a CPU feature not currently enabled");
         }
         if matches!(m, "dadd" | "daddu") {
@@ -925,6 +1008,20 @@ impl Asm<'_> {
         }
     }
 
+    /// `beq`/`bne` of a register against an immediate.
+    fn imm_branch(&mut self, m: &str, s: u8, imm: &Expr, target: Operand) -> Result<(), AsmError> {
+        match self.const_value(imm)? {
+            Some(0) => self.op(m, vec![g(s), g(0), target])?,
+            Some(v) => {
+                let at = self.at()?;
+                self.load_addr_imm(at, v)?;
+                self.op(m, vec![g(s), g(at), target])?
+            }
+            None => return self.err("branch comparison value must be a constant"),
+        }
+        Ok(())
+    }
+
     fn mulo(&mut self, m: &str, d: u8, s: u8, t: u8) -> Result<(), AsmError> {
         let at = self.at()?;
         let dword = m.starts_with('d');
@@ -934,7 +1031,11 @@ impl Asm<'_> {
             ("mult", "multu")
         };
         // Skip over the `break`: one instruction, or two with a delay slot.
-        let skip = if self.opts.reorder { 8 } else { 4 };
+        let skip = match (self.opts.reorder, self.is_micro()) {
+            (true, true) => 6,
+            (true, false) => 8,
+            (false, _) => 4,
+        };
         let signed = m.ends_with("mulo");
         if signed {
             self.op(mult, vec![g(s), g(t)])?;
@@ -1010,8 +1111,10 @@ impl Asm<'_> {
         };
         self.op(&hw, vec![g(0), g(s), g(t)])?;
         if matches!(rhs, Operand::Gpr(_)) {
-            self.op_raw("bne", vec![g(t), g(0), c(8)])?;
-            self.emit(0, None)?;
+            // Skip the delay-slot `nop` and the `break`.
+            let skip = if self.is_micro() { 6 } else { 8 };
+            self.op_raw("bne", vec![g(t), g(0), c(skip)])?;
+            self.nop_after("bne")?;
             self.op("break", vec![c(7)])?;
         }
         self.op(if is_rem { "mfhi" } else { "mflo" }, vec![g(d)])
@@ -1215,7 +1318,10 @@ impl Asm<'_> {
                 if is_imm {
                     this.op_raw(name, ops)
                 } else {
-                    this.op(name, ops)
+                    this.long_delay_nop = true;
+                    let result = this.op(name, ops);
+                    this.long_delay_nop = false;
+                    result
                 }
             };
             return match action {
@@ -1250,7 +1356,10 @@ impl Asm<'_> {
         if is_imm {
             self.op_raw(&branch, vec![g(at), g(0), target])
         } else {
-            self.op(&branch, vec![g(at), g(0), target])
+            self.long_delay_nop = true;
+            let result = self.op(&branch, vec![g(at), g(0), target]);
+            self.long_delay_nop = false;
+            result
         }
     }
 
@@ -1476,13 +1585,30 @@ impl Asm<'_> {
             None => match self.const_value(e)? {
                 // LLVM misreads integers from 2^52 up as raw bits.
                 Some(v) if (0..1 << 52).contains(&v) => v as f64,
+                // 2^63 (read as -2^63 by the parser) is the one large integer LLVM converts to a float instead of reading
+                // it as raw bits.
+                Some(v) if v == -(1 << 63) => 2f64.powi(63),
+                // For a general register LLVM reinterprets the 64 bits of a negative integer
+                // as a double and narrows that to a float.
+                Some(v) if m == "li.s" && to_gpr && (-(1 << 62)..0).contains(&v) => {
+                    let double = f64::from_bits(v as i64 as u64);
+                    let bits = if double.is_nan() {
+                        let mantissa = (v as u64 & ((1 << 52) - 1)) >> 29;
+                        0xffc0_0000 | mantissa as u32
+                    } else {
+                        (double as f32).to_bits()
+                    };
+                    return self.load_li32(fd, i128::from(bits), None);
+                }
                 _ => return self.err(pool),
             },
         };
         let fpr = |r: u8| Operand::Fpr(r);
         if m == "li.s" {
             let single = value as f32;
-            if f64::from(single) != value && !value.is_nan() {
+            if (to_gpr && single.is_infinite() && value < 0.0)
+                || (!to_gpr && f64::from(single) != value && !value.is_nan())
+            {
                 return self.err(pool);
             }
             let bits = single.to_bits();
@@ -1492,11 +1618,14 @@ impl Asm<'_> {
             if bits == 0 {
                 return self.op("mtc1", vec![g(0), fpr(fd)]);
             }
-            if bits & 0xffff != 0 {
+            if bits >> 16 == 0 {
                 return self.err(pool);
             }
             let at = self.at()?;
             self.op("lui", vec![g(at), c((bits >> 16) as i128)])?;
+            if bits & 0xffff != 0 {
+                self.op("ori", vec![g(at), g(at), c((bits & 0xffff) as i128)])?;
+            }
             return self.op("mtc1", vec![g(at), fpr(fd)]);
         }
         let bits = value.to_bits();
@@ -1585,7 +1714,9 @@ impl Asm<'_> {
     /// `ext`/`ins` and the 64-bit `dext*`/`dins*` family; the plain `dext` and
     /// `dins` pick the `m`/`u` variant from the operands, like LLVM.
     fn bitfield(&mut self, m: &str, t: u8, s: u8, pos: i128, size: i128) -> Result<(), AsmError> {
-        if !self.opts.arch.has_r2() {
+        // LLVM enables the release 2 instructions in microMIPS even for `mips32`.
+        let micro32 = self.is_micro() && self.opts.arch == super::MipsArch::Mips32;
+        if !self.opts.arch.has_r2() && !micro32 {
             return self.err("instruction requires a CPU feature not currently enabled");
         }
         let double = m.starts_with('d');
@@ -1603,6 +1734,20 @@ impl Asm<'_> {
             ));
         }
         let extract = m.contains("ext");
+        if self.is_micro() {
+            // microMIPS: `ext` and `ins` have their own funct codes in the 0x00 major opcode.
+            let (funct, msb) = if extract {
+                (0x2c, size - 1)
+            } else {
+                (0x0c, pos + size - 1)
+            };
+            let word = (u32::from(t) << 21)
+                | (u32::from(s) << 16)
+                | ((msb as u32) << 11)
+                | ((pos as u32) << 6)
+                | funct;
+            return self.emit(word, None);
+        }
         // (opcode funct, msb/size field, lsb field)
         let (funct, msb, lsb) = if !double {
             (

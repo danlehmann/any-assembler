@@ -77,6 +77,13 @@ pub enum RelocKind {
     Highest,
 }
 
+/// The element index of an MSA lane operand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lane {
+    Imm(Expr),
+    Reg(u8),
+}
+
 /// One instruction operand.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Operand {
@@ -88,6 +95,15 @@ pub enum Operand {
     Fcc(u8),
     /// `$ac0`..`$ac3`.
     Acc(u8),
+    /// `$w0`..`$w31`: an MSA vector register.
+    Wreg(u8),
+    /// `$w1[3]` or `$w1[$4]`: an MSA vector register with an element index.
+    Wlane {
+        reg: u8,
+        lane: Lane,
+    },
+    /// An MSA control register: `$msair`, `$msacsr`, ... (numbers are plain registers).
+    Msac(u8),
     Expr(Expr),
     /// `offset(base)`; `(base)` has offset zero.
     Mem {
@@ -99,6 +115,9 @@ pub enum Operand {
         index: u8,
         base: u8,
     },
+    /// The register list of `lwm32`, `swm32`, `lwm16` and `swm16` (`$16, $17, $ra` or
+    /// `$16-$17, $ra`).
+    RegList(Vec<u8>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +125,9 @@ pub struct Instruction {
     /// Lower-case mnemonic, including suffixes such as `.s`.
     pub mnemonic: String,
     pub operands: Vec<Operand>,
+    /// Bit `i` is set when operand `i` was written as a plain `$N` register number.
+    /// Coprocessor and hardware register operands accept nothing else.
+    pub numeric: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,6 +148,11 @@ pub enum SetOption {
     ResetArch,
     /// `.set fp=32|64|xx` and `.module fp=...`.
     Fp(FpMode),
+    /// `.set dsp`, `.set nomsa`, ...: enable or disable an extension.
+    Ext {
+        on: bool,
+        ext: super::MipsExt,
+    },
     Push,
     Pop,
     /// Accepted and without effect on encoding.

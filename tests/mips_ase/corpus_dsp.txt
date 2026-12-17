@@ -1,0 +1,3697 @@
+#configs mips32 mips32_dsp mips32r2_dsp mips32r2_dsp_micromips mips32r2_dspr2 mips32r2_dspr2_micromips mips32r2_setdsp mips32r5_dspr3 mips32r5_dspr3_micromips mips64r2_dsp mips64r5_dspr2
+7fe	addq.ph $4, $5, $6
+0	addq.ph $4, $5
+7fe	addq.ph $0, $5, $6
+7fe	addq.ph $1, $5, $6
+7fe	addq.ph $2, $5, $6
+7fe	addq.ph $31, $5, $6
+7fe	addq.ph $at, $5, $6
+7fe	addq.ph $zero, $5, $6
+7fe	addq.ph $ra, $5, $6
+7fe	addq.ph $4, $0, $6
+7fe	addq.ph $4, $1, $6
+7fe	addq.ph $4, $2, $6
+7fe	addq.ph $4, $31, $6
+7fe	addq.ph $4, $at, $6
+7fe	addq.ph $4, $zero, $6
+7fe	addq.ph $4, $ra, $6
+7fe	addq.ph $4, $5, $0
+7fe	addq.ph $4, $5, $1
+7fe	addq.ph $4, $5, $2
+7fe	addq.ph $4, $5, $31
+7fe	addq.ph $4, $5, $at
+7fe	addq.ph $4, $5, $zero
+7fe	addq.ph $4, $5, $ra
+7fe	addq.ph $0, $0, $0
+7fe	addq.ph $1, $1, $1
+7fe	addq.ph $31, $31, $31
+7fe	addq.ph $4, $4, $4
+7fe	addq_s.ph $4, $5, $6
+7fe	addq_s.ph $0, $5, $6
+7fe	addq_s.ph $1, $5, $6
+7fe	addq_s.ph $2, $5, $6
+7fe	addq_s.ph $31, $5, $6
+7fe	addq_s.ph $at, $5, $6
+7fe	addq_s.ph $zero, $5, $6
+7fe	addq_s.ph $ra, $5, $6
+7fe	addq_s.ph $4, $0, $6
+7fe	addq_s.ph $4, $1, $6
+7fe	addq_s.ph $4, $2, $6
+7fe	addq_s.ph $4, $31, $6
+7fe	addq_s.ph $4, $at, $6
+7fe	addq_s.ph $4, $zero, $6
+7fe	addq_s.ph $4, $ra, $6
+7fe	addq_s.ph $4, $5, $0
+7fe	addq_s.ph $4, $5, $1
+7fe	addq_s.ph $4, $5, $2
+7fe	addq_s.ph $4, $5, $31
+7fe	addq_s.ph $4, $5, $at
+7fe	addq_s.ph $4, $5, $zero
+7fe	addq_s.ph $4, $5, $ra
+7fe	addq_s.ph $0, $0, $0
+7fe	addq_s.ph $1, $1, $1
+7fe	addq_s.ph $31, $31, $31
+7fe	addq_s.ph $4, $4, $4
+7fe	addq_s.w $4, $5, $6
+7fe	addq_s.w $0, $5, $6
+7fe	addq_s.w $1, $5, $6
+7fe	addq_s.w $2, $5, $6
+7fe	addq_s.w $31, $5, $6
+7fe	addq_s.w $at, $5, $6
+7fe	addq_s.w $zero, $5, $6
+7fe	addq_s.w $ra, $5, $6
+7fe	addq_s.w $4, $0, $6
+7fe	addq_s.w $4, $1, $6
+7fe	addq_s.w $4, $2, $6
+7fe	addq_s.w $4, $31, $6
+7fe	addq_s.w $4, $at, $6
+7fe	addq_s.w $4, $zero, $6
+7fe	addq_s.w $4, $ra, $6
+7fe	addq_s.w $4, $5, $0
+7fe	addq_s.w $4, $5, $1
+7fe	addq_s.w $4, $5, $2
+7fe	addq_s.w $4, $5, $31
+7fe	addq_s.w $4, $5, $at
+7fe	addq_s.w $4, $5, $zero
+7fe	addq_s.w $4, $5, $ra
+7fe	addq_s.w $0, $0, $0
+0	addsc $4, $5, $32
+7fe	addq_s.w $1, $1, $1
+7fe	addq_s.w $31, $31, $31
+7fe	addq_s.w $4, $4, $4
+7fe	addsc $4, $5, $6
+7fe	addsc $0, $5, $6
+7fe	addsc $1, $5, $6
+7fe	addsc $2, $5, $6
+7fe	addsc $31, $5, $6
+7fe	addsc $at, $5, $6
+7fe	addsc $zero, $5, $6
+7fe	addsc $ra, $5, $6
+7fe	addsc $4, $0, $6
+7fe	addsc $4, $1, $6
+7fe	addsc $4, $2, $6
+7fe	addsc $4, $31, $6
+7fe	addsc $4, $at, $6
+7fe	addsc $4, $zero, $6
+7fe	addsc $4, $ra, $6
+7fe	addsc $4, $5, $0
+7fe	addsc $4, $5, $1
+7fe	addsc $4, $5, $2
+7fe	addsc $4, $5, $31
+7fe	addsc $4, $5, $at
+7fe	addsc $4, $5, $zero
+7fe	addsc $4, $5, $ra
+7fe	addsc $0, $0, $0
+7fe	addsc $1, $1, $1
+7fe	addsc $31, $31, $31
+7fe	addsc $4, $4, $4
+7fe	addu.qb $4, $5, $6
+7fe	addu.qb $0, $5, $6
+7fe	addu.qb $1, $5, $6
+7fe	addu.qb $2, $5, $6
+7fe	addu.qb $31, $5, $6
+7fe	addu.qb $at, $5, $6
+7fe	addu.qb $zero, $5, $6
+7fe	addu.qb $ra, $5, $6
+7fe	addu.qb $4, $0, $6
+7fe	addu.qb $4, $1, $6
+7fe	addu.qb $4, $2, $6
+7fe	addu.qb $4, $31, $6
+7fe	addu.qb $4, $at, $6
+7fe	addu.qb $4, $zero, $6
+7fe	addu.qb $4, $ra, $6
+7fe	addu.qb $4, $5, $0
+7fe	addu.qb $4, $5, $1
+7fe	addu.qb $4, $5, $2
+7fe	addu.qb $4, $5, $31
+7fe	addu.qb $4, $5, $at
+7fe	addu.qb $4, $5, $zero
+7fe	addu.qb $4, $5, $ra
+7fe	addu.qb $0, $0, $0
+7fe	addu.qb $1, $1, $1
+7fe	addu.qb $31, $31, $31
+7fe	addu.qb $4, $4, $4
+7fe	addu_s.qb $4, $5, $6
+7fe	addu_s.qb $0, $5, $6
+7fe	addu_s.qb $1, $5, $6
+7fe	addu_s.qb $2, $5, $6
+7fe	addu_s.qb $31, $5, $6
+7fe	addu_s.qb $at, $5, $6
+7fe	addu_s.qb $zero, $5, $6
+7fe	addu_s.qb $ra, $5, $6
+7fe	addu_s.qb $4, $0, $6
+7fe	addu_s.qb $4, $1, $6
+7fe	addu_s.qb $4, $2, $6
+7fe	addu_s.qb $4, $31, $6
+7fe	addu_s.qb $4, $at, $6
+7fe	addu_s.qb $4, $zero, $6
+7fe	addu_s.qb $4, $ra, $6
+7fe	addu_s.qb $4, $5, $0
+7fe	addu_s.qb $4, $5, $1
+7fe	addu_s.qb $4, $5, $2
+7fe	addu_s.qb $4, $5, $31
+7fe	addu_s.qb $4, $5, $at
+7fe	addu_s.qb $4, $5, $zero
+7fe	addu_s.qb $4, $5, $ra
+7fe	addu_s.qb $0, $0, $0
+7fe	addu_s.qb $1, $1, $1
+7fe	addu_s.qb $31, $31, $31
+7fe	addu_s.qb $4, $4, $4
+7fe	addwc $4, $5, $6
+7fe	addwc $0, $5, $6
+7fe	addwc $1, $5, $6
+7fe	addwc $2, $5, $6
+7fe	addwc $31, $5, $6
+7fe	addwc $at, $5, $6
+7fe	addwc $zero, $5, $6
+7fe	addwc $ra, $5, $6
+7fe	addwc $4, $0, $6
+7fe	addwc $4, $1, $6
+7fe	addwc $4, $2, $6
+7fe	addwc $4, $31, $6
+7fe	addwc $4, $at, $6
+7fe	addwc $4, $zero, $6
+7fe	addwc $4, $ra, $6
+7fe	addwc $4, $5, $0
+7fe	addwc $4, $5, $1
+0	modsub $4, $ac1, $6
+7fe	addwc $4, $5, $2
+7fe	addwc $4, $5, $31
+7fe	addwc $4, $5, $at
+7fe	addwc $4, $5, $zero
+7fe	addwc $4, $5, $ra
+7fe	addwc $0, $0, $0
+7fe	addwc $1, $1, $1
+7fe	addwc $31, $31, $31
+7fe	addwc $4, $4, $4
+7fe	modsub $4, $5, $6
+7fe	modsub $0, $5, $6
+7fe	modsub $1, $5, $6
+7fe	modsub $2, $5, $6
+7fe	modsub $31, $5, $6
+7fe	modsub $at, $5, $6
+7fe	modsub $zero, $5, $6
+7fe	modsub $ra, $5, $6
+7fe	modsub $4, $0, $6
+7fe	modsub $4, $1, $6
+7fe	modsub $4, $2, $6
+7fe	modsub $4, $31, $6
+7fe	modsub $4, $at, $6
+7fe	modsub $4, $zero, $6
+7fe	modsub $4, $ra, $6
+7fe	modsub $4, $5, $0
+7fe	modsub $4, $5, $1
+7fe	modsub $4, $5, $2
+7fe	modsub $4, $5, $31
+7fe	modsub $4, $5, $at
+7fe	modsub $4, $5, $zero
+7fe	modsub $4, $5, $ra
+7fe	modsub $0, $0, $0
+7fe	modsub $1, $1, $1
+7fe	modsub $31, $31, $31
+7fe	modsub $4, $4, $4
+7fe	subq.ph $4, $5, $6
+7fe	subq.ph $0, $5, $6
+7fe	subq.ph $1, $5, $6
+7fe	subq.ph $2, $5, $6
+7fe	subq.ph $31, $5, $6
+7fe	subq.ph $at, $5, $6
+7fe	subq.ph $zero, $5, $6
+7fe	subq.ph $ra, $5, $6
+7fe	subq.ph $4, $0, $6
+7fe	subq.ph $4, $1, $6
+7fe	subq.ph $4, $2, $6
+7fe	subq.ph $4, $31, $6
+7fe	subq.ph $4, $at, $6
+7fe	subq.ph $4, $zero, $6
+7fe	subq.ph $4, $ra, $6
+7fe	subq.ph $4, $5, $0
+7fe	subq.ph $4, $5, $1
+7fe	subq.ph $4, $5, $2
+7fe	subq.ph $4, $5, $31
+7fe	subq.ph $4, $5, $at
+7fe	subq.ph $4, $5, $zero
+7fe	subq.ph $4, $5, $ra
+7fe	subq.ph $0, $0, $0
+7fe	subq.ph $1, $1, $1
+7fe	subq.ph $31, $31, $31
+7fe	subq.ph $4, $4, $4
+7fe	subq_s.ph $4, $5, $6
+7fe	subq_s.ph $0, $5, $6
+7fe	subq_s.ph $1, $5, $6
+7fe	subq_s.ph $2, $5, $6
+7fe	subq_s.ph $31, $5, $6
+7fe	subq_s.ph $at, $5, $6
+7fe	subq_s.ph $zero, $5, $6
+7fe	subq_s.ph $ra, $5, $6
+7fe	subq_s.ph $4, $0, $6
+7fe	subq_s.ph $4, $1, $6
+7fe	subq_s.ph $4, $2, $6
+7fe	subq_s.ph $4, $31, $6
+7fe	subq_s.ph $4, $at, $6
+7fe	subq_s.ph $4, $zero, $6
+7fe	subq_s.ph $4, $ra, $6
+7fe	subq_s.ph $4, $5, $0
+7fe	subq_s.ph $4, $5, $1
+7fe	subq_s.ph $4, $5, $2
+7fe	subq_s.ph $4, $5, $31
+7fe	subq_s.ph $4, $5, $at
+7fe	subq_s.ph $4, $5, $zero
+7fe	subq_s.ph $4, $5, $ra
+7fe	subq_s.ph $0, $0, $0
+7fe	subq_s.ph $1, $1, $1
+7fe	subq_s.ph $31, $31, $31
+7fe	subq_s.ph $4, $4, $4
+7fe	subq_s.w $4, $5, $6
+7fe	subq_s.w $0, $5, $6
+7fe	subq_s.w $1, $5, $6
+7fe	subq_s.w $2, $5, $6
+7fe	subq_s.w $31, $5, $6
+7fe	subq_s.w $at, $5, $6
+7fe	subq_s.w $zero, $5, $6
+7fe	subq_s.w $ra, $5, $6
+7fe	subq_s.w $4, $0, $6
+7fe	subq_s.w $4, $1, $6
+7fe	subq_s.w $4, $2, $6
+7fe	subq_s.w $4, $31, $6
+7fe	subq_s.w $4, $at, $6
+7fe	subq_s.w $4, $zero, $6
+7fe	subq_s.w $4, $ra, $6
+7fe	subq_s.w $4, $5, $0
+7fe	subq_s.w $4, $5, $1
+7fe	subq_s.w $4, $5, $2
+7fe	subq_s.w $4, $5, $31
+7fe	subq_s.w $4, $5, $at
+7fe	subq_s.w $4, $5, $zero
+7fe	subq_s.w $4, $5, $ra
+7fe	subq_s.w $0, $0, $0
+7fe	subq_s.w $1, $1, $1
+7fe	subq_s.w $31, $31, $31
+7fe	subq_s.w $4, $4, $4
+7fe	subu.qb $4, $5, $6
+7fe	subu.qb $0, $5, $6
+7fe	subu.qb $1, $5, $6
+7fe	subu.qb $2, $5, $6
+7fe	subu.qb $31, $5, $6
+7fe	subu.qb $at, $5, $6
+7fe	subu.qb $zero, $5, $6
+7fe	subu.qb $ra, $5, $6
+7fe	subu.qb $4, $0, $6
+7fe	subu.qb $4, $1, $6
+7fe	subu.qb $4, $2, $6
+7fe	subu.qb $4, $31, $6
+7fe	subu.qb $4, $at, $6
+7fe	subu.qb $4, $zero, $6
+7fe	subu.qb $4, $ra, $6
+7fe	subu.qb $4, $5, $0
+7fe	subu.qb $4, $5, $1
+7fe	subu.qb $4, $5, $2
+7fe	subu.qb $4, $5, $31
+7fe	subu.qb $4, $5, $at
+7fe	subu.qb $4, $5, $zero
+7fe	subu.qb $4, $5, $ra
+7fe	subu.qb $0, $0, $0
+7fe	subu.qb $1, $1, $1
+7fe	subu.qb $31, $31, $31
+7fe	subu.qb $4, $4, $4
+7fe	subu_s.qb $4, $5, $6
+7fe	subu_s.qb $0, $5, $6
+7fe	subu_s.qb $1, $5, $6
+7fe	subu_s.qb $2, $5, $6
+7fe	subu_s.qb $31, $5, $6
+7fe	subu_s.qb $at, $5, $6
+7fe	subu_s.qb $zero, $5, $6
+7fe	subu_s.qb $ra, $5, $6
+7fe	subu_s.qb $4, $0, $6
+7fe	subu_s.qb $4, $1, $6
+7fe	subu_s.qb $4, $2, $6
+7fe	subu_s.qb $4, $31, $6
+7fe	subu_s.qb $4, $at, $6
+7fe	subu_s.qb $4, $zero, $6
+7fe	subu_s.qb $4, $ra, $6
+7fe	subu_s.qb $4, $5, $0
+7fe	subu_s.qb $4, $5, $1
+7fe	subu_s.qb $4, $5, $2
+7fe	subu_s.qb $4, $5, $31
+7fe	subu_s.qb $4, $5, $at
+7fe	subu_s.qb $4, $5, $zero
+7fe	subu_s.qb $4, $5, $ra
+7fe	subu_s.qb $0, $0, $0
+7fe	subu_s.qb $1, $1, $1
+7fe	subu_s.qb $31, $31, $31
+7fe	subu_s.qb $4, $4, $4
+0	addq.ph $32, $5, $6
+0	addq_s.w $32, $5, $6
+0	addu.qb $32, $5, $6
+0	addwc $32, $5, $6
+0	subq.ph $32, $5, $6
+0	subq_s.w $32, $5, $6
+0	subu_s.qb $32, $5, $6
+0	mul.ph $32, $5, $6
+5f0	mul.ph $4, $5, $6
+5f0	mul.ph $0, $5, $6
+5f0	mul.ph $1, $5, $6
+5f0	mul.ph $2, $5, $6
+5f0	mul.ph $31, $5, $6
+5f0	mul.ph $at, $5, $6
+5f0	mul.ph $zero, $5, $6
+5f0	mul.ph $ra, $5, $6
+5f0	mul.ph $4, $0, $6
+5f0	mul.ph $4, $1, $6
+5f0	mul.ph $4, $2, $6
+5f0	mul.ph $4, $31, $6
+5f0	mul.ph $4, $at, $6
+5f0	mul.ph $4, $zero, $6
+5f0	mul.ph $4, $ra, $6
+5f0	mul.ph $4, $5, $0
+5f0	mul.ph $4, $5, $1
+5f0	mul.ph $4, $5, $2
+5f0	mul.ph $4, $5, $31
+5f0	mul.ph $4, $5, $at
+5f0	mul.ph $4, $5, $zero
+5f0	mul.ph $4, $5, $ra
+5f0	mul.ph $0, $0, $0
+5f0	mul.ph $1, $1, $1
+5f0	mul.ph $31, $31, $31
+5f0	mul.ph $4, $4, $4
+5f0	mul_s.ph $4, $5, $6
+5f0	mul_s.ph $0, $5, $6
+5f0	mul_s.ph $1, $5, $6
+5f0	mul_s.ph $2, $5, $6
+5f0	mul_s.ph $31, $5, $6
+5f0	mul_s.ph $at, $5, $6
+5f0	mul_s.ph $zero, $5, $6
+5f0	mul_s.ph $ra, $5, $6
+5f0	mul_s.ph $4, $0, $6
+5f0	mul_s.ph $4, $1, $6
+5f0	mul_s.ph $4, $2, $6
+5f0	mul_s.ph $4, $31, $6
+5f0	mul_s.ph $4, $at, $6
+5f0	mul_s.ph $4, $zero, $6
+5f0	mul_s.ph $4, $ra, $6
+5f0	mul_s.ph $4, $5, $0
+5f0	mul_s.ph $4, $5, $1
+5f0	mul_s.ph $4, $5, $2
+5f0	mul_s.ph $4, $5, $31
+0	mulq_rs.ph $4, $5, $32
+5f0	mul_s.ph $4, $5, $at
+5f0	mul_s.ph $4, $5, $zero
+5f0	mul_s.ph $4, $5, $ra
+5f0	mul_s.ph $0, $0, $0
+5f0	mul_s.ph $1, $1, $1
+5f0	mul_s.ph $31, $31, $31
+5f0	mul_s.ph $4, $4, $4
+7fe	mulq_rs.ph $4, $5, $6
+7fe	mulq_rs.ph $0, $5, $6
+7fe	mulq_rs.ph $1, $5, $6
+7fe	mulq_rs.ph $2, $5, $6
+7fe	mulq_rs.ph $31, $5, $6
+7fe	mulq_rs.ph $at, $5, $6
+7fe	mulq_rs.ph $zero, $5, $6
+7fe	mulq_rs.ph $ra, $5, $6
+7fe	mulq_rs.ph $4, $0, $6
+7fe	mulq_rs.ph $4, $1, $6
+7fe	mulq_rs.ph $4, $2, $6
+7fe	mulq_rs.ph $4, $31, $6
+7fe	mulq_rs.ph $4, $at, $6
+7fe	mulq_rs.ph $4, $zero, $6
+7fe	mulq_rs.ph $4, $ra, $6
+7fe	mulq_rs.ph $4, $5, $0
+7fe	mulq_rs.ph $4, $5, $1
+7fe	mulq_rs.ph $4, $5, $2
+7fe	mulq_rs.ph $4, $5, $31
+7fe	mulq_rs.ph $4, $5, $at
+7fe	mulq_rs.ph $4, $5, $zero
+7fe	mulq_rs.ph $4, $5, $ra
+7fe	mulq_rs.ph $0, $0, $0
+7fe	mulq_rs.ph $1, $1, $1
+7fe	mulq_rs.ph $31, $31, $31
+7fe	mulq_rs.ph $4, $4, $4
+5f0	mulq_s.ph $4, $5, $6
+0	mulq_s.ph $4, $5
+5f0	mulq_s.ph $0, $5, $6
+5f0	mulq_s.ph $1, $5, $6
+5f0	mulq_s.ph $2, $5, $6
+5f0	mulq_s.ph $31, $5, $6
+5f0	mulq_s.ph $at, $5, $6
+5f0	mulq_s.ph $zero, $5, $6
+5f0	mulq_s.ph $ra, $5, $6
+5f0	mulq_s.ph $4, $0, $6
+5f0	mulq_s.ph $4, $1, $6
+5f0	mulq_s.ph $4, $2, $6
+5f0	mulq_s.ph $4, $31, $6
+5f0	mulq_s.ph $4, $at, $6
+5f0	mulq_s.ph $4, $zero, $6
+5f0	mulq_s.ph $4, $ra, $6
+5f0	mulq_s.ph $4, $5, $0
+5f0	mulq_s.ph $4, $5, $1
+5f0	mulq_s.ph $4, $5, $2
+5f0	mulq_s.ph $4, $5, $31
+5f0	mulq_s.ph $4, $5, $at
+5f0	mulq_s.ph $4, $5, $zero
+5f0	mulq_s.ph $4, $5, $ra
+5f0	mulq_s.ph $0, $0, $0
+5f0	mulq_s.ph $1, $1, $1
+5f0	mulq_s.ph $31, $31, $31
+5f0	mulq_s.ph $4, $4, $4
+5f0	mulq_s.w $4, $5, $6
+5f0	mulq_s.w $0, $5, $6
+5f0	mulq_s.w $1, $5, $6
+5f0	mulq_s.w $2, $5, $6
+5f0	mulq_s.w $31, $5, $6
+5f0	mulq_s.w $at, $5, $6
+5f0	mulq_s.w $zero, $5, $6
+5f0	mulq_s.w $ra, $5, $6
+5f0	mulq_s.w $4, $0, $6
+0	mulq_s.w $4, $5, $32
+5f0	mulq_s.w $4, $1, $6
+5f0	mulq_s.w $4, $2, $6
+5f0	mulq_s.w $4, $31, $6
+5f0	mulq_s.w $4, $at, $6
+5f0	mulq_s.w $4, $zero, $6
+5f0	mulq_s.w $4, $ra, $6
+5f0	mulq_s.w $4, $5, $0
+5f0	mulq_s.w $4, $5, $1
+5f0	mulq_s.w $4, $5, $2
+5f0	mulq_s.w $4, $5, $31
+5f0	mulq_s.w $4, $5, $at
+5f0	mulq_s.w $4, $5, $zero
+5f0	mulq_s.w $4, $5, $ra
+5f0	mulq_s.w $0, $0, $0
+5f0	mulq_s.w $1, $1, $1
+5f0	mulq_s.w $31, $31, $31
+5f0	mulq_s.w $4, $4, $4
+5f0	mulq_rs.w $4, $5, $6
+5f0	mulq_rs.w $0, $5, $6
+5f0	mulq_rs.w $1, $5, $6
+5f0	mulq_rs.w $2, $5, $6
+5f0	mulq_rs.w $31, $5, $6
+5f0	mulq_rs.w $at, $5, $6
+5f0	mulq_rs.w $zero, $5, $6
+5f0	mulq_rs.w $ra, $5, $6
+5f0	mulq_rs.w $4, $0, $6
+5f0	mulq_rs.w $4, $1, $6
+5f0	mulq_rs.w $4, $2, $6
+5f0	mulq_rs.w $4, $31, $6
+5f0	mulq_rs.w $4, $at, $6
+5f0	mulq_rs.w $4, $zero, $6
+5f0	mulq_rs.w $4, $ra, $6
+5f0	mulq_rs.w $4, $5, $0
+5f0	mulq_rs.w $4, $5, $1
+5f0	mulq_rs.w $4, $5, $2
+5f0	mulq_rs.w $4, $5, $31
+5f0	mulq_rs.w $4, $5, $at
+0	addq_s.ph $ac1, $5, $6
+0	addq_s.w $4, $32, $6
+0	addsc $4, $ac1, $6
+0	addu.qb $4, $5, $32
+0	addu_s.qb $4, $5, $ac1
+0	addwc $4, $5
+0	modsub $4, $5, $6, 1
+0	subq_s.ph $32, $5, $6
+0	subq_s.w $ac1, $5, $6
+0	subu.qb $4, $32, $6
+0	subu_s.qb $4, $ac1, $6
+0	mul.ph $4, $5, $32
+0	mul_s.ph $4, $5, $ac1
+0	mulq_rs.ph $4, $5
+0	mulq_s.ph $4, $5, $6, 1
+0	mulq_rs.w $32, $5, $6
+5f0	mulq_rs.w $4, $5, $zero
+0	muleq_s.w.phl $4, $5
+0	muleu_s.ph.qbl $4, $5
+0	pick.ph $4, $5
+0	packrl.ph $4, $5
+0	precrq.ph.w $4, $5
+0	precrqu_s.qb.ph $4, $5
+5f0	mulq_rs.w $4, $5, $ra
+5f0	mulq_rs.w $0, $0, $0
+0	muleq_s.w.phl $4, $5, $32
+5f0	mulq_rs.w $1, $1, $1
+5f0	mulq_rs.w $31, $31, $31
+5f0	mulq_rs.w $4, $4, $4
+7fe	muleq_s.w.phl $4, $5, $6
+7fe	muleq_s.w.phl $0, $5, $6
+7fe	muleq_s.w.phl $1, $5, $6
+7fe	muleq_s.w.phl $2, $5, $6
+7fe	muleq_s.w.phl $31, $5, $6
+7fe	muleq_s.w.phl $at, $5, $6
+7fe	muleq_s.w.phl $zero, $5, $6
+7fe	muleq_s.w.phl $ra, $5, $6
+7fe	muleq_s.w.phl $4, $0, $6
+7fe	muleq_s.w.phl $4, $1, $6
+7fe	muleq_s.w.phl $4, $2, $6
+7fe	muleq_s.w.phl $4, $31, $6
+7fe	muleq_s.w.phl $4, $at, $6
+7fe	muleq_s.w.phl $4, $zero, $6
+7fe	muleq_s.w.phl $4, $ra, $6
+7fe	muleq_s.w.phl $4, $5, $0
+7fe	muleq_s.w.phl $4, $5, $1
+7fe	muleq_s.w.phl $4, $5, $2
+7fe	muleq_s.w.phl $4, $5, $31
+7fe	muleq_s.w.phl $4, $5, $at
+7fe	muleq_s.w.phl $4, $5, $zero
+7fe	muleq_s.w.phl $4, $5, $ra
+7fe	muleq_s.w.phl $0, $0, $0
+7fe	muleq_s.w.phl $1, $1, $1
+7fe	muleq_s.w.phl $31, $31, $31
+7fe	muleq_s.w.phl $4, $4, $4
+7fe	muleq_s.w.phr $4, $5, $6
+7fe	muleq_s.w.phr $0, $5, $6
+7fe	muleq_s.w.phr $1, $5, $6
+7fe	muleq_s.w.phr $2, $5, $6
+7fe	muleq_s.w.phr $31, $5, $6
+7fe	muleq_s.w.phr $at, $5, $6
+7fe	muleq_s.w.phr $zero, $5, $6
+7fe	muleq_s.w.phr $ra, $5, $6
+7fe	muleq_s.w.phr $4, $0, $6
+7fe	muleq_s.w.phr $4, $1, $6
+7fe	muleq_s.w.phr $4, $2, $6
+7fe	muleq_s.w.phr $4, $31, $6
+7fe	muleq_s.w.phr $4, $at, $6
+7fe	muleq_s.w.phr $4, $zero, $6
+7fe	muleq_s.w.phr $4, $ra, $6
+7fe	muleq_s.w.phr $4, $5, $0
+7fe	muleq_s.w.phr $4, $5, $1
+7fe	muleq_s.w.phr $4, $5, $2
+7fe	muleq_s.w.phr $4, $5, $31
+7fe	muleq_s.w.phr $4, $5, $at
+7fe	muleq_s.w.phr $4, $5, $zero
+7fe	muleq_s.w.phr $4, $5, $ra
+7fe	muleq_s.w.phr $0, $0, $0
+7fe	muleq_s.w.phr $1, $1, $1
+7fe	muleq_s.w.phr $31, $31, $31
+7fe	muleq_s.w.phr $4, $4, $4
+7fe	muleu_s.ph.qbl $4, $5, $6
+7fe	muleu_s.ph.qbl $0, $5, $6
+7fe	muleu_s.ph.qbl $1, $5, $6
+7fe	muleu_s.ph.qbl $2, $5, $6
+7fe	muleu_s.ph.qbl $31, $5, $6
+7fe	muleu_s.ph.qbl $at, $5, $6
+7fe	muleu_s.ph.qbl $zero, $5, $6
+7fe	muleu_s.ph.qbl $ra, $5, $6
+7fe	muleu_s.ph.qbl $4, $0, $6
+7fe	muleu_s.ph.qbl $4, $1, $6
+7fe	muleu_s.ph.qbl $4, $2, $6
+7fe	muleu_s.ph.qbl $4, $31, $6
+7fe	muleu_s.ph.qbl $4, $at, $6
+7fe	muleu_s.ph.qbl $4, $zero, $6
+7fe	muleu_s.ph.qbl $4, $ra, $6
+7fe	muleu_s.ph.qbl $4, $5, $0
+7fe	muleu_s.ph.qbl $4, $5, $1
+7fe	muleu_s.ph.qbl $4, $5, $2
+7fe	muleu_s.ph.qbl $4, $5, $31
+7fe	muleu_s.ph.qbl $4, $5, $at
+7fe	muleu_s.ph.qbl $4, $5, $zero
+7fe	muleu_s.ph.qbl $4, $5, $ra
+7fe	muleu_s.ph.qbl $0, $0, $0
+7fe	muleu_s.ph.qbl $1, $1, $1
+7fe	muleu_s.ph.qbl $31, $31, $31
+7fe	muleu_s.ph.qbl $4, $4, $4
+7fe	muleu_s.ph.qbr $4, $5, $6
+7fe	muleu_s.ph.qbr $0, $5, $6
+7fe	muleu_s.ph.qbr $1, $5, $6
+7fe	muleu_s.ph.qbr $2, $5, $6
+7fe	muleu_s.ph.qbr $31, $5, $6
+7fe	muleu_s.ph.qbr $at, $5, $6
+7fe	muleu_s.ph.qbr $zero, $5, $6
+7fe	muleu_s.ph.qbr $ra, $5, $6
+7fe	muleu_s.ph.qbr $4, $0, $6
+7fe	muleu_s.ph.qbr $4, $1, $6
+7fe	muleu_s.ph.qbr $4, $2, $6
+7fe	muleu_s.ph.qbr $4, $31, $6
+7fe	muleu_s.ph.qbr $4, $at, $6
+7fe	muleu_s.ph.qbr $4, $zero, $6
+7fe	muleu_s.ph.qbr $4, $ra, $6
+7fe	muleu_s.ph.qbr $4, $5, $0
+7fe	muleu_s.ph.qbr $4, $5, $1
+0	pick.ph $4, $ac1, $6
+7fe	muleu_s.ph.qbr $4, $5, $2
+7fe	muleu_s.ph.qbr $4, $5, $31
+7fe	muleu_s.ph.qbr $4, $5, $at
+7fe	muleu_s.ph.qbr $4, $5, $zero
+7fe	muleu_s.ph.qbr $4, $5, $ra
+7fe	muleu_s.ph.qbr $0, $0, $0
+7fe	muleu_s.ph.qbr $1, $1, $1
+7fe	muleu_s.ph.qbr $31, $31, $31
+7fe	muleu_s.ph.qbr $4, $4, $4
+7fe	pick.ph $4, $5, $6
+7fe	pick.ph $0, $5, $6
+7fe	pick.ph $1, $5, $6
+7fe	pick.ph $2, $5, $6
+7fe	pick.ph $31, $5, $6
+7fe	pick.ph $at, $5, $6
+7fe	pick.ph $zero, $5, $6
+7fe	pick.ph $ra, $5, $6
+7fe	pick.ph $4, $0, $6
+7fe	pick.ph $4, $1, $6
+7fe	pick.ph $4, $2, $6
+7fe	pick.ph $4, $31, $6
+7fe	pick.ph $4, $at, $6
+7fe	pick.ph $4, $zero, $6
+7fe	pick.ph $4, $ra, $6
+7fe	pick.ph $4, $5, $0
+7fe	pick.ph $4, $5, $1
+7fe	pick.ph $4, $5, $2
+7fe	pick.ph $4, $5, $31
+7fe	pick.ph $4, $5, $at
+7fe	pick.ph $4, $5, $zero
+7fe	pick.ph $4, $5, $ra
+7fe	pick.ph $0, $0, $0
+7fe	pick.ph $1, $1, $1
+7fe	pick.ph $31, $31, $31
+7fe	pick.ph $4, $4, $4
+7fe	pick.qb $4, $5, $6
+7fe	pick.qb $0, $5, $6
+7fe	pick.qb $1, $5, $6
+7fe	pick.qb $2, $5, $6
+7fe	pick.qb $31, $5, $6
+7fe	pick.qb $at, $5, $6
+7fe	pick.qb $zero, $5, $6
+7fe	pick.qb $ra, $5, $6
+7fe	pick.qb $4, $0, $6
+7fe	pick.qb $4, $1, $6
+7fe	pick.qb $4, $2, $6
+7fe	pick.qb $4, $31, $6
+7fe	pick.qb $4, $at, $6
+7fe	pick.qb $4, $zero, $6
+7fe	pick.qb $4, $ra, $6
+7fe	pick.qb $4, $5, $0
+7fe	pick.qb $4, $5, $1
+7fe	pick.qb $4, $5, $2
+7fe	pick.qb $4, $5, $31
+7fe	pick.qb $4, $5, $at
+7fe	pick.qb $4, $5, $zero
+7fe	pick.qb $4, $5, $ra
+7fe	pick.qb $0, $0, $0
+7fe	pick.qb $1, $1, $1
+7fe	pick.qb $31, $31, $31
+7fe	pick.qb $4, $4, $4
+7fe	packrl.ph $4, $5, $6
+7fe	packrl.ph $0, $5, $6
+7fe	packrl.ph $1, $5, $6
+7fe	packrl.ph $2, $5, $6
+7fe	packrl.ph $31, $5, $6
+7fe	packrl.ph $at, $5, $6
+7fe	packrl.ph $zero, $5, $6
+7fe	packrl.ph $ra, $5, $6
+7fe	packrl.ph $4, $0, $6
+7fe	packrl.ph $4, $1, $6
+7fe	packrl.ph $4, $2, $6
+7fe	packrl.ph $4, $31, $6
+7fe	packrl.ph $4, $at, $6
+7fe	packrl.ph $4, $zero, $6
+7fe	packrl.ph $4, $ra, $6
+7fe	packrl.ph $4, $5, $0
+7fe	packrl.ph $4, $5, $1
+7fe	packrl.ph $4, $5, $2
+7fe	packrl.ph $4, $5, $31
+7fe	packrl.ph $4, $5, $at
+7fe	packrl.ph $4, $5, $zero
+7fe	packrl.ph $4, $5, $ra
+7fe	packrl.ph $0, $0, $0
+7fe	packrl.ph $1, $1, $1
+7fe	packrl.ph $31, $31, $31
+7fe	packrl.ph $4, $4, $4
+7fe	precrq.qb.ph $4, $5, $6
+7fe	precrq.qb.ph $0, $5, $6
+7fe	precrq.qb.ph $1, $5, $6
+7fe	precrq.qb.ph $2, $5, $6
+7fe	precrq.qb.ph $31, $5, $6
+7fe	precrq.qb.ph $at, $5, $6
+7fe	precrq.qb.ph $zero, $5, $6
+7fe	precrq.qb.ph $ra, $5, $6
+7fe	precrq.qb.ph $4, $0, $6
+7fe	precrq.qb.ph $4, $1, $6
+7fe	precrq.qb.ph $4, $2, $6
+7fe	precrq.qb.ph $4, $31, $6
+7fe	precrq.qb.ph $4, $at, $6
+7fe	precrq.qb.ph $4, $zero, $6
+7fe	precrq.qb.ph $4, $ra, $6
+7fe	precrq.qb.ph $4, $5, $0
+7fe	precrq.qb.ph $4, $5, $1
+7fe	precrq.qb.ph $4, $5, $2
+7fe	precrq.qb.ph $4, $5, $31
+7fe	precrq.qb.ph $4, $5, $at
+7fe	precrq.qb.ph $4, $5, $zero
+7fe	precrq.qb.ph $4, $5, $ra
+7fe	precrq.qb.ph $0, $0, $0
+7fe	precrq.qb.ph $1, $1, $1
+7fe	precrq.qb.ph $31, $31, $31
+7fe	precrq.qb.ph $4, $4, $4
+7fe	precrq.ph.w $4, $5, $6
+7fe	precrq.ph.w $0, $5, $6
+7fe	precrq.ph.w $1, $5, $6
+7fe	precrq.ph.w $2, $5, $6
+7fe	precrq.ph.w $31, $5, $6
+7fe	precrq.ph.w $at, $5, $6
+7fe	precrq.ph.w $zero, $5, $6
+7fe	precrq.ph.w $ra, $5, $6
+7fe	precrq.ph.w $4, $0, $6
+0	precrq_rs.ph.w $32, $5, $6
+7fe	precrq.ph.w $4, $1, $6
+7fe	precrq.ph.w $4, $2, $6
+7fe	precrq.ph.w $4, $31, $6
+7fe	precrq.ph.w $4, $at, $6
+7fe	precrq.ph.w $4, $zero, $6
+7fe	precrq.ph.w $4, $ra, $6
+7fe	precrq.ph.w $4, $5, $0
+7fe	precrq.ph.w $4, $5, $1
+7fe	precrq.ph.w $4, $5, $2
+7fe	precrq.ph.w $4, $5, $31
+7fe	precrq.ph.w $4, $5, $at
+7fe	precrq.ph.w $4, $5, $zero
+7fe	precrq.ph.w $4, $5, $ra
+7fe	precrq.ph.w $0, $0, $0
+7fe	precrq.ph.w $1, $1, $1
+7fe	precrq.ph.w $31, $31, $31
+7fe	precrq.ph.w $4, $4, $4
+7fe	precrq_rs.ph.w $4, $5, $6
+7fe	precrq_rs.ph.w $0, $5, $6
+7fe	precrq_rs.ph.w $1, $5, $6
+7fe	precrq_rs.ph.w $2, $5, $6
+7fe	precrq_rs.ph.w $31, $5, $6
+7fe	precrq_rs.ph.w $at, $5, $6
+7fe	precrq_rs.ph.w $zero, $5, $6
+7fe	precrq_rs.ph.w $ra, $5, $6
+7fe	precrq_rs.ph.w $4, $0, $6
+7fe	precrq_rs.ph.w $4, $1, $6
+7fe	precrq_rs.ph.w $4, $2, $6
+7fe	precrq_rs.ph.w $4, $31, $6
+7fe	precrq_rs.ph.w $4, $at, $6
+7fe	precrq_rs.ph.w $4, $zero, $6
+7fe	precrq_rs.ph.w $4, $ra, $6
+7fe	precrq_rs.ph.w $4, $5, $0
+7fe	precrq_rs.ph.w $4, $5, $1
+7fe	precrq_rs.ph.w $4, $5, $2
+7fe	precrq_rs.ph.w $4, $5, $31
+7fe	precrq_rs.ph.w $4, $5, $at
+7fe	precrq_rs.ph.w $4, $5, $zero
+7fe	precrq_rs.ph.w $4, $5, $ra
+7fe	precrq_rs.ph.w $0, $0, $0
+7fe	precrq_rs.ph.w $1, $1, $1
+7fe	precrq_rs.ph.w $31, $31, $31
+7fe	precrq_rs.ph.w $4, $4, $4
+7fe	precrqu_s.qb.ph $4, $5, $6
+7fe	precrqu_s.qb.ph $0, $5, $6
+7fe	precrqu_s.qb.ph $1, $5, $6
+7fe	precrqu_s.qb.ph $2, $5, $6
+7fe	precrqu_s.qb.ph $31, $5, $6
+7fe	precrqu_s.qb.ph $at, $5, $6
+7fe	precrqu_s.qb.ph $zero, $5, $6
+7fe	precrqu_s.qb.ph $ra, $5, $6
+7fe	precrqu_s.qb.ph $4, $0, $6
+7fe	precrqu_s.qb.ph $4, $1, $6
+7fe	precrqu_s.qb.ph $4, $2, $6
+7fe	precrqu_s.qb.ph $4, $31, $6
+7fe	precrqu_s.qb.ph $4, $at, $6
+7fe	precrqu_s.qb.ph $4, $zero, $6
+7fe	precrqu_s.qb.ph $4, $ra, $6
+7fe	precrqu_s.qb.ph $4, $5, $0
+7fe	precrqu_s.qb.ph $4, $5, $1
+7fe	precrqu_s.qb.ph $4, $5, $2
+7fe	precrqu_s.qb.ph $4, $5, $31
+7fe	precrqu_s.qb.ph $4, $5, $at
+7fe	precrqu_s.qb.ph $4, $5, $zero
+7fe	precrqu_s.qb.ph $4, $5, $ra
+7fe	precrqu_s.qb.ph $0, $0, $0
+7fe	precrqu_s.qb.ph $1, $1, $1
+7fe	precrqu_s.qb.ph $31, $31, $31
+7fe	precrqu_s.qb.ph $4, $4, $4
+5f0	precr.qb.ph $4, $5, $6
+5f0	precr.qb.ph $0, $5, $6
+5f0	precr.qb.ph $1, $5, $6
+5f0	precr.qb.ph $2, $5, $6
+5f0	precr.qb.ph $31, $5, $6
+5f0	precr.qb.ph $at, $5, $6
+5f0	precr.qb.ph $zero, $5, $6
+5f0	precr.qb.ph $ra, $5, $6
+5f0	precr.qb.ph $4, $0, $6
+5f0	precr.qb.ph $4, $1, $6
+5f0	precr.qb.ph $4, $2, $6
+5f0	precr.qb.ph $4, $31, $6
+5f0	precr.qb.ph $4, $at, $6
+5f0	precr.qb.ph $4, $zero, $6
+5f0	precr.qb.ph $4, $ra, $6
+5f0	precr.qb.ph $4, $5, $0
+5f0	precr.qb.ph $4, $5, $1
+5f0	precr.qb.ph $4, $5, $2
+5f0	precr.qb.ph $4, $5, $31
+5f0	precr.qb.ph $4, $5, $at
+5f0	precr.qb.ph $4, $5, $zero
+5f0	precr.qb.ph $4, $5, $ra
+5f0	precr.qb.ph $0, $0, $0
+5f0	precr.qb.ph $1, $1, $1
+5f0	precr.qb.ph $31, $31, $31
+5f0	precr.qb.ph $4, $4, $4
+5f0	precr_sra.ph.w $4, $5, 1
+5f0	precr_sra.ph.w $0, $5, 1
+5f0	precr_sra.ph.w $1, $5, 1
+5f0	precr_sra.ph.w $2, $5, 1
+5f0	precr_sra.ph.w $31, $5, 1
+5f0	precr_sra.ph.w $at, $5, 1
+5f0	precr_sra.ph.w $zero, $5, 1
+5f0	precr_sra.ph.w $ra, $5, 1
+5f0	precr_sra.ph.w $4, $0, 1
+5f0	precr_sra.ph.w $4, $1, 1
+5f0	precr_sra.ph.w $4, $2, 1
+5f0	precr_sra.ph.w $4, $31, 1
+5f0	precr_sra.ph.w $4, $at, 1
+5f0	precr_sra.ph.w $4, $zero, 1
+5f0	precr_sra.ph.w $4, $ra, 1
+5f0	precr_sra.ph.w $4, $5, 0
+5f0	precr_sra.ph.w $4, $5, 31
+5f0	precr_sra.ph.w $0, $0, 1
+5f0	precr_sra.ph.w $1, $1, 1
+5f0	precr_sra.ph.w $31, $31, 1
+5f0	precr_sra.ph.w $4, $4, 1
+5f0	precr_sra_r.ph.w $4, $5, 1
+5f0	precr_sra_r.ph.w $0, $5, 1
+5f0	precr_sra_r.ph.w $1, $5, 1
+5f0	precr_sra_r.ph.w $2, $5, 1
+5f0	precr_sra_r.ph.w $31, $5, 1
+5f0	precr_sra_r.ph.w $at, $5, 1
+5f0	precr_sra_r.ph.w $zero, $5, 1
+5f0	precr_sra_r.ph.w $ra, $5, 1
+5f0	precr_sra_r.ph.w $4, $0, 1
+5f0	precr_sra_r.ph.w $4, $1, 1
+5f0	precr_sra_r.ph.w $4, $2, 1
+5f0	precr_sra_r.ph.w $4, $31, 1
+5f0	precr_sra_r.ph.w $4, $at, 1
+5f0	precr_sra_r.ph.w $4, $zero, 1
+5f0	precr_sra_r.ph.w $4, $ra, 1
+5f0	precr_sra_r.ph.w $4, $5, 0
+5f0	precr_sra_r.ph.w $4, $5, 31
+5f0	precr_sra_r.ph.w $0, $0, 1
+5f0	precr_sra_r.ph.w $1, $1, 1
+5f0	precr_sra_r.ph.w $31, $31, 1
+0	shllv.qb $4, $5, $32
+0	shllv_s.w $4, $5, $32
+5f0	precr_sra_r.ph.w $4, $4, 1
+7fe	shllv.ph $4, $5, $6
+7fe	shllv.ph $0, $5, $6
+7fe	shllv.ph $1, $5, $6
+7fe	shllv.ph $2, $5, $6
+7fe	shllv.ph $31, $5, $6
+7fe	shllv.ph $at, $5, $6
+7fe	shllv.ph $zero, $5, $6
+7fe	shllv.ph $ra, $5, $6
+7fe	shllv.ph $4, $0, $6
+7fe	shllv.ph $4, $1, $6
+7fe	shllv.ph $4, $2, $6
+7fe	shllv.ph $4, $31, $6
+7fe	shllv.ph $4, $at, $6
+7fe	shllv.ph $4, $zero, $6
+7fe	shllv.ph $4, $ra, $6
+7fe	shllv.ph $4, $5, $0
+7fe	shllv.ph $4, $5, $1
+7fe	shllv.ph $4, $5, $2
+7fe	shllv.ph $4, $5, $31
+7fe	shllv.ph $4, $5, $at
+7fe	shllv.ph $4, $5, $zero
+7fe	shllv.ph $4, $5, $ra
+7fe	shllv.ph $0, $0, $0
+7fe	shllv.ph $1, $1, $1
+7fe	shllv.ph $31, $31, $31
+7fe	shllv.ph $4, $4, $4
+7fe	shllv.qb $4, $5, $6
+0	shllv.qb $4, $5
+7fe	shllv.qb $0, $5, $6
+7fe	shllv.qb $1, $5, $6
+7fe	shllv.qb $2, $5, $6
+7fe	shllv.qb $31, $5, $6
+7fe	shllv.qb $at, $5, $6
+7fe	shllv.qb $zero, $5, $6
+7fe	shllv.qb $ra, $5, $6
+7fe	shllv.qb $4, $0, $6
+7fe	shllv.qb $4, $1, $6
+7fe	shllv.qb $4, $2, $6
+7fe	shllv.qb $4, $31, $6
+7fe	shllv.qb $4, $at, $6
+7fe	shllv.qb $4, $zero, $6
+7fe	shllv.qb $4, $ra, $6
+7fe	shllv.qb $4, $5, $0
+7fe	shllv.qb $4, $5, $1
+7fe	shllv.qb $4, $5, $2
+7fe	shllv.qb $4, $5, $31
+7fe	shllv.qb $4, $5, $at
+7fe	shllv.qb $4, $5, $zero
+7fe	shllv.qb $4, $5, $ra
+7fe	shllv.qb $0, $0, $0
+7fe	shllv.qb $1, $1, $1
+7fe	shllv.qb $31, $31, $31
+7fe	shllv.qb $4, $4, $4
+7fe	shllv_s.ph $4, $5, $6
+7fe	shllv_s.ph $0, $5, $6
+7fe	shllv_s.ph $1, $5, $6
+7fe	shllv_s.ph $2, $5, $6
+7fe	shllv_s.ph $31, $5, $6
+7fe	shllv_s.ph $at, $5, $6
+7fe	shllv_s.ph $zero, $5, $6
+7fe	shllv_s.ph $ra, $5, $6
+7fe	shllv_s.ph $4, $0, $6
+7fe	shllv_s.ph $4, $1, $6
+7fe	shllv_s.ph $4, $2, $6
+7fe	shllv_s.ph $4, $31, $6
+7fe	shllv_s.ph $4, $at, $6
+7fe	shllv_s.ph $4, $zero, $6
+7fe	shllv_s.ph $4, $ra, $6
+7fe	shllv_s.ph $4, $5, $0
+7fe	shllv_s.ph $4, $5, $1
+7fe	shllv_s.ph $4, $5, $2
+7fe	shllv_s.ph $4, $5, $31
+7fe	shllv_s.ph $4, $5, $at
+7fe	shllv_s.ph $4, $5, $zero
+7fe	shllv_s.ph $4, $5, $ra
+7fe	shllv_s.ph $0, $0, $0
+7fe	shllv_s.ph $1, $1, $1
+7fe	shllv_s.ph $31, $31, $31
+7fe	shllv_s.ph $4, $4, $4
+7fe	shllv_s.w $4, $5, $6
+7fe	shllv_s.w $0, $5, $6
+7fe	shllv_s.w $1, $5, $6
+7fe	shllv_s.w $2, $5, $6
+7fe	shllv_s.w $31, $5, $6
+7fe	shllv_s.w $at, $5, $6
+7fe	shllv_s.w $zero, $5, $6
+7fe	shllv_s.w $ra, $5, $6
+7fe	shllv_s.w $4, $0, $6
+7fe	shllv_s.w $4, $1, $6
+7fe	shllv_s.w $4, $2, $6
+7fe	shllv_s.w $4, $31, $6
+7fe	shllv_s.w $4, $at, $6
+7fe	shllv_s.w $4, $zero, $6
+7fe	shllv_s.w $4, $ra, $6
+7fe	shllv_s.w $4, $5, $0
+7fe	shllv_s.w $4, $5, $1
+7fe	shllv_s.w $4, $5, $2
+7fe	shllv_s.w $4, $5, $31
+7fe	shllv_s.w $4, $5, $at
+7fe	shllv_s.w $4, $5, $zero
+7fe	shllv_s.w $4, $5, $ra
+7fe	shllv_s.w $0, $0, $0
+7fe	shllv_s.w $1, $1, $1
+7fe	shllv_s.w $31, $31, $31
+7fe	shllv_s.w $4, $4, $4
+7fe	shrav.ph $4, $5, $6
+7fe	shrav.ph $0, $5, $6
+7fe	shrav.ph $1, $5, $6
+7fe	shrav.ph $2, $5, $6
+7fe	shrav.ph $31, $5, $6
+7fe	shrav.ph $at, $5, $6
+7fe	shrav.ph $zero, $5, $6
+7fe	shrav.ph $ra, $5, $6
+7fe	shrav.ph $4, $0, $6
+7fe	shrav.ph $4, $1, $6
+7fe	shrav.ph $4, $2, $6
+7fe	shrav.ph $4, $31, $6
+7fe	shrav.ph $4, $at, $6
+7fe	shrav.ph $4, $zero, $6
+7fe	shrav.ph $4, $ra, $6
+7fe	shrav.ph $4, $5, $0
+7fe	shrav.ph $4, $5, $1
+7fe	shrav.ph $4, $5, $2
+7fe	shrav.ph $4, $5, $31
+7fe	shrav.ph $4, $5, $at
+7fe	shrav.ph $4, $5, $zero
+7fe	shrav.ph $4, $5, $ra
+7fe	shrav.ph $0, $0, $0
+7fe	shrav.ph $1, $1, $1
+7fe	shrav.ph $31, $31, $31
+7fe	shrav.ph $4, $4, $4
+5f0	shrav.qb $4, $5, $6
+5f0	shrav.qb $0, $5, $6
+5f0	shrav.qb $1, $5, $6
+5f0	shrav.qb $2, $5, $6
+5f0	shrav.qb $31, $5, $6
+5f0	shrav.qb $at, $5, $6
+5f0	shrav.qb $zero, $5, $6
+5f0	shrav.qb $ra, $5, $6
+5f0	shrav.qb $4, $0, $6
+5f0	shrav.qb $4, $1, $6
+5f0	shrav.qb $4, $2, $6
+5f0	shrav.qb $4, $31, $6
+5f0	shrav.qb $4, $at, $6
+5f0	shrav.qb $4, $zero, $6
+5f0	shrav.qb $4, $ra, $6
+5f0	shrav.qb $4, $5, $0
+5f0	shrav.qb $4, $5, $1
+0	shrav_r.ph $4, $32, $6
+5f0	shrav.qb $4, $5, $2
+5f0	shrav.qb $4, $5, $31
+5f0	shrav.qb $4, $5, $at
+0	muleq_s.w.phl $ac1, $5, $6
+0	muleq_s.w.phr $4, $32, $6
+0	muleu_s.ph.qbl $4, $ac1, $6
+0	muleu_s.ph.qbr $4, $5, $32
+0	pick.ph $4, $5, $ac1
+0	pick.qb $4, $5
+0	packrl.ph $4, $5, $6, 1
+0	precrq.ph.w $32, $5, $6
+0	precrq_rs.ph.w $ac1, $5, $6
+0	precrqu_s.qb.ph $4, $32, $6
+0	precr.qb.ph $4, $ac1, $6
+0	precr_sra.ph.w $4, $5, 32
+0	precr_sra_r.ph.w $4, $32, 1
+0	shllv.ph $32, $5, $6
+0	shllv.qb $ac1, $5, $6
+0	shllv_s.ph $4, $32, $6
+0	shllv_s.w $4, $ac1, $6
+0	shrav.ph $4, $5, $32
+5f0	shrav.qb $4, $5, $zero
+5f0	shrav.qb $4, $5, $ra
+5f0	shrav.qb $0, $0, $0
+5f0	shrav.qb $1, $1, $1
+5f0	shrav.qb $31, $31, $31
+5f0	shrav.qb $4, $4, $4
+7fe	shrav_r.ph $4, $5, $6
+7fe	shrav_r.ph $0, $5, $6
+7fe	shrav_r.ph $1, $5, $6
+7fe	shrav_r.ph $2, $5, $6
+7fe	shrav_r.ph $31, $5, $6
+7fe	shrav_r.ph $at, $5, $6
+7fe	shrav_r.ph $zero, $5, $6
+7fe	shrav_r.ph $ra, $5, $6
+7fe	shrav_r.ph $4, $0, $6
+7fe	shrav_r.ph $4, $1, $6
+7fe	shrav_r.ph $4, $2, $6
+7fe	shrav_r.ph $4, $31, $6
+7fe	shrav_r.ph $4, $at, $6
+7fe	shrav_r.ph $4, $zero, $6
+7fe	shrav_r.ph $4, $ra, $6
+7fe	shrav_r.ph $4, $5, $0
+7fe	shrav_r.ph $4, $5, $1
+7fe	shrav_r.ph $4, $5, $2
+7fe	shrav_r.ph $4, $5, $31
+7fe	shrav_r.ph $4, $5, $at
+7fe	shrav_r.ph $4, $5, $zero
+7fe	shrav_r.ph $4, $5, $ra
+7fe	shrav_r.ph $0, $0, $0
+7fe	shrav_r.ph $1, $1, $1
+7fe	shrav_r.ph $31, $31, $31
+7fe	shrav_r.ph $4, $4, $4
+5f0	shrav_r.qb $4, $5, $6
+5f0	shrav_r.qb $0, $5, $6
+5f0	shrav_r.qb $1, $5, $6
+5f0	shrav_r.qb $2, $5, $6
+5f0	shrav_r.qb $31, $5, $6
+5f0	shrav_r.qb $at, $5, $6
+5f0	shrav_r.qb $zero, $5, $6
+5f0	shrav_r.qb $ra, $5, $6
+5f0	shrav_r.qb $4, $0, $6
+0	shrav_r.qb $4, $5, $32
+5f0	shrav_r.qb $4, $1, $6
+5f0	shrav_r.qb $4, $2, $6
+5f0	shrav_r.qb $4, $31, $6
+5f0	shrav_r.qb $4, $at, $6
+5f0	shrav_r.qb $4, $zero, $6
+5f0	shrav_r.qb $4, $ra, $6
+5f0	shrav_r.qb $4, $5, $0
+5f0	shrav_r.qb $4, $5, $1
+0	shrav_r.w $4, $ac1, $6
+5f0	shrav_r.qb $4, $5, $2
+5f0	shrav_r.qb $4, $5, $31
+5f0	shrav_r.qb $4, $5, $at
+5f0	shrav_r.qb $4, $5, $zero
+5f0	shrav_r.qb $4, $5, $ra
+5f0	shrav_r.qb $0, $0, $0
+5f0	shrav_r.qb $1, $1, $1
+5f0	shrav_r.qb $31, $31, $31
+5f0	shrav_r.qb $4, $4, $4
+7fe	shrav_r.w $4, $5, $6
+7fe	shrav_r.w $0, $5, $6
+7fe	shrav_r.w $1, $5, $6
+7fe	shrav_r.w $2, $5, $6
+7fe	shrav_r.w $31, $5, $6
+7fe	shrav_r.w $at, $5, $6
+7fe	shrav_r.w $zero, $5, $6
+7fe	shrav_r.w $ra, $5, $6
+7fe	shrav_r.w $4, $0, $6
+7fe	shrav_r.w $4, $1, $6
+7fe	shrav_r.w $4, $2, $6
+7fe	shrav_r.w $4, $31, $6
+7fe	shrav_r.w $4, $at, $6
+7fe	shrav_r.w $4, $zero, $6
+7fe	shrav_r.w $4, $ra, $6
+7fe	shrav_r.w $4, $5, $0
+7fe	shrav_r.w $4, $5, $1
+7fe	shrav_r.w $4, $5, $2
+7fe	shrav_r.w $4, $5, $31
+7fe	shrav_r.w $4, $5, $at
+7fe	shrav_r.w $4, $5, $zero
+7fe	shrav_r.w $4, $5, $ra
+7fe	shrav_r.w $0, $0, $0
+7fe	shrav_r.w $1, $1, $1
+7fe	shrav_r.w $31, $31, $31
+7fe	shrav_r.w $4, $4, $4
+7fe	shrlv.qb $4, $5, $6
+7fe	shrlv.qb $0, $5, $6
+7fe	shrlv.qb $1, $5, $6
+7fe	shrlv.qb $2, $5, $6
+7fe	shrlv.qb $31, $5, $6
+7fe	shrlv.qb $at, $5, $6
+7fe	shrlv.qb $zero, $5, $6
+7fe	shrlv.qb $ra, $5, $6
+7fe	shrlv.qb $4, $0, $6
+7fe	shrlv.qb $4, $1, $6
+7fe	shrlv.qb $4, $2, $6
+7fe	shrlv.qb $4, $31, $6
+7fe	shrlv.qb $4, $at, $6
+7fe	shrlv.qb $4, $zero, $6
+7fe	shrlv.qb $4, $ra, $6
+7fe	shrlv.qb $4, $5, $0
+7fe	shrlv.qb $4, $5, $1
+7fe	shrlv.qb $4, $5, $2
+7fe	shrlv.qb $4, $5, $31
+7fe	shrlv.qb $4, $5, $at
+7fe	shrlv.qb $4, $5, $zero
+7fe	shrlv.qb $4, $5, $ra
+7fe	shrlv.qb $0, $0, $0
+7fe	shrlv.qb $1, $1, $1
+7fe	shrlv.qb $31, $31, $31
+7fe	shrlv.qb $4, $4, $4
+5f0	shrlv.ph $4, $5, $6
+5f0	shrlv.ph $0, $5, $6
+5f0	shrlv.ph $1, $5, $6
+5f0	shrlv.ph $2, $5, $6
+5f0	shrlv.ph $31, $5, $6
+5f0	shrlv.ph $at, $5, $6
+5f0	shrlv.ph $zero, $5, $6
+5f0	shrlv.ph $ra, $5, $6
+5f0	shrlv.ph $4, $0, $6
+5f0	shrlv.ph $4, $1, $6
+5f0	shrlv.ph $4, $2, $6
+5f0	shrlv.ph $4, $31, $6
+5f0	shrlv.ph $4, $at, $6
+5f0	shrlv.ph $4, $zero, $6
+5f0	shrlv.ph $4, $ra, $6
+5f0	shrlv.ph $4, $5, $0
+5f0	shrlv.ph $4, $5, $1
+5f0	shrlv.ph $4, $5, $2
+5f0	shrlv.ph $4, $5, $31
+5f0	shrlv.ph $4, $5, $at
+0	shrav.qb $4, $5, $ac1
+0	shrav_r.ph $4, $5
+0	shrav_r.qb $4, $5, $6, 1
+0	shrlv.qb $32, $5, $6
+0	shrlv.ph $32, $5, $6
+5f0	shrlv.ph $4, $5, $zero
+0	shll.ph $4, $5, 17
+0	shll_s.ph $32, $5, 1
+5f0	shrlv.ph $4, $5, $ra
+5f0	shrlv.ph $0, $0, $0
+5f0	shrlv.ph $1, $1, $1
+5f0	shrlv.ph $31, $31, $31
+5f0	shrlv.ph $4, $4, $4
+7fe	shll.ph $4, $5, 1
+7fe	shll.ph $0, $5, 1
+7fe	shll.ph $1, $5, 1
+7fe	shll.ph $2, $5, 1
+7fe	shll.ph $31, $5, 1
+7fe	shll.ph $at, $5, 1
+7fe	shll.ph $zero, $5, 1
+7fe	shll.ph $ra, $5, 1
+7fe	shll.ph $4, $0, 1
+7fe	shll.ph $4, $1, 1
+7fe	shll.ph $4, $2, 1
+7fe	shll.ph $4, $31, 1
+7fe	shll.ph $4, $at, 1
+7fe	shll.ph $4, $zero, 1
+7fe	shll.ph $4, $ra, 1
+7fe	shll.ph $4, $5, 0
+7fe	shll.ph $4, $5, 15
+7fe	shll.ph $0, $0, 1
+7fe	shll.ph $1, $1, 1
+7fe	shll.ph $31, $31, 1
+7fe	shll.ph $4, $4, 1
+7fe	shll.qb $4, $5, 1
+7fe	shll.qb $0, $5, 1
+7fe	shll.qb $1, $5, 1
+7fe	shll.qb $2, $5, 1
+7fe	shll.qb $31, $5, 1
+7fe	shll.qb $at, $5, 1
+7fe	shll.qb $zero, $5, 1
+7fe	shll.qb $ra, $5, 1
+7fe	shll.qb $4, $0, 1
+7fe	shll.qb $4, $1, 1
+7fe	shll.qb $4, $2, 1
+7fe	shll.qb $4, $31, 1
+7fe	shll.qb $4, $at, 1
+7fe	shll.qb $4, $zero, 1
+7fe	shll.qb $4, $ra, 1
+7fe	shll.qb $4, $5, 0
+7fe	shll.qb $4, $5, 7
+7fe	shll.qb $0, $0, 1
+7fe	shll.qb $1, $1, 1
+7fe	shll.qb $31, $31, 1
+7fe	shll.qb $4, $4, 1
+7fe	shll_s.ph $4, $5, 1
+7fe	shll_s.ph $0, $5, 1
+7fe	shll_s.ph $1, $5, 1
+7fe	shll_s.ph $2, $5, 1
+7fe	shll_s.ph $31, $5, 1
+7fe	shll_s.ph $at, $5, 1
+7fe	shll_s.ph $zero, $5, 1
+7fe	shll_s.ph $ra, $5, 1
+7fe	shll_s.ph $4, $0, 1
+7fe	shll_s.ph $4, $1, 1
+7fe	shll_s.ph $4, $2, 1
+7fe	shll_s.ph $4, $31, 1
+7fe	shll_s.ph $4, $at, 1
+7fe	shll_s.ph $4, $zero, 1
+7fe	shll_s.ph $4, $ra, 1
+7fe	shll_s.ph $4, $5, 0
+7fe	shll_s.ph $4, $5, 15
+7fe	shll_s.ph $0, $0, 1
+7fe	shll_s.ph $1, $1, 1
+7fe	shll_s.ph $31, $31, 1
+7fe	shll_s.ph $4, $4, 1
+7fe	shll_s.w $4, $5, 1
+7fe	shll_s.w $0, $5, 1
+7fe	shll_s.w $1, $5, 1
+7fe	shll_s.w $2, $5, 1
+7fe	shll_s.w $31, $5, 1
+7fe	shll_s.w $at, $5, 1
+7fe	shll_s.w $zero, $5, 1
+7fe	shll_s.w $ra, $5, 1
+7fe	shll_s.w $4, $0, 1
+7fe	shll_s.w $4, $1, 1
+7fe	shll_s.w $4, $2, 1
+7fe	shll_s.w $4, $31, 1
+7fe	shll_s.w $4, $at, 1
+7fe	shll_s.w $4, $zero, 1
+7fe	shll_s.w $4, $ra, 1
+7fe	shll_s.w $4, $5, 0
+7fe	shll_s.w $4, $5, 31
+7fe	shll_s.w $0, $0, 1
+7fe	shll_s.w $1, $1, 1
+7fe	shll_s.w $31, $31, 1
+7fe	shll_s.w $4, $4, 1
+7fe	shra.ph $4, $5, 1
+7fe	shra.ph $0, $5, 1
+7fe	shra.ph $1, $5, 1
+7fe	shra.ph $2, $5, 1
+7fe	shra.ph $31, $5, 1
+7fe	shra.ph $at, $5, 1
+7fe	shra.ph $zero, $5, 1
+7fe	shra.ph $ra, $5, 1
+7fe	shra.ph $4, $0, 1
+7fe	shra.ph $4, $1, 1
+7fe	shra.ph $4, $2, 1
+7fe	shra.ph $4, $31, 1
+7fe	shra.ph $4, $at, 1
+7fe	shra.ph $4, $zero, 1
+7fe	shra.ph $4, $ra, 1
+7fe	shra.ph $4, $5, 0
+7fe	shra.ph $4, $5, 15
+7fe	shra.ph $0, $0, 1
+7fe	shra.ph $1, $1, 1
+7fe	shra.ph $31, $31, 1
+7fe	shra.ph $4, $4, 1
+5f0	shra.qb $4, $5, 1
+5f0	shra.qb $0, $5, 1
+5f0	shra.qb $1, $5, 1
+5f0	shra.qb $2, $5, 1
+5f0	shra.qb $31, $5, 1
+5f0	shra.qb $at, $5, 1
+5f0	shra.qb $zero, $5, 1
+5f0	shra.qb $ra, $5, 1
+5f0	shra.qb $4, $0, 1
+5f0	shra.qb $4, $1, 1
+5f0	shra.qb $4, $2, 1
+5f0	shra.qb $4, $31, 1
+5f0	shra.qb $4, $at, 1
+0	shrlv.ph $ac1, $5, $6
+0	shll.ph $4, $32, 1
+0	shll.qb $32, $5, 1
+0	shll.qb $4, $5
+0	shll_s.ph $4, $5, foo
+0	shll_s.w $4, $5, -1
+0	shra.ph $4, $5, 1, 1
+5f0	shra.qb $4, $zero, 1
+5f0	shra.qb $4, $ra, 1
+5f0	shra.qb $4, $5, 0
+5f0	shra.qb $4, $5, 7
+5f0	shra.qb $0, $0, 1
+5f0	shra.qb $1, $1, 1
+5f0	shra.qb $31, $31, 1
+5f0	shra.qb $4, $4, 1
+7fe	shra_r.ph $4, $5, 1
+7fe	shra_r.ph $0, $5, 1
+7fe	shra_r.ph $1, $5, 1
+7fe	shra_r.ph $2, $5, 1
+7fe	shra_r.ph $31, $5, 1
+7fe	shra_r.ph $at, $5, 1
+7fe	shra_r.ph $zero, $5, 1
+7fe	shra_r.ph $ra, $5, 1
+7fe	shra_r.ph $4, $0, 1
+7fe	shra_r.ph $4, $1, 1
+7fe	shra_r.ph $4, $2, 1
+7fe	shra_r.ph $4, $31, 1
+7fe	shra_r.ph $4, $at, 1
+7fe	shra_r.ph $4, $zero, 1
+7fe	shra_r.ph $4, $ra, 1
+7fe	shra_r.ph $4, $5, 0
+7fe	shra_r.ph $4, $5, 15
+7fe	shra_r.ph $0, $0, 1
+7fe	shra_r.ph $1, $1, 1
+7fe	shra_r.ph $31, $31, 1
+7fe	shra_r.ph $4, $4, 1
+5f0	shra_r.qb $4, $5, 1
+5f0	shra_r.qb $0, $5, 1
+5f0	shra_r.qb $1, $5, 1
+5f0	shra_r.qb $2, $5, 1
+0	shra.ph $4, $ac1, 1
+0	shra.qb $ac1, $5, 1
+0	shra.qb $4, $5, 1, 1
+5f0	shra_r.qb $31, $5, 1
+5f0	shra_r.qb $at, $5, 1
+5f0	shra_r.qb $zero, $5, 1
+5f0	shra_r.qb $ra, $5, 1
+5f0	shra_r.qb $4, $0, 1
+5f0	shra_r.qb $4, $1, 1
+5f0	shra_r.qb $4, $2, 1
+5f0	shra_r.qb $4, $31, 1
+5f0	shra_r.qb $4, $at, 1
+5f0	shra_r.qb $4, $zero, 1
+5f0	shra_r.qb $4, $ra, 1
+5f0	shra_r.qb $4, $5, 0
+5f0	shra_r.qb $4, $5, 7
+5f0	shra_r.qb $0, $0, 1
+5f0	shra_r.qb $1, $1, 1
+5f0	shra_r.qb $31, $31, 1
+5f0	shra_r.qb $4, $4, 1
+7fe	shra_r.w $4, $5, 1
+7fe	shra_r.w $0, $5, 1
+7fe	shra_r.w $1, $5, 1
+7fe	shra_r.w $2, $5, 1
+7fe	shra_r.w $31, $5, 1
+7fe	shra_r.w $at, $5, 1
+7fe	shra_r.w $zero, $5, 1
+7fe	shra_r.w $ra, $5, 1
+7fe	shra_r.w $4, $0, 1
+7fe	shra_r.w $4, $1, 1
+7fe	shra_r.w $4, $2, 1
+7fe	shra_r.w $4, $31, 1
+7fe	shra_r.w $4, $at, 1
+7fe	shra_r.w $4, $zero, 1
+7fe	shra_r.w $4, $ra, 1
+7fe	shra_r.w $4, $5, 0
+7fe	shra_r.w $4, $5, 31
+7fe	shra_r.w $0, $0, 1
+7fe	shra_r.w $1, $1, 1
+7fe	shra_r.w $31, $31, 1
+7fe	shra_r.w $4, $4, 1
+7fe	shrl.qb $4, $5, 1
+7fe	shrl.qb $0, $5, 1
+7fe	shrl.qb $1, $5, 1
+7fe	shrl.qb $2, $5, 1
+7fe	shrl.qb $31, $5, 1
+7fe	shrl.qb $at, $5, 1
+7fe	shrl.qb $zero, $5, 1
+7fe	shrl.qb $ra, $5, 1
+7fe	shrl.qb $4, $0, 1
+7fe	shrl.qb $4, $1, 1
+7fe	shrl.qb $4, $2, 1
+7fe	shrl.qb $4, $31, 1
+7fe	shrl.qb $4, $at, 1
+7fe	shrl.qb $4, $zero, 1
+7fe	shrl.qb $4, $ra, 1
+7fe	shrl.qb $4, $5, 0
+7fe	shrl.qb $4, $5, 7
+7fe	shrl.qb $0, $0, 1
+7fe	shrl.qb $1, $1, 1
+7fe	shrl.qb $31, $31, 1
+7fe	shrl.qb $4, $4, 1
+5f0	shrl.ph $4, $5, 1
+5f0	shrl.ph $0, $5, 1
+5f0	shrl.ph $1, $5, 1
+5f0	shrl.ph $2, $5, 1
+5f0	shrl.ph $31, $5, 1
+5f0	shrl.ph $at, $5, 1
+5f0	shrl.ph $zero, $5, 1
+5f0	shrl.ph $ra, $5, 1
+5f0	shrl.ph $4, $0, 1
+5f0	shrl.ph $4, $1, 1
+5f0	shrl.ph $4, $2, 1
+5f0	shrl.ph $4, $31, 1
+0	shra_r.ph $4, $5, %lo(foo)
+0	shra_r.qb $4, $5, 9
+0	shra_r.w $4, $5, 32
+0	shrl.qb $4, $5
+5f0	shrl.ph $4, $at, 1
+5f0	shrl.ph $4, $zero, 1
+5f0	shrl.ph $4, $ra, 1
+5f0	shrl.ph $4, $5, 0
+5f0	shrl.ph $4, $5, 15
+5f0	shrl.ph $0, $0, 1
+5f0	shrl.ph $1, $1, 1
+5f0	shrl.ph $31, $31, 1
+5f0	shrl.ph $4, $4, 1
+5f0	addqh.ph $4, $5, $6
+5f0	addqh.ph $0, $5, $6
+5f0	addqh.ph $1, $5, $6
+5f0	addqh.ph $2, $5, $6
+5f0	addqh.ph $31, $5, $6
+5f0	addqh.ph $at, $5, $6
+5f0	addqh.ph $zero, $5, $6
+5f0	addqh.ph $ra, $5, $6
+5f0	addqh.ph $4, $0, $6
+5f0	addqh.ph $4, $1, $6
+5f0	addqh.ph $4, $2, $6
+5f0	addqh.ph $4, $31, $6
+0	shrl.qb $4, $32, 1
+0	shrl.ph $32, $5, 1
+0	shrl.ph $4, $5
+5f0	addqh.ph $4, $at, $6
+5f0	addqh.ph $4, $zero, $6
+5f0	addqh.ph $4, $ra, $6
+5f0	addqh.ph $4, $5, $0
+5f0	addqh.ph $4, $5, $1
+5f0	addqh.ph $4, $5, $2
+5f0	addqh.ph $4, $5, $31
+5f0	addqh.ph $4, $5, $at
+5f0	addqh.ph $4, $5, $zero
+5f0	addqh.ph $4, $5, $ra
+5f0	addqh.ph $0, $0, $0
+5f0	addqh.ph $1, $1, $1
+5f0	addqh.ph $31, $31, $31
+5f0	addqh.ph $4, $4, $4
+5f0	addqh_r.ph $4, $5, $6
+5f0	addqh_r.ph $0, $5, $6
+5f0	addqh_r.ph $1, $5, $6
+5f0	addqh_r.ph $2, $5, $6
+5f0	addqh_r.ph $31, $5, $6
+5f0	addqh_r.ph $at, $5, $6
+5f0	addqh_r.ph $zero, $5, $6
+5f0	addqh_r.ph $ra, $5, $6
+5f0	addqh_r.ph $4, $0, $6
+5f0	addqh_r.ph $4, $1, $6
+5f0	addqh_r.ph $4, $2, $6
+5f0	addqh_r.ph $4, $31, $6
+5f0	addqh_r.ph $4, $at, $6
+5f0	addqh_r.ph $4, $zero, $6
+5f0	addqh_r.ph $4, $ra, $6
+5f0	addqh_r.ph $4, $5, $0
+5f0	addqh_r.ph $4, $5, $1
+5f0	addqh_r.ph $4, $5, $2
+5f0	addqh_r.ph $4, $5, $31
+5f0	addqh_r.ph $4, $5, $at
+5f0	addqh_r.ph $4, $5, $zero
+5f0	addqh_r.ph $4, $5, $ra
+5f0	addqh_r.ph $0, $0, $0
+5f0	addqh_r.ph $1, $1, $1
+5f0	addqh_r.ph $31, $31, $31
+5f0	addqh_r.ph $4, $4, $4
+5f0	addqh.w $4, $5, $6
+5f0	addqh.w $0, $5, $6
+5f0	addqh.w $1, $5, $6
+5f0	addqh.w $2, $5, $6
+5f0	addqh.w $31, $5, $6
+5f0	addqh.w $at, $5, $6
+5f0	addqh.w $zero, $5, $6
+5f0	addqh.w $ra, $5, $6
+5f0	addqh.w $4, $0, $6
+0	addqh.w $4, $5, $32
+0	addqh_r.w $32, $5, $6
+5f0	addqh.w $4, $1, $6
+5f0	addqh.w $4, $2, $6
+5f0	addqh.w $4, $31, $6
+5f0	addqh.w $4, $at, $6
+5f0	addqh.w $4, $zero, $6
+5f0	addqh.w $4, $ra, $6
+5f0	addqh.w $4, $5, $0
+5f0	addqh.w $4, $5, $1
+5f0	addqh.w $4, $5, $2
+5f0	addqh.w $4, $5, $31
+5f0	addqh.w $4, $5, $at
+5f0	addqh.w $4, $5, $zero
+5f0	addqh.w $4, $5, $ra
+5f0	addqh.w $0, $0, $0
+5f0	addqh.w $1, $1, $1
+5f0	addqh.w $31, $31, $31
+5f0	addqh.w $4, $4, $4
+5f0	addqh_r.w $4, $5, $6
+5f0	addqh_r.w $0, $5, $6
+5f0	addqh_r.w $1, $5, $6
+5f0	addqh_r.w $2, $5, $6
+5f0	addqh_r.w $31, $5, $6
+5f0	addqh_r.w $at, $5, $6
+0	addqh.ph $4, $5, $6, 1
+0	addqh.w $32, $5, $6
+5f0	addqh_r.w $zero, $5, $6
+5f0	addqh_r.w $ra, $5, $6
+5f0	addqh_r.w $4, $0, $6
+5f0	addqh_r.w $4, $1, $6
+5f0	addqh_r.w $4, $2, $6
+5f0	addqh_r.w $4, $31, $6
+5f0	addqh_r.w $4, $at, $6
+5f0	addqh_r.w $4, $zero, $6
+5f0	addqh_r.w $4, $ra, $6
+5f0	addqh_r.w $4, $5, $0
+5f0	addqh_r.w $4, $5, $1
+5f0	addqh_r.w $4, $5, $2
+5f0	addqh_r.w $4, $5, $31
+5f0	addqh_r.w $4, $5, $at
+5f0	addqh_r.w $4, $5, $zero
+5f0	addqh_r.w $4, $5, $ra
+5f0	addqh_r.w $0, $0, $0
+5f0	addqh_r.w $1, $1, $1
+5f0	addqh_r.w $31, $31, $31
+5f0	addqh_r.w $4, $4, $4
+5f0	adduh.qb $4, $5, $6
+5f0	adduh.qb $0, $5, $6
+5f0	adduh.qb $1, $5, $6
+5f0	adduh.qb $2, $5, $6
+5f0	adduh.qb $31, $5, $6
+5f0	adduh.qb $at, $5, $6
+5f0	adduh.qb $zero, $5, $6
+5f0	adduh.qb $ra, $5, $6
+5f0	adduh.qb $4, $0, $6
+5f0	adduh.qb $4, $1, $6
+5f0	adduh.qb $4, $2, $6
+5f0	adduh.qb $4, $31, $6
+5f0	adduh.qb $4, $at, $6
+5f0	adduh.qb $4, $zero, $6
+5f0	adduh.qb $4, $ra, $6
+5f0	adduh.qb $4, $5, $0
+5f0	adduh.qb $4, $5, $1
+5f0	adduh.qb $4, $5, $2
+5f0	adduh.qb $4, $5, $31
+5f0	adduh.qb $4, $5, $at
+5f0	adduh.qb $4, $5, $zero
+5f0	adduh.qb $4, $5, $ra
+5f0	adduh.qb $0, $0, $0
+5f0	adduh.qb $1, $1, $1
+5f0	adduh.qb $31, $31, $31
+5f0	adduh.qb $4, $4, $4
+5f0	adduh_r.qb $4, $5, $6
+5f0	adduh_r.qb $0, $5, $6
+5f0	adduh_r.qb $1, $5, $6
+5f0	adduh_r.qb $2, $5, $6
+5f0	adduh_r.qb $31, $5, $6
+5f0	adduh_r.qb $at, $5, $6
+5f0	adduh_r.qb $zero, $5, $6
+5f0	adduh_r.qb $ra, $5, $6
+5f0	adduh_r.qb $4, $0, $6
+5f0	adduh_r.qb $4, $1, $6
+5f0	adduh_r.qb $4, $2, $6
+5f0	adduh_r.qb $4, $31, $6
+5f0	adduh_r.qb $4, $at, $6
+5f0	adduh_r.qb $4, $zero, $6
+5f0	adduh_r.qb $4, $ra, $6
+5f0	adduh_r.qb $4, $5, $0
+5f0	adduh_r.qb $4, $5, $1
+5f0	adduh_r.qb $4, $5, $2
+5f0	adduh_r.qb $4, $5, $31
+5f0	adduh_r.qb $4, $5, $at
+5f0	adduh_r.qb $4, $5, $zero
+5f0	adduh_r.qb $4, $5, $ra
+5f0	adduh_r.qb $0, $0, $0
+5f0	adduh_r.qb $1, $1, $1
+5f0	adduh_r.qb $31, $31, $31
+5f0	adduh_r.qb $4, $4, $4
+5f0	addu.ph $4, $5, $6
+0	addu.ph $4, $5
+5f0	addu.ph $0, $5, $6
+5f0	addu.ph $1, $5, $6
+0	addu.ph $4, $ac1, $6
+5f0	addu.ph $2, $5, $6
+5f0	addu.ph $31, $5, $6
+5f0	addu.ph $at, $5, $6
+5f0	addu.ph $zero, $5, $6
+5f0	addu.ph $ra, $5, $6
+5f0	addu.ph $4, $0, $6
+5f0	addu.ph $4, $1, $6
+5f0	addu.ph $4, $2, $6
+5f0	addu.ph $4, $31, $6
+5f0	addu.ph $4, $at, $6
+5f0	addu.ph $4, $zero, $6
+5f0	addu.ph $4, $ra, $6
+5f0	addu.ph $4, $5, $0
+5f0	addu.ph $4, $5, $1
+5f0	addu.ph $4, $5, $2
+5f0	addu.ph $4, $5, $31
+5f0	addu.ph $4, $5, $at
+5f0	addu.ph $4, $5, $zero
+5f0	addu.ph $4, $5, $ra
+5f0	addu.ph $0, $0, $0
+5f0	addu.ph $1, $1, $1
+5f0	addu.ph $31, $31, $31
+5f0	addu.ph $4, $4, $4
+5f0	addu_s.ph $4, $5, $6
+5f0	addu_s.ph $0, $5, $6
+5f0	addu_s.ph $1, $5, $6
+5f0	addu_s.ph $2, $5, $6
+5f0	addu_s.ph $31, $5, $6
+5f0	addu_s.ph $at, $5, $6
+5f0	addu_s.ph $zero, $5, $6
+5f0	addu_s.ph $ra, $5, $6
+5f0	addu_s.ph $4, $0, $6
+5f0	addu_s.ph $4, $1, $6
+5f0	addu_s.ph $4, $2, $6
+5f0	addu_s.ph $4, $31, $6
+5f0	addu_s.ph $4, $at, $6
+5f0	addu_s.ph $4, $zero, $6
+5f0	addu_s.ph $4, $ra, $6
+0	addu_s.ph $4, $5
+5f0	addu_s.ph $4, $5, $0
+5f0	addu_s.ph $4, $5, $1
+5f0	addu_s.ph $4, $5, $2
+5f0	addu_s.ph $4, $5, $31
+5f0	addu_s.ph $4, $5, $at
+5f0	addu_s.ph $4, $5, $zero
+5f0	addu_s.ph $4, $5, $ra
+5f0	addu_s.ph $0, $0, $0
+5f0	addu_s.ph $1, $1, $1
+5f0	addu_s.ph $31, $31, $31
+5f0	addu_s.ph $4, $4, $4
+5f0	subqh.ph $4, $5, $6
+5f0	subqh.ph $0, $5, $6
+5f0	subqh.ph $1, $5, $6
+5f0	subqh.ph $2, $5, $6
+5f0	subqh.ph $31, $5, $6
+5f0	subqh.ph $at, $5, $6
+5f0	subqh.ph $zero, $5, $6
+5f0	subqh.ph $ra, $5, $6
+5f0	subqh.ph $4, $0, $6
+5f0	subqh.ph $4, $1, $6
+5f0	subqh.ph $4, $2, $6
+5f0	subqh.ph $4, $31, $6
+5f0	subqh.ph $4, $at, $6
+5f0	subqh.ph $4, $zero, $6
+5f0	subqh.ph $4, $ra, $6
+5f0	subqh.ph $4, $5, $0
+5f0	subqh.ph $4, $5, $1
+5f0	subqh.ph $4, $5, $2
+5f0	subqh.ph $4, $5, $31
+5f0	subqh.ph $4, $5, $at
+5f0	subqh.ph $4, $5, $zero
+5f0	subqh.ph $4, $5, $ra
+5f0	subqh.ph $0, $0, $0
+0	subqh_r.ph $4, $5, $32
+5f0	subqh.ph $1, $1, $1
+5f0	subqh.ph $31, $31, $31
+5f0	subqh.ph $4, $4, $4
+5f0	subqh_r.ph $4, $5, $6
+5f0	subqh_r.ph $0, $5, $6
+5f0	subqh_r.ph $1, $5, $6
+5f0	subqh_r.ph $2, $5, $6
+5f0	subqh_r.ph $31, $5, $6
+5f0	subqh_r.ph $at, $5, $6
+5f0	subqh_r.ph $zero, $5, $6
+5f0	subqh_r.ph $ra, $5, $6
+5f0	subqh_r.ph $4, $0, $6
+5f0	subqh_r.ph $4, $1, $6
+5f0	subqh_r.ph $4, $2, $6
+5f0	subqh_r.ph $4, $31, $6
+5f0	subqh_r.ph $4, $at, $6
+5f0	subqh_r.ph $4, $zero, $6
+5f0	subqh_r.ph $4, $ra, $6
+5f0	subqh_r.ph $4, $5, $0
+5f0	subqh_r.ph $4, $5, $1
+5f0	subqh_r.ph $4, $5, $2
+5f0	subqh_r.ph $4, $5, $31
+5f0	subqh_r.ph $4, $5, $at
+5f0	subqh_r.ph $4, $5, $zero
+5f0	subqh_r.ph $4, $5, $ra
+5f0	subqh_r.ph $0, $0, $0
+5f0	subqh_r.ph $1, $1, $1
+5f0	subqh_r.ph $31, $31, $31
+5f0	subqh_r.ph $4, $4, $4
+5f0	subqh.w $4, $5, $6
+5f0	subqh.w $0, $5, $6
+5f0	subqh.w $1, $5, $6
+5f0	subqh.w $2, $5, $6
+5f0	subqh.w $31, $5, $6
+5f0	subqh.w $at, $5, $6
+5f0	subqh.w $zero, $5, $6
+5f0	subqh.w $ra, $5, $6
+5f0	subqh.w $4, $0, $6
+0	subqh.w $4, $5, $32
+5f0	subqh.w $4, $1, $6
+5f0	subqh.w $4, $2, $6
+5f0	subqh.w $4, $31, $6
+5f0	subqh.w $4, $at, $6
+5f0	subqh.w $4, $zero, $6
+5f0	subqh.w $4, $ra, $6
+5f0	subqh.w $4, $5, $0
+5f0	subqh.w $4, $5, $1
+5f0	subqh.w $4, $5, $2
+5f0	subqh.w $4, $5, $31
+5f0	subqh.w $4, $5, $at
+5f0	subqh.w $4, $5, $zero
+5f0	subqh.w $4, $5, $ra
+5f0	subqh.w $0, $0, $0
+5f0	subqh.w $1, $1, $1
+5f0	subqh.w $31, $31, $31
+5f0	subqh.w $4, $4, $4
+5f0	subqh_r.w $4, $5, $6
+5f0	subqh_r.w $0, $5, $6
+5f0	subqh_r.w $1, $5, $6
+5f0	subqh_r.w $2, $5, $6
+5f0	subqh_r.w $31, $5, $6
+5f0	subqh_r.w $at, $5, $6
+5f0	subqh_r.w $zero, $5, $6
+5f0	subqh_r.w $ra, $5, $6
+5f0	subqh_r.w $4, $0, $6
+5f0	subqh_r.w $4, $1, $6
+5f0	subqh_r.w $4, $2, $6
+5f0	subqh_r.w $4, $31, $6
+5f0	subqh_r.w $4, $at, $6
+5f0	subqh_r.w $4, $zero, $6
+5f0	subqh_r.w $4, $ra, $6
+5f0	subqh_r.w $4, $5, $0
+5f0	subqh_r.w $4, $5, $1
+5f0	subqh_r.w $4, $5, $2
+5f0	subqh_r.w $4, $5, $31
+5f0	subqh_r.w $4, $5, $at
+0	addqh_r.w $ac1, $5, $6
+0	adduh.qb $4, $32, $6
+0	adduh_r.qb $4, $ac1, $6
+0	addu.ph $4, $5, $32
+0	addu_s.ph $4, $5, $ac1
+0	subqh.ph $4, $5
+0	subqh_r.ph $4, $5, $6, 1
+0	subqh_r.w $32, $5, $6
+5f0	subqh_r.w $4, $5, $zero
+5f0	subqh_r.w $4, $5, $ra
+5f0	subqh_r.w $0, $0, $0
+5f0	subqh_r.w $1, $1, $1
+5f0	subqh_r.w $31, $31, $31
+5f0	subqh_r.w $4, $4, $4
+5f0	subuh.qb $4, $5, $6
+5f0	subuh.qb $0, $5, $6
+5f0	subuh.qb $1, $5, $6
+5f0	subuh.qb $2, $5, $6
+5f0	subuh.qb $31, $5, $6
+5f0	subuh.qb $at, $5, $6
+5f0	subuh.qb $zero, $5, $6
+5f0	subuh.qb $ra, $5, $6
+5f0	subuh.qb $4, $0, $6
+5f0	subuh.qb $4, $1, $6
+5f0	subuh.qb $4, $2, $6
+5f0	subuh.qb $4, $31, $6
+5f0	subuh.qb $4, $at, $6
+5f0	subuh.qb $4, $zero, $6
+5f0	subuh.qb $4, $ra, $6
+5f0	subuh.qb $4, $5, $0
+5f0	subuh.qb $4, $5, $1
+0	subuh_r.qb $4, $ac1, $6
+5f0	subuh.qb $4, $5, $2
+5f0	subuh.qb $4, $5, $31
+5f0	subuh.qb $4, $5, $at
+5f0	subuh.qb $4, $5, $zero
+5f0	subuh.qb $4, $5, $ra
+5f0	subuh.qb $0, $0, $0
+5f0	subuh.qb $1, $1, $1
+5f0	subuh.qb $31, $31, $31
+5f0	subuh.qb $4, $4, $4
+5f0	subuh_r.qb $4, $5, $6
+5f0	subuh_r.qb $0, $5, $6
+5f0	subuh_r.qb $1, $5, $6
+5f0	subuh_r.qb $2, $5, $6
+5f0	subuh_r.qb $31, $5, $6
+5f0	subuh_r.qb $at, $5, $6
+5f0	subuh_r.qb $zero, $5, $6
+5f0	subuh_r.qb $ra, $5, $6
+5f0	subuh_r.qb $4, $0, $6
+5f0	subuh_r.qb $4, $1, $6
+5f0	subuh_r.qb $4, $2, $6
+5f0	subuh_r.qb $4, $31, $6
+5f0	subuh_r.qb $4, $at, $6
+5f0	subuh_r.qb $4, $zero, $6
+5f0	subuh_r.qb $4, $ra, $6
+5f0	subuh_r.qb $4, $5, $0
+5f0	subuh_r.qb $4, $5, $1
+5f0	subuh_r.qb $4, $5, $2
+5f0	subuh_r.qb $4, $5, $31
+5f0	subuh_r.qb $4, $5, $at
+5f0	subuh_r.qb $4, $5, $zero
+5f0	subuh_r.qb $4, $5, $ra
+5f0	subuh_r.qb $0, $0, $0
+5f0	subuh_r.qb $1, $1, $1
+5f0	subuh_r.qb $31, $31, $31
+5f0	subuh_r.qb $4, $4, $4
+5f0	subu.ph $4, $5, $6
+5f0	subu.ph $0, $5, $6
+5f0	subu.ph $1, $5, $6
+5f0	subu.ph $2, $5, $6
+5f0	subu.ph $31, $5, $6
+5f0	subu.ph $at, $5, $6
+5f0	subu.ph $zero, $5, $6
+5f0	subu.ph $ra, $5, $6
+5f0	subu.ph $4, $0, $6
+5f0	subu.ph $4, $1, $6
+5f0	subu.ph $4, $2, $6
+5f0	subu.ph $4, $31, $6
+5f0	subu.ph $4, $at, $6
+5f0	subu.ph $4, $zero, $6
+5f0	subu.ph $4, $ra, $6
+5f0	subu.ph $4, $5, $0
+5f0	subu.ph $4, $5, $1
+5f0	subu.ph $4, $5, $2
+5f0	subu.ph $4, $5, $31
+5f0	subu.ph $4, $5, $at
+5f0	subu.ph $4, $5, $zero
+5f0	subu.ph $4, $5, $ra
+5f0	subu.ph $0, $0, $0
+5f0	subu.ph $1, $1, $1
+5f0	subu.ph $31, $31, $31
+5f0	subu.ph $4, $4, $4
+0	subuh.qb $ac1, $5, $6
+0	subuh_r.qb $4, $32, $6
+0	subu.ph $4, $ac1, $6
+5f0	subu_s.ph $4, $5, $6
+5f0	subu_s.ph $0, $5, $6
+5f0	subu_s.ph $1, $5, $6
+5f0	subu_s.ph $2, $5, $6
+5f0	subu_s.ph $31, $5, $6
+5f0	subu_s.ph $at, $5, $6
+5f0	subu_s.ph $zero, $5, $6
+5f0	subu_s.ph $ra, $5, $6
+5f0	subu_s.ph $4, $0, $6
+5f0	subu_s.ph $4, $1, $6
+5f0	subu_s.ph $4, $2, $6
+5f0	subu_s.ph $4, $31, $6
+5f0	subu_s.ph $4, $at, $6
+5f0	subu_s.ph $4, $zero, $6
+5f0	subu_s.ph $4, $ra, $6
+0	subu_s.ph $4, $5
+5f0	subu_s.ph $4, $5, $0
+5f0	subu_s.ph $4, $5, $1
+5f0	subu_s.ph $4, $5, $2
+5f0	subu_s.ph $4, $5, $31
+5f0	subu_s.ph $4, $5, $at
+5f0	subu_s.ph $4, $5, $zero
+5f0	subu_s.ph $4, $5, $ra
+5f0	subu_s.ph $0, $0, $0
+5f0	subu_s.ph $1, $1, $1
+5f0	subu_s.ph $31, $31, $31
+5f0	subu_s.ph $4, $4, $4
+7fe	cmpgu.eq.qb $4, $5, $6
+7fe	cmpgu.eq.qb $0, $5, $6
+7fe	cmpgu.eq.qb $1, $5, $6
+7fe	cmpgu.eq.qb $2, $5, $6
+7fe	cmpgu.eq.qb $31, $5, $6
+7fe	cmpgu.eq.qb $at, $5, $6
+7fe	cmpgu.eq.qb $zero, $5, $6
+7fe	cmpgu.eq.qb $ra, $5, $6
+7fe	cmpgu.eq.qb $4, $0, $6
+7fe	cmpgu.eq.qb $4, $1, $6
+7fe	cmpgu.eq.qb $4, $2, $6
+7fe	cmpgu.eq.qb $4, $31, $6
+7fe	cmpgu.eq.qb $4, $at, $6
+7fe	cmpgu.eq.qb $4, $zero, $6
+7fe	cmpgu.eq.qb $4, $ra, $6
+7fe	cmpgu.eq.qb $4, $5, $0
+7fe	cmpgu.eq.qb $4, $5, $1
+7fe	cmpgu.eq.qb $4, $5, $2
+7fe	cmpgu.eq.qb $4, $5, $31
+7fe	cmpgu.eq.qb $4, $5, $at
+7fe	cmpgu.eq.qb $4, $5, $zero
+7fe	cmpgu.eq.qb $4, $5, $ra
+7fe	cmpgu.eq.qb $0, $0, $0
+7fe	cmpgu.eq.qb $1, $1, $1
+7fe	cmpgu.eq.qb $31, $31, $31
+7fe	cmpgu.eq.qb $4, $4, $4
+7fe	cmpgu.lt.qb $4, $5, $6
+7fe	cmpgu.lt.qb $0, $5, $6
+7fe	cmpgu.lt.qb $1, $5, $6
+7fe	cmpgu.lt.qb $2, $5, $6
+7fe	cmpgu.lt.qb $31, $5, $6
+7fe	cmpgu.lt.qb $at, $5, $6
+7fe	cmpgu.lt.qb $zero, $5, $6
+7fe	cmpgu.lt.qb $ra, $5, $6
+7fe	cmpgu.lt.qb $4, $0, $6
+0	cmpgu.le.qb $32, $5, $6
+7fe	cmpgu.lt.qb $4, $1, $6
+7fe	cmpgu.lt.qb $4, $2, $6
+7fe	cmpgu.lt.qb $4, $31, $6
+7fe	cmpgu.lt.qb $4, $at, $6
+7fe	cmpgu.lt.qb $4, $zero, $6
+7fe	cmpgu.lt.qb $4, $ra, $6
+7fe	cmpgu.lt.qb $4, $5, $0
+7fe	cmpgu.lt.qb $4, $5, $1
+7fe	cmpgu.lt.qb $4, $5, $2
+7fe	cmpgu.lt.qb $4, $5, $31
+7fe	cmpgu.lt.qb $4, $5, $at
+7fe	cmpgu.lt.qb $4, $5, $zero
+7fe	cmpgu.lt.qb $4, $5, $ra
+7fe	cmpgu.lt.qb $0, $0, $0
+7fe	cmpgu.lt.qb $1, $1, $1
+7fe	cmpgu.lt.qb $31, $31, $31
+7fe	cmpgu.lt.qb $4, $4, $4
+7fe	cmpgu.le.qb $4, $5, $6
+7fe	cmpgu.le.qb $0, $5, $6
+7fe	cmpgu.le.qb $1, $5, $6
+7fe	cmpgu.le.qb $2, $5, $6
+7fe	cmpgu.le.qb $31, $5, $6
+7fe	cmpgu.le.qb $at, $5, $6
+7fe	cmpgu.le.qb $zero, $5, $6
+7fe	cmpgu.le.qb $ra, $5, $6
+7fe	cmpgu.le.qb $4, $0, $6
+7fe	cmpgu.le.qb $4, $1, $6
+7fe	cmpgu.le.qb $4, $2, $6
+7fe	cmpgu.le.qb $4, $31, $6
+7fe	cmpgu.le.qb $4, $at, $6
+7fe	cmpgu.le.qb $4, $zero, $6
+7fe	cmpgu.le.qb $4, $ra, $6
+7fe	cmpgu.le.qb $4, $5, $0
+7fe	cmpgu.le.qb $4, $5, $1
+7fe	cmpgu.le.qb $4, $5, $2
+7fe	cmpgu.le.qb $4, $5, $31
+7fe	cmpgu.le.qb $4, $5, $at
+7fe	cmpgu.le.qb $4, $5, $zero
+7fe	cmpgu.le.qb $4, $5, $ra
+7fe	cmpgu.le.qb $0, $0, $0
+7fe	cmpgu.le.qb $1, $1, $1
+7fe	cmpgu.le.qb $31, $31, $31
+7fe	cmpgu.le.qb $4, $4, $4
+5f0	cmpgdu.eq.qb $4, $5, $6
+5f0	cmpgdu.eq.qb $0, $5, $6
+5f0	cmpgdu.eq.qb $1, $5, $6
+5f0	cmpgdu.eq.qb $2, $5, $6
+5f0	cmpgdu.eq.qb $31, $5, $6
+5f0	cmpgdu.eq.qb $at, $5, $6
+0	subu_s.ph $4, $5, $32
+0	cmpgu.eq.qb $4, $5, $ac1
+0	cmpgu.lt.qb $4, $5
+5f0	cmpgdu.eq.qb $zero, $5, $6
+5f0	cmpgdu.eq.qb $ra, $5, $6
+5f0	cmpgdu.eq.qb $4, $0, $6
+5f0	cmpgdu.eq.qb $4, $1, $6
+5f0	cmpgdu.eq.qb $4, $2, $6
+5f0	cmpgdu.eq.qb $4, $31, $6
+5f0	cmpgdu.eq.qb $4, $at, $6
+5f0	cmpgdu.eq.qb $4, $zero, $6
+5f0	cmpgdu.eq.qb $4, $ra, $6
+5f0	cmpgdu.eq.qb $4, $5, $0
+5f0	cmpgdu.eq.qb $4, $5, $1
+5f0	cmpgdu.eq.qb $4, $5, $2
+5f0	cmpgdu.eq.qb $4, $5, $31
+5f0	cmpgdu.eq.qb $4, $5, $at
+5f0	cmpgdu.eq.qb $4, $5, $zero
+5f0	cmpgdu.eq.qb $4, $5, $ra
+5f0	cmpgdu.eq.qb $0, $0, $0
+5f0	cmpgdu.eq.qb $1, $1, $1
+5f0	cmpgdu.eq.qb $31, $31, $31
+5f0	cmpgdu.eq.qb $4, $4, $4
+5f0	cmpgdu.lt.qb $4, $5, $6
+5f0	cmpgdu.lt.qb $0, $5, $6
+5f0	cmpgdu.lt.qb $1, $5, $6
+5f0	cmpgdu.lt.qb $2, $5, $6
+5f0	cmpgdu.lt.qb $31, $5, $6
+5f0	cmpgdu.lt.qb $at, $5, $6
+5f0	cmpgdu.lt.qb $zero, $5, $6
+5f0	cmpgdu.lt.qb $ra, $5, $6
+5f0	cmpgdu.lt.qb $4, $0, $6
+5f0	cmpgdu.lt.qb $4, $1, $6
+5f0	cmpgdu.lt.qb $4, $2, $6
+5f0	cmpgdu.lt.qb $4, $31, $6
+5f0	cmpgdu.lt.qb $4, $at, $6
+5f0	cmpgdu.lt.qb $4, $zero, $6
+5f0	cmpgdu.lt.qb $4, $ra, $6
+5f0	cmpgdu.lt.qb $4, $5, $0
+5f0	cmpgdu.lt.qb $4, $5, $1
+5f0	cmpgdu.lt.qb $4, $5, $2
+5f0	cmpgdu.lt.qb $4, $5, $31
+5f0	cmpgdu.lt.qb $4, $5, $at
+5f0	cmpgdu.lt.qb $4, $5, $zero
+5f0	cmpgdu.lt.qb $4, $5, $ra
+5f0	cmpgdu.lt.qb $0, $0, $0
+5f0	cmpgdu.lt.qb $1, $1, $1
+5f0	cmpgdu.lt.qb $31, $31, $31
+5f0	cmpgdu.lt.qb $4, $4, $4
+5f0	cmpgdu.le.qb $4, $5, $6
+5f0	cmpgdu.le.qb $0, $5, $6
+5f0	cmpgdu.le.qb $1, $5, $6
+0	cmpgdu.le.qb $4, $ac1, $6
+0	cmp.eq.ph $32, $5
+0	cmp.le.ph $4
+0	cmpu.le.qb $4, $32
+5f0	cmpgdu.le.qb $2, $5, $6
+5f0	cmpgdu.le.qb $31, $5, $6
+5f0	cmpgdu.le.qb $at, $5, $6
+5f0	cmpgdu.le.qb $zero, $5, $6
+5f0	cmpgdu.le.qb $ra, $5, $6
+5f0	cmpgdu.le.qb $4, $0, $6
+5f0	cmpgdu.le.qb $4, $1, $6
+5f0	cmpgdu.le.qb $4, $2, $6
+5f0	cmpgdu.le.qb $4, $31, $6
+5f0	cmpgdu.le.qb $4, $at, $6
+5f0	cmpgdu.le.qb $4, $zero, $6
+5f0	cmpgdu.le.qb $4, $ra, $6
+5f0	cmpgdu.le.qb $4, $5, $0
+5f0	cmpgdu.le.qb $4, $5, $1
+5f0	cmpgdu.le.qb $4, $5, $2
+5f0	cmpgdu.le.qb $4, $5, $31
+5f0	cmpgdu.le.qb $4, $5, $at
+5f0	cmpgdu.le.qb $4, $5, $zero
+5f0	cmpgdu.le.qb $4, $5, $ra
+5f0	cmpgdu.le.qb $0, $0, $0
+5f0	cmpgdu.le.qb $1, $1, $1
+5f0	cmpgdu.le.qb $31, $31, $31
+5f0	cmpgdu.le.qb $4, $4, $4
+7fe	cmp.eq.ph $4, $5
+7fe	cmp.eq.ph $0, $5
+7fe	cmp.eq.ph $1, $5
+7fe	cmp.eq.ph $2, $5
+7fe	cmp.eq.ph $31, $5
+7fe	cmp.eq.ph $at, $5
+7fe	cmp.eq.ph $zero, $5
+7fe	cmp.eq.ph $ra, $5
+7fe	cmp.eq.ph $4, $0
+7fe	cmp.eq.ph $4, $1
+7fe	cmp.eq.ph $4, $2
+7fe	cmp.eq.ph $4, $31
+7fe	cmp.eq.ph $4, $at
+7fe	cmp.eq.ph $4, $zero
+7fe	cmp.eq.ph $4, $ra
+7fe	cmp.eq.ph $0, $0
+7fe	cmp.eq.ph $1, $1
+7fe	cmp.eq.ph $31, $31
+7fe	cmp.eq.ph $4, $4
+7fe	cmp.lt.ph $4, $5
+7fe	cmp.lt.ph $0, $5
+7fe	cmp.lt.ph $1, $5
+7fe	cmp.lt.ph $2, $5
+7fe	cmp.lt.ph $31, $5
+7fe	cmp.lt.ph $at, $5
+7fe	cmp.lt.ph $zero, $5
+7fe	cmp.lt.ph $ra, $5
+7fe	cmp.lt.ph $4, $0
+7fe	cmp.lt.ph $4, $1
+7fe	cmp.lt.ph $4, $2
+7fe	cmp.lt.ph $4, $31
+7fe	cmp.lt.ph $4, $at
+7fe	cmp.lt.ph $4, $zero
+7fe	cmp.lt.ph $4, $ra
+7fe	cmp.lt.ph $0, $0
+7fe	cmp.lt.ph $1, $1
+7fe	cmp.lt.ph $31, $31
+7fe	cmp.lt.ph $4, $4
+7fe	cmp.le.ph $4, $5
+7fe	cmp.le.ph $0, $5
+7fe	cmp.le.ph $1, $5
+7fe	cmp.le.ph $2, $5
+7fe	cmp.le.ph $31, $5
+7fe	cmp.le.ph $at, $5
+7fe	cmp.le.ph $zero, $5
+7fe	cmp.le.ph $ra, $5
+7fe	cmp.le.ph $4, $0
+7fe	cmp.le.ph $4, $1
+7fe	cmp.le.ph $4, $2
+7fe	cmp.le.ph $4, $31
+7fe	cmp.le.ph $4, $at
+7fe	cmp.le.ph $4, $zero
+7fe	cmp.le.ph $4, $ra
+7fe	cmp.le.ph $0, $0
+7fe	cmp.le.ph $1, $1
+7fe	cmp.le.ph $31, $31
+7fe	cmp.le.ph $4, $4
+7fe	cmpu.eq.qb $4, $5
+7fe	cmpu.eq.qb $0, $5
+7fe	cmpu.eq.qb $1, $5
+7fe	cmpu.eq.qb $2, $5
+7fe	cmpu.eq.qb $31, $5
+7fe	cmpu.eq.qb $at, $5
+7fe	cmpu.eq.qb $zero, $5
+7fe	cmpu.eq.qb $ra, $5
+7fe	cmpu.eq.qb $4, $0
+7fe	cmpu.eq.qb $4, $1
+7fe	cmpu.eq.qb $4, $2
+7fe	cmpu.eq.qb $4, $31
+7fe	cmpu.eq.qb $4, $at
+7fe	cmpu.eq.qb $4, $zero
+7fe	cmpu.eq.qb $4, $ra
+7fe	cmpu.eq.qb $0, $0
+7fe	cmpu.eq.qb $1, $1
+7fe	cmpu.eq.qb $31, $31
+7fe	cmpu.eq.qb $4, $4
+7fe	cmpu.lt.qb $4, $5
+7fe	cmpu.lt.qb $0, $5
+7fe	cmpu.lt.qb $1, $5
+7fe	cmpu.lt.qb $2, $5
+7fe	cmpu.lt.qb $31, $5
+7fe	cmpu.lt.qb $at, $5
+7fe	cmpu.lt.qb $zero, $5
+7fe	cmpu.lt.qb $ra, $5
+7fe	cmpu.lt.qb $4, $0
+7fe	cmpu.lt.qb $4, $1
+7fe	cmpu.lt.qb $4, $2
+7fe	cmpu.lt.qb $4, $31
+7fe	cmpu.lt.qb $4, $at
+7fe	cmpu.lt.qb $4, $zero
+7fe	cmpu.lt.qb $4, $ra
+7fe	cmpu.lt.qb $0, $0
+7fe	cmpu.lt.qb $1, $1
+7fe	cmpu.lt.qb $31, $31
+7fe	cmpu.lt.qb $4, $4
+7fe	cmpu.le.qb $4, $5
+7fe	cmpu.le.qb $0, $5
+7fe	cmpu.le.qb $1, $5
+7fe	cmpu.le.qb $2, $5
+7fe	cmpu.le.qb $31, $5
+7fe	cmpu.le.qb $at, $5
+7fe	cmpu.le.qb $zero, $5
+7fe	cmpu.le.qb $ra, $5
+7fe	cmpu.le.qb $4, $0
+7fe	cmpu.le.qb $4, $1
+7fe	cmpu.le.qb $4, $2
+7fe	cmpu.le.qb $4, $31
+7fe	cmpu.le.qb $4, $at
+7fe	cmpu.le.qb $4, $zero
+7fe	cmpu.le.qb $4, $ra
+7fe	cmpu.le.qb $0, $0
+7fe	cmpu.le.qb $1, $1
+7fe	cmpu.le.qb $31, $31
+7fe	cmpu.le.qb $4, $4
+7fe	absq_s.ph $4, $5
+7fe	absq_s.ph $0, $5
+7fe	absq_s.ph $1, $5
+7fe	absq_s.ph $2, $5
+7fe	absq_s.ph $31, $5
+7fe	absq_s.ph $at, $5
+7fe	absq_s.ph $zero, $5
+7fe	absq_s.ph $ra, $5
+7fe	absq_s.ph $4, $0
+0	absq_s.qb $4, $32
+0	absq_s.w $4, $5, 1
+7fe	absq_s.ph $4, $1
+7fe	absq_s.ph $4, $2
+7fe	absq_s.ph $4, $31
+7fe	absq_s.ph $4, $at
+7fe	absq_s.ph $4, $zero
+7fe	absq_s.ph $4, $ra
+7fe	absq_s.ph $0, $0
+7fe	absq_s.ph $1, $1
+7fe	absq_s.ph $31, $31
+7fe	absq_s.ph $4, $4
+5f0	absq_s.qb $4, $5
+5f0	absq_s.qb $0, $5
+5f0	absq_s.qb $1, $5
+5f0	absq_s.qb $2, $5
+5f0	absq_s.qb $31, $5
+5f0	absq_s.qb $at, $5
+5f0	absq_s.qb $zero, $5
+5f0	absq_s.qb $ra, $5
+5f0	absq_s.qb $4, $0
+5f0	absq_s.qb $4, $1
+5f0	absq_s.qb $4, $2
+5f0	absq_s.qb $4, $31
+5f0	absq_s.qb $4, $at
+5f0	absq_s.qb $4, $zero
+5f0	absq_s.qb $4, $ra
+5f0	absq_s.qb $0, $0
+5f0	absq_s.qb $1, $1
+5f0	absq_s.qb $31, $31
+5f0	absq_s.qb $4, $4
+7fe	absq_s.w $4, $5
+7fe	absq_s.w $0, $5
+7fe	absq_s.w $1, $5
+7fe	absq_s.w $2, $5
+7fe	absq_s.w $31, $5
+7fe	absq_s.w $at, $5
+7fe	absq_s.w $zero, $5
+7fe	absq_s.w $ra, $5
+7fe	absq_s.w $4, $0
+7fe	absq_s.w $4, $1
+7fe	absq_s.w $4, $2
+7fe	absq_s.w $4, $31
+7fe	absq_s.w $4, $at
+7fe	absq_s.w $4, $zero
+7fe	absq_s.w $4, $ra
+7fe	absq_s.w $0, $0
+7fe	absq_s.w $1, $1
+7fe	absq_s.w $31, $31
+7fe	absq_s.w $4, $4
+7fe	bitrev $4, $5
+7fe	bitrev $0, $5
+7fe	bitrev $1, $5
+7fe	bitrev $2, $5
+7fe	bitrev $31, $5
+7fe	bitrev $at, $5
+7fe	bitrev $zero, $5
+7fe	bitrev $ra, $5
+7fe	bitrev $4, $0
+7fe	bitrev $4, $1
+7fe	bitrev $4, $2
+7fe	bitrev $4, $31
+7fe	bitrev $4, $at
+7fe	bitrev $4, $zero
+7fe	bitrev $4, $ra
+7fe	bitrev $0, $0
+7fe	bitrev $1, $1
+7fe	bitrev $31, $31
+7fe	bitrev $4, $4
+7fe	preceq.w.phl $4, $5
+7fe	preceq.w.phl $0, $5
+7fe	preceq.w.phl $1, $5
+7fe	preceq.w.phl $2, $5
+7fe	preceq.w.phl $31, $5
+7fe	preceq.w.phl $at, $5
+7fe	preceq.w.phl $zero, $5
+7fe	preceq.w.phl $ra, $5
+7fe	preceq.w.phl $4, $0
+7fe	preceq.w.phl $4, $1
+7fe	preceq.w.phl $4, $2
+7fe	preceq.w.phl $4, $31
+7fe	preceq.w.phl $4, $at
+7fe	preceq.w.phl $4, $zero
+7fe	preceq.w.phl $4, $ra
+7fe	preceq.w.phl $0, $0
+7fe	preceq.w.phl $1, $1
+7fe	preceq.w.phl $31, $31
+7fe	preceq.w.phl $4, $4
+7fe	preceq.w.phr $4, $5
+7fe	preceq.w.phr $0, $5
+7fe	preceq.w.phr $1, $5
+7fe	preceq.w.phr $2, $5
+7fe	preceq.w.phr $31, $5
+7fe	preceq.w.phr $at, $5
+7fe	preceq.w.phr $zero, $5
+7fe	preceq.w.phr $ra, $5
+7fe	preceq.w.phr $4, $0
+7fe	preceq.w.phr $4, $1
+7fe	preceq.w.phr $4, $2
+7fe	preceq.w.phr $4, $31
+7fe	preceq.w.phr $4, $at
+7fe	preceq.w.phr $4, $zero
+7fe	preceq.w.phr $4, $ra
+7fe	preceq.w.phr $0, $0
+7fe	preceq.w.phr $1, $1
+7fe	preceq.w.phr $31, $31
+7fe	preceq.w.phr $4, $4
+7fe	precequ.ph.qbl $4, $5
+7fe	precequ.ph.qbl $0, $5
+7fe	precequ.ph.qbl $1, $5
+7fe	precequ.ph.qbl $2, $5
+7fe	precequ.ph.qbl $31, $5
+7fe	precequ.ph.qbl $at, $5
+7fe	precequ.ph.qbl $zero, $5
+7fe	precequ.ph.qbl $ra, $5
+7fe	precequ.ph.qbl $4, $0
+7fe	precequ.ph.qbl $4, $1
+7fe	precequ.ph.qbl $4, $2
+7fe	precequ.ph.qbl $4, $31
+7fe	precequ.ph.qbl $4, $at
+7fe	precequ.ph.qbl $4, $zero
+7fe	precequ.ph.qbl $4, $ra
+7fe	precequ.ph.qbl $0, $0
+7fe	precequ.ph.qbl $1, $1
+7fe	precequ.ph.qbl $31, $31
+7fe	precequ.ph.qbl $4, $4
+7fe	precequ.ph.qbla $4, $5
+7fe	precequ.ph.qbla $0, $5
+7fe	precequ.ph.qbla $1, $5
+7fe	precequ.ph.qbla $2, $5
+7fe	precequ.ph.qbla $31, $5
+7fe	precequ.ph.qbla $at, $5
+7fe	precequ.ph.qbla $zero, $5
+7fe	precequ.ph.qbla $ra, $5
+7fe	precequ.ph.qbla $4, $0
+7fe	precequ.ph.qbla $4, $1
+7fe	precequ.ph.qbla $4, $2
+7fe	precequ.ph.qbla $4, $31
+7fe	precequ.ph.qbla $4, $at
+7fe	precequ.ph.qbla $4, $zero
+7fe	precequ.ph.qbla $4, $ra
+7fe	precequ.ph.qbla $0, $0
+7fe	precequ.ph.qbla $1, $1
+7fe	precequ.ph.qbla $31, $31
+7fe	precequ.ph.qbla $4, $4
+7fe	precequ.ph.qbr $4, $5
+7fe	precequ.ph.qbr $0, $5
+7fe	precequ.ph.qbr $1, $5
+0	precequ.ph.qbra $ac1, $5
+7fe	precequ.ph.qbr $2, $5
+7fe	precequ.ph.qbr $31, $5
+7fe	precequ.ph.qbr $at, $5
+7fe	precequ.ph.qbr $zero, $5
+7fe	precequ.ph.qbr $ra, $5
+7fe	precequ.ph.qbr $4, $0
+7fe	precequ.ph.qbr $4, $1
+7fe	precequ.ph.qbr $4, $2
+7fe	precequ.ph.qbr $4, $31
+7fe	precequ.ph.qbr $4, $at
+7fe	precequ.ph.qbr $4, $zero
+7fe	precequ.ph.qbr $4, $ra
+7fe	precequ.ph.qbr $0, $0
+7fe	precequ.ph.qbr $1, $1
+7fe	precequ.ph.qbr $31, $31
+7fe	precequ.ph.qbr $4, $4
+7fe	precequ.ph.qbra $4, $5
+7fe	precequ.ph.qbra $0, $5
+7fe	precequ.ph.qbra $1, $5
+7fe	precequ.ph.qbra $2, $5
+7fe	precequ.ph.qbra $31, $5
+7fe	precequ.ph.qbra $at, $5
+7fe	precequ.ph.qbra $zero, $5
+7fe	precequ.ph.qbra $ra, $5
+7fe	precequ.ph.qbra $4, $0
+7fe	precequ.ph.qbra $4, $1
+7fe	precequ.ph.qbra $4, $2
+7fe	precequ.ph.qbra $4, $31
+7fe	precequ.ph.qbra $4, $at
+7fe	precequ.ph.qbra $4, $zero
+7fe	precequ.ph.qbra $4, $ra
+7fe	precequ.ph.qbra $0, $0
+7fe	precequ.ph.qbra $1, $1
+7fe	precequ.ph.qbra $31, $31
+7fe	precequ.ph.qbra $4, $4
+7fe	preceu.ph.qbl $4, $5
+7fe	preceu.ph.qbl $0, $5
+7fe	preceu.ph.qbl $1, $5
+7fe	preceu.ph.qbl $2, $5
+7fe	preceu.ph.qbl $31, $5
+7fe	preceu.ph.qbl $at, $5
+7fe	preceu.ph.qbl $zero, $5
+7fe	preceu.ph.qbl $ra, $5
+7fe	preceu.ph.qbl $4, $0
+7fe	preceu.ph.qbl $4, $1
+7fe	preceu.ph.qbl $4, $2
+7fe	preceu.ph.qbl $4, $31
+7fe	preceu.ph.qbl $4, $at
+7fe	preceu.ph.qbl $4, $zero
+7fe	preceu.ph.qbl $4, $ra
+0	preceu.ph.qbla $4
+7fe	preceu.ph.qbl $0, $0
+7fe	preceu.ph.qbl $1, $1
+7fe	preceu.ph.qbl $31, $31
+7fe	preceu.ph.qbl $4, $4
+7fe	preceu.ph.qbla $4, $5
+7fe	preceu.ph.qbla $0, $5
+7fe	preceu.ph.qbla $1, $5
+7fe	preceu.ph.qbla $2, $5
+7fe	preceu.ph.qbla $31, $5
+7fe	preceu.ph.qbla $at, $5
+7fe	preceu.ph.qbla $zero, $5
+7fe	preceu.ph.qbla $ra, $5
+7fe	preceu.ph.qbla $4, $0
+7fe	preceu.ph.qbla $4, $1
+7fe	preceu.ph.qbla $4, $2
+7fe	preceu.ph.qbla $4, $31
+7fe	preceu.ph.qbla $4, $at
+7fe	preceu.ph.qbla $4, $zero
+7fe	preceu.ph.qbla $4, $ra
+7fe	preceu.ph.qbla $0, $0
+7fe	preceu.ph.qbla $1, $1
+7fe	preceu.ph.qbla $31, $31
+7fe	preceu.ph.qbla $4, $4
+7fe	preceu.ph.qbr $4, $5
+7fe	preceu.ph.qbr $0, $5
+7fe	preceu.ph.qbr $1, $5
+7fe	preceu.ph.qbr $2, $5
+7fe	preceu.ph.qbr $31, $5
+7fe	preceu.ph.qbr $at, $5
+7fe	preceu.ph.qbr $zero, $5
+7fe	preceu.ph.qbr $ra, $5
+7fe	preceu.ph.qbr $4, $0
+7fe	preceu.ph.qbr $4, $1
+7fe	preceu.ph.qbr $4, $2
+7fe	preceu.ph.qbr $4, $31
+7fe	preceu.ph.qbr $4, $at
+7fe	preceu.ph.qbr $4, $zero
+7fe	preceu.ph.qbr $4, $ra
+7fe	preceu.ph.qbr $0, $0
+7fe	preceu.ph.qbr $1, $1
+7fe	preceu.ph.qbr $31, $31
+7fe	preceu.ph.qbr $4, $4
+7fe	preceu.ph.qbra $4, $5
+7fe	preceu.ph.qbra $0, $5
+7fe	preceu.ph.qbra $1, $5
+7fe	preceu.ph.qbra $2, $5
+7fe	preceu.ph.qbra $31, $5
+7fe	preceu.ph.qbra $at, $5
+7fe	preceu.ph.qbra $zero, $5
+7fe	preceu.ph.qbra $ra, $5
+7fe	preceu.ph.qbra $4, $0
+7fe	preceu.ph.qbra $4, $1
+7fe	preceu.ph.qbra $4, $2
+7fe	preceu.ph.qbra $4, $31
+7fe	preceu.ph.qbra $4, $at
+7fe	preceu.ph.qbra $4, $zero
+7fe	preceu.ph.qbra $4, $ra
+7fe	preceu.ph.qbra $0, $0
+7fe	preceu.ph.qbra $1, $1
+7fe	preceu.ph.qbra $31, $31
+7fe	preceu.ph.qbra $4, $4
+7fe	raddu.w.qb $4, $5
+7fe	raddu.w.qb $0, $5
+7fe	raddu.w.qb $1, $5
+7fe	raddu.w.qb $2, $5
+7fe	raddu.w.qb $31, $5
+7fe	raddu.w.qb $at, $5
+7fe	raddu.w.qb $zero, $5
+7fe	raddu.w.qb $ra, $5
+7fe	raddu.w.qb $4, $0
+7fe	raddu.w.qb $4, $1
+7fe	raddu.w.qb $4, $2
+7fe	raddu.w.qb $4, $31
+7fe	raddu.w.qb $4, $at
+7fe	raddu.w.qb $4, $zero
+7fe	raddu.w.qb $4, $ra
+7fe	raddu.w.qb $0, $0
+7fe	raddu.w.qb $1, $1
+7fe	raddu.w.qb $31, $31
+7fe	raddu.w.qb $4, $4
+7fe	replv.ph $4, $5
+7fe	replv.ph $0, $5
+7fe	replv.ph $1, $5
+7fe	replv.ph $2, $5
+7fe	replv.ph $31, $5
+7fe	replv.ph $at, $5
+7fe	replv.ph $zero, $5
+7fe	replv.ph $ra, $5
+7fe	replv.ph $4, $0
+7fe	replv.ph $4, $1
+7fe	replv.ph $4, $2
+7fe	replv.ph $4, $31
+7fe	replv.ph $4, $at
+7fe	replv.ph $4, $zero
+7fe	replv.ph $4, $ra
+7fe	replv.ph $0, $0
+7fe	replv.ph $1, $1
+7fe	replv.ph $31, $31
+7fe	replv.ph $4, $4
+7fe	replv.qb $4, $5
+7fe	replv.qb $0, $5
+7fe	replv.qb $1, $5
+7fe	replv.qb $2, $5
+7fe	replv.qb $31, $5
+7fe	replv.qb $at, $5
+7fe	replv.qb $zero, $5
+7fe	replv.qb $ra, $5
+7fe	replv.qb $4, $0
+7fe	replv.qb $4, $1
+7fe	replv.qb $4, $2
+7fe	replv.qb $4, $31
+7fe	replv.qb $4, $at
+7fe	replv.qb $4, $zero
+7fe	replv.qb $4, $ra
+7fe	replv.qb $0, $0
+7fe	replv.qb $1, $1
+7fe	replv.qb $31, $31
+7fe	replv.qb $4, $4
+7fe	insv $4, $5
+7fe	insv $0, $5
+0	repl.ph $32, 1
+7fe	insv $1, $5
+7fe	insv $2, $5
+7fe	insv $31, $5
+7fe	insv $at, $5
+7fe	insv $zero, $5
+7fe	insv $ra, $5
+7fe	insv $4, $0
+7fe	insv $4, $1
+7fe	insv $4, $2
+7fe	insv $4, $31
+7fe	insv $4, $at
+7fe	insv $4, $zero
+7fe	insv $4, $ra
+7fe	insv $0, $0
+7fe	insv $1, $1
+7fe	insv $31, $31
+7fe	insv $4, $4
+7fe	repl.ph $4, 1
+7fe	repl.ph $0, 1
+7fe	repl.ph $1, 1
+7fe	repl.ph $2, 1
+7fe	repl.ph $31, 1
+7fe	repl.ph $at, 1
+7fe	repl.ph $zero, 1
+7fe	repl.ph $ra, 1
+7fe	repl.ph $4, 0
+7fe	repl.ph $4, -1
+7fe	repl.ph $4, 511
+7fe	repl.ph $4, -512
+7fe	repl.qb $4, 1
+7fe	repl.qb $0, 1
+7fe	repl.qb $1, 1
+7fe	repl.qb $2, 1
+7fe	repl.qb $31, 1
+7fe	repl.qb $at, 1
+7fe	repl.qb $zero, 1
+7fe	repl.qb $ra, 1
+7fe	repl.qb $4, 0
+7fe	repl.qb $4, 255
+0	preceq.w.phl $ac1, $5
+0	precequ.ph.qbl $4, $5, 1
+0	precequ.ph.qbra $4, $ac1
+0	preceu.ph.qbr $ac1, $5
+0	raddu.w.qb $4, $5, 1
+0	insv $4, $ac1
+0	repl.qb $4, foo
+5f0	dpa.w.ph $ac1, $5, $6
+5f0	dpa.w.ph $ac0, $5, $6
+5f0	dpa.w.ph $ac2, $5, $6
+5f0	dpa.w.ph $ac3, $5, $6
+5f0	dpa.w.ph $ac1, $0, $6
+5f0	dpa.w.ph $ac1, $1, $6
+5f0	dpa.w.ph $ac1, $2, $6
+5f0	dpa.w.ph $ac1, $31, $6
+5f0	dpa.w.ph $ac1, $at, $6
+5f0	dpa.w.ph $ac1, $zero, $6
+5f0	dpa.w.ph $ac1, $ra, $6
+5f0	dpa.w.ph $ac1, $5, $0
+5f0	dpa.w.ph $ac1, $5, $1
+5f0	dpa.w.ph $ac1, $5, $2
+5f0	dpa.w.ph $ac1, $5, $31
+5f0	dpa.w.ph $ac1, $5, $at
+5f0	dpa.w.ph $ac1, $5, $zero
+5f0	dpa.w.ph $ac1, $5, $ra
+5f0	dpa.w.ph $ac1, $0, $0
+5f0	dpa.w.ph $ac1, $1, $1
+5f0	dpa.w.ph $ac1, $31, $31
+5f0	dpa.w.ph $ac1, $4, $4
+5f0	dps.w.ph $ac1, $5, $6
+5f0	dps.w.ph $ac0, $5, $6
+5f0	dps.w.ph $ac2, $5, $6
+5f0	dps.w.ph $ac3, $5, $6
+5f0	dps.w.ph $ac1, $0, $6
+5f0	dps.w.ph $ac1, $1, $6
+5f0	dps.w.ph $ac1, $2, $6
+5f0	dps.w.ph $ac1, $31, $6
+5f0	dps.w.ph $ac1, $at, $6
+5f0	dps.w.ph $ac1, $zero, $6
+5f0	dps.w.ph $ac1, $ra, $6
+5f0	dps.w.ph $ac1, $5, $0
+5f0	dps.w.ph $ac1, $5, $1
+5f0	dps.w.ph $ac1, $5, $2
+5f0	dps.w.ph $ac1, $5, $31
+5f0	dps.w.ph $ac1, $5, $at
+5f0	dps.w.ph $ac1, $5, $zero
+5f0	dps.w.ph $ac1, $5, $ra
+5f0	dps.w.ph $ac1, $0, $0
+5f0	dps.w.ph $ac1, $1, $1
+5f0	dps.w.ph $ac1, $31, $31
+0	dpaq_sa.l.w $hi, $5, $6
+5f0	dps.w.ph $ac1, $4, $4
+7fe	dpaq_s.w.ph $ac1, $5, $6
+7fe	dpaq_s.w.ph $ac0, $5, $6
+7fe	dpaq_s.w.ph $ac2, $5, $6
+7fe	dpaq_s.w.ph $ac3, $5, $6
+7fe	dpaq_s.w.ph $ac1, $0, $6
+7fe	dpaq_s.w.ph $ac1, $1, $6
+7fe	dpaq_s.w.ph $ac1, $2, $6
+7fe	dpaq_s.w.ph $ac1, $31, $6
+7fe	dpaq_s.w.ph $ac1, $at, $6
+7fe	dpaq_s.w.ph $ac1, $zero, $6
+7fe	dpaq_s.w.ph $ac1, $ra, $6
+7fe	dpaq_s.w.ph $ac1, $5, $0
+7fe	dpaq_s.w.ph $ac1, $5, $1
+7fe	dpaq_s.w.ph $ac1, $5, $2
+7fe	dpaq_s.w.ph $ac1, $5, $31
+7fe	dpaq_s.w.ph $ac1, $5, $at
+7fe	dpaq_s.w.ph $ac1, $5, $zero
+7fe	dpaq_s.w.ph $ac1, $5, $ra
+7fe	dpaq_s.w.ph $ac1, $0, $0
+7fe	dpaq_s.w.ph $ac1, $1, $1
+7fe	dpaq_s.w.ph $ac1, $31, $31
+7fe	dpaq_s.w.ph $ac1, $4, $4
+7fe	dpaq_sa.l.w $ac1, $5, $6
+7fe	dpaq_sa.l.w $ac0, $5, $6
+7fe	dpaq_sa.l.w $ac2, $5, $6
+7fe	dpaq_sa.l.w $ac3, $5, $6
+7fe	dpaq_sa.l.w $ac1, $0, $6
+7fe	dpaq_sa.l.w $ac1, $1, $6
+7fe	dpaq_sa.l.w $ac1, $2, $6
+7fe	dpaq_sa.l.w $ac1, $31, $6
+7fe	dpaq_sa.l.w $ac1, $at, $6
+7fe	dpaq_sa.l.w $ac1, $zero, $6
+7fe	dpaq_sa.l.w $ac1, $ra, $6
+7fe	dpaq_sa.l.w $ac1, $5, $0
+7fe	dpaq_sa.l.w $ac1, $5, $1
+7fe	dpaq_sa.l.w $ac1, $5, $2
+7fe	dpaq_sa.l.w $ac1, $5, $31
+7fe	dpaq_sa.l.w $ac1, $5, $at
+7fe	dpaq_sa.l.w $ac1, $5, $zero
+7fe	dpaq_sa.l.w $ac1, $5, $ra
+7fe	dpaq_sa.l.w $ac1, $0, $0
+7fe	dpaq_sa.l.w $ac1, $1, $1
+7fe	dpaq_sa.l.w $ac1, $31, $31
+7fe	dpaq_sa.l.w $ac1, $4, $4
+7fe	dpau.h.qbl $ac1, $5, $6
+7fe	dpau.h.qbl $ac0, $5, $6
+7fe	dpau.h.qbl $ac2, $5, $6
+7fe	dpau.h.qbl $ac3, $5, $6
+7fe	dpau.h.qbl $ac1, $0, $6
+7fe	dpau.h.qbl $ac1, $1, $6
+7fe	dpau.h.qbl $ac1, $2, $6
+7fe	dpau.h.qbl $ac1, $31, $6
+7fe	dpau.h.qbl $ac1, $at, $6
+7fe	dpau.h.qbl $ac1, $zero, $6
+7fe	dpau.h.qbl $ac1, $ra, $6
+7fe	dpau.h.qbl $ac1, $5, $0
+7fe	dpau.h.qbl $ac1, $5, $1
+7fe	dpau.h.qbl $ac1, $5, $2
+7fe	dpau.h.qbl $ac1, $5, $31
+7fe	dpau.h.qbl $ac1, $5, $at
+7fe	dpau.h.qbl $ac1, $5, $zero
+7fe	dpau.h.qbl $ac1, $5, $ra
+7fe	dpau.h.qbl $ac1, $0, $0
+7fe	dpau.h.qbl $ac1, $1, $1
+7fe	dpau.h.qbl $ac1, $31, $31
+7fe	dpau.h.qbl $ac1, $4, $4
+7fe	dpau.h.qbr $ac1, $5, $6
+7fe	dpau.h.qbr $ac0, $5, $6
+7fe	dpau.h.qbr $ac2, $5, $6
+7fe	dpau.h.qbr $ac3, $5, $6
+7fe	dpau.h.qbr $ac1, $0, $6
+7fe	dpau.h.qbr $ac1, $1, $6
+7fe	dpau.h.qbr $ac1, $2, $6
+7fe	dpau.h.qbr $ac1, $31, $6
+7fe	dpau.h.qbr $ac1, $at, $6
+7fe	dpau.h.qbr $ac1, $zero, $6
+7fe	dpau.h.qbr $ac1, $ra, $6
+7fe	dpau.h.qbr $ac1, $5, $0
+7fe	dpau.h.qbr $ac1, $5, $1
+7fe	dpau.h.qbr $ac1, $5, $2
+7fe	dpau.h.qbr $ac1, $5, $31
+7fe	dpau.h.qbr $ac1, $5, $at
+7fe	dpau.h.qbr $ac1, $5, $zero
+7fe	dpau.h.qbr $ac1, $5, $ra
+7fe	dpau.h.qbr $ac1, $0, $0
+7fe	dpau.h.qbr $ac1, $1, $1
+7fe	dpau.h.qbr $ac1, $31, $31
+7fe	dpau.h.qbr $ac1, $4, $4
+7fe	dpsq_s.w.ph $ac1, $5, $6
+7fe	dpsq_s.w.ph $ac0, $5, $6
+7fe	dpsq_s.w.ph $ac2, $5, $6
+7fe	dpsq_s.w.ph $ac3, $5, $6
+7fe	dpsq_s.w.ph $ac1, $0, $6
+7fe	dpsq_s.w.ph $ac1, $1, $6
+7fe	dpsq_s.w.ph $ac1, $2, $6
+7fe	dpsq_s.w.ph $ac1, $31, $6
+7fe	dpsq_s.w.ph $ac1, $at, $6
+7fe	dpsq_s.w.ph $ac1, $zero, $6
+7fe	dpsq_s.w.ph $ac1, $ra, $6
+7fe	dpsq_s.w.ph $ac1, $5, $0
+7fe	dpsq_s.w.ph $ac1, $5, $1
+7fe	dpsq_s.w.ph $ac1, $5, $2
+7fe	dpsq_s.w.ph $ac1, $5, $31
+7fe	dpsq_s.w.ph $ac1, $5, $at
+7fe	dpsq_s.w.ph $ac1, $5, $zero
+7fe	dpsq_s.w.ph $ac1, $5, $ra
+7fe	dpsq_s.w.ph $ac1, $0, $0
+7fe	dpsq_s.w.ph $ac1, $1, $1
+7fe	dpsq_s.w.ph $ac1, $31, $31
+7fe	dpsq_s.w.ph $ac1, $4, $4
+7fe	dpsq_sa.l.w $ac1, $5, $6
+7fe	dpsq_sa.l.w $ac0, $5, $6
+7fe	dpsq_sa.l.w $ac2, $5, $6
+7fe	dpsq_sa.l.w $ac3, $5, $6
+7fe	dpsq_sa.l.w $ac1, $0, $6
+7fe	dpsq_sa.l.w $ac1, $1, $6
+7fe	dpsq_sa.l.w $ac1, $2, $6
+7fe	dpsq_sa.l.w $ac1, $31, $6
+7fe	dpsq_sa.l.w $ac1, $at, $6
+7fe	dpsq_sa.l.w $ac1, $zero, $6
+7fe	dpsq_sa.l.w $ac1, $ra, $6
+7fe	dpsq_sa.l.w $ac1, $5, $0
+7fe	dpsq_sa.l.w $ac1, $5, $1
+7fe	dpsq_sa.l.w $ac1, $5, $2
+7fe	dpsq_sa.l.w $ac1, $5, $31
+7fe	dpsq_sa.l.w $ac1, $5, $at
+7fe	dpsq_sa.l.w $ac1, $5, $zero
+7fe	dpsq_sa.l.w $ac1, $5, $ra
+7fe	dpsq_sa.l.w $ac1, $0, $0
+7fe	dpsq_sa.l.w $ac1, $1, $1
+7fe	dpsq_sa.l.w $ac1, $31, $31
+7fe	dpsq_sa.l.w $ac1, $4, $4
+7fe	dpsu.h.qbl $ac1, $5, $6
+7fe	dpsu.h.qbl $ac0, $5, $6
+7fe	dpsu.h.qbl $ac2, $5, $6
+7fe	dpsu.h.qbl $ac3, $5, $6
+7fe	dpsu.h.qbl $ac1, $0, $6
+7fe	dpsu.h.qbl $ac1, $1, $6
+7fe	dpsu.h.qbl $ac1, $2, $6
+7fe	dpsu.h.qbl $ac1, $31, $6
+7fe	dpsu.h.qbl $ac1, $at, $6
+7fe	dpsu.h.qbl $ac1, $zero, $6
+7fe	dpsu.h.qbl $ac1, $ra, $6
+7fe	dpsu.h.qbl $ac1, $5, $0
+7fe	dpsu.h.qbl $ac1, $5, $1
+7fe	dpsu.h.qbl $ac1, $5, $2
+7fe	dpsu.h.qbl $ac1, $5, $31
+7fe	dpsu.h.qbl $ac1, $5, $at
+7fe	dpsu.h.qbl $ac1, $5, $zero
+7fe	dpsu.h.qbl $ac1, $5, $ra
+7fe	dpsu.h.qbl $ac1, $0, $0
+7fe	dpsu.h.qbl $ac1, $1, $1
+7fe	dpsu.h.qbl $ac1, $31, $31
+7fe	dpsu.h.qbl $ac1, $4, $4
+7fe	dpsu.h.qbr $ac1, $5, $6
+7fe	dpsu.h.qbr $ac0, $5, $6
+7fe	dpsu.h.qbr $ac2, $5, $6
+7fe	dpsu.h.qbr $ac3, $5, $6
+7fe	dpsu.h.qbr $ac1, $0, $6
+7fe	dpsu.h.qbr $ac1, $1, $6
+7fe	dpsu.h.qbr $ac1, $2, $6
+7fe	dpsu.h.qbr $ac1, $31, $6
+7fe	dpsu.h.qbr $ac1, $at, $6
+7fe	dpsu.h.qbr $ac1, $zero, $6
+7fe	dpsu.h.qbr $ac1, $ra, $6
+7fe	dpsu.h.qbr $ac1, $5, $0
+7fe	dpsu.h.qbr $ac1, $5, $1
+7fe	dpsu.h.qbr $ac1, $5, $2
+7fe	dpsu.h.qbr $ac1, $5, $31
+7fe	dpsu.h.qbr $ac1, $5, $at
+7fe	dpsu.h.qbr $ac1, $5, $zero
+7fe	dpsu.h.qbr $ac1, $5, $ra
+7fe	dpsu.h.qbr $ac1, $0, $0
+7fe	dpsu.h.qbr $ac1, $1, $1
+7fe	dpsu.h.qbr $ac1, $31, $31
+7fe	dpsu.h.qbr $ac1, $4, $4
+5f0	dpax.w.ph $ac1, $5, $6
+5f0	dpax.w.ph $ac0, $5, $6
+5f0	dpax.w.ph $ac2, $5, $6
+5f0	dpax.w.ph $ac3, $5, $6
+5f0	dpax.w.ph $ac1, $0, $6
+5f0	dpax.w.ph $ac1, $1, $6
+5f0	dpax.w.ph $ac1, $2, $6
+5f0	dpax.w.ph $ac1, $31, $6
+0	cmpgu.le.qb $4, $5, $6, 1
+0	cmpgdu.lt.qb $32, $5, $6
+0	cmpgdu.le.qb $ac1, $5, $6
+0	cmp.eq.ph $4, $32
+0	cmp.lt.ph $4, $5, 1
+0	cmpu.eq.qb $4, $32
+0	cmpu.lt.qb $4, $5, 1
+0	absq_s.ph $4, $32
+0	absq_s.qb $4, $5, 1
+0	bitrev $4, $32
+0	preceq.w.phl $4, $5, 1
+0	precequ.ph.qbl $4, $32
+0	precequ.ph.qbla $4, $5, 1
+0	precequ.ph.qbra $4, $32
+0	preceu.ph.qbl $4, $5, 1
+0	preceu.ph.qbr $4, $32
+0	preceu.ph.qbra $4, $5, 1
+0	replv.ph $4, $32
+0	replv.qb $4, $5, 1
+0	repl.ph $4, 512
+0	repl.qb $4, -1
+0	dpa.w.ph $lo, $5, $6
+0	dps.w.ph $hi, $5, $6
+0	dpaq_s.w.ph $4, $5, $6
+0	dpaq_sa.l.w $ac4, $5, $6
+0	dpaq_sa.l.w $ac1, $5, $6, 1
+0	dpau.h.qbl $ac1, $5
+0	dpsq_s.w.ph $ac1, $32, $6
+0	dpsu.h.qbl $ac4, $5, $6
+0	dpsu.h.qbr $ac1, $5, $32
+5f0	dpax.w.ph $ac1, $at, $6
+5f0	dpax.w.ph $ac1, $zero, $6
+5f0	dpax.w.ph $ac1, $ra, $6
+5f0	dpax.w.ph $ac1, $5, $0
+5f0	dpax.w.ph $ac1, $5, $1
+5f0	dpax.w.ph $ac1, $5, $2
+5f0	dpax.w.ph $ac1, $5, $31
+5f0	dpax.w.ph $ac1, $5, $at
+5f0	dpax.w.ph $ac1, $5, $zero
+5f0	dpax.w.ph $ac1, $5, $ra
+5f0	dpax.w.ph $ac1, $0, $0
+5f0	dpax.w.ph $ac1, $1, $1
+5f0	dpax.w.ph $ac1, $31, $31
+5f0	dpax.w.ph $ac1, $4, $4
+5f0	dpsx.w.ph $ac1, $5, $6
+5f0	dpsx.w.ph $ac0, $5, $6
+5f0	dpsx.w.ph $ac2, $5, $6
+5f0	dpsx.w.ph $ac3, $5, $6
+5f0	dpsx.w.ph $ac1, $0, $6
+5f0	dpsx.w.ph $ac1, $1, $6
+5f0	dpsx.w.ph $ac1, $2, $6
+5f0	dpsx.w.ph $ac1, $31, $6
+5f0	dpsx.w.ph $ac1, $at, $6
+5f0	dpsx.w.ph $ac1, $zero, $6
+5f0	dpsx.w.ph $ac1, $ra, $6
+5f0	dpsx.w.ph $ac1, $5, $0
+5f0	dpsx.w.ph $ac1, $5, $1
+5f0	dpsx.w.ph $ac1, $5, $2
+5f0	dpsx.w.ph $ac1, $5, $31
+5f0	dpsx.w.ph $ac1, $5, $at
+5f0	dpsx.w.ph $ac1, $5, $zero
+5f0	dpsx.w.ph $ac1, $5, $ra
+5f0	dpsx.w.ph $ac1, $0, $0
+5f0	dpsx.w.ph $ac1, $1, $1
+5f0	dpsx.w.ph $ac1, $31, $31
+5f0	dpsx.w.ph $ac1, $4, $4
+5f0	dpaqx_s.w.ph $ac1, $5, $6
+5f0	dpaqx_s.w.ph $ac0, $5, $6
+5f0	dpaqx_s.w.ph $ac2, $5, $6
+5f0	dpaqx_s.w.ph $ac3, $5, $6
+5f0	dpaqx_s.w.ph $ac1, $0, $6
+5f0	dpaqx_s.w.ph $ac1, $1, $6
+5f0	dpaqx_s.w.ph $ac1, $2, $6
+5f0	dpaqx_s.w.ph $ac1, $31, $6
+5f0	dpaqx_s.w.ph $ac1, $at, $6
+5f0	dpaqx_s.w.ph $ac1, $zero, $6
+5f0	dpaqx_s.w.ph $ac1, $ra, $6
+5f0	dpaqx_s.w.ph $ac1, $5, $0
+5f0	dpaqx_s.w.ph $ac1, $5, $1
+5f0	dpaqx_s.w.ph $ac1, $5, $2
+5f0	dpaqx_s.w.ph $ac1, $5, $31
+5f0	dpaqx_s.w.ph $ac1, $5, $at
+5f0	dpaqx_s.w.ph $ac1, $5, $zero
+5f0	dpaqx_s.w.ph $ac1, $5, $ra
+5f0	dpaqx_s.w.ph $ac1, $0, $0
+5f0	dpaqx_s.w.ph $ac1, $1, $1
+5f0	dpaqx_s.w.ph $ac1, $31, $31
+5f0	dpaqx_s.w.ph $ac1, $4, $4
+5f0	dpaqx_sa.w.ph $ac1, $5, $6
+5f0	dpaqx_sa.w.ph $ac0, $5, $6
+5f0	dpaqx_sa.w.ph $ac2, $5, $6
+5f0	dpaqx_sa.w.ph $ac3, $5, $6
+5f0	dpaqx_sa.w.ph $ac1, $0, $6
+5f0	dpaqx_sa.w.ph $ac1, $1, $6
+5f0	dpaqx_sa.w.ph $ac1, $2, $6
+5f0	dpaqx_sa.w.ph $ac1, $31, $6
+5f0	dpaqx_sa.w.ph $ac1, $at, $6
+5f0	dpaqx_sa.w.ph $ac1, $zero, $6
+5f0	dpaqx_sa.w.ph $ac1, $ra, $6
+5f0	dpaqx_sa.w.ph $ac1, $5, $0
+5f0	dpaqx_sa.w.ph $ac1, $5, $1
+5f0	dpaqx_sa.w.ph $ac1, $5, $2
+5f0	dpaqx_sa.w.ph $ac1, $5, $31
+5f0	dpaqx_sa.w.ph $ac1, $5, $at
+5f0	dpaqx_sa.w.ph $ac1, $5, $zero
+5f0	dpaqx_sa.w.ph $ac1, $5, $ra
+5f0	dpaqx_sa.w.ph $ac1, $0, $0
+5f0	dpaqx_sa.w.ph $ac1, $1, $1
+5f0	dpaqx_sa.w.ph $ac1, $31, $31
+5f0	dpaqx_sa.w.ph $ac1, $4, $4
+5f0	dpsqx_s.w.ph $ac1, $5, $6
+5f0	dpsqx_s.w.ph $ac0, $5, $6
+5f0	dpsqx_s.w.ph $ac2, $5, $6
+5f0	dpsqx_s.w.ph $ac3, $5, $6
+5f0	dpsqx_s.w.ph $ac1, $0, $6
+5f0	dpsqx_s.w.ph $ac1, $1, $6
+5f0	dpsqx_s.w.ph $ac1, $2, $6
+5f0	dpsqx_s.w.ph $ac1, $31, $6
+5f0	dpsqx_s.w.ph $ac1, $at, $6
+5f0	dpsqx_s.w.ph $ac1, $zero, $6
+5f0	dpsqx_s.w.ph $ac1, $ra, $6
+5f0	dpsqx_s.w.ph $ac1, $5, $0
+5f0	dpsqx_s.w.ph $ac1, $5, $1
+5f0	dpsqx_s.w.ph $ac1, $5, $2
+5f0	dpsqx_s.w.ph $ac1, $5, $31
+5f0	dpsqx_s.w.ph $ac1, $5, $at
+5f0	dpsqx_s.w.ph $ac1, $5, $zero
+5f0	dpsqx_s.w.ph $ac1, $5, $ra
+5f0	dpsqx_s.w.ph $ac1, $0, $0
+5f0	dpsqx_s.w.ph $ac1, $1, $1
+5f0	dpsqx_s.w.ph $ac1, $31, $31
+5f0	dpsqx_s.w.ph $ac1, $4, $4
+5f0	dpsqx_sa.w.ph $ac1, $5, $6
+5f0	dpsqx_sa.w.ph $ac0, $5, $6
+5f0	dpsqx_sa.w.ph $ac2, $5, $6
+5f0	dpsqx_sa.w.ph $ac3, $5, $6
+5f0	dpsqx_sa.w.ph $ac1, $0, $6
+5f0	dpsqx_sa.w.ph $ac1, $1, $6
+5f0	dpsqx_sa.w.ph $ac1, $2, $6
+5f0	dpsqx_sa.w.ph $ac1, $31, $6
+5f0	dpsqx_sa.w.ph $ac1, $at, $6
+5f0	dpsqx_sa.w.ph $ac1, $zero, $6
+5f0	dpsqx_sa.w.ph $ac1, $ra, $6
+5f0	dpsqx_sa.w.ph $ac1, $5, $0
+5f0	dpsqx_sa.w.ph $ac1, $5, $1
+5f0	dpsqx_sa.w.ph $ac1, $5, $2
+5f0	dpsqx_sa.w.ph $ac1, $5, $31
+5f0	dpsqx_sa.w.ph $ac1, $5, $at
+5f0	dpsqx_sa.w.ph $ac1, $5, $zero
+5f0	dpsqx_sa.w.ph $ac1, $5, $ra
+5f0	dpsqx_sa.w.ph $ac1, $0, $0
+5f0	dpsqx_sa.w.ph $ac1, $1, $1
+5f0	dpsqx_sa.w.ph $ac1, $31, $31
+0	maddu $hi, $5, $6
+0	msub $ac1, $5
+0	mult $ac1, $32, $6
+0	maq_s.w.phl $ac4, $5, $6
+0	maq_s.w.phr $ac1, $5, $32
+0	maq_sa.w.phr $hi, $5, $6
+5f0	dpsqx_sa.w.ph $ac1, $4, $4
+7fe	madd $ac1, $5, $6
+7fe	madd $ac0, $5, $6
+7fe	madd $ac2, $5, $6
+7fe	madd $ac3, $5, $6
+7fe	madd $ac1, $0, $6
+7fe	madd $ac1, $1, $6
+7fe	madd $ac1, $2, $6
+7fe	madd $ac1, $31, $6
+7fe	madd $ac1, $at, $6
+7fe	madd $ac1, $zero, $6
+7fe	madd $ac1, $ra, $6
+7fe	madd $ac1, $5, $0
+7fe	madd $ac1, $5, $1
+7fe	madd $ac1, $5, $2
+7fe	madd $ac1, $5, $31
+7fe	madd $ac1, $5, $at
+7fe	madd $ac1, $5, $zero
+7fe	madd $ac1, $5, $ra
+7fe	madd $ac1, $0, $0
+7fe	madd $ac1, $1, $1
+7fe	madd $ac1, $31, $31
+7fe	madd $ac1, $4, $4
+7fe	maddu $ac1, $5, $6
+7fe	maddu $ac0, $5, $6
+7fe	maddu $ac2, $5, $6
+7fe	maddu $ac3, $5, $6
+7fe	maddu $ac1, $0, $6
+7fe	maddu $ac1, $1, $6
+7fe	maddu $ac1, $2, $6
+7fe	maddu $ac1, $31, $6
+7fe	maddu $ac1, $at, $6
+7fe	maddu $ac1, $zero, $6
+7fe	maddu $ac1, $ra, $6
+7fe	maddu $ac1, $5, $0
+7fe	maddu $ac1, $5, $1
+7fe	maddu $ac1, $5, $2
+7fe	maddu $ac1, $5, $31
+7fe	maddu $ac1, $5, $at
+7fe	maddu $ac1, $5, $zero
+7fe	maddu $ac1, $5, $ra
+7fe	maddu $ac1, $0, $0
+7fe	maddu $ac1, $1, $1
+7fe	maddu $ac1, $31, $31
+7fe	maddu $ac1, $4, $4
+7fe	msub $ac1, $5, $6
+7fe	msub $ac0, $5, $6
+7fe	msub $ac2, $5, $6
+7fe	msub $ac3, $5, $6
+7fe	msub $ac1, $0, $6
+7fe	msub $ac1, $1, $6
+7fe	msub $ac1, $2, $6
+7fe	msub $ac1, $31, $6
+7fe	msub $ac1, $at, $6
+7fe	msub $ac1, $zero, $6
+7fe	msub $ac1, $ra, $6
+7fe	msub $ac1, $5, $0
+7fe	msub $ac1, $5, $1
+7fe	msub $ac1, $5, $2
+7fe	msub $ac1, $5, $31
+7fe	msub $ac1, $5, $at
+7fe	msub $ac1, $5, $zero
+7fe	msub $ac1, $5, $ra
+7fe	msub $ac1, $0, $0
+7fe	msub $ac1, $1, $1
+7fe	msub $ac1, $31, $31
+7fe	msub $ac1, $4, $4
+7fe	msubu $ac1, $5, $6
+7fe	msubu $ac0, $5, $6
+7fe	msubu $ac2, $5, $6
+7fe	msubu $ac3, $5, $6
+7fe	msubu $ac1, $0, $6
+7fe	msubu $ac1, $1, $6
+7fe	msubu $ac1, $2, $6
+7fe	msubu $ac1, $31, $6
+7fe	msubu $ac1, $at, $6
+7fe	msubu $ac1, $zero, $6
+7fe	msubu $ac1, $ra, $6
+7fe	msubu $ac1, $5, $0
+7fe	msubu $ac1, $5, $1
+7fe	msubu $ac1, $5, $2
+7fe	msubu $ac1, $5, $31
+7fe	msubu $ac1, $5, $at
+7fe	msubu $ac1, $5, $zero
+7fe	msubu $ac1, $5, $ra
+7fe	msubu $ac1, $0, $0
+7fe	msubu $ac1, $1, $1
+7fe	msubu $ac1, $31, $31
+7fe	msubu $ac1, $4, $4
+7fe	mult $ac1, $5, $6
+7fe	mult $ac0, $5, $6
+7fe	mult $ac2, $5, $6
+7fe	mult $ac3, $5, $6
+7fe	mult $ac1, $0, $6
+7fe	mult $ac1, $1, $6
+7fe	mult $ac1, $2, $6
+7fe	mult $ac1, $31, $6
+7fe	mult $ac1, $at, $6
+7fe	mult $ac1, $zero, $6
+7fe	mult $ac1, $ra, $6
+7fe	mult $ac1, $5, $0
+7fe	mult $ac1, $5, $1
+7fe	mult $ac1, $5, $2
+7fe	mult $ac1, $5, $31
+7fe	mult $ac1, $5, $at
+7fe	mult $ac1, $5, $zero
+7fe	mult $ac1, $5, $ra
+7fe	mult $ac1, $0, $0
+7fe	mult $ac1, $1, $1
+7fe	mult $ac1, $31, $31
+7fe	mult $ac1, $4, $4
+7fe	multu $ac1, $5, $6
+7fe	multu $ac0, $5, $6
+7fe	multu $ac2, $5, $6
+7fe	multu $ac3, $5, $6
+7fe	multu $ac1, $0, $6
+7fe	multu $ac1, $1, $6
+7fe	multu $ac1, $2, $6
+7fe	multu $ac1, $31, $6
+7fe	multu $ac1, $at, $6
+7fe	multu $ac1, $zero, $6
+7fe	multu $ac1, $ra, $6
+7fe	multu $ac1, $5, $0
+7fe	multu $ac1, $5, $1
+7fe	multu $ac1, $5, $2
+7fe	multu $ac1, $5, $31
+7fe	multu $ac1, $5, $at
+7fe	multu $ac1, $5, $zero
+7fe	multu $ac1, $5, $ra
+7fe	multu $ac1, $0, $0
+7fe	multu $ac1, $1, $1
+7fe	multu $ac1, $31, $31
+7fe	multu $ac1, $4, $4
+7fe	maq_s.w.phl $ac1, $5, $6
+7fe	maq_s.w.phl $ac0, $5, $6
+7fe	maq_s.w.phl $ac2, $5, $6
+7fe	maq_s.w.phl $ac3, $5, $6
+7fe	maq_s.w.phl $ac1, $0, $6
+7fe	maq_s.w.phl $ac1, $1, $6
+7fe	maq_s.w.phl $ac1, $2, $6
+7fe	maq_s.w.phl $ac1, $31, $6
+7fe	maq_s.w.phl $ac1, $at, $6
+7fe	maq_s.w.phl $ac1, $zero, $6
+7fe	maq_s.w.phl $ac1, $ra, $6
+7fe	maq_s.w.phl $ac1, $5, $0
+7fe	maq_s.w.phl $ac1, $5, $1
+7fe	maq_s.w.phl $ac1, $5, $2
+7fe	maq_s.w.phl $ac1, $5, $31
+7fe	maq_s.w.phl $ac1, $5, $at
+7fe	maq_s.w.phl $ac1, $5, $zero
+7fe	maq_s.w.phl $ac1, $5, $ra
+7fe	maq_s.w.phl $ac1, $0, $0
+7fe	maq_s.w.phl $ac1, $1, $1
+7fe	maq_s.w.phl $ac1, $31, $31
+7fe	maq_s.w.phl $ac1, $4, $4
+7fe	maq_s.w.phr $ac1, $5, $6
+7fe	maq_s.w.phr $ac0, $5, $6
+7fe	maq_s.w.phr $ac2, $5, $6
+7fe	maq_s.w.phr $ac3, $5, $6
+7fe	maq_s.w.phr $ac1, $0, $6
+7fe	maq_s.w.phr $ac1, $1, $6
+7fe	maq_s.w.phr $ac1, $2, $6
+7fe	maq_s.w.phr $ac1, $31, $6
+7fe	maq_s.w.phr $ac1, $at, $6
+7fe	maq_s.w.phr $ac1, $zero, $6
+7fe	maq_s.w.phr $ac1, $ra, $6
+7fe	maq_s.w.phr $ac1, $5, $0
+7fe	maq_s.w.phr $ac1, $5, $1
+7fe	maq_s.w.phr $ac1, $5, $2
+7fe	maq_s.w.phr $ac1, $5, $31
+7fe	maq_s.w.phr $ac1, $5, $at
+7fe	maq_s.w.phr $ac1, $5, $zero
+7fe	maq_s.w.phr $ac1, $5, $ra
+7fe	maq_s.w.phr $ac1, $0, $0
+7fe	maq_s.w.phr $ac1, $1, $1
+7fe	maq_s.w.phr $ac1, $31, $31
+7fe	maq_s.w.phr $ac1, $4, $4
+7fe	maq_sa.w.phl $ac1, $5, $6
+7fe	maq_sa.w.phl $ac0, $5, $6
+7fe	maq_sa.w.phl $ac2, $5, $6
+7fe	maq_sa.w.phl $ac3, $5, $6
+7fe	maq_sa.w.phl $ac1, $0, $6
+7fe	maq_sa.w.phl $ac1, $1, $6
+7fe	maq_sa.w.phl $ac1, $2, $6
+7fe	maq_sa.w.phl $ac1, $31, $6
+7fe	maq_sa.w.phl $ac1, $at, $6
+7fe	maq_sa.w.phl $ac1, $zero, $6
+7fe	maq_sa.w.phl $ac1, $ra, $6
+7fe	maq_sa.w.phl $ac1, $5, $0
+7fe	maq_sa.w.phl $ac1, $5, $1
+7fe	maq_sa.w.phl $ac1, $5, $2
+7fe	maq_sa.w.phl $ac1, $5, $31
+7fe	maq_sa.w.phl $ac1, $5, $at
+7fe	maq_sa.w.phl $ac1, $5, $zero
+7fe	maq_sa.w.phl $ac1, $5, $ra
+7fe	maq_sa.w.phl $ac1, $0, $0
+7fe	maq_sa.w.phl $ac1, $1, $1
+7fe	maq_sa.w.phl $ac1, $31, $31
+7fe	maq_sa.w.phl $ac1, $4, $4
+7fe	maq_sa.w.phr $ac1, $5, $6
+7fe	maq_sa.w.phr $ac0, $5, $6
+7fe	maq_sa.w.phr $ac2, $5, $6
+7fe	maq_sa.w.phr $ac3, $5, $6
+7fe	maq_sa.w.phr $ac1, $0, $6
+7fe	maq_sa.w.phr $ac1, $1, $6
+7fe	maq_sa.w.phr $ac1, $2, $6
+7fe	maq_sa.w.phr $ac1, $31, $6
+7fe	maq_sa.w.phr $ac1, $at, $6
+7fe	maq_sa.w.phr $ac1, $zero, $6
+7fe	maq_sa.w.phr $ac1, $ra, $6
+7fe	maq_sa.w.phr $ac1, $5, $0
+7fe	maq_sa.w.phr $ac1, $5, $1
+7fe	maq_sa.w.phr $ac1, $5, $2
+7fe	maq_sa.w.phr $ac1, $5, $31
+7fe	maq_sa.w.phr $ac1, $5, $at
+7fe	maq_sa.w.phr $ac1, $5, $zero
+7fe	maq_sa.w.phr $ac1, $5, $ra
+7fe	maq_sa.w.phr $ac1, $0, $0
+7fe	maq_sa.w.phr $ac1, $1, $1
+7fe	maq_sa.w.phr $ac1, $31, $31
+7fe	maq_sa.w.phr $ac1, $4, $4
+5f0	mulsa.w.ph $ac1, $5, $6
+5f0	mulsa.w.ph $ac0, $5, $6
+5f0	mulsa.w.ph $ac2, $5, $6
+5f0	mulsa.w.ph $ac3, $5, $6
+5f0	mulsa.w.ph $ac1, $0, $6
+0	mulsa.w.ph $ac1, $5, $32
+0	mulsaq_s.w.ph $ac1, $5
+0	extpdp $ac1, $ac1, 1
+0	extr.w $4, $hi, 1
+0	extr_r.w $4, $ac1, -1
+0	extr_rs.w $4, $ac1, %lo(foo)
+0	extpv $32, $ac1, $6
+0	extpdpv $4, $ac1, $32
+5f0	mulsa.w.ph $ac1, $1, $6
+5f0	mulsa.w.ph $ac1, $2, $6
+5f0	mulsa.w.ph $ac1, $31, $6
+5f0	mulsa.w.ph $ac1, $at, $6
+5f0	mulsa.w.ph $ac1, $zero, $6
+5f0	mulsa.w.ph $ac1, $ra, $6
+5f0	mulsa.w.ph $ac1, $5, $0
+5f0	mulsa.w.ph $ac1, $5, $1
+5f0	mulsa.w.ph $ac1, $5, $2
+5f0	mulsa.w.ph $ac1, $5, $31
+5f0	mulsa.w.ph $ac1, $5, $at
+5f0	mulsa.w.ph $ac1, $5, $zero
+5f0	mulsa.w.ph $ac1, $5, $ra
+5f0	mulsa.w.ph $ac1, $0, $0
+5f0	mulsa.w.ph $ac1, $1, $1
+5f0	mulsa.w.ph $ac1, $31, $31
+5f0	mulsa.w.ph $ac1, $4, $4
+7fe	mulsaq_s.w.ph $ac1, $5, $6
+7fe	mulsaq_s.w.ph $ac0, $5, $6
+7fe	mulsaq_s.w.ph $ac2, $5, $6
+7fe	mulsaq_s.w.ph $ac3, $5, $6
+7fe	mulsaq_s.w.ph $ac1, $0, $6
+7fe	mulsaq_s.w.ph $ac1, $1, $6
+7fe	mulsaq_s.w.ph $ac1, $2, $6
+7fe	mulsaq_s.w.ph $ac1, $31, $6
+7fe	mulsaq_s.w.ph $ac1, $at, $6
+7fe	mulsaq_s.w.ph $ac1, $zero, $6
+7fe	mulsaq_s.w.ph $ac1, $ra, $6
+7fe	mulsaq_s.w.ph $ac1, $5, $0
+7fe	mulsaq_s.w.ph $ac1, $5, $1
+7fe	mulsaq_s.w.ph $ac1, $5, $2
+7fe	mulsaq_s.w.ph $ac1, $5, $31
+7fe	mulsaq_s.w.ph $ac1, $5, $at
+7fe	mulsaq_s.w.ph $ac1, $5, $zero
+7fe	mulsaq_s.w.ph $ac1, $5, $ra
+7fe	mulsaq_s.w.ph $ac1, $0, $0
+7fe	mulsaq_s.w.ph $ac1, $1, $1
+7fe	mulsaq_s.w.ph $ac1, $31, $31
+7fe	mulsaq_s.w.ph $ac1, $4, $4
+7fe	extp $4, $ac1, 1
+7fe	extp $0, $ac1, 1
+7fe	extp $1, $ac1, 1
+7fe	extp $2, $ac1, 1
+7fe	extp $31, $ac1, 1
+7fe	extp $at, $ac1, 1
+7fe	extp $zero, $ac1, 1
+7fe	extp $ra, $ac1, 1
+7fe	extp $4, $ac0, 1
+7fe	extp $4, $ac2, 1
+7fe	extp $4, $ac3, 1
+7fe	extp $4, $ac1, 0
+7fe	extp $4, $ac1, 31
+7fe	extpdp $4, $ac1, 1
+7fe	extpdp $0, $ac1, 1
+7fe	extpdp $1, $ac1, 1
+7fe	extpdp $2, $ac1, 1
+7fe	extpdp $31, $ac1, 1
+7fe	extpdp $at, $ac1, 1
+7fe	extpdp $zero, $ac1, 1
+7fe	extpdp $ra, $ac1, 1
+0	extr.w $4, $ac4, 1
+0	extr_r.w $4, $ac1, 32
+0	extr_rs.w $4, $ac1, 1, 1
+7fe	extpdp $4, $ac0, 1
+7fe	extpdp $4, $ac2, 1
+7fe	extpdp $4, $ac3, 1
+7fe	extpdp $4, $ac1, 0
+7fe	extpdp $4, $ac1, 31
+7fe	extr.w $4, $ac1, 1
+7fe	extr.w $0, $ac1, 1
+7fe	extr.w $1, $ac1, 1
+7fe	extr.w $2, $ac1, 1
+7fe	extr.w $31, $ac1, 1
+7fe	extr.w $at, $ac1, 1
+7fe	extr.w $zero, $ac1, 1
+7fe	extr.w $ra, $ac1, 1
+7fe	extr.w $4, $ac0, 1
+7fe	extr.w $4, $ac2, 1
+7fe	extr.w $4, $ac3, 1
+7fe	extr.w $4, $ac1, 0
+7fe	extr.w $4, $ac1, 31
+7fe	extr_r.w $4, $ac1, 1
+7fe	extr_r.w $0, $ac1, 1
+7fe	extr_r.w $1, $ac1, 1
+7fe	extr_r.w $2, $ac1, 1
+7fe	extr_r.w $31, $ac1, 1
+7fe	extr_r.w $at, $ac1, 1
+7fe	extr_r.w $zero, $ac1, 1
+7fe	extr_r.w $ra, $ac1, 1
+7fe	extr_r.w $4, $ac0, 1
+7fe	extr_r.w $4, $ac2, 1
+7fe	extr_r.w $4, $ac3, 1
+7fe	extr_r.w $4, $ac1, 0
+7fe	extr_r.w $4, $ac1, 31
+7fe	extr_rs.w $4, $ac1, 1
+7fe	extr_rs.w $0, $ac1, 1
+7fe	extr_rs.w $1, $ac1, 1
+7fe	extr_rs.w $2, $ac1, 1
+7fe	extr_rs.w $31, $ac1, 1
+7fe	extr_rs.w $at, $ac1, 1
+7fe	extr_rs.w $zero, $ac1, 1
+7fe	extr_rs.w $ra, $ac1, 1
+7fe	extr_rs.w $4, $ac0, 1
+7fe	extr_rs.w $4, $ac2, 1
+7fe	extr_rs.w $4, $ac3, 1
+7fe	extr_rs.w $4, $ac1, 0
+7fe	extr_rs.w $4, $ac1, 31
+7fe	extr_s.h $4, $ac1, 1
+7fe	extr_s.h $0, $ac1, 1
+7fe	extr_s.h $1, $ac1, 1
+7fe	extr_s.h $2, $ac1, 1
+7fe	extr_s.h $31, $ac1, 1
+7fe	extr_s.h $at, $ac1, 1
+7fe	extr_s.h $zero, $ac1, 1
+7fe	extr_s.h $ra, $ac1, 1
+7fe	extr_s.h $4, $ac0, 1
+7fe	extr_s.h $4, $ac2, 1
+7fe	extr_s.h $4, $ac3, 1
+7fe	extr_s.h $4, $ac1, 0
+7fe	extr_s.h $4, $ac1, 31
+7fe	extpv $4, $ac1, $6
+7fe	extpv $0, $ac1, $6
+7fe	extpv $1, $ac1, $6
+7fe	extpv $2, $ac1, $6
+7fe	extpv $31, $ac1, $6
+7fe	extpv $at, $ac1, $6
+7fe	extpv $zero, $ac1, $6
+7fe	extpv $ra, $ac1, $6
+7fe	extpv $4, $ac0, $6
+7fe	extpv $4, $ac2, $6
+7fe	extpv $4, $ac3, $6
+7fe	extpv $4, $ac1, $0
+7fe	extpv $4, $ac1, $1
+7fe	extpv $4, $ac1, $2
+7fe	extpv $4, $ac1, $31
+7fe	extpv $4, $ac1, $at
+7fe	extpv $4, $ac1, $zero
+7fe	extpv $4, $ac1, $ra
+7fe	extpv $0, $ac1, $0
+7fe	extpv $1, $ac1, $1
+7fe	extpv $31, $ac1, $31
+7fe	extpv $4, $ac1, $4
+7fe	extpdpv $4, $ac1, $6
+7fe	extpdpv $0, $ac1, $6
+7fe	extpdpv $1, $ac1, $6
+7fe	extpdpv $2, $ac1, $6
+7fe	extpdpv $31, $ac1, $6
+7fe	extpdpv $at, $ac1, $6
+7fe	extpdpv $zero, $ac1, $6
+7fe	extpdpv $ra, $ac1, $6
+7fe	extpdpv $4, $ac0, $6
+7fe	extpdpv $4, $ac2, $6
+7fe	extpdpv $4, $ac3, $6
+7fe	extpdpv $4, $ac1, $0
+7fe	extpdpv $4, $ac1, $1
+7fe	extpdpv $4, $ac1, $2
+7fe	extpdpv $4, $ac1, $31
+7fe	extpdpv $4, $ac1, $at
+7fe	extpdpv $4, $ac1, $zero
+7fe	extpdpv $4, $ac1, $ra
+7fe	extpdpv $0, $ac1, $0
+7fe	extpdpv $1, $ac1, $1
+7fe	extpdpv $31, $ac1, $31
+7fe	extpdpv $4, $ac1, $4
+7fe	extrv.w $4, $ac1, $6
+7fe	extrv.w $0, $ac1, $6
+7fe	extrv.w $1, $ac1, $6
+7fe	extrv.w $2, $ac1, $6
+7fe	extrv.w $31, $ac1, $6
+7fe	extrv.w $at, $ac1, $6
+7fe	extrv.w $zero, $ac1, $6
+7fe	extrv.w $ra, $ac1, $6
+7fe	extrv.w $4, $ac0, $6
+7fe	extrv.w $4, $ac2, $6
+7fe	extrv.w $4, $ac3, $6
+7fe	extrv.w $4, $ac1, $0
+7fe	extrv.w $4, $ac1, $1
+7fe	extrv.w $4, $ac1, $2
+7fe	extrv.w $4, $ac1, $31
+7fe	extrv.w $4, $ac1, $at
+7fe	extrv.w $4, $ac1, $zero
+7fe	extrv.w $4, $ac1, $ra
+7fe	extrv.w $0, $ac1, $0
+7fe	extrv.w $1, $ac1, $1
+7fe	extrv.w $31, $ac1, $31
+7fe	extrv.w $4, $ac1, $4
+7fe	extrv_r.w $4, $ac1, $6
+7fe	extrv_r.w $0, $ac1, $6
+7fe	extrv_r.w $1, $ac1, $6
+7fe	extrv_r.w $2, $ac1, $6
+7fe	extrv_r.w $31, $ac1, $6
+7fe	extrv_r.w $at, $ac1, $6
+7fe	extrv_r.w $zero, $ac1, $6
+7fe	extrv_r.w $ra, $ac1, $6
+7fe	extrv_r.w $4, $ac0, $6
+7fe	extrv_r.w $4, $ac2, $6
+7fe	extrv_r.w $4, $ac3, $6
+7fe	extrv_r.w $4, $ac1, $0
+7fe	extrv_r.w $4, $ac1, $1
+7fe	extrv_r.w $4, $ac1, $2
+7fe	extrv_r.w $4, $ac1, $31
+7fe	extrv_r.w $4, $ac1, $at
+7fe	extrv_r.w $4, $ac1, $zero
+7fe	extrv_r.w $4, $ac1, $ra
+7fe	extrv_r.w $0, $ac1, $0
+7fe	extrv_r.w $1, $ac1, $1
+7fe	extrv_r.w $31, $ac1, $31
+7fe	extrv_r.w $4, $ac1, $4
+7fe	extrv_rs.w $4, $ac1, $6
+7fe	extrv_rs.w $0, $ac1, $6
+7fe	extrv_rs.w $1, $ac1, $6
+7fe	extrv_rs.w $2, $ac1, $6
+7fe	extrv_rs.w $31, $ac1, $6
+7fe	extrv_rs.w $at, $ac1, $6
+7fe	extrv_rs.w $zero, $ac1, $6
+7fe	extrv_rs.w $ra, $ac1, $6
+7fe	extrv_rs.w $4, $ac0, $6
+7fe	extrv_rs.w $4, $ac2, $6
+7fe	extrv_rs.w $4, $ac3, $6
+7fe	extrv_rs.w $4, $ac1, $0
+7fe	extrv_rs.w $4, $ac1, $1
+7fe	extrv_rs.w $4, $ac1, $2
+7fe	extrv_rs.w $4, $ac1, $31
+7fe	extrv_rs.w $4, $ac1, $at
+7fe	extrv_rs.w $4, $ac1, $zero
+7fe	extrv_rs.w $4, $ac1, $ra
+7fe	extrv_rs.w $0, $ac1, $0
+7fe	extrv_rs.w $1, $ac1, $1
+7fe	extrv_rs.w $31, $ac1, $31
+7fe	extrv_rs.w $4, $ac1, $4
+7fe	extrv_s.h $4, $ac1, $6
+7fe	extrv_s.h $0, $ac1, $6
+7fe	extrv_s.h $1, $ac1, $6
+7fe	extrv_s.h $2, $ac1, $6
+7fe	extrv_s.h $31, $ac1, $6
+7fe	extrv_s.h $at, $ac1, $6
+7fe	extrv_s.h $zero, $ac1, $6
+7fe	extrv_s.h $ra, $ac1, $6
+7fe	extrv_s.h $4, $ac0, $6
+7fe	extrv_s.h $4, $ac2, $6
+7fe	extrv_s.h $4, $ac3, $6
+7fe	extrv_s.h $4, $ac1, $0
+7fe	extrv_s.h $4, $ac1, $1
+7fe	extrv_s.h $4, $ac1, $2
+7fe	extrv_s.h $4, $ac1, $31
+7fe	extrv_s.h $4, $ac1, $at
+7fe	extrv_s.h $4, $ac1, $zero
+7fe	extrv_s.h $4, $ac1, $ra
+7fe	extrv_s.h $0, $ac1, $0
+7fe	extrv_s.h $1, $ac1, $1
+7fe	extrv_s.h $31, $ac1, $31
+7fe	extrv_s.h $4, $ac1, $4
+7fe	mfhi $4, $ac1
+7fe	mfhi $0, $ac1
+7fe	mfhi $1, $ac1
+7fe	mfhi $2, $ac1
+7fe	mfhi $31, $ac1
+7fe	mfhi $at, $ac1
+7fe	mfhi $zero, $ac1
+7fe	mfhi $ra, $ac1
+7fe	mfhi $4, $ac0
+7fe	mfhi $4, $ac2
+7fe	mfhi $4, $ac3
+7ff	mfhi $4
+7fe	mflo $4, $ac1
+7fe	mflo $0, $ac1
+7fe	mflo $1, $ac1
+7fe	mflo $2, $ac1
+7fe	mflo $31, $ac1
+7fe	mflo $at, $ac1
+7fe	mflo $zero, $ac1
+7fe	mflo $ra, $ac1
+7fe	mflo $4, $ac0
+7fe	mflo $4, $ac2
+7fe	mflo $4, $ac3
+7ff	mflo $4
+7fe	mthi $4, $ac1
+7fe	mthi $0, $ac1
+0	mtlo $4, $hi
+7fe	mthi $1, $ac1
+7fe	mthi $2, $ac1
+7fe	mthi $31, $ac1
+7fe	mthi $at, $ac1
+7fe	mthi $zero, $ac1
+7fe	mthi $ra, $ac1
+7fe	mthi $4, $ac0
+7fe	mthi $4, $ac2
+7fe	mthi $4, $ac3
+7ff	mthi $4
+7fe	mtlo $4, $ac1
+7fe	mtlo $0, $ac1
+7fe	mtlo $1, $ac1
+7fe	mtlo $2, $ac1
+7fe	mtlo $31, $ac1
+7fe	mtlo $at, $ac1
+7fe	mtlo $zero, $ac1
+7fe	mtlo $ra, $ac1
+7fe	mtlo $4, $ac0
+7fe	mtlo $4, $ac2
+7fe	mtlo $4, $ac3
+7ff	mtlo $4
+7fe	mthlip $4, $ac1
+7fe	mthlip $0, $ac1
+7fe	mthlip $1, $ac1
+7fe	mthlip $2, $ac1
+7fe	mthlip $31, $ac1
+7fe	mthlip $at, $ac1
+7fe	mthlip $zero, $ac1
+7fe	mthlip $ra, $ac1
+7fe	mthlip $4, $ac0
+7fe	mthlip $4, $ac2
+7fe	mthlip $4, $ac3
+7fe	shilo $ac1, -3
+7fe	shilo $ac0, -3
+7fe	shilo $ac2, -3
+7fe	shilo $ac3, -3
+7fe	shilo $ac1, 0
+7fe	shilo $ac1, 1
+7fe	shilo $ac1, -1
+7fe	shilo $ac1, 31
+7fe	shilo $ac1, -32
+7fe	shilov $ac1, $5
+7fe	shilov $ac0, $5
+7fe	shilov $ac2, $5
+7fe	shilov $ac3, $5
+7fe	shilov $ac1, $0
+7fe	shilov $ac1, $1
+7fe	shilov $ac1, $2
+7fe	shilov $ac1, $31
+7fe	shilov $ac1, $at
+7fe	shilov $ac1, $zero
+7fe	shilov $ac1, $ra
+7fe	lbux $4, $5($6)
+7fe	lbux $0, $5($6)
+7fe	lbux $1, $5($6)
+7fe	lbux $2, $5($6)
+7fe	lbux $31, $5($6)
+7fe	lbux $at, $5($6)
+7fe	lbux $zero, $5($6)
+7fe	lbux $ra, $5($6)
+7fe	lbux $4, $0($6)
+7fe	lbux $4, $5($0)
+7fe	lbux $4, $31($31)
+7fe	lhx $4, $5($6)
+7fe	lhx $0, $5($6)
+7fe	lhx $1, $5($6)
+7fe	lhx $2, $5($6)
+7fe	lhx $31, $5($6)
+7fe	lhx $at, $5($6)
+7fe	lhx $zero, $5($6)
+7fe	lhx $ra, $5($6)
+7fe	lhx $4, $0($6)
+7fe	lhx $4, $5($0)
+7fe	lhx $4, $31($31)
+7fe	lwx $4, $5($6)
+7fe	lwx $0, $5($6)
+7fe	lwx $1, $5($6)
+7fe	lwx $2, $5($6)
+7fe	lwx $31, $5($6)
+7fe	lwx $at, $5($6)
+7fe	lwx $zero, $5($6)
+7fe	lwx $ra, $5($6)
+7fe	lwx $4, $0($6)
+7fe	lwx $4, $5($0)
+7fe	lwx $4, $31($31)
+5f0	append $4, $5, 1
+5f0	append $0, $5, 1
+5f0	append $1, $5, 1
+5f0	append $2, $5, 1
+5f0	append $31, $5, 1
+5f0	append $at, $5, 1
+5f0	append $zero, $5, 1
+5f0	append $ra, $5, 1
+5f0	append $4, $0, 1
+5f0	append $4, $1, 1
+5f0	append $4, $2, 1
+5f0	append $4, $31, 1
+5f0	append $4, $at, 1
+5f0	append $4, $zero, 1
+5f0	append $4, $ra, 1
+5f0	append $4, $5, 0
+5f0	append $4, $5, 31
+5f0	append $0, $0, 1
+5f0	append $1, $1, 1
+5f0	append $31, $31, 1
+5f0	append $4, $4, 1
+5f0	prepend $4, $5, 1
+5f0	prepend $0, $5, 1
+5f0	prepend $1, $5, 1
+5f0	prepend $2, $5, 1
+5f0	prepend $31, $5, 1
+5f0	prepend $at, $5, 1
+5f0	prepend $zero, $5, 1
+5f0	prepend $ra, $5, 1
+5f0	prepend $4, $0, 1
+5f0	prepend $4, $1, 1
+5f0	prepend $4, $2, 1
+5f0	prepend $4, $31, 1
+5f0	prepend $4, $at, 1
+5f0	prepend $4, $zero, 1
+5f0	prepend $4, $ra, 1
+5f0	prepend $4, $5, 0
+5f0	prepend $4, $5, 31
+5f0	prepend $0, $0, 1
+5f0	prepend $1, $1, 1
+5f0	prepend $31, $31, 1
+5f0	prepend $4, $4, 1
+5f0	balign $4, $5, 1
+5f0	balign $0, $5, 1
+5f0	balign $1, $5, 1
+5f0	balign $2, $5, 1
+5f0	balign $31, $5, 1
+5f0	balign $at, $5, 1
+5f0	balign $zero, $5, 1
+5f0	balign $ra, $5, 1
+5f0	balign $4, $0, 1
+5f0	balign $4, $1, 1
+5f0	balign $4, $2, 1
+5f0	balign $4, $31, 1
+5f0	balign $4, $at, 1
+0	rddsp $4, 1025
+0	wrdsp $4, %lo(foo)
+5f0	balign $4, $zero, 1
+5f0	balign $4, $ra, 1
+5f0	balign $4, $5, 0
+5f0	balign $4, $5, 3
+5f0	balign $0, $0, 1
+5f0	balign $1, $1, 1
+5f0	balign $31, $31, 1
+5f0	balign $4, $4, 1
+7fe	rddsp $4, 1
+7fe	rddsp $0, 1
+7fe	rddsp $1, 1
+7fe	rddsp $2, 1
+7fe	rddsp $31, 1
+7fe	rddsp $at, 1
+7fe	rddsp $zero, 1
+7fe	rddsp $ra, 1
+7fe	rddsp $4, 0
+6d6	rddsp $4, 1023
+7fe	wrdsp $4
+7fe	wrdsp $0
+7fe	wrdsp $1
+7fe	wrdsp $2
+7fe	wrdsp $31
+7fe	wrdsp $at
+7fe	wrdsp $zero
+7fe	wrdsp $ra
+7fe	wrdsp $4, 1
+7fe	wrdsp $0, 1
+7fe	wrdsp $1, 1
+7fe	wrdsp $2, 1
+7fe	wrdsp $31, 1
+7fe	wrdsp $at, 1
+7fe	wrdsp $zero, 1
+7fe	wrdsp $ra, 1
+7fe	wrdsp $4, 0
+6d6	wrdsp $4, 1023
+7fe	bposge32 foo
+7fe	bposge32 bar
+7fe	bposge32 .+8
+7fe	bposge32 0
+0	dpau.h.qbr $ac1, $5, $ac1
+0	dpsq_s.w.ph $ac1, $5, $32
+0	dpsq_sa.l.w $ac1, $ac1, $6
+0	dpsu.h.qbl $ac1, $32, $6
+0	dpsu.h.qbr $lo, $5, $6
+0	dpax.w.ph $hi, $5, $6
+0	dpsx.w.ph $4, $5, $6
+0	dpaqx_s.w.ph $ac4, $5, $6
+0	dpaqx_s.w.ph $ac1, $5, $6, 1
+0	dpaqx_sa.w.ph $ac1, $5
+0	dpsqx_s.w.ph $ac1, $5, $ac1
+0	dpsqx_sa.w.ph $ac1, $5, $32
+0	madd $ac1, $ac1, $6
+0	maddu $ac1, $32, $6
+0	msub $lo, $5, $6
+0	msubu $hi, $5, $6
+0	mult $4, $5, $6
+0	multu $ac4, $5, $6
+0	multu $ac1, $5, $6, 1
+0	maq_s.w.phl $ac1, $5
+0	maq_s.w.phr $ac1, $5, $ac1
+0	maq_sa.w.phl $ac1, $5, $32
+0	maq_sa.w.phr $ac1, $ac1, $6
+0	mulsa.w.ph $ac1, $32, $6
+0	mulsaq_s.w.ph $lo, $5, $6
+0	extp $4, $ac4, 1
+0	extp $4, $ac1
+0	extpdp $4, $ac1, -1
+0	extr.w $4, $4, 1
+0	extr.w $4, $ac1, 1, 1
+0	extr_r.w $4, $ac1, 33
+0	extr_rs.w $4, $hi, 1
+0	extr_s.h $32, $ac1, 1
+0	extr_s.h $4, $ac1, foo
+0	extpv $4, $lo, $6
+0	extpdpv $4, $hi, $6
+0	extrv.w $4, $4, $6
+0	extrv_r.w $4, $ac4, $6
+0	extrv_rs.w $4, $ac1
+0	mfhi $4, $hi
+0	mthi $4, $ac1, 1
+0	shilo $ac4, -3
+0	shilov $ac1
+0	lwx $32, $5($6)
+0	append $ac1, $5, 1
+0	append $4, $5, %lo(foo)
+0	prepend $ac1, $5, 1
+0	prepend $4, $5, %lo(foo)
+0	extrv_rs.w $ac1, $ac1, $6
+0	extrv_s.h $32, $ac1, $6
+0	extrv_s.h $4, $ac1, $6, 1
+0	mflo $ac1, $ac1
+0	mthi $4, $4
+0	mtlo $4, $lo
+0	mthlip $4, $ac1, 1
+0	shilo $ac1
+0	shilov $ac1, $5, 1
+0	lhx $ac1, $5($6)
+0	lwx $4, $5
+0	append $4, $5, -1
+0	prepend $4, $ac1, 1
+0	balign $ac1, $5, 1
+0	balign $4, $5, %lo(foo)
+0	wrdsp $32
+0	balign $4, $5, 1, 1
+0	rddsp $4, 1, 1
+0	wrdsp $4, foo
+0	wrdsp $4, 1025

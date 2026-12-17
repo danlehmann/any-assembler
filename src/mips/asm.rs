@@ -50,6 +50,33 @@ pub enum FixKind {
     Pc19,
     /// R6 18-bit PC-relative doubleword offset (`ldpc`).
     Pc18,
+    /// microMIPS PC-relative branch: `width` bits at `shift` counting units of `1 << unit`
+    /// bytes from the end of the instruction (`adj` bytes after its address).
+    Micro {
+        shift: u8,
+        width: u8,
+        unit: u8,
+        adj: u8,
+        /// Round a misaligned offset down instead of rejecting it (LLVM does for some R6 branches).
+        floor: bool,
+    },
+    /// microMIPS 26-bit absolute jump to a halfword within a 128 MiB region.
+    MicroJump,
+}
+
+impl FixKind {
+    /// Whether the fixup's target is a code address, whose microMIPS mode bit is dropped.
+    fn is_code_target(self) -> bool {
+        matches!(
+            self,
+            FixKind::Branch16
+                | FixKind::Jump26
+                | FixKind::Pc21
+                | FixKind::Pc26
+                | FixKind::Micro { .. }
+                | FixKind::MicroJump
+        )
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +89,10 @@ pub struct Fix {
 enum Item {
     Insn {
         word: u32,
+        /// Bytes: 4, or 2 for a 16-bit microMIPS instruction.
+        size: u8,
+        /// A microMIPS 32-bit instruction is stored as two halfwords.
+        micro: bool,
         fix: Option<Fix>,
         loc: Loc,
     },
@@ -86,6 +117,11 @@ struct Sec {
 pub struct Opts {
     pub arch: MipsArch,
     pub fp: FpMode,
+    /// Enabled extensions.
+    pub ext: super::MipsExt,
+    /// `.set micromips` is in effect: labels defined before microMIPS code are marked as
+    /// microMIPS code (LLVM does not do that for `-mattr=+micromips` alone).
+    pub micro_labels: bool,
     pub reorder: bool,
     pub macros: bool,
     /// The register macros may use as a temporary (`$at` by default).
@@ -96,11 +132,21 @@ pub struct Asm<'a> {
     pub target: MipsTarget,
     config: &'a AsmConfig,
     pub opts: Opts,
+    /// Operands of the current source instruction written as `$N` (see `Instruction`).
+    pub numeric: u32,
     stack: Vec<Opts>,
     sections: Vec<Sec>,
     cur: usize,
     labels: HashMap<String, u64>,
     label_order: Vec<(String, usize, u64)>,
+    /// Labels defined in microMIPS mode: used as values they carry the ISA bit.
+    micro_labels: HashSet<String>,
+    /// Labels defined since the last instruction or data: an instruction in microMIPS mode
+    /// right after them marks them as microMIPS labels, data does not.
+    pending_labels: Vec<String>,
+    aligning: bool,
+    /// The compare-and-branch macros fill microMIPS delay slots with a 32-bit `nop`.
+    pub long_delay_nop: bool,
     local_labels: HashMap<u32, Vec<(usize, u64)>>,
     pub equs: HashMap<String, Expr>,
     /// First definition of each symbol: forward references resolve to it.
@@ -231,9 +277,12 @@ impl<'a> Asm<'a> {
         let mut asm = Asm {
             target,
             config,
+            numeric: !0,
             opts: Opts {
                 arch: target.arch,
                 fp: target.fp,
+                ext: target.ext,
+                micro_labels: false,
                 reorder: true,
                 macros: true,
                 at: Some(1),
@@ -243,6 +292,10 @@ impl<'a> Asm<'a> {
             cur: 0,
             labels: HashMap::new(),
             label_order: Vec::new(),
+            micro_labels: HashSet::new(),
+            pending_labels: Vec::new(),
+            aligning: false,
+            long_delay_nop: false,
             local_labels: HashMap::new(),
             equs: HashMap::new(),
             equ_first: HashMap::new(),
@@ -323,6 +376,19 @@ impl<'a> Asm<'a> {
     }
 
     fn push_item(&mut self, item: Item, size: u64) -> Result<(), AsmError> {
+        match item {
+            Item::Insn { micro, .. } => {
+                if micro && self.opts.micro_labels {
+                    self.micro_labels.extend(self.pending_labels.drain(..));
+                }
+                self.pending_labels.clear();
+            }
+            // Alignment padding leaves the labels pending.
+            Item::Bytes(_) if self.aligning => {}
+            _ => {
+                self.pending_labels.clear();
+            }
+        }
         self.grow(size)?;
         self.sections[self.cur].items.push(item);
         Ok(())
@@ -330,16 +396,50 @@ impl<'a> Asm<'a> {
 
     /// Emit one machine instruction word, optionally with a fixup.
     pub fn emit(&mut self, word: u32, fix: Option<Fix>) -> Result<(), AsmError> {
-        let loc = self.loc;
-        self.push_item(Item::Insn { word, fix, loc }, 4)
+        self.emit_sized(word, 4, fix)
     }
 
-    /// The delay-slot `nop` LLVM adds after branches in `.set reorder` mode.
-    pub fn delay_nop(&mut self) -> Result<(), AsmError> {
+    /// Emit an instruction of `size` bytes (2 only in microMIPS mode).
+    pub fn emit_sized(&mut self, word: u32, size: u8, fix: Option<Fix>) -> Result<(), AsmError> {
+        let loc = self.loc;
+        let micro = self.is_micro();
+        self.push_item(
+            Item::Insn {
+                word,
+                size,
+                micro,
+                fix,
+                loc,
+            },
+            u64::from(size),
+        )
+    }
+
+    /// Whether instructions are currently assembled as microMIPS.
+    pub fn is_micro(&self) -> bool {
+        self.opts.ext.contains(super::MipsExt::MICROMIPS)
+    }
+
+    /// The delay-slot `nop` LLVM adds after branch `name` in `.set reorder` mode: microMIPS
+    /// uses a 16-bit one after the branches that have a short delay slot.
+    pub fn delay_nop(&mut self, name: &str) -> Result<(), AsmError> {
         if self.opts.reorder {
-            self.emit(0, None)?;
+            self.nop_after(name)?;
         }
         Ok(())
+    }
+
+    /// The `nop` that fills the delay slot of branch `name` (16-bit after the branches of
+    /// microMIPS that have a short delay slot, unless a macro asked for a full one).
+    pub fn nop_after(&mut self, name: &str) -> Result<(), AsmError> {
+        if self.is_micro()
+            && !self.long_delay_nop
+            && super::matcher::has_short_delay_slot(name, self.opts.arch)
+        {
+            self.emit_sized(0x0c00, 2, None)
+        } else {
+            self.emit(0, None)
+        }
     }
 
     // -- expressions --------------------------------------------------------
@@ -460,6 +560,7 @@ impl<'a> Asm<'a> {
                 }
                 let address = self.here();
                 self.labels.insert(name.clone(), address);
+                self.pending_labels.push(name.clone());
                 self.label_order.push((name.clone(), section, offset));
             }
             Label::Local(number) => {
@@ -472,14 +573,22 @@ impl<'a> Asm<'a> {
 
     fn instruction(&mut self, insn: &Instruction) -> Result<(), AsmError> {
         let address = self.here();
-        if !address.is_multiple_of(4) {
+        let (align, what) = if self.is_micro() {
+            (2, "halfword")
+        } else {
+            (4, "word")
+        };
+        if !address.is_multiple_of(align) {
             // LLVM emits unaligned instructions without complaint, but they
             // can never run on MIPS.
             return self.err(format!(
-                "instruction at address {address:#x} is not word aligned"
+                "instruction at address {address:#x} is not {what} aligned"
             ));
         }
-        self.assemble_instruction(&insn.mnemonic, &insn.operands)
+        self.numeric = insn.numeric;
+        let result = self.assemble_instruction(&insn.mnemonic, &insn.operands);
+        self.numeric = !0;
+        result
     }
 
     fn directive(&mut self, directive: &Directive) -> Result<(), AsmError> {
@@ -538,6 +647,7 @@ impl<'a> Asm<'a> {
                     .filter(|s| *s <= MAX_SECTION_SIZE)
                     .ok_or_else(|| self.loc.err(".space size is out of range"))?;
                 self.grow(size)?;
+                self.pending_labels.clear();
                 self.sections[self.cur]
                     .items
                     .push(Item::Bytes(vec![fill; size as usize]));
@@ -566,6 +676,7 @@ impl<'a> Asm<'a> {
                     Endian::Big => bytes[8 - size..].to_vec(),
                 };
                 self.grow(count * size as u64)?;
+                self.pending_labels.clear();
                 let mut data = Vec::with_capacity(count as usize * size);
                 for _ in 0..count {
                     data.extend_from_slice(&unit);
@@ -614,7 +725,10 @@ impl<'a> Asm<'a> {
             }
         }
         if padding > 0 {
-            self.push_item(Item::Bytes(vec![fill; padding as usize]), padding)?;
+            self.aligning = true;
+            let result = self.push_item(Item::Bytes(vec![fill; padding as usize]), padding);
+            self.aligning = false;
+            result?;
         }
         Ok(())
     }
@@ -660,6 +774,7 @@ impl<'a> Asm<'a> {
             SetOption::ResetArch => {
                 self.opts.arch = self.target.arch;
                 self.opts.fp = self.target.fp;
+                self.opts.ext = self.target.ext;
             }
             SetOption::Arch(arch) => {
                 if self.target.xlen == Xlen::X64 && !arch.is_64bit() {
@@ -676,6 +791,19 @@ impl<'a> Asm<'a> {
                     return self.err("the N64 ABI requires 64-bit floating-point registers");
                 }
                 self.opts.fp = *mode
+            }
+            SetOption::Ext { on, ext } => {
+                if ext.contains(super::MipsExt::MICROMIPS) {
+                    if *on && self.target.xlen == Xlen::X64 {
+                        return self.err("microMIPS 64-bit is not supported");
+                    }
+                    self.opts.micro_labels = *on;
+                }
+                self.opts.ext = if *on {
+                    self.opts.ext.with(*ext)
+                } else {
+                    self.opts.ext.without(*ext)
+                };
             }
             SetOption::Push => self.stack.push(self.opts),
             SetOption::Pop => match self.stack.pop() {
@@ -711,13 +839,26 @@ impl<'a> Asm<'a> {
 
     /// Evaluate with the final symbol table; `pc` is the value of `.`.
     pub fn eval_final(&self, expr: &Expr, loc: &Loc, pc: u64) -> Result<i128, AsmError> {
+        self.eval_isa(expr, loc, pc, true)
+    }
+
+    /// Like `eval_final`; `isa` says whether labels defined in microMIPS mode carry the
+    /// mode bit (they do as values, but not as branch and jump targets).
+    fn eval_isa(&self, expr: &Expr, loc: &Loc, pc: u64, isa: bool) -> Result<i128, AsmError> {
+        let folded;
+        let expr = if isa && !self.micro_labels.is_empty() {
+            folded = self.fold_label_differences(expr, loc, pc);
+            &folded
+        } else {
+            expr
+        };
         let mut resolve = |sym: Sym| -> Result<Option<i128>, String> {
             match sym {
                 Sym::Dot => Ok(Some(pc as i128)),
                 Sym::Local { number, forward } => {
                     self.resolve_local(number, forward, loc.order).map(Some)
                 }
-                Sym::Name(name) => self.resolve_name(name, 0).map(Some),
+                Sym::Name(name) => self.resolve_name(name, 0, isa).map(Some),
             }
         };
         match eval_expr(expr, &mut resolve) {
@@ -727,9 +868,53 @@ impl<'a> Asm<'a> {
         }
     }
 
-    fn resolve_name(&self, name: &str, depth: usize) -> Result<i128, String> {
+    /// Replace each difference of two label expressions by its value without the ISA bit: like
+    /// LLVM, `.word micro_label - base_label` is plain distance (the mode bit only belongs to
+    /// the address of a label).
+    fn fold_label_differences(&self, expr: &Expr, loc: &Loc, pc: u64) -> Expr {
+        fn has_label(expr: &Expr) -> bool {
+            match expr {
+                Expr::Symbol(_) | Expr::Local { .. } | Expr::CurrentLocation => true,
+                Expr::Unary { value, .. } | Expr::Reloc { value, .. } => has_label(value),
+                Expr::Binary { lhs, rhs, .. } => has_label(lhs) || has_label(rhs),
+                _ => false,
+            }
+        }
+        match expr {
+            Expr::Binary {
+                op: BinaryOp::Sub,
+                lhs,
+                rhs,
+            } if has_label(lhs) && has_label(rhs) => {
+                match (
+                    self.eval_isa(lhs, loc, pc, false),
+                    self.eval_isa(rhs, loc, pc, false),
+                ) {
+                    (Ok(l), Ok(r)) => Expr::Const(l - r),
+                    _ => expr.clone(),
+                }
+            }
+            Expr::Binary { op, lhs, rhs } => Expr::Binary {
+                op: *op,
+                lhs: Box::new(self.fold_label_differences(lhs, loc, pc)),
+                rhs: Box::new(self.fold_label_differences(rhs, loc, pc)),
+            },
+            Expr::Unary { op, value } => Expr::Unary {
+                op: *op,
+                value: Box::new(self.fold_label_differences(value, loc, pc)),
+            },
+            Expr::Reloc { kind, value } => Expr::Reloc {
+                kind: *kind,
+                value: Box::new(self.fold_label_differences(value, loc, pc)),
+            },
+            _ => expr.clone(),
+        }
+    }
+
+    fn resolve_name(&self, name: &str, depth: usize, isa: bool) -> Result<i128, String> {
         if let Some(address) = self.labels.get(name) {
-            return Ok(*address as i128);
+            let bit = u64::from(isa && self.micro_labels.contains(name));
+            return Ok((*address | bit) as i128);
         }
         if let Some(value) = self.equ_first.get(name) {
             if depth > MAX_EQU_DEPTH {
@@ -737,7 +922,7 @@ impl<'a> Asm<'a> {
             }
             let mut resolve = |sym: Sym| -> Result<Option<i128>, String> {
                 match sym {
-                    Sym::Name(inner) => self.resolve_name(inner, depth + 1).map(Some),
+                    Sym::Name(inner) => self.resolve_name(inner, depth + 1, isa).map(Some),
                     _ => Err(format!("symbol `{name}` depends on a location")),
                 }
             };
@@ -785,17 +970,36 @@ impl<'a> Asm<'a> {
                             data.extend_from_slice(&bytes[..n]);
                         }
                     }
-                    Item::Insn { word, fix, loc } => {
+                    Item::Insn {
+                        word,
+                        size,
+                        micro,
+                        fix,
+                        loc,
+                    } => {
                         let word = match fix {
                             Some(fix) => self.apply_fix(*word, fix, loc, pc)?,
                             None => *word,
                         };
-                        let bytes = if big {
-                            word.to_be_bytes()
-                        } else {
-                            word.to_le_bytes()
+                        let half = |h: u16, data: &mut Vec<u8>| {
+                            data.extend_from_slice(&if big {
+                                h.to_be_bytes()
+                            } else {
+                                h.to_le_bytes()
+                            })
                         };
-                        data.extend_from_slice(&bytes);
+                        if *size == 2 {
+                            half(word as u16, &mut data);
+                        } else if *micro {
+                            half((word >> 16) as u16, &mut data);
+                            half(word as u16, &mut data);
+                        } else {
+                            data.extend_from_slice(&if big {
+                                word.to_be_bytes()
+                            } else {
+                                word.to_le_bytes()
+                            });
+                        }
                     }
                 }
             }
@@ -818,8 +1022,84 @@ impl<'a> Asm<'a> {
         Ok(AsmOutput { sections, symbols })
     }
 
+    /// Whether `expr` refers to a label defined in microMIPS mode (`.` counts as a label of
+    /// the mode flagged by `.set micromips`); `None` when it names no label.
+    fn target_is_micro(&self, expr: &Expr) -> Option<bool> {
+        match expr {
+            Expr::CurrentLocation => Some(self.opts.micro_labels),
+            Expr::Symbol(name) => self
+                .labels
+                .contains_key(name)
+                .then(|| self.micro_labels.contains(name)),
+            Expr::Unary { value, .. } | Expr::Reloc { value, .. } => self.target_is_micro(value),
+            Expr::Binary { lhs, rhs, .. } => self
+                .target_is_micro(lhs)
+                .or_else(|| self.target_is_micro(rhs)),
+            _ => None,
+        }
+    }
+
+    /// A jump to a label of the other ISA mode: from microMIPS `jal` is rewritten as `jalx`
+    /// (whose target counts words), `jalx` stays, other jumps cannot cross; base code jumps
+    /// into microMIPS code unchanged.
+    fn exchange_jump(
+        &self,
+        word: u32,
+        value: i128,
+        loc: &Loc,
+        pc: u64,
+        from_micro: bool,
+        to_micro: bool,
+    ) -> Result<u32, AsmError> {
+        let (jal, jalx) = if from_micro {
+            (0xf400_0000u32, 0xf000_0000u32)
+        } else {
+            (0x0c00_0000, 0x7400_0000)
+        };
+        if from_micro == to_micro {
+            if word == jalx {
+                return Ok(jalx | (((value >> 2) as u32) & 0x03ff_ffff));
+            }
+            let (unit, region_bits) = if from_micro { (1, 27) } else { (2, 28) };
+            return self.plain_jump(word, value, loc, pc, unit, region_bits);
+        }
+        if !from_micro && to_micro && (word == jal || word == 0x0800_0000) {
+            // Base code jumping into microMIPS code: the linker keeps the instruction.
+            if value < 0 || value >> 28 != (pc as i128 + 4) >> 28 {
+                return Err(loc.err("jump target is outside the 256 MiB region of the jump"));
+            }
+            return Ok(word | (((value >> 2) as u32) & 0x03ff_ffff));
+        }
+        if word != jal && word != jalx {
+            return Err(loc.err("unsupported jump instruction between ISA modes"));
+        }
+        if value < 0 || value >> 28 != (pc as i128 + 4) >> 28 {
+            return Err(loc.err("jump target is outside the 256 MiB region of the jump"));
+        }
+        // The linker does not check the alignment of a converted jump.
+        Ok(jalx | (((value >> 2) as u32) & 0x03ff_ffff))
+    }
+
+    fn plain_jump(
+        &self,
+        word: u32,
+        value: i128,
+        loc: &Loc,
+        pc: u64,
+        unit: u32,
+        region_bits: u32,
+    ) -> Result<u32, AsmError> {
+        if value % (1 << unit) != 0 {
+            return Err(loc.err("jump target is not aligned"));
+        }
+        if value < 0 || value >> region_bits != (pc as i128 + 4) >> region_bits {
+            return Err(loc.err("jump target is outside the region of the jump"));
+        }
+        Ok(word | (((value >> unit) as u32) & 0x03ff_ffff))
+    }
+
     fn apply_fix(&self, word: u32, fix: &Fix, loc: &Loc, pc: u64) -> Result<u32, AsmError> {
-        let value = self.eval_final(&fix.expr, loc, pc)?;
+        let value = self.eval_isa(&fix.expr, loc, pc, !fix.kind.is_code_target())?;
         let pc_rel = |align: i128, bits: u32| -> Result<u32, AsmError> {
             let delta = value - (pc as i128 + 4);
             if delta % align != 0 {
@@ -837,10 +1117,46 @@ impl<'a> Asm<'a> {
             FixKind::Hi16 => reloc_value(RelocKind::Hi, value) as u32,
             FixKind::Higher16 => reloc_value(RelocKind::Higher, value) as u32,
             FixKind::Highest16 => reloc_value(RelocKind::Highest, value) as u32,
+            FixKind::Micro {
+                shift,
+                width,
+                unit,
+                adj,
+                floor,
+            } => {
+                let delta = value - (pc as i128 + i128::from(adj));
+                let align = 1i128 << unit;
+                if !floor && delta % align != 0 {
+                    return Err(loc.err(format!("branch target is not {align}-byte aligned")));
+                }
+                let units = delta / align;
+                let limit = 1i128 << (width - 1);
+                if !(-limit..limit).contains(&units) {
+                    return Err(loc.err("branch target is out of range"));
+                }
+                ((units as u32) & ((1u32 << width) - 1)) << shift
+            }
+            FixKind::MicroJump => {
+                // A jump to code of the other ISA mode becomes `jalx`, which counts words.
+                if let Some(micro_target) = self.target_is_micro(&fix.expr) {
+                    return self.exchange_jump(word, value, loc, pc, true, micro_target);
+                }
+                if value % 2 != 0 {
+                    return Err(loc.err("jump target is not halfword aligned"));
+                }
+                let region = |a: i128| a >> 27;
+                if value < 0 || region(value) != region(pc as i128 + 4) {
+                    return Err(loc.err("jump target is outside the 128 MiB region of the jump"));
+                }
+                ((value >> 1) as u32) & 0x03ff_ffff
+            }
             FixKind::Branch16 => pc_rel(4, 16)?,
             FixKind::Pc21 => pc_rel(4, 21)?,
             FixKind::Pc26 => pc_rel(4, 26)?,
             FixKind::Jump26 => {
+                if self.target_is_micro(&fix.expr) == Some(true) {
+                    return self.exchange_jump(word, value, loc, pc, false, true);
+                }
                 if value % 4 != 0 {
                     return Err(loc.err("jump target is not word aligned"));
                 }

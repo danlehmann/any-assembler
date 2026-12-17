@@ -1,0 +1,4 @@
+dmfgc0 @G16,@C11 40600100 virt+64
+dmfgc0 @G16,@C11,@U0:3 40600100 virt+64
+dmtgc0 @G16,@C11 40600300 virt+64
+dmtgc0 @G16,@C11,@U0:3 40600300 virt+64

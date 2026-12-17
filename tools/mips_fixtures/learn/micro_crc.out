@@ -1,0 +1,8 @@
+# FAILED crc32b g,g,g: baseline rejected: crc32b $3, $3, $3
+# FAILED crc32h g,g,g: baseline rejected: crc32h $3, $3, $3
+# FAILED crc32w g,g,g: baseline rejected: crc32w $3, $3, $3
+# FAILED crc32d g,g,g: baseline rejected: crc32d $3, $3, $3
+# FAILED crc32cb g,g,g: baseline rejected: crc32cb $3, $3, $3
+# FAILED crc32ch g,g,g: baseline rejected: crc32ch $3, $3, $3
+# FAILED crc32cw g,g,g: baseline rejected: crc32cw $3, $3, $3
+# FAILED crc32cd g,g,g: baseline rejected: crc32cd $3, $3, $3

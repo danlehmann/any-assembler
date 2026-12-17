@@ -29,15 +29,65 @@
 //! transfer (or the end of the input) gets the `nop` LLVM inserts for the
 //! forbidden slot.
 //!
+//! # Extensions
+//!
+//! The application-specific extensions are enabled like in LLVM: `--extensions` takes
+//! a comma-separated list (`dsp`, `dspr2`, `dspr3`, `msa`, `mt`, `virt`, `eva`, `crc`,
+//! `ginv`, `micromips`; `fp64` selects 64-bit FPU registers, which MSA needs), and
+//! `.set dsp`, `.set dspr2`, `.set msa`, `.set mt`, `.set virt`, `.set crc`, `.set ginv`
+//! and `.set micromips` (and their `no` forms) switch them in the source.  Extensions
+//! survive `.set mipsN` and are reset by `.set mips0`.  Like LLVM, DSP r3 and EVA cannot be
+//! enabled by `.set`, and the DSP ASE does not exist on release 6.
+//!
+//! * DSP, DSP r2 and r3 (r3 adds no instructions in LLVM), MT, the virtualization ASE
+//!   (`hypcall`, ...; release 5 and later), EVA, MSA (all `w0`-`w31` forms, element
+//!   suffixes, memory and immediate forms), the release 6 CRC and global-invalidate
+//!   (GINV) ASEs.  The tables are generated from LLVM (`tools/mips_fixtures/learn`).
+//! * microMIPS (`micromips`, `.set micromips`, `.set nomicromips`) on the 32-bit
+//!   targets for releases 1 to 6: 32- and 16-bit encodings, the implicit 16-bit forms LLVM
+//!   picks (`move`, `lw`/`sw` through `$sp`, `lw` through `$gp`, `jalr rs`, `b` with a
+//!   constant), delay slots filled with 16- or 32-bit `nop`s as LLVM does, halfword branch
+//!   and jump targets, labels that carry the ISA mode bit, and `jal` turned into `jalx`
+//!   when it crosses ISA modes.  LLVM has no 64-bit microMIPS, so it is an error there.
+//!   `ext`/`ins`, `lwp`/`swp`, `lwm32`/`swm32`/`lwm16`/`swm16` (and their `lwm`/`swm`
+//!   spelling, which shortens like in LLVM) with register lists such as `$16, $17, $ra`
+//!   or `$16-$23, $30, $ra`, `movep`, `lwxs`, `prefx`, the release 6 compact branches and
+//!   PC-relative loads
+//!   (`lwpc`, `lapc`, `addiupc`, `lsa`, ...) and the DSP, MT, virtualization, EVA, CRC
+//!   and GINV extensions inside microMIPS code are covered; like in LLVM, `mips32` with
+//!   microMIPS also accepts the release 2 instructions.  The MT and MSA extensions have no
+//!   microMIPS encoding here: LLVM assembles them with the base-ISA words, which decode as
+//!   other instructions, so they are errors in microMIPS code.
+//!
 //! # Not supported (rejected with an error)
 //!
-//! microMIPS, MIPS16, DSP, MSA, MT, virtualization, EVA and other extensions;
-//! GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, `.cprestore`, ...),
+//! MIPS16: LLVM's integrated assembler cannot assemble it either (`.set mips16` is
+//! accepted but `addiu` and the other MIPS16 instructions are errors even with
+//! `+mips16`), so there is nothing to compare against; `.set mips16` and the `mips16`
+//! extension are rejected.  Also: `.set eva`/`.set dspr3` and other directive names LLVM
+//! rejects; the soft-float `.set softfloat`; the microMIPS `lwp`/`swp` of a symbol; the
+//! Octeon (cnMIPS) extension instructions (`baddu`, `bbit0`, `cins`, `exts`, `pop`,
+//! `saa`, `seqi`, `v3mulu`, ...) and the `lwc3`/`ldc3`/`swc3`/`sdc3` coprocessor 3
+//! accesses of the earliest ISAs; GOT/PIC/TLS relocations (`%got`, `%call16`, `.cpload`, `.cprestore`, ...),
 //! because the output is linked bytes rather than an object; the N32 ABI.
 //!
 //! # Known differences from LLVM
 //!
 //! * Warnings are not produced.
+//! * Where LLVM emits bytes that its own disassembler (or the architecture) reads as another
+//!   instruction, this assembler emits the correct encoding or reports an error, and the
+//!   fixtures list the line with a byte-checked reason (`tools/mips_fixtures/reasons.py`,
+//!   `selfdis.py`).  The cases: release 6 microMIPS `beqc`/`bnec` with the registers in the
+//!   wrong order (LLVM yields `bovc`/`bnvc`; the operands are sorted); compact-branch labels
+//!   and constants counted in words or rounded (the offsets count halfwords here, as the
+//!   architecture says); microMIPS `jalr.hb`/`jr.hb` (the POOL32A `jalr.hb` word is used;
+//!   LLVM emits the base word); release 6 microMIPS `bal`/`nal`, `lwxs` on release 6,
+//!   `dmfc2`/`dmtc2`/`dmfc0`/`dmtc0` on 32-bit CPUs, MT and MSA in microMIPS (errors);
+//!   `lw` through `$gp` with a negative offset (the 32-bit form); `lwm16`/`swm16` with an
+//!   offset that is not a multiple of 4; `sll16`/`srl16` with a shift outside 1..8; the
+//!   microMIPS `lwl`/`lwr`/`swl`/`swr`, EVA `lbe`/`lbue` and `rddsp` operands that LLVM
+//!   truncates, and `sdbbp` codes above 1023; release 6 microMIPS `add` with a constant
+//!   (expanded through a temporary); constants beyond 32 bits that LLVM wraps.
 //! * Linker-resolved fixups are applied directly: a branch or jump whose target
 //!   is out of range or in another 256 MiB region is an error.
 //! * Where LLVM silently emits garbage (a zero immediate for `li $4, symbol`, a
@@ -45,7 +95,19 @@
 //!   `pos + size` above 32, `ldpc` with a misaligned target, `ulw`/`ush` with a
 //!   symbol operand), this assembler reports an error.  `li $4, <label
 //!   difference>` is evaluated instead of encoded as zero.
-//! * Instructions at an address that is not a multiple of 4 are an error.
+//! * Instructions at an address that is not a multiple of 4 (2 in microMIPS) are an error.
+//! * EVA and MSA loads and stores with a symbolic (`%lo`) offset: LLVM patches a 16-bit
+//!   relocation into the 9- or 10-bit field and emits garbage; an error here.
+//! * microMIPS release 6: LLVM assembles several release 2 macros (`add` with an
+//!   immediate, `beqz`, `bgt`, `abs`, ...) with release 2 words that mean other
+//!   instructions in release 6 (`addi` is `aui`), and expands `li`/`la`/`seq`/`sne` and
+//!   logical operations with large immediates with base-ISA `lui` words; those are errors
+//!   or use the correct release 6 expansion here.  A little-endian `jalx label` is broken
+//!   by lld (the target lands in the wrong halfword); the correct halfwords are written here.
+//! * microMIPS `beqz16`/`bnez16` with a label: LLVM applies the fixup to the following
+//!   halfword and leaves the branch with offset 0; the correct branch is encoded here.
+//! * Coprocessor, FPU-control and hardware registers must be written `$N` (as in LLVM):
+//!   `mfc0 $4, $at` and `rdhwr $4, 29` are errors.
 //! * `rol`/`ror` before MIPS32 (which LLVM drops) and `la`/`lw` of a symbol with
 //!   the R6 9-bit `ll`/`sc` forms are errors.
 //! * Floating-point constants for `li.s`/`li.d` that LLVM puts in a literal
@@ -85,17 +147,32 @@
 //! * Operands that LLVM accepts although they alias another instruction are
 //!   rejected: `beqzc`/`bnezc`/`bgezc`/`blezc`/`bgtzc`/`bltzc` and the `*alc`
 //!   forms (`beqzalc`, `bnezalc`, `blezalc`, `bgezalc`, `bgtzalc`, `bltzalc`) on `$zero`.
+//! * Operands that LLVM silently truncates are errors here instead: the offsets of
+//!   microMIPS `ll`/`sc`/`pref`/`cache` and `lwm32`/`swm32` beyond 12 bits (LLVM keeps
+//!   the low 12 bits of the offset, or of the part left after a `lui` expansion),
+//!   `bovc`/`bnvc` and `beqzc`/`bnezc` constant targets beyond the 16- and 21-bit fields,
+//!   `jic`/`jialc` offsets outside -0x8000..0xffff, misaligned `bovc` constants and
+//!   `ldpc` of a label that is not 8-byte aligned (LLVM floors the offset).
+//! * `li $5, foo-bar` with a forward label: LLVM encodes zero without relocation (the
+//!   difference is never evaluated, even when both labels are known); here a difference of
+//!   labels that are already defined is folded and a forward one is an error.
+//! * `li.s $4, -1` with a general register: LLVM reinterprets the 64 bits of the
+//!   integer as a double and narrows it; the same is done here for integers from -2^62.
 //! * `s.d` of a symbol on MIPS I (LLVM emits nothing), `.org`, and the unusual
 //!   `dmfc0`/`dmtc0` forms on MIPS I that LLVM accepts are not supported.
 //! * `sgeu`/`sgtu`/`sleu` with a negative constant are rejected on 32-bit CPUs
 //!   (as LLVM does); `lwc1`-style instructions take only 16-bit offsets or
 //!   symbols.
 
+mod ase;
+mod ase_micro;
 mod asm;
 mod ast;
 mod insn;
 mod macros;
 mod matcher;
+mod micro;
+mod micro16;
 mod parser;
 
 use crate::target::{Endian, Xlen};
@@ -189,6 +266,78 @@ impl MipsArch {
     }
 }
 
+/// Application-specific extensions (and microMIPS) enabled for the target or by `.set`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MipsExt(u16);
+
+impl MipsExt {
+    /// No extension.
+    pub const NONE: Self = Self(0);
+    /// The DSP ASE (revision 1).
+    pub const DSP: Self = Self(1);
+    /// The DSP ASE revision 2 (implies [`Self::DSP`]).
+    pub const DSPR2: Self = Self(2);
+    /// The DSP ASE revision 3 (only through the command line).
+    pub const DSPR3: Self = Self(4);
+    /// The SIMD architecture (MSA).
+    pub const MSA: Self = Self(8);
+    /// The multi-threading ASE.
+    pub const MT: Self = Self(16);
+    /// The virtualization ASE (needs release 5 or later).
+    pub const VIRT: Self = Self(32);
+    /// Enhanced virtual addressing (only through the command line).
+    pub const EVA: Self = Self(64);
+    /// microMIPS encodings (32-bit targets only).
+    pub const MICROMIPS: Self = Self(128);
+    /// The release 6 CRC ASE.
+    pub const CRC: Self = Self(256);
+    /// The release 6 global-invalidate ASE.
+    pub const GINV: Self = Self(512);
+
+    /// Whether every extension in `other` is enabled.
+    pub fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// The union of both sets.
+    pub fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// `self` without the extensions in `other`.
+    pub fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
+    }
+
+    /// Whether no extension is enabled.
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Parse a comma-separated list such as `dsp,dspr2,msa` (an optional `+` before
+    /// each name is accepted).  `dspr2` and `dspr3` imply the earlier DSP revisions.
+    pub fn parse_list(list: &str) -> Result<Self, String> {
+        let mut ext = Self::NONE;
+        for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            ext = ext.with(match name.trim_start_matches('+') {
+                "dsp" => Self::DSP,
+                "dspr2" => Self::DSP.with(Self::DSPR2),
+                "dspr3" => Self::DSP.with(Self::DSPR2).with(Self::DSPR3),
+                "msa" => Self::MSA,
+                "mt" => Self::MT,
+                "virt" => Self::VIRT,
+                "eva" => Self::EVA,
+                "micromips" => Self::MICROMIPS,
+                "crc" => Self::CRC,
+                "ginv" => Self::GINV,
+                "fp64" | "mips3d" => Self::NONE,
+                other => return Err(format!("unknown MIPS extension `{other}`")),
+            });
+        }
+        Ok(ext)
+    }
+}
+
 /// MIPS target details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -200,6 +349,8 @@ pub struct MipsTarget {
     pub arch: MipsArch,
     /// Floating-point register model.
     pub fp: FpMode,
+    /// Enabled extensions.
+    pub ext: MipsExt,
 }
 
 impl Default for MipsTarget {
@@ -226,7 +377,14 @@ impl MipsTarget {
             endian,
             arch,
             fp: arch.default_fp(),
+            ext: MipsExt::NONE,
         }
+    }
+
+    /// The same target with the extensions `ext` enabled.
+    pub fn with_ext(mut self, ext: MipsExt) -> Self {
+        self.ext = ext;
+        self
     }
 
     /// Build a target from the command-line options: `target` is the
@@ -238,9 +396,6 @@ impl MipsTarget {
         cpu: Option<&str>,
         extensions: Option<&str>,
     ) -> Result<Self, String> {
-        if extensions.is_some() {
-            return Err(format!("--extensions is not supported for `{target}`"));
-        }
         let (xlen, endian) = match target {
             "mips" => (Xlen::X32, Endian::Big),
             "mipsel" => (Xlen::X32, Endian::Little),
@@ -255,20 +410,44 @@ impl MipsTarget {
             (Some(name), _) | (None, Some(name)) => Some(name),
             (None, None) => None,
         };
-        let Some(name) = name else {
-            return Ok(Self::new(xlen, endian));
+        let mut target = match name {
+            None => Self::new(xlen, endian),
+            Some(name) => {
+                let arch = MipsArch::parse(name).ok_or_else(|| {
+                    format!(
+                        "unknown MIPS revision `{name}` (expected mips1..mips5, mips32[rN], \
+                         mips64[rN])"
+                    )
+                })?;
+                Self::with_arch(xlen, endian, arch)
+            }
         };
-        let arch = MipsArch::parse(name).ok_or_else(|| {
-            format!(
-                "unknown MIPS revision `{name}` (expected mips1..mips5, mips32[rN], mips64[rN])"
-            )
-        })?;
-        let target = Self::with_arch(xlen, endian, arch);
+        if let Some(list) = extensions {
+            target.ext = MipsExt::parse_list(list)?;
+            if list
+                .split(',')
+                .any(|n| n.trim().trim_start_matches('+') == "fp64")
+            {
+                target.fp = FpMode::Fp64;
+            }
+        }
         target.validate()?;
         Ok(target)
     }
 
     fn validate(&self) -> Result<(), String> {
+        if self.arch.is_r6() && self.ext.contains(MipsExt::DSP) {
+            return Err("MIPS32r6 is not compatible with the DSP ASE".to_string());
+        }
+        if self.ext.contains(MipsExt::MSA) && self.fp != FpMode::Fp64 {
+            return Err(
+                "MSA requires a 64-bit FPU register file (FR=1 mode); add the `fp64` extension"
+                    .to_string(),
+            );
+        }
+        if self.ext.contains(MipsExt::MICROMIPS) && self.xlen == Xlen::X64 {
+            return Err("microMIPS 64-bit is not supported".to_string());
+        }
         if self.xlen == Xlen::X64 && !self.arch.is_64bit() {
             return Err(
                 "the 64-bit (N64) ABI needs a 64-bit revision such as mips64r2".to_string(),

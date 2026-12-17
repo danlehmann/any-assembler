@@ -28,51 +28,82 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use super::MipsArch;
 use super::ast::FpMode;
+use super::{MipsArch, MipsExt};
 
-pub const M2: u16 = 1;
-pub const M3: u16 = 2;
-pub const M4: u16 = 4;
-pub const M32: u16 = 8;
-pub const M64: u16 = 16;
-pub const R2: u16 = 32;
-pub const R6: u16 = 64;
-pub const NOR6: u16 = 128;
-pub const IDX: u16 = 256;
+pub const M2: u32 = 1;
+pub const M3: u32 = 2;
+pub const M4: u32 = 4;
+pub const M32: u32 = 8;
+pub const M64: u32 = 16;
+pub const R2: u32 = 32;
+pub const R6: u32 = 64;
+pub const NOR6: u32 = 128;
+pub const IDX: u32 = 256;
 /// Floating-point <-> 64-bit integer conversions: 64-bit ISAs and release 2.
-pub const FPL: u16 = 512;
+pub const FPL: u32 = 512;
 /// MIPS III and later, including MIPS32/MIPS64.
-pub const GE3: u16 = 1024;
+pub const GE3: u32 = 1024;
 /// Paired-single instructions need 64-bit floating-point registers.
-pub const PS: u16 = 4096;
+pub const PS: u32 = 4096;
 /// Needs 64-bit floating-point registers (`.l` conversions to or from FP).
-pub const F64: u16 = 8192;
+pub const F64: u32 = 8192;
 /// `recip`/`rsqrt`: like `IDX`, but release 6 keeps them.
-pub const RCP: u16 = 16384;
+pub const RCP: u32 = 16384;
 /// Release 5 and later.
-pub const R5: u16 = 32768;
+pub const R5: u32 = 32768;
 /// Unaligned indexed FP accesses: not on MIPS IV/V.
-pub const LUX: u16 = 2048;
+pub const LUX: u32 = 2048;
+/// The DSP ASE.
+pub const DSP: u32 = 1 << 16;
+/// The DSP ASE revision 2.
+pub const DSPR2: u32 = 1 << 17;
+/// The DSP ASE revision 3.
+pub const DSPR3: u32 = 1 << 18;
+/// The MSA (SIMD) ASE.
+pub const MSA: u32 = 1 << 19;
+/// The multi-threading ASE.
+pub const MT: u32 = 1 << 20;
+/// The virtualization ASE (release 5 or later).
+pub const VIRT: u32 = 1 << 21;
+/// Enhanced virtual addressing.
+pub const EVA: u32 = 1 << 22;
+/// The release 6 CRC ASE.
+pub const CRC: u32 = 1 << 23;
+/// The release 6 global-invalidate ASE.
+pub const GINV: u32 = 1 << 24;
+/// Only outside microMIPS mode.
+pub const NOMM: u32 = 1 << 25;
+/// Only with 32-bit floating-point registers.
+pub const NOFP64: u32 = 1 << 26;
+/// Release 2 or later, even where microMIPS lends `mips32` the release 2 instructions.
+pub const R2S: u32 = 1 << 27;
 
 #[derive(Debug, Clone)]
 pub struct Insn {
     pub fmt: String,
     pub word: u32,
-    pub caps: u16,
+    pub caps: u32,
+    /// Size in bytes: 4, or 2 for the 16-bit microMIPS instructions.
+    pub size: u8,
 }
 
 /// Whether an instruction with `caps` exists on `arch`.
-pub fn allowed(arch: MipsArch, fp: FpMode, caps: u16) -> bool {
+pub fn allowed(arch: MipsArch, fp: FpMode, ext: MipsExt, caps: u32) -> bool {
     use MipsArch::*;
-    let idx = matches!(arch, Mips4 | Mips5 | Mips32r2 | Mips32r3 | Mips32r5) || arch >= Mips64;
+    let micro = ext.contains(MipsExt::MICROMIPS);
+    let idx = matches!(arch, Mips4 | Mips5 | Mips32r2 | Mips32r3 | Mips32r5)
+        || arch >= Mips64
+        || (micro && arch == Mips32);
     let checks = [
         (M2, arch != Mips1),
         (M3, arch.is_64bit()),
         (M4, arch >= Mips4),
         (M32, arch.is_mips32_family()),
         (M64, arch >= Mips64),
-        (R2, arch.has_r2()),
+        // LLVM enables the release 2 instructions in microMIPS even for `mips32`.
+        (R2, arch.has_r2() || (micro && arch == Mips32)),
+        (R2S, arch.has_r2()),
         (R6, arch.is_r6()),
         (NOR6, !arch.is_r6()),
         (FPL, arch.is_64bit() || arch.has_r2()),
@@ -83,6 +114,22 @@ pub fn allowed(arch: MipsArch, fp: FpMode, caps: u16) -> bool {
         (IDX, !arch.is_r6() && idx),
         (RCP, idx || arch.is_r6()),
         (R5, matches!(arch, Mips32r5 | Mips64r5) || arch.is_r6()),
+        (DSP, ext.contains(MipsExt::DSP)),
+        (DSPR2, ext.contains(MipsExt::DSPR2)),
+        (DSPR3, ext.contains(MipsExt::DSPR3)),
+        // LLVM encodes MSA and MT instructions in microMIPS code with the base-ISA words,
+        // which decode as other instructions; neither extension has a microMIPS encoding here.
+        (MSA, ext.contains(MipsExt::MSA) && !micro),
+        (MT, ext.contains(MipsExt::MT) && !micro),
+        (
+            VIRT,
+            ext.contains(MipsExt::VIRT) && (matches!(arch, Mips32r5 | Mips64r5) || arch.is_r6()),
+        ),
+        (EVA, ext.contains(MipsExt::EVA)),
+        (CRC, ext.contains(MipsExt::CRC) && arch.is_r6()),
+        (GINV, ext.contains(MipsExt::GINV) && arch.is_r6()),
+        (NOMM, !ext.contains(MipsExt::MICROMIPS)),
+        (NOFP64, fp != FpMode::Fp64),
     ];
     checks.iter().all(|(cap, ok)| caps & cap == 0 || *ok)
 }
@@ -94,9 +141,59 @@ pub fn table() -> &'static Table {
     TABLE.get_or_init(build)
 }
 
-fn parse_caps(spec: &str) -> u16 {
+/// The microMIPS table (32- and 16-bit encodings).
+pub fn micro_table() -> &'static Table {
+    static TABLE: OnceLock<Table> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = Table::new();
+        // The 16-bit forms come first: some are aliases of 32-bit mnemonics (`move`,
+        // `lw rt, off($sp)`, ...) that apply only when the operands fit.
+        // LLVM assembles MSA in microMIPS mode with the ordinary words.
+        let msa = super::ase::NAMED
+            .iter()
+            .filter(|(n, _)| *n == "MSA")
+            .map(|(_, t)| *t);
+        let ase = super::ase_micro::TABLES.iter().copied().chain(msa);
+        let tables = [(2u8, super::micro16::MICRO16), (4, super::micro::MICRO)]
+            .into_iter()
+            .chain(ase.map(|t| (4, t)));
+        for (size, text) in tables {
+            for line in text.lines() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.is_empty() {
+                    continue;
+                }
+                assert_eq!(
+                    parts.len(),
+                    4,
+                    "malformed line in the microMIPS table: `{line}`"
+                );
+                let word = u32::from_str_radix(parts[2], 16).expect("bad table encoding");
+                let fmt = if parts[1] == "-" { "" } else { parts[1] };
+                table.entry(parts[0].to_string()).or_default().push(Insn {
+                    fmt: fmt.to_string(),
+                    word,
+                    caps: parse_caps(parts[3]),
+                    size,
+                });
+            }
+        }
+        table
+    })
+}
+
+/// The table for the current ISA mode.
+pub fn table_for(micro: bool) -> &'static Table {
+    if micro { micro_table() } else { table() }
+}
+
+fn parse_caps(spec: &str) -> u32 {
     let mut caps = 0;
     for part in spec.split('+') {
+        if let Some(n) = part.strip_prefix('#') {
+            caps |= n.parse::<u32>().expect("bad numeric caps");
+            continue;
+        }
         caps |= match part {
             "-" => 0,
             "2" => M2,
@@ -115,6 +212,18 @@ fn parse_caps(spec: &str) -> u16 {
             "f64" => F64,
             "rcp" => RCP,
             "r5" => R5,
+            "dsp" => DSP,
+            "dspr2" => DSPR2,
+            "dspr3" => DSPR3,
+            "msa" => MSA,
+            "mt" => MT,
+            "virt" => VIRT,
+            "eva" => EVA,
+            "crc" => CRC,
+            "ginv" => GINV,
+            "nomm" => NOMM,
+            "nofp64" => NOFP64,
+            "r2s" => R2S,
             other => panic!("bad capability `{other}` in the MIPS table"),
         };
     }
@@ -220,6 +329,8 @@ bgezall s,b 04130000 2+!6
 synci m 041f0000 r2
 j B 08000000 -
 jal B 0c000000 -
+jalx B 74000000 32+!6
+jalx B 74000000 64+!6
 beq s,t,b 10000000 -
 bne s,t,b 14000000 -
 blez s,b 18000000 -
@@ -275,37 +386,37 @@ swr t,m b8000000 !6
 cache o,m bc000000 ge3+!6
 ll t,m c0000000 2+!6
 lwc1 T,m c4000000 -
-lwc2 t,m c8000000 !6
+lwc2 K,m c8000000 !6
 pref o,m cc000000 ge3+!6
 lld t,m d0000000 3+!6
 ldc1 T,m d4000000 2
-ldc2 t,m d8000000 2+!6
+ldc2 K,m d8000000 2+!6
 ld t,m dc000000 3
 sc t,m e0000000 2+!6
 swc1 T,m e4000000 -
-swc2 t,m e8000000 !6
+swc2 K,m e8000000 !6
 scd t,m f0000000 3+!6
 sdc1 T,m f4000000 2
-sdc2 t,m f8000000 2+!6
+sdc2 K,m f8000000 2+!6
 sd t,m fc000000 3
-mfc0 t,d 40000000 -
-mfc0 t,d,E 40000000 -
-mfc0 t,d,e 40000000 32
-mtc0 t,d 40800000 -
-mtc0 t,d,E 40800000 -
-mtc0 t,d,e 40800000 32
-dmfc0 t,d 40200000 2
-dmfc0 t,d,e 40200000 3
-dmtc0 t,d 40a00000 2
-dmtc0 t,d,e 40a00000 3
-mfc2 t,d 48000000 -
-mfc2 t,d,E 48000000 -
-mfc2 t,d,e 48000000 32
-mtc2 t,d 48800000 -
-mtc2 t,d,E 48800000 -
-mtc2 t,d,e 48800000 32
-dmfc2 t,d 48200000 2
-dmtc2 t,d 48a00000 2
+mfc0 t,C 40000000 -
+mfc0 t,C,E 40000000 -
+mfc0 t,C,e 40000000 32
+mtc0 t,C 40800000 -
+mtc0 t,C,E 40800000 -
+mtc0 t,C,e 40800000 32
+dmfc0 t,C 40200000 3
+dmfc0 t,C,e 40200000 3
+dmtc0 t,C 40a00000 3
+dmtc0 t,C,e 40a00000 3
+mfc2 t,C 48000000 -
+mfc2 t,C,E 48000000 -
+mfc2 t,C,e 48000000 32
+mtc2 t,C 48800000 -
+mtc2 t,C,E 48800000 -
+mtc2 t,C,e 48800000 32
+dmfc2 t,C 48200000 3
+dmtc2 t,C 48a00000 3
 tlbr - 42000001 -
 tlbwi - 42000002 -
 tlbwr - 42000006 -
@@ -383,14 +494,18 @@ lapc s,l ec000000 r6
 lwpc s,l ec080000 r6
 lwupc s,l ec100000 r6+3
 ldpc s,L ec180000 r6+3
+dvp t 41600024 r6
+dvp - 41600024 r6
+evp t 41600004 r6
+evp - 41600004 r6
 auipc s,i ec1e0000 r6
 aluipc s,i ec1f0000 r6
 bc A c8000000 r6
 balc A e8000000 r6
 beqzc W,a d8000000 r6
 bnezc W,a f8000000 r6
-jic t,j d8000000 r6
-jialc t,j f8000000 r6
+jic t,i d8000000 r6
+jialc t,i f8000000 r6
 jrc t d8000000 r6
 jalrc t f8000000 r6
 blezalc Z,b 18000000 r6
@@ -431,10 +546,10 @@ bal b 04110000 -
 jr.hb s 00000409 r6
 jalr.hb s 0000fc09 r6
 jalr.hb d,s 00000409 r6
-lwc2 t,M 49400000 r6
-swc2 t,M 49600000 r6
-ldc2 t,M 49c00000 r6
-sdc2 t,M 49e00000 r6
+lwc2 K,M 49400000 r6
+swc2 K,M 49600000 r6
+ldc2 K,M 49c00000 r6
+sdc2 K,M 49e00000 r6
 ";
 
 const FORMATS: [(&str, u32); 5] = [("s", 16), ("d", 17), ("w", 20), ("l", 21), ("ps", 22)];
@@ -459,14 +574,19 @@ fn fmt_of(name: &str) -> u32 {
 
 fn build() -> Table {
     let mut table = Table::new();
-    let mut add = |name: &str, fmt: &str, word: u32, caps: u16| {
+    let mut add = |name: &str, fmt: &str, word: u32, caps: u32| {
         table.entry(name.to_string()).or_default().push(Insn {
             fmt: fmt.to_string(),
             word,
             caps,
+            size: 4,
         });
     };
-    for line in INTEGER.lines().chain(R6_ONLY.lines()) {
+    for line in INTEGER
+        .lines()
+        .chain(R6_ONLY.lines())
+        .chain(super::ase::TABLES.iter().flat_map(|t| t.lines()))
+    {
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.is_empty() {
             continue;
@@ -574,4 +694,25 @@ fn build() -> Table {
         );
     }
     table
+}
+
+#[cfg(test)]
+mod tests {
+    /// Write the table as `name fmt word caps` lines to the file named by `MIPS_DUMP_TABLE`
+    /// (input of `tools/mips_fixtures/learn/gen_micro.py`); a no-op without the variable.
+    #[test]
+    fn dump_table() {
+        let Ok(path) = std::env::var("MIPS_DUMP_TABLE") else {
+            return;
+        };
+        let mut lines = Vec::new();
+        for (name, entries) in super::table() {
+            for e in entries {
+                let fmt = if e.fmt.is_empty() { "-" } else { &e.fmt };
+                lines.push(format!("{name} {fmt} {:08x} {}", e.word, e.caps));
+            }
+        }
+        lines.sort();
+        std::fs::write(path, lines.join("\n") + "\n").unwrap();
+    }
 }

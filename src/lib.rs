@@ -39,7 +39,7 @@ pub use target::{Endian, Target, Xlen};
 #[cfg(feature = "riscv")]
 pub use target::{Extensions, RiscVTarget};
 #[cfg(feature = "mips")]
-pub use target::{MipsArch, MipsTarget};
+pub use target::{MipsArch, MipsExt, MipsTarget};
 #[cfg(feature = "powerpc")]
 pub use target::{PowerPcCpu, PowerPcTarget};
 

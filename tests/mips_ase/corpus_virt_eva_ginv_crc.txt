@@ -1,0 +1,1009 @@
+#configs mips32r2_eva mips32r2_virt mips32r5_setvirt mips32r5_virt_eva mips32r5_virt_eva_micromips mips32r6_crc_ginv mips32r6_crc_ginv_eva_micromips mips32r6_crc_ginv_micromips mips32r6_setcrc_ginv mips64r5_virt_eva mips64r6_crc_ginv_eva
+21c	hypcall
+0	hypcall 1025
+21c	hypcall 1
+21c	hypcall 0
+21c	hypcall 1023
+21c	mfgc0 $4, $5
+21c	mfgc0 $0, $5
+21c	mfgc0 $1, $5
+0	mfgc0 $32, $5
+21c	mfgc0 $2, $5
+0	hypcall 1024
+0	hypcall %lo(foo)
+0	mfgc0 $ac1, $5
+0	hypcall 1, 1
+0	mfgc0 $4, $ra
+0	mfgc0 $ac1, $5, 1
+0	hypcall foo
+21c	mfgc0 $31, $5
+21c	mfgc0 $at, $5
+21c	mfgc0 $zero, $5
+0	mfgc0 $4, $at
+21c	mfgc0 $ra, $5
+21c	mfgc0 $4, $0
+21c	mfgc0 $4, $1
+21c	mfgc0 $4, $2
+21c	mfgc0 $4, $31
+21c	mfgc0 $0, $0
+21c	mfgc0 $1, $1
+21c	mfgc0 $31, $31
+21c	mfgc0 $4, $4
+21c	mfgc0 $4, $5, 1
+0	mfgc0 $4, $ac1
+21c	mfgc0 $0, $5, 1
+21c	mfgc0 $1, $5, 1
+0	mfgc0 $32, $5, 1
+21c	mfgc0 $2, $5, 1
+21c	mfgc0 $31, $5, 1
+21c	mfgc0 $at, $5, 1
+21c	mfgc0 $zero, $5, 1
+0	mfgc0 $4, $at, 1
+21c	mfgc0 $ra, $5, 1
+21c	mfgc0 $4, $0, 1
+21c	mfgc0 $4, $1, 1
+21c	mfgc0 $4, $2, 1
+21c	mfgc0 $4, $31, 1
+21c	mfgc0 $4, $5, 0
+21c	mfgc0 $4, $5, 7
+21c	mfgc0 $0, $0, 1
+21c	mfgc0 $1, $1, 1
+21c	mfgc0 $31, $31, 1
+0	mfgc0 $4, $5, 8
+0	mfgc0 $4, $ac1, 1
+0	mfgc0 $4, $5, %lo(foo)
+0	mfgc0 $4, $5, foo
+0	mtgc0 $ac1, $5
+0	mtgc0 $4, $32
+0	mfgc0 $4, $zero, 1
+0	mfgc0 $4, $5, -1
+0	mfgc0 $4, $5, 1, 1
+21c	mfgc0 $4, $4, 1
+21c	mtgc0 $4, $5
+21c	mtgc0 $0, $5
+21c	mtgc0 $1, $5
+21c	mtgc0 $2, $5
+21c	mtgc0 $31, $5
+21c	mtgc0 $at, $5
+21c	mtgc0 $zero, $5
+21c	mtgc0 $ra, $5
+0	mtgc0 $4, $zero
+0	mtgc0 $4
+21c	mtgc0 $4, $0
+21c	mtgc0 $4, $1
+21c	mtgc0 $4, $2
+21c	mtgc0 $4, $31
+21c	mtgc0 $0, $0
+21c	mtgc0 $1, $1
+21c	mtgc0 $31, $31
+21c	mtgc0 $4, $4
+21c	mtgc0 $4, $5, 1
+21c	mtgc0 $0, $5, 1
+21c	mtgc0 $1, $5, 1
+21c	mtgc0 $2, $5, 1
+21c	mtgc0 $31, $5, 1
+21c	mtgc0 $at, $5, 1
+21c	mtgc0 $zero, $5, 1
+21c	mtgc0 $ra, $5, 1
+0	mtgc0 $4, $zero, 1
+21c	mtgc0 $4, $0, 1
+21c	mtgc0 $4, $1, 1
+21c	mtgc0 $4, $2, 1
+21c	mtgc0 $4, $31, 1
+21c	mtgc0 $4, $5, 0
+0	mtgc0 $4, $5, %lo(foo)
+21c	mtgc0 $4, $5, 7
+21c	mtgc0 $0, $0, 1
+21c	mtgc0 $1, $1, 1
+21c	mtgc0 $31, $31, 1
+21c	mtgc0 $4, $4, 1
+0	mtgc0 $32, $5, 1
+0	mtgc0 $4, $5, 8
+0	mfhgc0 $ac1, $5
+0	mtgc0 $ac1, $5, 1
+0	mtgc0 $4, $32, 1
+0	mtgc0 $4, $5, foo
+0	mfhgc0 $4, $at
+0	mfhgc0 $4
+0	mtgc0 $4, $ra, 1
+0	mtgc0 $4, $5, 9
+21c	mfhgc0 $4, $5
+0	mfhgc0 $32, $5
+0	mfhgc0 $4, $ra
+21c	mfhgc0 $0, $5
+21c	mfhgc0 $1, $5
+21c	mfhgc0 $2, $5
+21c	mfhgc0 $31, $5
+21c	mfhgc0 $at, $5
+0	mtgc0 $4, $5, 1, 1
+21c	mfhgc0 $zero, $5
+21c	mfhgc0 $ra, $5
+21c	mfhgc0 $4, $0
+21c	mfhgc0 $4, $1
+21c	mfhgc0 $4, $2
+0	mfhgc0 $4, $ac1
+21c	mfhgc0 $4, $31
+21c	mfhgc0 $0, $0
+21c	mfhgc0 $1, $1
+21c	mfhgc0 $31, $31
+21c	mfhgc0 $4, $4
+21c	mfhgc0 $4, $5, 1
+0	mfhgc0 $32, $5, 1
+0	mfhgc0 $4, $ra, 1
+21c	mfhgc0 $0, $5, 1
+21c	mfhgc0 $1, $5, 1
+21c	mfhgc0 $2, $5, 1
+21c	mfhgc0 $31, $5, 1
+21c	mfhgc0 $at, $5, 1
+21c	mfhgc0 $zero, $5, 1
+21c	mfhgc0 $ra, $5, 1
+21c	mfhgc0 $4, $0, 1
+21c	mfhgc0 $4, $1, 1
+21c	mfhgc0 $4, $2, 1
+0	mfhgc0 $4, $ac1, 1
+21c	mfhgc0 $4, $31, 1
+21c	mfhgc0 $4, $5, 0
+21c	mfhgc0 $4, $5, 7
+21c	mfhgc0 $0, $0, 1
+21c	mfhgc0 $1, $1, 1
+21c	mfhgc0 $31, $31, 1
+21c	mfhgc0 $4, $4, 1
+0	mfhgc0 $4, $5, 8
+0	mfhgc0 $4, $5, 9
+0	mfhgc0 $4, $5, -1
+0	mfhgc0 $4, $32, 1
+0	mfhgc0 $4, $5, foo
+0	mfhgc0 $4, $5, 1, 1
+21c	mthgc0 $4, $5
+21c	mthgc0 $0, $5
+0	mthgc0 $ac1, $5
+21c	mthgc0 $1, $5
+21c	mthgc0 $2, $5
+21c	mthgc0 $31, $5
+21c	mthgc0 $at, $5
+21c	mthgc0 $zero, $5
+21c	mthgc0 $ra, $5
+21c	mthgc0 $4, $0
+21c	mthgc0 $4, $1
+0	mthgc0 $4, $32
+21c	mthgc0 $4, $2
+21c	mthgc0 $4, $31
+21c	mthgc0 $0, $0
+21c	mthgc0 $1, $1
+0	mthgc0 $32, $5, 1
+0	mthgc0 $4, $ac1
+0	mthgc0 $4, $zero
+0	mthgc0 $4
+0	mthgc0 $4, $zero, 1
+0	mthgc0 $4, $5, 8
+0	tlbgr 1
+0	mthgc0 $4, $5, -1
+0	mthgc0 $4, $at
+21c	mthgc0 $31, $31
+21c	mthgc0 $4, $4
+21c	mthgc0 $4, $5, 1
+21c	mthgc0 $0, $5, 1
+0	mthgc0 $ac1, $5, 1
+21c	mthgc0 $1, $5, 1
+21c	mthgc0 $2, $5, 1
+21c	mthgc0 $31, $5, 1
+21c	mthgc0 $at, $5, 1
+21c	mthgc0 $zero, $5, 1
+21c	mthgc0 $ra, $5, 1
+21c	mthgc0 $4, $0, 1
+21c	mthgc0 $4, $1, 1
+0	mthgc0 $4, $32, 1
+0	mthgc0 $4, $5, 9
+21c	mthgc0 $4, $2, 1
+21c	mthgc0 $4, $31, 1
+21c	mthgc0 $4, $5, 0
+21c	mthgc0 $4, $5, 7
+21c	mthgc0 $0, $0, 1
+21c	mthgc0 $1, $1, 1
+21c	mthgc0 $31, $31, 1
+21c	mthgc0 $4, $4, 1
+21c	tlbgp
+0	mthgc0 $4, $ac1, 1
+0	mthgc0 $4, $5, %lo(foo)
+21c	tlbgr
+21c	tlbgwi
+21c	tlbgwr
+0	tlbgp 1
+21c	tlbginv
+21c	tlbginvf
+659	lbe $4, 4($5)
+659	lbe $0, 4($5)
+659	lbe $1, 4($5)
+659	lbe $2, 4($5)
+659	lbe $31, 4($5)
+659	lbe $at, 4($5)
+659	lbe $zero, 4($5)
+659	lbe $ra, 4($5)
+659	lbe $4, 0($5)
+659	lbe $4, 1($5)
+659	lbe $4, -1($5)
+659	lbe $4, 2($5)
+659	lbe $4, 8($5)
+659	lbe $4, 16($5)
+0	lbe $4, 0x8000($5)
+0	lbe $ac1, 4($5)
+659	lbe $4, -4($5)
+659	lbe $4, 0($0)
+659	lbe $4, ($5)
+659	lbe $4, 255($5)
+659	lbe $4, -256($5)
+659	lbue $4, 4($5)
+0	lbe $4, 1024($5)
+0	lbe $4, -2048($5)
+659	lbue $0, 4($5)
+0	tlbginvf 1
+0	lbe $4, -0x8000($5)
+0	lbe $4, 1023($5)
+0	lbe $4, 2047($5)
+0	lbue $32, 4($5)
+0	lbue $4, 256($5)
+0	lbe $4, 512($5)
+0	lbe $4, -1024($5)
+0	tlbgwi 1
+0	lbe $32, 4($5)
+0	lbe $4, 4($5), 1
+0	lbue $4
+0	lbe $4, 256($5)
+0	lbe $4, -512($5)
+0	lbe $4, -2049($5)
+659	lbue $1, 4($5)
+659	lbue $2, 4($5)
+659	lbue $31, 4($5)
+659	lbue $at, 4($5)
+659	lbue $zero, 4($5)
+659	lbue $ra, 4($5)
+659	lbue $4, 0($5)
+659	lbue $4, 1($5)
+659	lbue $4, -1($5)
+659	lbue $4, 2($5)
+659	lbue $4, 8($5)
+659	lbue $4, 16($5)
+0	lbue $4, $5
+0	lbue $4, 511($5)
+0	lbue $4, 2047($5)
+0	lbue $4, 0x8000($5)
+0	lbue $4, 1023($5)
+0	lbue $4, -257($5)
+0	lbue $4, -512($5)
+0	lbue $4, 2048($5)
+0	lbue $ac1, 4($5)
+659	lbue $4, -4($5)
+659	lbue $4, 0($0)
+659	lbue $4, ($5)
+659	lbue $4, 255($5)
+659	lbue $4, -256($5)
+659	lhe $4, 4($5)
+0	lbue $4, 1024($5)
+0	lbue $4, -2048($5)
+659	lhe $0, 4($5)
+659	lhe $1, 4($5)
+659	lhe $2, 4($5)
+659	lhe $31, 4($5)
+659	lhe $at, 4($5)
+659	lhe $zero, 4($5)
+659	lhe $ra, 4($5)
+659	lhe $4, 0($5)
+659	lhe $4, 1($5)
+659	lhe $4, -1($5)
+659	lhe $4, 2($5)
+659	lhe $4, 8($5)
+0	lhe $4, $5
+0	lhe $4, 511($5)
+0	lhe $32, 4($5)
+659	lhe $4, 16($5)
+659	lhe $4, -4($5)
+659	lhe $4, 0($0)
+659	lhe $4, ($5)
+659	lhe $4, 255($5)
+659	lhe $4, -256($5)
+0	lhe $4, 256($5)
+0	lhe $4, -513($5)
+0	lhe $4, %lo(foo)($5)
+0	lhe $4, -0x8000($5)
+0	lhe $4, 512($5)
+0	lhe $4, 2047($5)
+0	lhe $4, 4($5), 1
+0	lhe $4, 0x8000($5)
+0	lhe $4, 1023($5)
+0	lhe $4, -1024($5)
+0	lhe $4, -1025($5)
+0	lhe $4
+0	lhe $4, 2048($5)
+659	lhue $4, 4($5)
+659	lhue $0, 4($5)
+659	lhue $1, 4($5)
+659	lhue $2, 4($5)
+659	lhue $31, 4($5)
+659	lhue $at, 4($5)
+659	lhue $zero, 4($5)
+659	lhue $ra, 4($5)
+659	lhue $4, 0($5)
+659	lhue $4, 1($5)
+659	lhue $4, -1($5)
+659	lhue $4, 2($5)
+659	lhue $4, 8($5)
+659	lhue $4, 16($5)
+659	lhue $4, -4($5)
+659	lhue $4, 0($0)
+659	lhue $4, ($5)
+659	lhue $4, 255($5)
+659	lhue $4, -256($5)
+659	lle $4, 4($5)
+659	lle $0, 4($5)
+0	lhue $4, 0x7fff($5)
+0	lhe $4, -512($5)
+0	lhe $4, -2048($5)
+0	lhue $32, 4($5)
+0	lhue $4, -0x8000($5)
+0	lhue $4, 1023($5)
+0	lhue $4, 512($5)
+0	lhue $4, $5
+0	lhue $4, 511($5)
+0	lhue $4, -1025($5)
+0	lhue $4, -513($5)
+0	lhue $4, -2048($5)
+659	lle $1, 4($5)
+659	lle $2, 4($5)
+659	lle $31, 4($5)
+0	lle $ac1, 4($5)
+0	lhue $4, -512($5)
+0	lhue $4, 2047($5)
+0	lle $32, 4($5)
+0	lhue $4, 4($5), 1
+0	lhue $4, -1024($5)
+0	lhue $4
+659	lle $at, 4($5)
+659	lle $zero, 4($5)
+659	lle $ra, 4($5)
+659	lle $4, 0($5)
+659	lle $4, 1($5)
+659	lle $4, -1($5)
+659	lle $4, 2($5)
+659	lle $4, 8($5)
+659	lle $4, 16($5)
+659	lle $4, -4($5)
+659	lle $4, 0($0)
+659	lle $4, ($5)
+659	lle $4, 255($5)
+659	lle $4, -256($5)
+659	lwe $4, 4($5)
+659	lwe $0, 4($5)
+659	lwe $1, 4($5)
+659	lwe $2, 4($5)
+0	lle $4, $5
+0	lle $4, 256($5)
+0	lle $4, -512($5)
+0	lle $4, -257($5)
+0	lle $4, 1024($5)
+0	lle $4, 0x7fff($5)
+0	lle $4, 511($5)
+0	lle $4, -1025($5)
+0	lle $4
+0	lle $4, -0x8000($5)
+0	lle $4, 1023($5)
+0	lle $4, -1024($5)
+0	lle $4, -2048($5)
+0	lle $4, %lo(foo)($5)
+659	lwe $31, 4($5)
+659	lwe $at, 4($5)
+659	lwe $zero, 4($5)
+0	lle $4, 2047($5)
+0	lle $4, 4($5), 1
+659	lwe $ra, 4($5)
+659	lwe $4, 0($5)
+659	lwe $4, 1($5)
+659	lwe $4, -1($5)
+659	lwe $4, 2($5)
+659	lwe $4, 8($5)
+659	lwe $4, 16($5)
+659	lwe $4, -4($5)
+659	lwe $4, 0($0)
+659	lwe $4, ($5)
+659	lwe $4, 255($5)
+659	lwe $4, -256($5)
+219	lwle $4, 4($5)
+219	lwle $0, 4($5)
+0	lwe $4, $5
+0	lwe $4, -513($5)
+0	lwe $32, 4($5)
+0	lwe $4, -0x8000($5)
+0	lwe $4, 511($5)
+0	lwe $4, 512($5)
+0	lwe $4, -257($5)
+0	lwe $4, -1024($5)
+0	lwe $4, -2049($5)
+0	lwe $4, %lo(foo)($5)
+0	lwe $4, 256($5)
+0	lwe $4, -512($5)
+0	lwe $4, foo($5)
+0	lwe $4, 2047($5)
+0	lwe $4
+0	lwle $4, -0x8000($5)
+0	lwle $4, $5
+0	lwe $4, -2048($5)
+219	lwle $1, 4($5)
+219	lwle $2, 4($5)
+219	lwle $31, 4($5)
+219	lwle $at, 4($5)
+219	lwle $zero, 4($5)
+219	lwle $ra, 4($5)
+219	lwle $4, 0($5)
+219	lwle $4, 1($5)
+219	lwle $4, -1($5)
+219	lwle $4, 2($5)
+0	lwle $32, 4($5)
+219	lwle $4, 8($5)
+219	lwle $4, 16($5)
+219	lwle $4, -4($5)
+219	lwle $4, 0($0)
+219	lwle $4, ($5)
+219	lwle $4, 255($5)
+219	lwle $4, -256($5)
+219	lwre $4, 4($5)
+0	lwle $4, 0x7fff($5)
+0	lwle $4, 256($5)
+0	lwle $4, 1023($5)
+0	lwle $4, 2047($5)
+0	lwle $4, -257($5)
+0	lwle $4, -512($5)
+0	lwle $4, -1024($5)
+0	lwle $4, -2048($5)
+0	lwle $4, -513($5)
+0	lwle $4, -2049($5)
+0	lwle $4, foo($5)
+0	lwle $4, 0x8000($5)
+0	lwle $4, 512($5)
+0	lwle $4, 2048($5)
+219	lwre $0, 4($5)
+219	lwre $1, 4($5)
+0	lwle $4, 4($5), 1
+0	lwre $4, 0x8000($5)
+0	lwre $4, 0x7fff($5)
+0	lwre $4, -257($5)
+0	lwle $4, -1025($5)
+0	lwle $4, %lo(foo)($5)
+219	lwre $2, 4($5)
+219	lwre $31, 4($5)
+219	lwre $at, 4($5)
+219	lwre $zero, 4($5)
+219	lwre $ra, 4($5)
+219	lwre $4, 0($5)
+219	lwre $4, 1($5)
+219	lwre $4, -1($5)
+219	lwre $4, 2($5)
+219	lwre $4, 8($5)
+0	lwre $ac1, 4($5)
+219	lwre $4, 16($5)
+219	lwre $4, -4($5)
+219	lwre $4, 0($0)
+219	lwre $4, ($5)
+219	lwre $4, 255($5)
+0	lwre $4, 1024($5)
+0	lwre $4, 2048($5)
+0	lwre $4, -0x8000($5)
+0	lwre $4, 512($5)
+0	lwre $4, -1025($5)
+0	lwre $4, 256($5)
+0	lwre $4, $5
+219	lwre $4, -256($5)
+659	sbe $4, 4($5)
+0	lwre $4, -512($5)
+0	lwre $4, -2048($5)
+659	sbe $0, 4($5)
+0	lwre $4, 511($5)
+0	lwre $4, -1024($5)
+0	lwre $4
+0	lwre $4, -2049($5)
+659	sbe $1, 4($5)
+659	sbe $2, 4($5)
+659	sbe $31, 4($5)
+659	sbe $at, 4($5)
+659	sbe $zero, 4($5)
+659	sbe $ra, 4($5)
+659	sbe $4, 0($5)
+659	sbe $4, 1($5)
+659	sbe $4, -1($5)
+659	sbe $4, 2($5)
+659	sbe $4, 8($5)
+0	sbe $32, 4($5)
+659	sbe $4, 16($5)
+0	sbe $4, 0x8000($5)
+0	sbe $4, 1023($5)
+0	sbe $4, 2048($5)
+0	sbe $ac1, 4($5)
+659	sbe $4, -4($5)
+659	sbe $4, 0($0)
+659	sbe $4, ($5)
+659	sbe $4, 255($5)
+659	sbe $4, -256($5)
+659	sce $4, 4($5)
+0	sbe $4, 256($5)
+0	sbe $4, 1024($5)
+0	sbe $4, -2049($5)
+0	sbe $4, -0x8000($5)
+0	lwre $4, foo($5)
+0	sbe $4, $5
+0	sbe $4, 511($5)
+0	sbe $4, -512($5)
+0	sbe $4, -2048($5)
+659	sce $0, 4($5)
+659	sce $1, 4($5)
+659	sce $2, 4($5)
+659	sce $31, 4($5)
+659	sce $at, 4($5)
+659	sce $zero, 4($5)
+659	sce $ra, 4($5)
+659	sce $4, 0($5)
+659	sce $4, 1($5)
+659	sce $4, -1($5)
+659	sce $4, 2($5)
+659	sce $4, 8($5)
+0	sbe $4, 2047($5)
+0	sbe $4, 4($5), 1
+0	sce $32, 4($5)
+659	sce $4, 16($5)
+659	sce $4, -4($5)
+659	sce $4, 0($0)
+659	sce $4, ($5)
+659	sce $4, 255($5)
+659	sce $4, -256($5)
+0	sce $4, 0x8000($5)
+0	sbe $4, -1024($5)
+0	sbe $4
+0	sce $4, $5
+0	sce $4, 511($5)
+0	sce $4, -0x8000($5)
+0	sce $4, 512($5)
+0	sce $4, 256($5)
+0	sce $4, 1023($5)
+0	sce $4, -1024($5)
+0	sce $4
+0	sce $4, 2047($5)
+0	sce $4, 4($5), 1
+0	sce $4, -2049($5)
+0	she $4, $5
+0	she $4, -257($5)
+0	sce $4, -2048($5)
+0	sce $4, 2048($5)
+659	she $4, 4($5)
+659	she $0, 4($5)
+659	she $1, 4($5)
+659	she $2, 4($5)
+659	she $31, 4($5)
+659	she $at, 4($5)
+659	she $zero, 4($5)
+659	she $ra, 4($5)
+659	she $4, 0($5)
+659	she $4, 1($5)
+659	she $4, -1($5)
+659	she $4, 2($5)
+659	she $4, 8($5)
+659	she $4, 16($5)
+0	she $32, 4($5)
+659	she $4, -4($5)
+659	she $4, 0($0)
+659	she $4, ($5)
+659	she $4, 255($5)
+659	she $4, -256($5)
+659	swe $4, 4($5)
+659	swe $0, 4($5)
+659	swe $1, 4($5)
+659	swe $2, 4($5)
+659	swe $31, 4($5)
+0	she $4, -0x8000($5)
+0	she $4, 1023($5)
+0	she $4, 256($5)
+0	she $4, -513($5)
+0	she $4, %lo(foo)($5)
+0	she $4, 0x7fff($5)
+0	she $4, 511($5)
+0	she $4, -1025($5)
+0	she $4, -512($5)
+0	she $4, 2048($5)
+0	she $4, 512($5)
+0	she $4, 2047($5)
+0	swe $32, 4($5)
+0	she $4
+659	swe $at, 4($5)
+0	swe $4, 0x8000($5)
+0	she $4, 4($5), 1
+659	swe $zero, 4($5)
+659	swe $ra, 4($5)
+659	swe $4, 0($5)
+659	swe $4, 1($5)
+659	swe $4, -1($5)
+659	swe $4, 2($5)
+659	swe $4, 8($5)
+659	swe $4, 16($5)
+659	swe $4, -4($5)
+659	swe $4, 0($0)
+659	swe $4, ($5)
+659	swe $4, 255($5)
+659	swe $4, -256($5)
+219	swle $4, 4($5)
+219	swle $0, 4($5)
+0	swe $4, -0x8000($5)
+0	swe $4, 0x7fff($5)
+0	she $4, -2048($5)
+0	swe $4, $5
+0	swe $4, 256($5)
+0	swe $4, -512($5)
+0	swe $4, 1023($5)
+0	swe $4, -257($5)
+0	swe $4, 511($5)
+0	swe $4, -1024($5)
+0	swe $4, -2048($5)
+219	swle $1, 4($5)
+219	swle $2, 4($5)
+0	swe $4, %lo(foo)($5)
+0	swe $4, -1025($5)
+0	swe $4
+219	swle $31, 4($5)
+219	swle $at, 4($5)
+219	swle $zero, 4($5)
+219	swle $ra, 4($5)
+219	swle $4, 0($5)
+219	swle $4, 1($5)
+219	swle $4, -1($5)
+219	swle $4, 2($5)
+0	swle $4, $5
+0	swle $32, 4($5)
+219	swle $4, 8($5)
+219	swle $4, 16($5)
+219	swle $4, -4($5)
+219	swle $4, 0($0)
+219	swle $4, ($5)
+219	swle $4, 255($5)
+219	swle $4, -256($5)
+219	swre $4, 4($5)
+0	swle $4, 0x7fff($5)
+0	swle $4, -257($5)
+0	swle $4, -0x8000($5)
+0	swle $4, 511($5)
+0	swle $4, -1024($5)
+0	swle $4, -513($5)
+0	swle $4, foo($5)
+0	swle $4, -2048($5)
+0	swle $4, -512($5)
+0	swle $4, 2047($5)
+0	swle $4
+0	swle $4, -2049($5)
+219	swre $0, 4($5)
+219	swre $1, 4($5)
+0	swle $4, 0x8000($5)
+0	swle $4, 512($5)
+0	swle $4, -1025($5)
+0	swle $4, 4($5), 1
+0	swle $4, %lo(foo)($5)
+219	swre $2, 4($5)
+219	swre $31, 4($5)
+219	swre $at, 4($5)
+219	swre $zero, 4($5)
+219	swre $ra, 4($5)
+219	swre $4, 0($5)
+219	swre $4, 1($5)
+219	swre $4, -1($5)
+219	swre $4, 2($5)
+219	swre $4, 8($5)
+0	swre $ac1, 4($5)
+219	swre $4, 16($5)
+219	swre $4, -4($5)
+219	swre $4, 0($0)
+219	swre $4, ($5)
+219	swre $4, 255($5)
+0	swre $4, -0x8000($5)
+0	swre $4, $5
+219	swre $4, -256($5)
+659	cachee 1, 4($5)
+659	cachee 0, 4($5)
+0	swre $4, 256($5)
+0	swre $4, 1023($5)
+0	swre $4, -512($5)
+0	swre $4, -2049($5)
+659	cachee 31, 4($5)
+659	cachee 1, 0($5)
+659	cachee 1, 1($5)
+0	swre $4, 1024($5)
+0	swre $4, 2047($5)
+0	swre $4, 4($5), 1
+0	swre $4, -513($5)
+0	swre $4, 511($5)
+0	swre $4, -1024($5)
+0	swre $4, foo($5)
+0	cachee -1, 4($5)
+0	swre $4, -2048($5)
+0	cachee 32, 4($5)
+659	cachee 1, -1($5)
+659	cachee 1, 2($5)
+659	cachee 1, 8($5)
+659	cachee 1, 16($5)
+659	cachee 1, -4($5)
+659	cachee 1, 0($0)
+659	cachee 1, ($5)
+659	cachee 1, 255($5)
+659	cachee 1, -256($5)
+659	prefe 1, 4($5)
+659	prefe 0, 4($5)
+659	prefe 31, 4($5)
+659	prefe 1, 0($5)
+659	prefe 1, 1($5)
+0	cachee 1, 0x7fff($5)
+0	cachee %lo(foo), 4($5)
+0	cachee 1, 256($5)
+0	cachee 1, $5
+0	cachee 1, -257($5)
+0	cachee 1, -1024($5)
+0	cachee 1, %lo(foo)($5)
+0	prefe -1, 4($5)
+0	cachee 33, 4($5)
+0	cachee 1, 0x8000($5)
+0	cachee 1, 512($5)
+0	cachee 1, -1025($5)
+0	cachee 1, 1024($5)
+0	cachee 1, -2049($5)
+0	cachee 1, -513($5)
+0	cachee 1, foo($5)
+0	cachee 1, 2047($5)
+0	cachee 1, 2048($5)
+0	cachee 1
+0	prefe %lo(foo), 4($5)
+0	prefe 32, 4($5)
+659	prefe 1, -1($5)
+659	prefe 1, 2($5)
+659	prefe 1, 8($5)
+659	prefe 1, 16($5)
+659	prefe 1, -4($5)
+659	prefe 1, 0($0)
+659	prefe 1, ($5)
+659	prefe 1, 255($5)
+659	prefe 1, -256($5)
+0	prefe 1, -0x8000($5)
+0	prefe 1, $5
+0	prefe foo, 4($5)
+0	prefe 1, 0x8000($5)
+0	prefe 1, 1023($5)
+0	prefe 1, -2048($5)
+0	prefe 33, 4($5)
+0	prefe 1, 0x7fff($5)
+0	prefe 1, -257($5)
+0	prefe 1, -513($5)
+0	prefe 1, -1024($5)
+0	prefe 1, %lo(foo)($5)
+0	prefe 1, 1024($5)
+0	prefe 1, 511($5)
+200	dmfgc0 $4, $5
+0	prefe 1, 512($5)
+0	prefe 1, -1025($5)
+0	prefe 1, -2049($5)
+0	prefe 1, foo($5)
+5e0	ginvi $4
+5e0	ginvi $0
+5e0	ginvi $1
+0	ginvi
+5e0	ginvi $2
+5e0	ginvi $31
+0	ginvi $32
+0	ginvi $4, 1
+5e0	ginvi $at
+5e0	ginvi $zero
+5e0	ginvi $ra
+5e0	ginvt $4, 1
+5e0	ginvt $0, 1
+5e0	ginvt $1, 1
+5e0	ginvt $2, 1
+5e0	ginvt $31, 1
+5e0	ginvt $at, 1
+5e0	ginvt $zero, 1
+0	ginvt $4, -1
+5e0	ginvt $ra, 1
+5e0	ginvt $4, 0
+0	ginvt $4, foo
+5e0	ginvt $4, 3
+520	crc32b $0, $0, $0
+0	prefe 1
+0	ginvt $32, 1
+0	ginvt $4, 5
+0	ginvt $4, 4
+0	ginvt $4, %lo(foo)
+0	crc32b $0, $5, $6
+0	crc32b $ra, $5, $6
+0	crc32b $2, $5, $6
+0	crc32b $32, $5, $6
+0	crc32b $at, $5, $6
+0	crc32b $ac1, $5, $6
+0	crc32b $4, $zero, $6
+0	crc32b $4, $5, $31
+0	ginvt $ac1, 1
+0	ginvt $4, 1, 1
+0	crc32b $zero, $5, $6
+0	crc32b $4, $31, $6
+0	crc32b $4, $1, $6
+0	crc32b $4, $5, $0
+0	crc32b $4, $ra, $6
+0	crc32b $4, $32, $6
+0	crc32b $4, $5, $2
+0	crc32b $4, $5, $ra
+520	crc32b $1, $1, $1
+0	crc32b $4, $5, $32
+0	crc32b $4, $5, $6, 1
+520	crc32b $31, $31, $31
+520	crc32b $4, $4, $4
+0	crc32h $1, $5, $6
+520	crc32h $0, $0, $0
+520	crc32h $1, $1, $1
+0	crc32b $4, $5, $1
+0	crc32b $4, $5, $ac1
+0	crc32h $2, $5, $6
+0	crc32h $0, $5, $6
+0	crc32h $ac1, $5, $6
+0	crc32h $4, $ra, $6
+0	crc32h $ra, $5, $6
+0	crc32h $4, $2, $6
+0	crc32h $4, $32, $6
+0	crc32h $4, $5, $31
+0	crc32h $31, $5, $6
+0	crc32h $4, $1, $6
+0	crc32h $4, $zero, $6
+0	crc32h $4, $5, $2
+0	crc32h $4, $5, $0
+0	crc32h $4, $5, $at
+0	crc32h $4, $5, $ac1
+520	crc32h $31, $31, $31
+0	crc32h $4, $5
+0	crc32w $2, $5, $6
+0	crc32w $4, $0, $6
+0	crc32w $32, $5, $6
+520	crc32h $4, $4, $4
+0	crc32w $0, $5, $6
+0	crc32h $4, $ac1, $6
+0	crc32h $4, $5, $ra
+0	crc32h $4, $5, $6, 1
+0	crc32w $at, $5, $6
+0	crc32w $4, $1, $6
+0	crc32w $ra, $5, $6
+0	crc32w $1, $5, $6
+0	crc32w $ac1, $5, $6
+0	crc32w $4, $zero, $6
+0	crc32w $4, $31, $6
+0	crc32w $4, $32, $6
+0	crc32w $4, $5, $zero
+0	crc32w $4, $ac1, $6
+0	crc32w $4, $5, $2
+0	crc32w $4, $5, $ra
+0	crc32w $4, $ra, $6
+0	crc32w $4, $5, $at
+520	crc32w $0, $0, $0
+520	crc32w $1, $1, $1
+0	crc32d $0, $5, $6
+0	crc32w $4, $5, $6, 1
+520	crc32w $31, $31, $31
+520	crc32w $4, $4, $4
+0	crc32d $at, $5, $6
+0	crc32d $31, $5, $6
+0	crc32d $4, $5, $6
+0	crc32w $4, $5, $ac1
+0	crc32d $2, $5, $6
+0	crc32d $ra, $5, $6
+0	crc32d $4, $31, $6
+0	crc32d $4, $1, $6
+0	crc32d $4, $ac1, $6
+0	crc32d $ac1, $5, $6
+0	crc32d $4, $at, $6
+0	crc32d $4, $zero, $6
+0	crc32d $4, $5, $0
+0	crc32d $4, $5, $ra
+0	crc32d $4, $5, $2
+0	crc32d $4, $5
+0	crc32d $4, $5, $zero
+0	crc32d $4, $5, $at
+0	crc32d $4, $5, $ac1
+400	crc32d $0, $0, $0
+400	crc32d $1, $1, $1
+0	crc32cb $4, $5, $6
+400	crc32d $31, $31, $31
+400	crc32d $4, $4, $4
+0	crc32cb $2, $5, $6
+0	crc32cb $4, $1, $6
+0	crc32cb $0, $5, $6
+0	crc32cb $at, $5, $6
+0	crc32cb $ac1, $5, $6
+0	crc32cb $4, $2, $6
+0	crc32cb $4, $5, $0
+0	crc32cb $4, $5, $32
+0	crc32cb $4, $0, $6
+0	crc32cb $4, $31, $6
+0	crc32cb $4, $32, $6
+520	crc32cb $0, $0, $0
+0	crc32cb $32, $5, $6
+0	crc32cb $4, $zero, $6
+0	crc32cb $4, $5, $2
+0	crc32cb $4, $5, $ac1
+0	crc32cb $4, $5, $1
+0	crc32cb $4, $5, $ra
+520	crc32cb $1, $1, $1
+520	crc32cb $31, $31, $31
+0	crc32ch $0, $5, $6
+520	crc32cb $4, $4, $4
+520	crc32ch $0, $0, $0
+0	crc32cb $4, $5, $31
+0	crc32cb $4, $5, $6, 1
+0	crc32ch $at, $5, $6
+0	crc32ch $zero, $5, $6
+0	crc32ch $4, $31, $6
+0	crc32ch $4, $5, $1
+0	crc32ch $2, $5, $6
+0	crc32ch $ac1, $5, $6
+0	crc32ch $ra, $5, $6
+0	crc32ch $4, $1, $6
+0	crc32ch $4, $32, $6
+0	crc32ch $4, $5, $ra
+0	crc32ch $4, $5, $6, 1
+0	crc32ch $4, $ra, $6
+0	crc32ch $4, $zero, $6
+0	crc32ch $4, $5, $2
+0	crc32ch $4, $5, $32
+0	crc32ch $4, $5, $0
+0	crc32ch $4, $5, $at
+520	crc32ch $1, $1, $1
+0	crc32ch $4, $5, $ac1
+0	crc32cw $4, $5, $6
+520	crc32ch $31, $31, $31
+520	crc32ch $4, $4, $4
+0	crc32cw $0, $5, $6
+0	crc32cw $1, $5, $6
+0	crc32cw $ra, $5, $6
+0	crc32cw $4, $at, $6
+0	crc32cw $4, $2, $6
+0	crc32cw $at, $5, $6
+0	crc32cw $31, $5, $6
+0	crc32cw $4, $1, $6
+0	crc32cw $4, $ac1, $6
+0	crc32cw $2, $5, $6
+0	crc32cw $ac1, $5, $6
+0	crc32cw $4, $31, $6
+0	crc32cw $4, $5, $0
+0	crc32cw $4, $zero, $6
+0	crc32cw $4, $5, $at
+0	crc32cw $4, $32, $6
+0	crc32cw $4, $5, $2
+0	crc32cw $4, $5, $ra
+520	crc32cw $0, $0, $0
+0	crc32cd $0, $5, $6
+0	crc32cw $4, $5, $31
+0	crc32cw $4, $5, $ac1
+0	crc32cw $4, $5
+520	crc32cw $1, $1, $1
+0	crc32cw $4, $5, $6, 1
+520	crc32cw $31, $31, $31
+520	crc32cw $4, $4, $4
+0	crc32cd $2, $5, $6
+0	crc32cd $at, $5, $6
+0	crc32cd $32, $5, $6
+0	crc32cd $4, $31, $6
+0	crc32cd $4, $ac1, $6
+0	crc32cd $ra, $5, $6
+0	crc32cd $4, $1, $6
+0	crc32cd $1, $5, $6
+0	crc32cd $ac1, $5, $6
+0	crc32cd $4, $zero, $6
+0	crc32cd $4, $5, $2
+0	crc32cd $4, $5, $31
+0	crc32cd $4, $5, $0
+0	crc32cd $4, $ra, $6
+0	crc32cd $4, $5, $at
+0	crc32cd $4, $5, $ac1
+400	crc32cd $0, $0, $0
+0	crc32cd $4, $5, $6, 1
+400	crc32cd $1, $1, $1
+400	crc32cd $31, $31, $31
+400	crc32cd $4, $4, $4
+5e0	dvp $4
+5e0	evp $4
+5e0	dvp
+200	dmtgc0 $4, $5, 1
+5e0	evp

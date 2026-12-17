@@ -1,0 +1,8076 @@
+#configs mips32_micromips mips32r2_micromips mips32r2_micromips_le mips32r2_setmm mips32r3_micromips mips32r5_micromips mips32r5_micromips_le mips32r5_setmm2 mips32r6_micromips mips32r6_micromips_le mips32r6_setmm_le
+7ff	add $4, $6, $8
+7ff	add $7, $9, $11
+ff	addi $9, $9, 0x7fff
+7ff	addiu $6, $6, -1
+7ff	addiu $9, $9, 0x7fff
+0	addi $6, $6, 0x8000
+0	blezl $8, foo
+0	dmfc0 $6, $5, 0
+0	dsrlv $7, $10, $10
+700	addiupc $5, foo
+700	addiupc $8, foo
+7ff	addu $4, $6, $8
+7ff	addu $7, $9, $11
+700	align $4, $6, $8, 2
+700	align $7, $9, $11, 2
+700	aluipc $5, 0x7fff
+700	aluipc $8, -1
+7ff	and $4, $6, $8
+7ff	and $7, $9, $11
+7ff	andi $6, $6, 255
+7ff	andi $9, $9, 0x8000
+ff	bc1f $fcc1, foo
+ff	bc1f foo
+ff	bc1t $fcc1, foo
+ff	bc1t foo
+ff	beq $5, $7, foo
+ff	beq $8, $10, foo
+700	aui $6, $6, 1
+700	aui $9, $9, 100
+700	auipc $5, 1
+700	auipc $8, -1
+700	balc foo
+700	bc foo
+700	beqzalc $6, foo
+700	beqzalc $9, foo
+7ff	beqzc $5, foo
+7ff	beqzc $8, foo
+ff	bgez $5, foo
+ff	bgez $8, foo
+ff	bgezal $5, foo
+ff	bgezal $8, foo
+ff	bgtz $5, foo
+ff	bgtz $8, foo
+ff	blez $5, foo
+ff	blez $8, foo
+ff	bltz $5, foo
+ff	bltz $8, foo
+ff	bltzal $5, foo
+ff	bltzal $8, foo
+ff	bne $5, $7, foo
+ff	bne $8, $10, foo
+700	bgezalc $4, foo
+700	bgtzalc $6, foo
+700	bgtzalc $9, foo
+700	bitswap $4, $7
+700	bitswap $7, $10
+700	blezalc $6, foo
+700	blezalc $9, foo
+700	bltzalc $4, foo
+700	bnezalc $6, foo
+700	bnezalc $9, foo
+7ff	bnezc $5, foo
+7ff	bnezc $8, foo
+7ff	break
+7ff	break 0
+7ff	break 0, 77
+7ff	break 0x3ff
+7ff	break 1, 0
+7ff	cache 0, 4($29)
+7ff	cache 31, 0($5)
+7ff	cache 31, 4($29)
+7ff	cfc1 $6, $31
+7ff	cfc1 $9, $31
+7ff	clo $4, $6
+7ff	clo $7, $9
+7ff	clz $4, $6
+7ff	clz $7, $9
+7ff	ctc1 $6, $31
+7ff	ctc1 $9, $31
+7ff	deret
+7ff	di
+7ff	di $6
+7ff	di $9
+7ff	div $4, $6, $8
+7ff	div $7, $9, $11
+7ff	div $zero, $6, $8
+7ff	div $zero, $9, $11
+7ff	divu $4, $6, $8
+7ff	divu $7, $9, $11
+7ff	divu $zero, $6, $8
+7ff	divu $zero, $9, $11
+7ff	ehb
+7ff	ei
+7ff	ei $6
+7ff	ei $9
+7ff	eret
+7ff	jal foo
+ff	jalr $4, $6
+7ff	jalr $5
+ff	jalr $7, $9
+7ff	jalr $8
+ff	jr $5
+ff	jr $8
+700	jalrc $6
+700	jalrc $9
+700	jialc $6, 0x7fff
+700	jialc $9, 1
+700	jic $6, 100
+700	jic $9, -1
+7ff	jrc $6
+7ff	jrc $9
+700	lapc $5, foo
+700	lapc $8, foo
+7ff	lb $6, -0x8000($7)
+7ff	lb $9, 8
+7ff	lbu $6, 4($29)
+7ff	lbu $9, 4($29)
+7ff	ld $6, -0x8000($7)
+7ff	ld $9, 8
+7ff	ldc1 $f12, -0x8000($7)
+7ff	ldc1 $f18, 4($29)
+700	ldc2 $9, 0($5)
+7ff	lh $6, 0($5)
+7ff	lh $9, 8
+7ff	lhu $6, 0($5)
+7ff	lhu $9, 8
+7ff	ll $6, -256($7)
+7ff	ll $6, 4($29)
+7ff	ll $9, -256($7)
+700	lsa $4, $6, $8, 1
+700	lsa $7, $9, $11, 1
+7ff	lui $6, 0x8000
+7ff	lui $9, 0x8000
+7ff	lw $6, 4($29)
+7ff	lw $9, 8
+7ff	lwc1 $f12, 8
+7ff	lwc1 $f18, 4($29)
+ff	lwl $9, 8
+ff	lwr $6, 8
+ff	lwu $6, 8
+ff	lwu $9, 8
+ff	lwxc1 $f14, $5($6)
+ff	lwxc1 $f8, $5($6)
+ff	madd $5, $7
+ff	madd $8, $10
+ff	maddu $5, $7
+ff	maddu $8, $10
+700	lwc2 $9, 8
+700	lwpc $5, foo
+700	lwpc $8, foo
+700	mfc0 $6, $5
+700	mfc0 $6, $5, 0
+700	mfc0 $9, $8
+700	mfc0 $9, $8, 1
+7ff	mfc1 $6, $f12
+7ff	mfc1 $9, $f18
+700	mfc2 $6, $5
+700	mfc2 $9, $8
+7ff	mfhc1 $6, $f12
+7ff	mfhc1 $9, $f18
+ff	mfhi $4
+ff	mfhi $7
+ff	mflo $4
+ff	mflo $7
+ff	movf $4, $6, $fcc1
+ff	movf $7, $9, $fcc1
+ff	movn $4, $6, $8
+700	mod $4, $6, $8
+700	mod $7, $9, $11
+700	modu $4, $6, $8
+700	modu $7, $9, $11
+700	mtc0 $6, $5
+700	mtc0 $6, $5, 7
+700	mtc0 $9, $8
+0	slti $4, $5, 0x10000
+0	sge $4, $5
+0	dli $4, 0x00010000ffff
+700	mtc0 $9, $8, 0
+0	dati $8, $9, -32768
+0	dsra $4, $7, 0
+ff	movn $7, $9, $11
+ff	movt $4, $6, $fcc1
+ff	movt $7, $9, $fcc1
+ff	movz $4, $6, $8
+ff	movz $7, $9, $11
+ff	msub $5, $7
+ff	msub $8, $10
+ff	msubu $5, $7
+ff	msubu $8, $10
+7ff	mtc1 $6, $f12
+7ff	mtc1 $9, $f18
+700	mtc2 $6, $5
+700	mtc2 $9, $8
+7ff	mthc1 $6, $f12
+7ff	mthc1 $9, $f18
+ff	mthi $5
+ff	mthi $8
+ff	mtlo $5
+ff	mtlo $8
+700	muh $4, $6, $8
+700	muh $7, $9, $11
+700	muhu $4, $6, $8
+700	muhu $7, $9, $11
+7ff	mul $4, $6, $8
+7ff	mul $7, $9, $11
+ff	mult $5, $7
+ff	mult $8, $10
+ff	multu $5, $7
+ff	multu $8, $10
+700	mulu $4, $6, $8
+700	mulu $7, $9, $11
+7ff	nor $4, $6, $8
+7ff	nor $7, $9, $11
+7ff	or $4, $6, $8
+7ff	or $7, $9, $11
+7ff	ori $6, $6, 0
+7ff	ori $9, $9, 1
+7ff	pause
+7ff	pref 0, 255($6)
+7ff	pref 0, 8
+7ff	pref 31, 4($29)
+7ff	rdhwr $6, $29
+7ff	rdhwr $9, $29
+7ff	rotr $4, $7, 0
+7ff	rotr $7, $10, 7
+7ff	rotrv $4, $7, $7
+7ff	rotrv $7, $10, $10
+7ff	sb $6, -8($4)
+7ff	sb $9, 0($5)
+7ff	sc $6, 0($5)
+7ff	sc $6, 4($29)
+7ff	sc $9, 4($29)
+7ff	sd $9, -8($4)
+7ff	sdbbp
+7ff	sdbbp 0
+7ff	sdbbp 77
+7ff	sdc1 $f12, 0x7ffc($6)
+7ff	sdc1 $f18, 4($29)
+700	sdc2 $6, 0($5)
+700	sdc2 $9, 4($29)
+7ff	seb $4, $7
+7ff	seb $7, $10
+7ff	seh $4, $7
+7ff	seh $7, $10
+700	seleqz $4, $6, $8
+700	seleqz $7, $9, $11
+700	selnez $4, $6, $8
+700	selnez $7, $9, $11
+7ff	sh $6, 0($5)
+7ff	sh $9, -8($4)
+700	sigrie
+700	sigrie 0x8000
+7ff	sll $4, $7, 1
+7ff	sll $7, $10, 0
+7ff	sllv $4, $7, $7
+7ff	sllv $7, $10, $10
+7ff	slt $4, $6, $8
+7ff	slt $7, $9, $11
+7ff	slti $6, $6, 1
+7ff	slti $9, $9, 0x7fff
+7ff	sltiu $6, $6, 0
+7ff	sltiu $9, $9, -1
+7ff	sltu $4, $6, $8
+7ff	sltu $7, $9, $11
+7ff	sra $4, $7, 1
+7ff	sra $7, $10, 7
+7ff	srav $4, $7, $7
+7ff	srav $7, $10, $10
+7ff	srl $4, $7, 1
+7ff	srl $7, $10, 7
+7ff	srlv $4, $7, $7
+7ff	srlv $7, $10, $10
+7ff	ssnop
+7ff	sub $4, $6, $8
+7ff	sub $7, $9, $11
+7ff	subu $4, $6, $8
+7ff	subu $7, $9, $11
+7ff	sw $6, 0x7ffc($6)
+7ff	sw $9, -0x8000($7)
+7ff	swc1 $f12, 4($29)
+7ff	swc1 $f18, 0x7ffc($6)
+ff	swl $6, 0($5)
+ff	swl $9, -8($4)
+ff	swr $6, 4($29)
+ff	swxc1 $f10, $5($6)
+ff	swxc1 $f16, $5($6)
+700	swc2 $6, -8($4)
+7ff	sync
+7ff	sync 0
+7ff	synci -8($4)
+7ff	synci 0($5)
+7ff	syscall
+7ff	syscall 1
+7ff	teq $5, $7
+7ff	teq $8, $10
+7ff	teq $8, $10, 1
+ff	teqi $5, -32768
+ff	teqi $8, 0
+7ff	tge $5, $7
+7ff	tge $8, $10
+7ff	tge $8, $10, 1
+ff	tgei $5, 100
+ff	tgei $8, -1
+ff	tgeiu $5, 100
+ff	tgeiu $8, 100
+7ff	tgeu $5, $7
+7ff	tgeu $8, $10
+700	tlbinv
+700	tlbinvf
+7ff	tlbp
+7ff	tlbr
+7ff	tlbwi
+7ff	tlbwr
+7ff	tlt $5, $7
+7ff	tlt $5, $7, 0
+7ff	tlt $8, $10
+7ff	tlt $8, $10, 1
+ff	tlti $5, -32768
+ff	tlti $8, -1
+ff	tltiu $5, -1
+ff	tltiu $8, 1
+7ff	tltu $5, $7
+7ff	tltu $8, $10
+7ff	tne $5, $7
+7ff	tne $5, $7, 1
+7ff	tne $8, $10
+ff	tnei $5, 100
+ff	tnei $8, 0x7fff
+7ff	wait
+7ff	wsbh $4, $7
+7ff	wsbh $7, $10
+7ff	xor $4, $6, $8
+7ff	xor $7, $9, $11
+7ff	xori $6, $6, 0xffff
+7ff	xori $9, $9, 1
+7ff	addiu $4, $5, 0x7fff
+7ff	addiu $4, $5, -32768
+7ff	addu $4, $5, 7
+ff	add $4, $5, 7
+ff	add $4, $5, 0x10000
+7ff	subu $4, $5, 7
+ff	sub $4, $5, 7
+ff	sub $4, $5, 32768
+7ff	andi $4, $5, 0xffff
+ff	and $4, $5, 0x10000
+7ff	and $4, $5, 5
+7ff	or $4, $5, 5
+7ff	xor $4, $5, 0xffff
+7ff	and $4, 5
+7ff	slti $4, $5, -3
+7ff	slt $4, $5, 7
+7ff	sltu $4, $5, 7
+7ff	sltu $4, $5, -1
+7ff	lui $4, 0xffff
+ff	lui $4, -1
+ff	lui $4, -32768
+7ff	sll $4, $5, 31
+7ff	sll $4, $5, $6
+7ff	sll $4, 3
+7ff	srl $4, 4
+ff	rol $4, $5, 3
+ff	ror $4, $5, 3
+ff	rol $4, $5, $6
+ff	ror $4, $5, $6
+7ff	rotr $4, $5, 3
+7ff	rotrv $4, $5, $6
+7ff	sllv $4, $5, $6
+ff	move $4, $5
+7ff	nop
+7ff	li $4, 0
+7ff	li $4, 1
+7ff	li $4, -1
+7ff	li $4, 0xffff
+ff	li $4, 0x10000
+ff	li $4, 0x12340000
+7ff	li $4, 0xffffffff
+7ff	li $4, -32768
+ff	li $4, -32769
+7ff	li $4, 32768
+ff	li $4, 65536
+7ff	neg $4, $5
+7ff	negu $4, $5
+7ff	not $4, $5
+ff	abs $4, $5
+7ff	mul $4, $5, $6
+ff	mul $4, $5, 7
+7ff	div $4, $5, $6
+7ff	div $zero, $5, $6
+ff	div $4, $5, 7
+7ff	divu $4, $5, $6
+ff	rem $4, $5, $6
+ff	remu $4, $5, $6
+ff	rem $4, $5, 7
+ff	mulo $4,$5,$6
+ff	mulou $4,$5,$6
+ff	ulw $4, 0($5)
+ff	ulw $4, 3($5)
+ff	usw $4, 0($5)
+ff	ulh $4, 0($5)
+ff	ulhu $4, 0($5)
+ff	lw $4, 0x8000($5)
+ff	lw $4, 0xffff($5)
+ff	lw $4, 0x10000($5)
+ff	lw $4, 0x12345678($5)
+ff	lw $4, -32769($5)
+ff	lw $4, 0x12348000($5)
+ff	lw $4, 0x12345678
+ff	lw $4, 0x8000
+ff	lw $4, foo
+ff	lw $4, foo+8
+ff	lw $4, foo($5)
+ff	lw $4, foo+0x9000($5)
+7ff	lw $4, %lo(foo)($5)
+7ff	lw $4, %hi(foo)($5)
+ff	sw $4, foo
+ff	sw $4, foo($5)
+ff	sw $4, 0x12345678($5)
+ff	lb $4, foo
+ff	lwc1 $f2, foo
+ff	swc1 $f2, foo($5)
+ff	ldc1 $f2, foo
+ff	sw $4, 0x8000($4)
+ff	lw $0, foo
+7ff	lw $4, 0($0)
+7ff	lw $4, 4
+7ff	sw $4, 4
+7ff	lw $4, ($5)
+ff	sw $zero, foo
+ff	lw $4, foo-4($5)
+7ff	addiu $4, $5, %lo(foo)
+7ff	addiu $4, $5, %lo(foo+4)
+7ff	ori $4, $5, %lo(foo)
+7ff	lui $4, %hi(foo)
+7ff	lui $4, %hi(foo+0x8000)
+7ff	lui $4, %hi(0x12348000)
+1bb	lui $4, %higher(0x123456789abc)
+ff	la $4, foo
+ff	la $4, foo+4
+7ff	la $4, 0x1234
+ff	la $4, 0x12345678
+7ff	la $4, ($5)
+7ff	la $4, 8($5)
+ff	la $4, foo($5)
+ff	la $4, 0x12345678($5)
+7ff	addu $4, $5
+7ff	and $4, $5
+7ff	sub $4, $5
+7ff	sll $4, $5
+7ff	mul $4, $5
+7ff	div $4, $5
+7ff	b foo
+7ff	b 8
+ff	beq $4, $5, foo
+ff	beq $4, $5, 8
+ff	beq $4, 5, foo
+ff	beq $4, 0, foo
+ff	bne $4, 5, foo
+ff	bgt $4, $5, foo
+ff	bge $4, 5, foo
+ff	blt $4, 5, foo
+ff	beqz $4, foo
+7ff	jal $4
+7ff	jal $4, $5
+7ff	jalr $4
+ff	jalr $4, $5
+ff	jr $4
+ff	j $4
+ff	bal foo
+ff	bgezal $4, foo
+ff	bltzal $4, foo
+7ff	syscall 5
+7ff	break 5
+7ff	break 5, 6
+7ff	sync 1
+7ff	add $4, $5
+ff	add $4, 3
+7ff	addu $4, 3
+ff	sub $4, 3
+7ff	subu $4, $5
+7ff	subu $4, 3
+7ff	and $4, 3
+7ff	or $4, $5
+7ff	or $4, 3
+7ff	xor $4, $5
+7ff	xor $4, 3
+7ff	nor $4, 3
+7ff	srl $4, $5
+7ff	srl $4, 3
+7ff	sra $4, $5
+7ff	sra $4, 3
+ff	mulo $4, $5
+ff	mulou $4, $5
+ff	rol $4, $5
+ff	rol $4, 3
+ff	ror $4, $5
+ff	ror $4, 3
+ff	rem $4, $5
+ff	rem $4, 3
+ff	remu $4, $5
+ff	remu $4, 3
+ff	div $4, 3
+7ff	divu $4, $5
+ff	divu $4, 3
+7ff	slt $4, 3
+7ff	sltu $4, 3
+ff	seq $4, $5
+ff	seq $4, 3
+ff	sne $4, $5
+ff	sne $4, 3
+7ff	sgt $4, $5
+7ff	sgtu $4, $5
+ff	addi $4, 3
+7ff	addiu $4, 3
+7ff	andi $4, 3
+7ff	ori $4, 3
+7ff	xori $4, 3
+ff	bgt $4,$5,foo
+ff	bge $4,$5,foo
+ff	blt $4,$5,foo
+ff	ble $4,$5,foo
+ff	bgt $4,5,foo
+ff	ble $4,5,foo
+ff	bgtu $4,$5,foo
+ff	bgt $4,$0,foo
+ff	bgt $0,$4,foo
+ff	bge $4,$0,foo
+ff	blt $4,$0,foo
+ff	ble $4,$0,foo
+ff	bgt $4,0,foo
+ff	bge $4,0,foo
+ff	blt $4,0,foo
+ff	ble $4,0,foo
+ff	bgtu $4,$0,foo
+ff	bgeu $4,$0,foo
+7ff	bltu $4,$0,foo
+ff	bleu $4,$0,foo
+ff	bgeu $0,$4,foo
+ff	bleu $0,$4,foo
+7ff	bgtu $0,$4,foo
+ff	bltu $0,$4,foo
+ff	bge $0,$4,foo
+ff	ble $0,$4,foo
+ff	blt $0,$4,foo
+ff	bge $4,1,foo
+ff	bgt $4,-1,foo
+ff	bltu $4,5,foo
+ff	bgeu $4,5,foo
+ff	abs $4,$4
+ff	ulw $4, 0($4)
+ff	ulw $4, 4
+ff	ulw $4, 0x7ffe($5)
+ff	ulw $4, 0x7ffd($5)
+ff	ulh $4, 0($4)
+ff	ulh $4, 0x7fff($5)
+ff	ulhu $4, 0($4)
+ff	ush $4, 0($5)
+ff	ush $4, 0($4)
+ff	ush $4, 0x7fff($5)
+ff	usw $4,0($4)
+ff	usw $4,1($5)
+ff	ulw $4,0x12345($4)
+ff	ush $4, 0x12345($5)
+ff	ulh $4,0x12345($5)
+7ff	rdhwr $6,$29
+700	mfc0 $6,$5,0
+7ff	mul $4,$6,$8
+7ff	cache 31,0($5)
+7ff	pref 0,8
+ff	mul $4,$6,3
+ff	rol $4,$5,3
+ff	ror $4,$5,$6
+ff	rol $4,$5,$6
+7ff	seb $4,$5
+7ff	lui $4,1
+ff	li.s $f0, 1.5
+7ff	li.s $f1, 0.0
+ff	li.d $f0, 1.5
+ff	li.d $f2, 0.0
+ff	li.d $f2, 1
+ff	li.s $f2, 2
+700	add.d $f1, $f2, $f4
+700	add.d $f0, $f1, $f4
+7ff	add.s $f1, $f3, $f5
+700	ldc1 $f1, 0($5)
+7ff	ldc1 $f0, 0($5)
+7ff	mtc1 $4, $f1
+700	mthc1 $4, $f1
+700	mfhc1 $4, $f1
+7ff	mtc1 $4, $f0
+7ff	mov.d $f0, $f2
+7ff	cvt.d.w $f2, $f4
+7ff	cvt.s.d $f0, $f2
+700	cvt.l.d $f0, $f2
+7ff	trunc.w.d $f0, $f2
+ff	c.eq.s $fcc1, $f2, $f4
+ff	c.eq.s $f2, $f4
+ff	c.lt.d $f2, $f4
+ff	movt $4, $5, $fcc1
+ff	movf.s $f0, $f2, $fcc2
+ff	movn.s $f0, $f2, $4
+ff	bc1f $fcc3, foo
+ff	madd.s $f0, $f2, $f4, $f6
+ff	msub.d $f0, $f2, $f4, $f6
+ff	lwxc1 $f0, $5($6)
+ff	l.s $f0, 4($5)
+7ff	l.d $f2, 0($5)
+7ff	mfc1 $4, $f31
+7ff	cfc1 $4, $31
+7ff	ctc1 $4, $31
+7ff	abs.s $f0, $f2
+7ff	neg.d $f0, $f2
+7ff	sqrt.d $f2, $f4
+7ff	round.w.s $f0, $f1
+7ff	recip.d $f0, $f2
+7ff	cfc1 $4, $0
+7ff	mfc1 $4, $31
+ff	lwxc1 $f1, $5($6)
+700	mtc2 $4, $5
+700	sdc1 $f3, 0($5)
+700	cvt.d.s $f1, $f3
+700	cvt.s.d $f1, $f3
+700	trunc.w.d $f1, $f3
+700	trunc.l.d $f1, $f3
+700	mthc1 $4, $f3
+700	sqrt.d $f1,$f3
+700	mov.d $f1,$f3
+700	cvt.d.l $f1,$f3
+700	cvt.s.l $f1,$f3
+700	cvt.s.l $f0, $f2
+700	cvt.s.l $f1, $f2
+700	cvt.s.l $f0, $f3
+700	cvt.d.l $f0, $f2
+700	cvt.d.l $f1, $f2
+700	cvt.l.s $f0, $f1
+700	cvt.l.s $f1, $f1
+700	cvt.l.s $f0,$f2
+700	cvt.l.d $f1,$f2
+700	cvt.l.d $f2,$f1
+700	cvt.d.s $f1,$f1
+700	cvt.d.w $f1,$f2
+700	cvt.s.d $f1,$f3
+700	mov.d $f1,$f2
+700	mthc1 $4,$f1
+700	ldc1 $f1,0($5)
+700	round.l.s $f1,$f1
+700	round.l.s $f0,$f1
+7ff	ceil.w.d $f1,$f2
+ff	ror $4,$5,3
+ff	rol $4,$4,3
+ff	ror $4,$5,0
+ff	rol $4,$5,0
+ff	ror $4,$4,$5
+ff	rol $4,$4,$4
+700	sqrt.d $f1,$f2
+700	lsa $4, $5, $6, 2
+700	selnez $4, $5, $6
+700	seleqz $4, $5, $6
+700	bitswap $4, $5
+700	align $4, $5, $6, 2
+700	aui $4, $5, 1
+700	addiupc $4, foo
+700	lwpc $4, foo
+700	auipc $4, 1
+700	aluipc $4, 1
+7ff	beqzc $4, foo
+7ff	bnezc $4, foo
+700	jic $4, 8
+700	jialc $4, 8
+700	blezalc $4, foo
+700	bgtzalc $4, foo
+700	beqzalc $4, foo
+700	bnezalc $4, foo
+700	sel.s $f0, $f2, $f4
+700	sel.d $f0, $f2, $f4
+700	seleqz.s $f0, $f2, $f4
+700	selnez.d $f0, $f2, $f4
+700	rint.s $f0, $f2
+700	class.d $f0, $f2
+700	min.s $f0, $f2, $f4
+700	mina.d $f0, $f2, $f4
+700	max.s $f0, $f2, $f4
+700	maxa.d $f0, $f2, $f4
+700	maddf.s $f0, $f2, $f4
+700	msubf.d $f0, $f2, $f4
+700	cmp.af.s $f0, $f2, $f4
+700	cmp.un.d $f0, $f2, $f4
+700	cmp.eq.s $f0, $f2, $f4
+700	cmp.ueq.s $f0, $f2, $f4
+0	cop2 5
+0	drol $4,$5,40
+0	bltzalc $0, foo
+0	subu16 $4,$5,$25
+0	or16 $4,$at
+700	cmp.lt.s $f0, $f2, $f4
+700	cmp.ult.s $f0, $f2, $f4
+700	cmp.le.s $f0, $f2, $f4
+700	cmp.ule.s $f0, $f2, $f4
+700	cmp.saf.s $f0, $f2, $f4
+700	cmp.sun.s $f0, $f2, $f4
+700	cmp.seq.s $f0, $f2, $f4
+700	cmp.sueq.s $f0, $f2, $f4
+700	cmp.slt.s $f0, $f2, $f4
+700	cmp.sult.s $f0, $f2, $f4
+700	cmp.sle.s $f0, $f2, $f4
+700	cmp.sule.s $f0, $f2, $f4
+700	muh $4, $5, $6
+700	mulu $4, $5, $6
+700	muhu $4, $5, $6
+700	mod $4, $5, $6
+700	modu $4, $5, $6
+7ff	ll $4, 8($5)
+7ff	sc $4, 8($5)
+7ff	cache 1, 8($5)
+7ff	pref 1, 8($5)
+ff	jalr $5, $4
+700	lwc2 $4, 8($5)
+700	swc2 $4, 8($5)
+700	ldc2 $4, 8($5)
+700	sdc2 $4, 8($5)
+7ff	jrc $4
+ff	nal
+700	jalrc $4
+7ff	sdbbp 5
+7ff	clz $4, $5
+7ff	clo $4, $5
+ff	tgei $4, 5
+ff	movz $4, $5, $6
+ff	lwl $4, 0($5)
+ff	bltz $4, foo
+ff	blez $4, foo
+ff	bgtz $4, foo
+ff	bgez $4, foo
+ff	bne $4, $5, foo
+ff	beq $4, $0, foo
+ff	jr $ra
+7ff	li $4, 5
+ff	bnez $4, foo
+700	sigrie 5
+700	eretnc
+700	mfc0 $4, $12
+700	mfc0 $4, $12, 2
+700	mthc0 $4, $12
+700	mfhc0 $4, $12
+7ff	rdhwr $4, $29
+7ff	synci 4($5)
+7ff	sync 4
+7ff	sdbbp 4
+7ff	syscall 4
+7ff	break 4
+7ff	tgeu $4, $5
+7ff	tgeu $4, $5, 3
+7ff	tlt $4, $5
+7ff	tne $4, $5
+ff	mul $4, $5, 5
+ff	mult $4, $5
+ff	madd $4, $5
+7ff	cache 1, 300($5)
+ff	ll $4, 300($5)
+ff	ll $4, 0x100($5)
+7ff	ll $4, 255($5)
+7ff	ll $4, -256($5)
+ff	ll $4, -257($5)
+ff	sc $4, 256($5)
+ff	ll $4, 0x10000($5)
+7ff	ext $4, $5, 3, 4
+7ff	ins $4, $5, 3, 4
+7ff	ext $4, $5, 0, 32
+7ff	ins $4, $5, 31, 1
+ff	bgt $0,$0,foo
+ff	bgt $4,$4,foo
+ff	bge $0,$0,foo
+ff	bge $4,$4,foo
+ff	blt $0,$0,foo
+ff	blt $4,$4,foo
+ff	ble $0,$0,foo
+ff	ble $4,$4,foo
+ff	bgtu $0,$0,foo
+ff	bgtu $4,$4,foo
+ff	bgeu $0,$0,foo
+ff	bgeu $4,$4,foo
+7ff	bltu $0,$0,foo
+ff	bltu $4,$4,foo
+ff	bleu $0,$0,foo
+ff	bleu $4,$4,foo
+ff	bgtl $4,$0,foo
+ff	bgtl $0,$4,foo
+ff	bgtl $0,$0,foo
+ff	bgel $4,$0,foo
+ff	bgel $0,$4,foo
+ff	bgel $0,$0,foo
+ff	bltl $4,$0,foo
+ff	bltl $0,$4,foo
+ff	bltl $0,$0,foo
+ff	blel $4,$0,foo
+ff	blel $0,$4,foo
+ff	blel $0,$0,foo
+ff	bgtul $4,$0,foo
+ff	bgtul $0,$4,foo
+ff	bgtul $0,$0,foo
+ff	bgeul $4,$0,foo
+ff	bgeul $0,$4,foo
+ff	bgeul $0,$0,foo
+ff	bltul $4,$0,foo
+ff	bltul $0,$4,foo
+ff	bltul $0,$0,foo
+ff	bleul $4,$0,foo
+ff	bleul $0,$4,foo
+ff	bleul $0,$0,foo
+7ff	and $4,$5,0xffffffff
+7ff	or $4,$5,0xffffffff
+ff	xor $4,$5,0x80000000
+7ff	nor $4,$5,0xfffffffe
+7ff	sltu $4,$4,0xffffffff
+ff	blt $4,0xffffffff,foo
+ff	bgeu $4,0x80000000,foo
+ff	li.s $4,1.0
+ff	li.d $4,1.0
+7ff	li.d $4,0.0
+ff	li.s $f2,1.0
+ff	li.d $f3,0.5
+ff	li.d $f2,0.0
+ff	beqzc $0,foo
+ff	bnezc $0,foo
+7ff	addu $4,$5,0xffffffff
+ff	add $4,$5,0xffffffff
+7ff	slt $4,$4,0xffffffff
+ff	seq $4,$5,0xffffffff
+ff	rem $4,$5,0xffffffff
+7ff	div $4,$5,$0
+ff	div $4,$5,0
+ff	rem $0,$5,$6
+ff	remu $0,$5,$6
+ff	seq $4,$5,$0
+ff	sne $4,$5,$0
+ff	seq $0,$6
+ff	sne $0,$6
+ff	seq $4,$0,$6
+ff	rol $4,$5,$4
+ff	ror $4,$5,$4
+ff	rol $4,$5,-1
+ff	ror $4,$5,33
+7ff	ori $4,$4,%lo(0x8000)
+1bb	lui $4,%highest(0x1234567890abcdef)
+7ff	lui $4,%hi(0x12348000)
+7ff	lw $4,%lo(0x8000)($5)
+700	add.d $f1,$f3,$f5
+700	ldc1 $f1,0($4)
+7ff	neg $4
+7ff	negu $4
+7ff	not $4
+7ff	neg $4,$5
+ff	li.s $4, 1.0
+ff	li.s $f2, 1.0
+7ff	li.s $f2, 0.0
+ff	li.s $f2, 1.5
+ff	li.s $f3, 2.0
+ff	li.d $f2, 1.0
+ff	li.d $f3, 0.5
+ff	li.d $4, 1.0
+7ff	li.d $4, 0.0
+ff	li.d $f2, 3.0
+ff	li.d $5, 1.0
+ff	lw $4, 32768($4)
+ff	lw $4, 32768($5)
+ff	lw $4, 32768
+ff	sw $4, 32768($4)
+700	ldc1 $f1, 0($4)
+700	sdc1 $f3, 0($4)
+700	mfhc1 $4, $f3
+700	abs.d $f1, $f2
+700	cvt.d.s $f3, $f1
+700	mov.d $f1, $f3
+700	cvt.d.w $f3, $f1
+700	jic $4, 0x8000
+700	jic $4, 0xffff
+700	jialc $4, 0x8000
+7ff	li.s $4, -1
+7ff	li.s $4, -2
+ff	li.s $4, 0x7fffffff
+7ff	li.s $f2, 0
+ff	li.s $f2, 1
+ff	li.s $f2, 0x1
+ff	li.s $f2, 3
+ff	li.s $f2, 7
+ff	li.s $f2, 255
+ff	li.s $f2, 0xff
+ff	li.s $f2, 256
+ff	li.s $f2, 65535
+ff	li.s $f2, 65536
+ff	li.s $f2, 1065353216
+ff	li.s $f2, 2147483648
+ff	li.s $f2, 0x80000000
+ff	li.s $f2, 4294967296
+ff	li.s $f2, 9223372036854775808
+7ff	li.s $f4, 0
+ff	li.s $f4, 1
+ff	li.s $f4, 0x1
+ff	li.s $f4, 2
+ff	li.s $f4, 3
+ff	li.s $f4, 7
+ff	li.s $f4, 255
+ff	li.s $f4, 0xff
+ff	li.s $f4, 256
+ff	li.s $f4, 65535
+ff	li.s $f4, 65536
+ff	li.s $f4, 1065353216
+ff	li.s $f4, 2147483648
+ff	li.s $f4, 0x80000000
+ff	li.s $f4, 4294967296
+ff	li.s $f4, 9223372036854775808
+7ff	li.s $4, 0
+ff	li.s $4, 1
+ff	li.s $4, 0x1
+ff	li.s $4, 2
+ff	li.s $4, 3
+ff	li.s $4, 7
+ff	li.s $4, 255
+ff	li.s $4, 0xff
+ff	li.s $4, 256
+ff	li.s $4, 65535
+ff	li.s $4, 65536
+ff	li.s $4, 1065353216
+ff	li.s $4, 2147483647
+ff	li.s $4, 2147483648
+ff	li.s $4, 0x80000000
+ff	li.s $4, 4294967295
+ff	li.s $4, 4294967296
+ff	li.s $4, 9223372036854775808
+7ff	li.s $4, -256
+7ff	li.s $5, 0
+ff	li.s $5, 1
+ff	li.s $5, 0x1
+ff	li.s $5, 2
+ff	li.s $5, 3
+ff	li.s $5, 7
+ff	li.s $5, 255
+ff	li.s $5, 0xff
+ff	li.s $5, 256
+ff	li.s $5, 65535
+ff	li.s $5, 65536
+ff	li.s $5, 1065353216
+ff	li.s $5, 2147483647
+ff	li.s $5, 2147483648
+ff	li.s $5, 0x80000000
+ff	li.s $5, 4294967295
+ff	li.s $5, 4294967296
+ff	li.s $5, 9223372036854775808
+7ff	li.s $5, -1
+7ff	li.s $5, -2
+7ff	li.s $5, -256
+7ff	li.s $31, 0
+ff	li.s $31, 1
+ff	li.s $31, 0x1
+ff	li.s $31, 2
+ff	li.s $31, 3
+ff	li.s $31, 7
+ff	li.s $31, 255
+ff	li.s $31, 0xff
+ff	li.s $31, 256
+ff	li.s $31, 65535
+ff	li.s $31, 65536
+ff	li.s $31, 1065353216
+ff	li.s $31, 2147483647
+ff	li.s $31, 2147483648
+ff	li.s $31, 0x80000000
+ff	li.s $31, 4294967295
+ff	li.s $31, 4294967296
+ff	li.s $31, 9223372036854775808
+7ff	li.s $31, -1
+7ff	li.s $31, -2
+7ff	li.s $31, -256
+ff	li.d $f2, 0
+ff	li.d $f2, 0x1
+ff	li.d $f2, 2
+ff	li.d $f2, 3
+ff	li.d $f2, 7
+ff	li.d $f2, 256
+ff	li.d $f2, 65536
+ff	li.d $f2, 2147483648
+ff	li.d $f2, 0x80000000
+ff	li.d $f2, 4294967296
+ff	li.d $f2, 9223372036854775808
+ff	li.d $f4, 0
+ff	li.d $f4, 1
+ff	li.d $f4, 0x1
+ff	li.d $f4, 2
+ff	li.d $f4, 3
+ff	li.d $f4, 7
+ff	li.d $f4, 256
+ff	li.d $f4, 65536
+ff	li.d $f4, 2147483648
+ff	li.d $f4, 0x80000000
+ff	li.d $f4, 4294967296
+ff	li.d $f4, 9223372036854775808
+7ff	li.d $4, 0
+ff	li.d $4, 1
+ff	li.d $4, 0x1
+ff	li.d $4, 2
+ff	li.d $4, 3
+ff	li.d $4, 7
+ff	li.d $4, 255
+ff	li.d $4, 0xff
+ff	li.d $4, 256
+ff	li.d $4, 65535
+ff	li.d $4, 65536
+ff	li.d $4, 1065353216
+ff	li.d $4, 2147483648
+ff	li.d $4, 0x80000000
+ff	li.d $4, 4294967296
+ff	li.d $4, 9223372036854775808
+7ff	li.d $5, 0
+ff	li.d $5, 1
+ff	li.d $5, 0x1
+ff	li.d $5, 2
+ff	li.d $5, 3
+ff	li.d $5, 7
+ff	li.d $5, 255
+ff	li.d $5, 0xff
+ff	li.d $5, 256
+ff	li.d $5, 65535
+ff	li.d $5, 65536
+ff	li.d $5, 1065353216
+ff	li.d $5, 2147483648
+ff	li.d $5, 0x80000000
+ff	li.d $5, 4294967296
+ff	li.d $5, 9223372036854775808
+ff	sub $4, $5, -0xffffffff
+ff	sub $4, $4, -0xffffffff
+ff	sub $4, $5, -0xffff8000
+ff	sub $4, $4, -0xffff8000
+ff	sub $4, $5, -0xffff8001
+ff	sub $4, $4, -0xffff8001
+ff	sub $4, $5, -0xffff7fff
+ff	sub $4, $4, -0xffff7fff
+ff	sub $4, $5, -0x8000
+ff	sub $4, $4, -0x8000
+ff	sub $4, $5, -0x8001
+ff	sub $4, $4, -0x8001
+ff	sub $4, $5, 0x7fff
+ff	sub $4, $4, 0x7fff
+ff	sub $4, $5, 0x8000
+ff	sub $4, $4, 0x8000
+ff	sub $4, $5, -0x80000000
+ff	sub $4, $4, -0x80000000
+ff	sub $4, $5, 0x80000000
+ff	sub $4, $4, 0x80000000
+7ff	subu $4, $5, -0xffffffff
+7ff	subu $4, $4, -0xffffffff
+7ff	subu $4, $5, -0xffff8000
+7ff	subu $4, $4, -0xffff8000
+7ff	subu $4, $5, -0xffff8001
+7ff	subu $4, $4, -0xffff8001
+ff	subu $4, $5, -0xffff7fff
+ff	subu $4, $4, -0xffff7fff
+7ff	subu $4, $5, -0x8000
+7ff	subu $4, $4, -0x8000
+7ff	subu $4, $5, -0x8001
+7ff	subu $4, $4, -0x8001
+7ff	subu $4, $5, 0x7fff
+7ff	subu $4, $4, 0x7fff
+7ff	subu $4, $5, 0x8000
+7ff	subu $4, $4, 0x8000
+ff	subu $4, $5, -0x80000000
+ff	subu $4, $4, -0x80000000
+ff	subu $4, $5, 0x80000000
+ff	subu $4, $4, 0x80000000
+ff	rol $4, $5, 0
+ff	rol $4, $5, 32
+ff	rol $4, $5, 64
+ff	rol $4, $5, 128
+ff	rol $4, $5, -32
+ff	rol $4, $5, -33
+ff	rol $4, $5, -64
+ff	rol $4, $5, -96
+ff	rol $4, $5, -128
+ff	rol $4, $5, -32768
+ff	rol $4, $5, -1
+ff	rol $4, $5, 32767
+ff	ror $4, $5, 0
+ff	ror $4, $5, 32
+ff	ror $4, $5, 64
+ff	ror $4, $5, 128
+ff	ror $4, $5, -32
+ff	ror $4, $5, -33
+ff	ror $4, $5, -64
+ff	ror $4, $5, -96
+ff	ror $4, $5, -128
+ff	ror $4, $5, -32768
+ff	ror $4, $5, -1
+ff	ror $4, $5, 32767
+7ff	addu16 $2,$5,$6
+7ff	addu16 $4,$2,$6
+7ff	addu16 $4,$5,$2
+7ff	addu16 $3,$5,$6
+7ff	addu16 $4,$3,$6
+7ff	addu16 $4,$5,$3
+7ff	addu16 $4,$5,$6
+7ff	addu16 $4,$4,$6
+7ff	addu16 $4,$5,$4
+7ff	addu16 $5,$5,$6
+7ff	addu16 $4,$5,$5
+7ff	addu16 $6,$5,$6
+7ff	addu16 $4,$6,$6
+7ff	addu16 $7,$5,$6
+7ff	addu16 $4,$7,$6
+7ff	addu16 $4,$5,$7
+7ff	addu16 $16,$5,$6
+7ff	addu16 $4,$16,$6
+7ff	addu16 $4,$5,$16
+7ff	addu16 $17,$5,$6
+7ff	addu16 $4,$17,$6
+7ff	addu16 $4,$5,$17
+7ff	addu16 $s0,$5,$6
+7ff	addu16 $4,$s0,$6
+7ff	addu16 $4,$5,$s0
+7ff	addu16 $s1,$5,$6
+7ff	addu16 $4,$s1,$6
+7ff	addu16 $4,$5,$s1
+7ff	addu16 $v0,$5,$6
+7ff	addu16 $4,$v0,$6
+7ff	addu16 $4,$5,$v0
+7ff	addu16 $a0,$5,$6
+7ff	addu16 $4,$a0,$6
+7ff	addu16 $4,$5,$a0
+7ff	subu16 $2,$5,$6
+7ff	subu16 $4,$2,$6
+7ff	subu16 $4,$5,$2
+7ff	subu16 $3,$5,$6
+7ff	subu16 $4,$3,$6
+7ff	subu16 $4,$5,$3
+7ff	subu16 $4,$5,$6
+7ff	subu16 $4,$4,$6
+7ff	subu16 $4,$5,$4
+7ff	subu16 $5,$5,$6
+7ff	subu16 $4,$5,$5
+7ff	subu16 $6,$5,$6
+7ff	subu16 $4,$6,$6
+7ff	subu16 $7,$5,$6
+7ff	subu16 $4,$7,$6
+7ff	subu16 $4,$5,$7
+7ff	subu16 $16,$5,$6
+7ff	subu16 $4,$16,$6
+7ff	subu16 $4,$5,$16
+7ff	subu16 $17,$5,$6
+7ff	subu16 $4,$17,$6
+7ff	subu16 $4,$5,$17
+7ff	subu16 $s0,$5,$6
+7ff	subu16 $4,$s0,$6
+7ff	subu16 $4,$5,$s0
+7ff	subu16 $s1,$5,$6
+7ff	subu16 $4,$s1,$6
+7ff	subu16 $4,$5,$s1
+7ff	subu16 $v0,$5,$6
+7ff	subu16 $4,$v0,$6
+7ff	subu16 $4,$5,$v0
+7ff	subu16 $a0,$5,$6
+7ff	subu16 $4,$a0,$6
+7ff	subu16 $4,$5,$a0
+7ff	and16 $2,$5
+7ff	and16 $4,$2
+7ff	and16 $3,$5
+7ff	and16 $4,$3
+7ff	and16 $4,$5
+7ff	and16 $4,$4
+7ff	and16 $5,$5
+7ff	and16 $6,$5
+7ff	and16 $4,$6
+7ff	and16 $7,$5
+7ff	and16 $4,$7
+7ff	and16 $16,$5
+7ff	and16 $4,$16
+7ff	and16 $17,$5
+7ff	and16 $4,$17
+7ff	and16 $s0,$5
+7ff	and16 $4,$s0
+7ff	and16 $s1,$5
+7ff	and16 $4,$s1
+7ff	and16 $v0,$5
+7ff	and16 $4,$v0
+7ff	and16 $a0,$5
+7ff	and16 $4,$a0
+7ff	or16 $2,$5
+7ff	or16 $4,$2
+7ff	or16 $3,$5
+7ff	or16 $4,$3
+7ff	or16 $4,$5
+7ff	or16 $4,$4
+7ff	or16 $5,$5
+7ff	or16 $6,$5
+7ff	or16 $4,$6
+7ff	or16 $7,$5
+7ff	or16 $4,$7
+7ff	or16 $16,$5
+7ff	or16 $4,$16
+7ff	or16 $17,$5
+7ff	or16 $4,$17
+7ff	or16 $s0,$5
+7ff	or16 $4,$s0
+7ff	or16 $s1,$5
+7ff	or16 $4,$s1
+7ff	or16 $v0,$5
+7ff	or16 $4,$v0
+7ff	or16 $a0,$5
+7ff	or16 $4,$a0
+7ff	xor16 $2,$5
+7ff	xor16 $4,$2
+7ff	xor16 $3,$5
+7ff	xor16 $4,$3
+7ff	xor16 $4,$5
+7ff	xor16 $4,$4
+7ff	xor16 $5,$5
+7ff	xor16 $6,$5
+7ff	xor16 $4,$6
+7ff	xor16 $7,$5
+7ff	xor16 $4,$7
+7ff	xor16 $16,$5
+7ff	xor16 $4,$16
+7ff	xor16 $17,$5
+7ff	xor16 $4,$17
+7ff	xor16 $s0,$5
+7ff	xor16 $4,$s0
+7ff	xor16 $s1,$5
+7ff	xor16 $4,$s1
+7ff	xor16 $v0,$5
+7ff	xor16 $4,$v0
+7ff	xor16 $a0,$5
+7ff	xor16 $4,$a0
+7ff	not16 $2,$5
+7ff	not16 $4,$2
+7ff	not16 $3,$5
+7ff	not16 $4,$3
+7ff	not16 $4,$5
+7ff	not16 $4,$4
+7ff	not16 $5,$5
+7ff	not16 $6,$5
+7ff	not16 $4,$6
+7ff	not16 $7,$5
+7ff	not16 $4,$7
+7ff	not16 $16,$5
+7ff	not16 $4,$16
+7ff	not16 $17,$5
+7ff	not16 $4,$17
+7ff	not16 $s0,$5
+7ff	not16 $4,$s0
+7ff	not16 $s1,$5
+7ff	not16 $4,$s1
+7ff	not16 $v0,$5
+7ff	not16 $4,$v0
+7ff	not16 $a0,$5
+7ff	not16 $4,$a0
+7ff	lw16 $2,4($5)
+7ff	lw16 $4,4($2)
+7ff	lw16 $3,4($5)
+7ff	lw16 $4,4($3)
+7ff	lw16 $4,4($5)
+7ff	lw16 $4,4($4)
+7ff	lw16 $5,4($5)
+7ff	lw16 $6,4($5)
+7ff	lw16 $4,4($6)
+7ff	lw16 $7,4($5)
+7ff	lw16 $4,4($7)
+7ff	lw16 $16,4($5)
+7ff	lw16 $4,4($16)
+7ff	lw16 $17,4($5)
+7ff	lw16 $4,4($17)
+7ff	lw16 $s0,4($5)
+7ff	lw16 $4,4($s0)
+7ff	lw16 $s1,4($5)
+7ff	lw16 $4,4($s1)
+7ff	lw16 $v0,4($5)
+7ff	lw16 $4,4($v0)
+7ff	lw16 $a0,4($5)
+7ff	lw16 $4,4($a0)
+7ff	lw16 $4,0($5)
+7ff	lw16 $4,8($5)
+7ff	lw16 $4,12($5)
+7ff	lw16 $4,16($5)
+7ff	lw16 $4,28($5)
+7ff	lw16 $4,32($5)
+7ff	lw16 $4,60($5)
+7ff	lw16 $4,0x10($5)
+7ff	sw16 $0,4($5)
+7ff	sw16 $2,4($5)
+7ff	sw16 $4,4($2)
+7ff	sw16 $3,4($5)
+7ff	sw16 $4,4($3)
+7ff	sw16 $4,4($5)
+7ff	sw16 $4,4($4)
+7ff	sw16 $5,4($5)
+7ff	sw16 $6,4($5)
+7ff	sw16 $4,4($6)
+7ff	sw16 $7,4($5)
+7ff	sw16 $4,4($7)
+7ff	sw16 $4,4($16)
+7ff	sw16 $17,4($5)
+7ff	sw16 $4,4($17)
+7ff	sw16 $zero,4($5)
+7ff	sw16 $4,4($s0)
+7ff	sw16 $s1,4($5)
+7ff	sw16 $4,4($s1)
+7ff	sw16 $v0,4($5)
+7ff	sw16 $4,4($v0)
+7ff	sw16 $a0,4($5)
+7ff	sw16 $4,4($a0)
+7ff	sw16 $4,0($5)
+7ff	sw16 $4,8($5)
+7ff	sw16 $4,12($5)
+7ff	sw16 $4,16($5)
+7ff	sw16 $4,28($5)
+7ff	sw16 $4,32($5)
+7ff	sw16 $4,60($5)
+7ff	sw16 $4,0x10($5)
+7ff	lbu16 $2,4($5)
+7ff	lbu16 $4,4($2)
+7ff	lbu16 $3,4($5)
+7ff	lbu16 $4,4($3)
+7ff	lbu16 $4,4($5)
+7ff	lbu16 $4,4($4)
+7ff	lbu16 $5,4($5)
+7ff	lbu16 $6,4($5)
+7ff	lbu16 $4,4($6)
+7ff	lbu16 $7,4($5)
+7ff	lbu16 $4,4($7)
+7ff	lbu16 $16,4($5)
+7ff	lbu16 $4,4($16)
+7ff	lbu16 $17,4($5)
+7ff	lbu16 $4,4($17)
+7ff	lbu16 $s0,4($5)
+7ff	lbu16 $4,4($s0)
+7ff	lbu16 $s1,4($5)
+7ff	lbu16 $4,4($s1)
+7ff	lbu16 $v0,4($5)
+7ff	lbu16 $4,4($v0)
+7ff	lbu16 $a0,4($5)
+7ff	lbu16 $4,4($a0)
+7ff	lbu16 $4,-1($5)
+7ff	lbu16 $4,0($5)
+7ff	lbu16 $4,1($5)
+7ff	lbu16 $4,2($5)
+7ff	lbu16 $4,3($5)
+7ff	lbu16 $4,5($5)
+7ff	lbu16 $4,6($5)
+7ff	lbu16 $4,7($5)
+7ff	lbu16 $4,8($5)
+7ff	lbu16 $4,12($5)
+7ff	lbu16 $4,14($5)
+7ff	lhu16 $2,4($5)
+7ff	lhu16 $4,4($2)
+7ff	lhu16 $3,4($5)
+7ff	lhu16 $4,4($3)
+7ff	lhu16 $4,4($5)
+7ff	lhu16 $4,4($4)
+7ff	lhu16 $5,4($5)
+7ff	lhu16 $6,4($5)
+7ff	lhu16 $4,4($6)
+7ff	lhu16 $7,4($5)
+7ff	lhu16 $4,4($7)
+7ff	lhu16 $16,4($5)
+7ff	lhu16 $4,4($16)
+7ff	lhu16 $17,4($5)
+7ff	lhu16 $4,4($17)
+7ff	lhu16 $s0,4($5)
+7ff	lhu16 $4,4($s0)
+7ff	lhu16 $s1,4($5)
+7ff	lhu16 $4,4($s1)
+7ff	lhu16 $v0,4($5)
+7ff	lhu16 $4,4($v0)
+7ff	lhu16 $a0,4($5)
+7ff	lhu16 $4,4($a0)
+7ff	lhu16 $4,0($5)
+7ff	lhu16 $4,2($5)
+7ff	lhu16 $4,6($5)
+7ff	lhu16 $4,8($5)
+7ff	lhu16 $4,12($5)
+7ff	lhu16 $4,14($5)
+7ff	lhu16 $4,16($5)
+7ff	lhu16 $4,28($5)
+7ff	lhu16 $4,30($5)
+7ff	lhu16 $4,0x10($5)
+7ff	sb16 $0,4($5)
+7ff	sb16 $2,4($5)
+7ff	sb16 $4,4($2)
+7ff	sb16 $3,4($5)
+7ff	sb16 $4,4($3)
+7ff	sb16 $4,4($5)
+7ff	sb16 $4,4($4)
+7ff	sb16 $5,4($5)
+7ff	sb16 $6,4($5)
+7ff	sb16 $4,4($6)
+7ff	sb16 $7,4($5)
+7ff	sb16 $4,4($7)
+7ff	sb16 $4,4($16)
+7ff	sb16 $17,4($5)
+7ff	sb16 $4,4($17)
+7ff	sb16 $zero,4($5)
+7ff	sb16 $4,4($s0)
+7ff	sb16 $s1,4($5)
+7ff	sb16 $4,4($s1)
+7ff	sb16 $v0,4($5)
+7ff	sb16 $4,4($v0)
+7ff	sb16 $a0,4($5)
+7ff	sb16 $4,4($a0)
+7ff	sb16 $4,0($5)
+7ff	sb16 $4,1($5)
+7ff	sb16 $4,2($5)
+7ff	sb16 $4,3($5)
+7ff	sb16 $4,5($5)
+7ff	sb16 $4,6($5)
+7ff	sb16 $4,7($5)
+7ff	sb16 $4,8($5)
+7ff	sb16 $4,12($5)
+7ff	sb16 $4,14($5)
+7ff	sb16 $4,15($5)
+7ff	sh16 $0,4($5)
+7ff	sh16 $2,4($5)
+7ff	sh16 $4,4($2)
+7ff	sh16 $3,4($5)
+7ff	sh16 $4,4($3)
+7ff	sh16 $4,4($5)
+7ff	sh16 $4,4($4)
+7ff	sh16 $5,4($5)
+7ff	sh16 $6,4($5)
+7ff	sh16 $4,4($6)
+7ff	sh16 $7,4($5)
+7ff	sh16 $4,4($7)
+7ff	sh16 $4,4($16)
+7ff	sh16 $17,4($5)
+7ff	sh16 $4,4($17)
+7ff	sh16 $zero,4($5)
+7ff	sh16 $4,4($s0)
+7ff	sh16 $s1,4($5)
+7ff	sh16 $4,4($s1)
+7ff	sh16 $v0,4($5)
+7ff	sh16 $4,4($v0)
+7ff	sh16 $a0,4($5)
+7ff	sh16 $4,4($a0)
+7ff	sh16 $4,0($5)
+7ff	sh16 $4,2($5)
+7ff	sh16 $4,6($5)
+7ff	sh16 $4,8($5)
+7ff	sh16 $4,12($5)
+7ff	sh16 $4,14($5)
+7ff	sh16 $4,16($5)
+7ff	sh16 $4,28($5)
+7ff	sh16 $4,30($5)
+7ff	sh16 $4,0x10($5)
+7ff	lw $0,8($sp)
+7ff	lw $at,8($sp)
+7ff	lw $2,8($sp)
+7ff	lw $3,8($sp)
+7ff	lw $4,8($sp)
+7ff	lw $5,8($sp)
+7ff	lw $6,8($sp)
+7ff	lw $7,8($sp)
+7ff	lw $8,8($sp)
+7ff	lw $16,8($sp)
+7ff	lw $17,8($sp)
+7ff	lw $18,8($sp)
+7ff	lw $25,8($sp)
+7ff	lw $28,8($sp)
+7ff	lw $29,8($sp)
+7ff	lw $30,8($sp)
+7ff	lw $31,8($sp)
+7ff	lw $zero,8($sp)
+7ff	lw $sp,8($sp)
+7ff	lw $gp,8($sp)
+7ff	lw $ra,8($sp)
+7ff	lw $s0,8($sp)
+7ff	lw $s1,8($sp)
+7ff	lw $v0,8($sp)
+7ff	lw $a0,8($sp)
+7ff	lw $4,-2($sp)
+7ff	lw $17,-2($sp)
+7ff	lw $4,-1($sp)
+7ff	lw $17,-1($sp)
+7ff	lw $4,0($sp)
+7ff	lw $17,0($sp)
+7ff	lw $4,1($sp)
+7ff	lw $17,1($sp)
+7ff	lw $4,2($sp)
+7ff	lw $17,2($sp)
+7ff	lw $4,3($sp)
+7ff	lw $17,3($sp)
+7ff	lw $4,4($sp)
+7ff	lw $17,4($sp)
+7ff	lw $4,5($sp)
+7ff	lw $17,5($sp)
+7ff	lw $4,6($sp)
+7ff	lw $17,6($sp)
+7ff	lw $4,7($sp)
+7ff	lw $17,7($sp)
+7ff	lw $4,12($sp)
+7ff	lw $17,12($sp)
+7ff	lw $4,14($sp)
+7ff	lw $17,14($sp)
+7ff	lw $4,15($sp)
+7ff	lw $17,15($sp)
+7ff	lw $4,16($sp)
+7ff	lw $17,16($sp)
+7ff	lw $4,28($sp)
+7ff	lw $17,28($sp)
+7ff	lw $4,30($sp)
+7ff	lw $17,30($sp)
+7ff	lw $4,31($sp)
+7ff	lw $17,31($sp)
+7ff	lw $4,32($sp)
+7ff	lw $17,32($sp)
+7ff	lw $4,60($sp)
+7ff	lw $17,60($sp)
+7ff	lw $4,62($sp)
+7ff	lw $17,62($sp)
+7ff	lw $4,64($sp)
+7ff	lw $17,64($sp)
+7ff	lw $4,120($sp)
+7ff	lw $17,120($sp)
+7ff	lw $4,124($sp)
+7ff	lw $17,124($sp)
+7ff	lw $4,125($sp)
+7ff	lw $17,125($sp)
+7ff	lw $4,126($sp)
+7ff	lw $17,126($sp)
+7ff	lw $4,128($sp)
+7ff	lw $17,128($sp)
+7ff	lw $4,252($sp)
+7ff	lw $17,252($sp)
+7ff	lw $4,256($sp)
+7ff	lw $17,256($sp)
+7ff	lw $4,508($sp)
+7ff	lw $17,508($sp)
+7ff	lw $4,512($sp)
+7ff	lw $17,512($sp)
+7ff	lw $4,-4($sp)
+7ff	lw $17,-4($sp)
+7ff	lw $0,8($gp)
+7ff	lw $at,8($gp)
+7ff	lw $2,8($gp)
+7ff	lw $3,8($gp)
+7ff	lw $4,8($gp)
+7ff	lw $5,8($gp)
+7ff	lw $6,8($gp)
+7ff	lw $7,8($gp)
+7ff	lw $8,8($gp)
+7ff	lw $16,8($gp)
+7ff	lw $17,8($gp)
+7ff	lw $18,8($gp)
+7ff	lw $25,8($gp)
+7ff	lw $28,8($gp)
+7ff	lw $29,8($gp)
+7ff	lw $30,8($gp)
+7ff	lw $31,8($gp)
+7ff	lw $zero,8($gp)
+7ff	lw $sp,8($gp)
+7ff	lw $gp,8($gp)
+7ff	lw $ra,8($gp)
+7ff	lw $s0,8($gp)
+7ff	lw $s1,8($gp)
+7ff	lw $v0,8($gp)
+7ff	lw $a0,8($gp)
+7ff	lw $4,-2($gp)
+7ff	lw $17,-2($gp)
+7ff	lw $4,-1($gp)
+7ff	lw $17,-1($gp)
+7ff	lw $4,0($gp)
+7ff	lw $17,0($gp)
+7ff	lw $4,1($gp)
+7ff	lw $17,1($gp)
+7ff	lw $4,2($gp)
+7ff	lw $17,2($gp)
+7ff	lw $4,3($gp)
+7ff	lw $17,3($gp)
+7ff	lw $4,4($gp)
+7ff	lw $17,4($gp)
+7ff	lw $4,5($gp)
+7ff	lw $17,5($gp)
+7ff	lw $4,6($gp)
+7ff	lw $17,6($gp)
+7ff	lw $4,7($gp)
+7ff	lw $17,7($gp)
+7ff	lw $4,12($gp)
+7ff	lw $17,12($gp)
+7ff	lw $4,14($gp)
+7ff	lw $17,14($gp)
+7ff	lw $4,15($gp)
+7ff	lw $17,15($gp)
+7ff	lw $4,16($gp)
+7ff	lw $17,16($gp)
+7ff	lw $4,28($gp)
+7ff	lw $17,28($gp)
+7ff	lw $4,30($gp)
+7ff	lw $17,30($gp)
+7ff	lw $4,31($gp)
+7ff	lw $17,31($gp)
+7ff	lw $4,32($gp)
+7ff	lw $17,32($gp)
+7ff	lw $4,60($gp)
+7ff	lw $17,60($gp)
+7ff	lw $4,62($gp)
+7ff	lw $17,62($gp)
+7ff	lw $4,64($gp)
+7ff	lw $17,64($gp)
+7ff	lw $4,120($gp)
+7ff	lw $17,120($gp)
+7ff	lw $4,124($gp)
+7ff	lw $17,124($gp)
+7ff	lw $4,125($gp)
+7ff	lw $17,125($gp)
+7ff	lw $4,126($gp)
+7ff	lw $17,126($gp)
+7ff	lw $4,128($gp)
+7ff	lw $17,128($gp)
+7ff	lw $4,252($gp)
+7ff	lw $17,252($gp)
+7ff	lw $4,256($gp)
+7ff	lw $17,256($gp)
+7ff	lw $4,508($gp)
+7ff	lw $17,508($gp)
+7ff	lw $4,512($gp)
+7ff	lw $17,512($gp)
+7ff	lw $0,8($29)
+7ff	lw $at,8($29)
+7ff	lw $2,8($29)
+7ff	lw $3,8($29)
+7ff	lw $4,8($29)
+7ff	lw $5,8($29)
+7ff	lw $6,8($29)
+7ff	lw $7,8($29)
+7ff	lw $8,8($29)
+7ff	lw $16,8($29)
+7ff	lw $17,8($29)
+7ff	lw $18,8($29)
+7ff	lw $25,8($29)
+7ff	lw $28,8($29)
+7ff	lw $29,8($29)
+7ff	lw $30,8($29)
+7ff	lw $31,8($29)
+7ff	lw $zero,8($29)
+7ff	lw $sp,8($29)
+7ff	lw $gp,8($29)
+7ff	lw $ra,8($29)
+7ff	lw $s0,8($29)
+7ff	lw $s1,8($29)
+7ff	lw $v0,8($29)
+7ff	lw $a0,8($29)
+7ff	lw $4,-2($29)
+7ff	lw $17,-2($29)
+7ff	lw $4,-1($29)
+7ff	lw $17,-1($29)
+7ff	lw $4,0($29)
+7ff	lw $17,0($29)
+7ff	lw $4,1($29)
+7ff	lw $17,1($29)
+7ff	lw $4,2($29)
+7ff	lw $17,2($29)
+7ff	lw $4,3($29)
+7ff	lw $17,3($29)
+7ff	lw $4,4($29)
+7ff	lw $17,4($29)
+7ff	lw $4,5($29)
+7ff	lw $17,5($29)
+7ff	lw $4,6($29)
+7ff	lw $17,6($29)
+7ff	lw $4,7($29)
+7ff	lw $17,7($29)
+7ff	lw $4,12($29)
+7ff	lw $17,12($29)
+7ff	lw $4,14($29)
+7ff	lw $17,14($29)
+7ff	lw $4,15($29)
+7ff	lw $17,15($29)
+7ff	lw $4,16($29)
+7ff	lw $17,16($29)
+7ff	lw $4,28($29)
+7ff	lw $17,28($29)
+7ff	lw $4,30($29)
+7ff	lw $17,30($29)
+7ff	lw $4,31($29)
+7ff	lw $17,31($29)
+7ff	lw $4,32($29)
+7ff	lw $17,32($29)
+7ff	lw $4,60($29)
+7ff	lw $17,60($29)
+7ff	lw $4,62($29)
+7ff	lw $17,62($29)
+7ff	lw $4,64($29)
+7ff	lw $17,64($29)
+7ff	lw $4,120($29)
+7ff	lw $17,120($29)
+7ff	lw $4,124($29)
+7ff	lw $17,124($29)
+7ff	lw $4,125($29)
+7ff	lw $17,125($29)
+7ff	lw $4,126($29)
+7ff	lw $17,126($29)
+7ff	lw $4,128($29)
+7ff	lw $17,128($29)
+7ff	lw $4,252($29)
+7ff	lw $17,252($29)
+7ff	lw $4,256($29)
+7ff	lw $17,256($29)
+7ff	lw $4,508($29)
+7ff	lw $17,508($29)
+7ff	lw $4,512($29)
+7ff	lw $17,512($29)
+7ff	lw $4,-4($29)
+7ff	lw $17,-4($29)
+7ff	lw $0,8($28)
+7ff	lw $at,8($28)
+7ff	lw $2,8($28)
+7ff	lw $3,8($28)
+7ff	lw $4,8($28)
+7ff	lw $5,8($28)
+7ff	lw $6,8($28)
+7ff	lw $7,8($28)
+7ff	lw $8,8($28)
+7ff	lw $16,8($28)
+7ff	lw $17,8($28)
+7ff	lw $18,8($28)
+7ff	lw $25,8($28)
+7ff	lw $28,8($28)
+7ff	lw $29,8($28)
+7ff	lw $30,8($28)
+7ff	lw $31,8($28)
+7ff	lw $zero,8($28)
+7ff	lw $sp,8($28)
+7ff	lw $gp,8($28)
+7ff	lw $ra,8($28)
+7ff	lw $s0,8($28)
+7ff	lw $s1,8($28)
+7ff	lw $v0,8($28)
+7ff	lw $a0,8($28)
+7ff	lw $4,-2($28)
+7ff	lw $17,-2($28)
+7ff	lw $4,-1($28)
+7ff	lw $17,-1($28)
+7ff	lw $4,0($28)
+7ff	lw $17,0($28)
+7ff	lw $4,1($28)
+7ff	lw $17,1($28)
+7ff	lw $4,2($28)
+7ff	lw $17,2($28)
+7ff	lw $4,3($28)
+7ff	lw $17,3($28)
+7ff	lw $4,4($28)
+7ff	lw $17,4($28)
+7ff	lw $4,5($28)
+7ff	lw $17,5($28)
+7ff	lw $4,6($28)
+7ff	lw $17,6($28)
+7ff	lw $4,7($28)
+7ff	lw $17,7($28)
+7ff	lw $4,12($28)
+7ff	lw $17,12($28)
+7ff	lw $4,14($28)
+7ff	lw $17,14($28)
+7ff	lw $4,15($28)
+7ff	lw $17,15($28)
+7ff	lw $4,16($28)
+7ff	lw $17,16($28)
+7ff	lw $4,28($28)
+7ff	lw $17,28($28)
+7ff	lw $4,30($28)
+7ff	lw $17,30($28)
+7ff	lw $4,31($28)
+7ff	lw $17,31($28)
+7ff	lw $4,32($28)
+7ff	lw $17,32($28)
+7ff	lw $4,60($28)
+7ff	lw $17,60($28)
+7ff	lw $4,62($28)
+7ff	lw $17,62($28)
+7ff	lw $4,64($28)
+7ff	lw $17,64($28)
+7ff	lw $4,120($28)
+7ff	lw $17,120($28)
+7ff	lw $4,124($28)
+7ff	lw $17,124($28)
+7ff	lw $4,125($28)
+7ff	lw $17,125($28)
+7ff	lw $4,126($28)
+7ff	lw $17,126($28)
+7ff	lw $4,128($28)
+7ff	lw $17,128($28)
+7ff	lw $4,252($28)
+7ff	lw $17,252($28)
+7ff	lw $4,256($28)
+7ff	lw $17,256($28)
+7ff	lw $4,508($28)
+7ff	lw $17,508($28)
+7ff	lw $4,512($28)
+7ff	lw $17,512($28)
+7ff	sw $0,8($sp)
+7ff	sw $at,8($sp)
+7ff	sw $2,8($sp)
+7ff	sw $3,8($sp)
+7ff	sw $4,8($sp)
+7ff	sw $5,8($sp)
+7ff	sw $6,8($sp)
+7ff	sw $7,8($sp)
+7ff	sw $8,8($sp)
+7ff	sw $16,8($sp)
+7ff	sw $17,8($sp)
+7ff	sw $18,8($sp)
+7ff	sw $25,8($sp)
+7ff	sw $28,8($sp)
+7ff	sw $29,8($sp)
+7ff	sw $30,8($sp)
+7ff	sw $31,8($sp)
+7ff	sw $zero,8($sp)
+7ff	sw $sp,8($sp)
+7ff	sw $gp,8($sp)
+7ff	sw $ra,8($sp)
+7ff	sw $s0,8($sp)
+7ff	sw $s1,8($sp)
+7ff	sw $v0,8($sp)
+7ff	sw $a0,8($sp)
+7ff	sw $4,-2($sp)
+7ff	sw $17,-2($sp)
+7ff	sw $4,-1($sp)
+7ff	sw $17,-1($sp)
+7ff	sw $4,0($sp)
+7ff	sw $17,0($sp)
+7ff	sw $4,1($sp)
+7ff	sw $17,1($sp)
+7ff	sw $4,2($sp)
+7ff	sw $17,2($sp)
+7ff	sw $4,3($sp)
+7ff	sw $17,3($sp)
+7ff	sw $4,4($sp)
+7ff	sw $17,4($sp)
+7ff	sw $4,5($sp)
+7ff	sw $17,5($sp)
+7ff	sw $4,6($sp)
+7ff	sw $17,6($sp)
+7ff	sw $4,7($sp)
+7ff	sw $17,7($sp)
+7ff	sw $4,12($sp)
+7ff	sw $17,12($sp)
+7ff	sw $4,14($sp)
+7ff	sw $17,14($sp)
+7ff	sw $4,15($sp)
+7ff	sw $17,15($sp)
+7ff	sw $4,16($sp)
+7ff	sw $17,16($sp)
+7ff	sw $4,28($sp)
+7ff	sw $17,28($sp)
+7ff	sw $4,30($sp)
+7ff	sw $17,30($sp)
+7ff	sw $4,31($sp)
+7ff	sw $17,31($sp)
+7ff	sw $4,32($sp)
+7ff	sw $17,32($sp)
+7ff	sw $4,60($sp)
+7ff	sw $17,60($sp)
+7ff	sw $4,62($sp)
+7ff	sw $17,62($sp)
+7ff	sw $4,64($sp)
+7ff	sw $17,64($sp)
+7ff	sw $4,120($sp)
+7ff	sw $17,120($sp)
+7ff	sw $4,124($sp)
+7ff	sw $17,124($sp)
+7ff	sw $4,125($sp)
+7ff	sw $17,125($sp)
+7ff	sw $4,126($sp)
+7ff	sw $17,126($sp)
+7ff	sw $4,128($sp)
+7ff	sw $17,128($sp)
+7ff	sw $4,252($sp)
+7ff	sw $17,252($sp)
+7ff	sw $4,256($sp)
+7ff	sw $17,256($sp)
+7ff	sw $4,508($sp)
+7ff	sw $17,508($sp)
+7ff	sw $4,512($sp)
+7ff	sw $17,512($sp)
+7ff	sw $4,-4($sp)
+7ff	sw $17,-4($sp)
+7ff	sw $0,8($gp)
+7ff	sw $at,8($gp)
+7ff	sw $2,8($gp)
+7ff	sw $3,8($gp)
+7ff	sw $4,8($gp)
+7ff	sw $5,8($gp)
+7ff	sw $6,8($gp)
+7ff	sw $7,8($gp)
+7ff	sw $8,8($gp)
+7ff	sw $16,8($gp)
+7ff	sw $17,8($gp)
+7ff	sw $18,8($gp)
+7ff	sw $25,8($gp)
+7ff	sw $28,8($gp)
+7ff	sw $29,8($gp)
+7ff	sw $30,8($gp)
+7ff	sw $31,8($gp)
+7ff	sw $zero,8($gp)
+7ff	sw $sp,8($gp)
+7ff	sw $gp,8($gp)
+7ff	sw $ra,8($gp)
+7ff	sw $s0,8($gp)
+7ff	sw $s1,8($gp)
+7ff	sw $v0,8($gp)
+7ff	sw $a0,8($gp)
+7ff	sw $4,-2($gp)
+7ff	sw $17,-2($gp)
+7ff	sw $4,-1($gp)
+7ff	sw $17,-1($gp)
+7ff	sw $4,0($gp)
+7ff	sw $17,0($gp)
+7ff	sw $4,1($gp)
+7ff	sw $17,1($gp)
+7ff	sw $4,2($gp)
+7ff	sw $17,2($gp)
+7ff	sw $4,3($gp)
+7ff	sw $17,3($gp)
+7ff	sw $4,4($gp)
+7ff	sw $17,4($gp)
+7ff	sw $4,5($gp)
+7ff	sw $17,5($gp)
+7ff	sw $4,6($gp)
+7ff	sw $17,6($gp)
+7ff	sw $4,7($gp)
+7ff	sw $17,7($gp)
+7ff	sw $4,12($gp)
+7ff	sw $17,12($gp)
+7ff	sw $4,14($gp)
+7ff	sw $17,14($gp)
+7ff	sw $4,15($gp)
+7ff	sw $17,15($gp)
+7ff	sw $4,16($gp)
+7ff	sw $17,16($gp)
+7ff	sw $4,28($gp)
+7ff	sw $17,28($gp)
+7ff	sw $4,30($gp)
+7ff	sw $17,30($gp)
+7ff	sw $4,31($gp)
+7ff	sw $17,31($gp)
+7ff	sw $4,32($gp)
+7ff	sw $17,32($gp)
+7ff	sw $4,60($gp)
+7ff	sw $17,60($gp)
+7ff	sw $4,62($gp)
+7ff	sw $17,62($gp)
+7ff	sw $4,64($gp)
+7ff	sw $17,64($gp)
+7ff	sw $4,120($gp)
+7ff	sw $17,120($gp)
+7ff	sw $4,124($gp)
+7ff	sw $17,124($gp)
+7ff	sw $4,125($gp)
+7ff	sw $17,125($gp)
+7ff	sw $4,126($gp)
+7ff	sw $17,126($gp)
+7ff	sw $4,128($gp)
+7ff	sw $17,128($gp)
+7ff	sw $4,252($gp)
+7ff	sw $17,252($gp)
+7ff	sw $4,256($gp)
+7ff	sw $17,256($gp)
+7ff	sw $4,508($gp)
+7ff	sw $17,508($gp)
+7ff	sw $4,512($gp)
+7ff	sw $17,512($gp)
+7ff	sw $4,-4($gp)
+7ff	sw $17,-4($gp)
+7ff	sw $0,8($29)
+7ff	sw $at,8($29)
+7ff	sw $2,8($29)
+7ff	sw $3,8($29)
+7ff	sw $4,8($29)
+7ff	sw $5,8($29)
+7ff	sw $6,8($29)
+7ff	sw $7,8($29)
+7ff	sw $8,8($29)
+7ff	sw $16,8($29)
+7ff	sw $17,8($29)
+7ff	sw $18,8($29)
+7ff	sw $25,8($29)
+7ff	sw $28,8($29)
+7ff	sw $29,8($29)
+7ff	sw $30,8($29)
+7ff	sw $31,8($29)
+7ff	sw $zero,8($29)
+7ff	sw $sp,8($29)
+7ff	sw $gp,8($29)
+7ff	sw $ra,8($29)
+7ff	sw $s0,8($29)
+7ff	sw $s1,8($29)
+7ff	sw $v0,8($29)
+7ff	sw $a0,8($29)
+7ff	sw $4,-2($29)
+7ff	sw $17,-2($29)
+7ff	sw $4,-1($29)
+7ff	sw $17,-1($29)
+7ff	sw $4,0($29)
+7ff	sw $17,0($29)
+7ff	sw $4,1($29)
+7ff	sw $17,1($29)
+7ff	sw $4,2($29)
+7ff	sw $17,2($29)
+7ff	sw $4,3($29)
+7ff	sw $17,3($29)
+7ff	sw $4,4($29)
+7ff	sw $17,4($29)
+7ff	sw $4,5($29)
+7ff	sw $17,5($29)
+7ff	sw $4,6($29)
+7ff	sw $17,6($29)
+7ff	sw $4,7($29)
+7ff	sw $17,7($29)
+7ff	sw $4,12($29)
+7ff	sw $17,12($29)
+7ff	sw $4,14($29)
+7ff	sw $17,14($29)
+7ff	sw $4,15($29)
+7ff	sw $17,15($29)
+7ff	sw $4,16($29)
+7ff	sw $17,16($29)
+7ff	sw $4,28($29)
+7ff	sw $17,28($29)
+7ff	sw $4,30($29)
+7ff	sw $17,30($29)
+7ff	sw $4,31($29)
+7ff	sw $17,31($29)
+7ff	sw $4,32($29)
+7ff	sw $17,32($29)
+7ff	sw $4,60($29)
+7ff	sw $17,60($29)
+7ff	sw $4,62($29)
+7ff	sw $17,62($29)
+7ff	sw $4,64($29)
+7ff	sw $17,64($29)
+7ff	sw $4,120($29)
+7ff	sw $17,120($29)
+7ff	sw $4,124($29)
+7ff	sw $17,124($29)
+7ff	sw $4,125($29)
+7ff	sw $17,125($29)
+7ff	sw $4,126($29)
+7ff	sw $17,126($29)
+7ff	sw $4,128($29)
+7ff	sw $17,128($29)
+7ff	sw $4,252($29)
+7ff	sw $17,252($29)
+7ff	sw $4,256($29)
+7ff	sw $17,256($29)
+7ff	sw $4,508($29)
+7ff	sw $17,508($29)
+7ff	sw $4,512($29)
+7ff	sw $17,512($29)
+7ff	sw $4,-4($29)
+7ff	sw $17,-4($29)
+7ff	sw $0,8($28)
+7ff	sw $at,8($28)
+7ff	sw $2,8($28)
+7ff	sw $3,8($28)
+7ff	sw $4,8($28)
+7ff	sw $5,8($28)
+7ff	sw $6,8($28)
+7ff	sw $7,8($28)
+7ff	sw $8,8($28)
+7ff	sw $16,8($28)
+7ff	sw $17,8($28)
+7ff	sw $18,8($28)
+7ff	sw $25,8($28)
+7ff	sw $28,8($28)
+7ff	sw $29,8($28)
+7ff	sw $30,8($28)
+7ff	sw $31,8($28)
+7ff	sw $zero,8($28)
+7ff	sw $sp,8($28)
+7ff	sw $gp,8($28)
+7ff	sw $ra,8($28)
+7ff	sw $s0,8($28)
+7ff	sw $s1,8($28)
+7ff	sw $v0,8($28)
+7ff	sw $a0,8($28)
+7ff	sw $4,-2($28)
+7ff	sw $17,-2($28)
+7ff	sw $4,-1($28)
+7ff	sw $17,-1($28)
+7ff	sw $4,0($28)
+7ff	sw $17,0($28)
+7ff	sw $4,1($28)
+7ff	sw $17,1($28)
+7ff	sw $4,2($28)
+7ff	sw $17,2($28)
+7ff	sw $4,3($28)
+7ff	sw $17,3($28)
+7ff	sw $4,4($28)
+7ff	sw $17,4($28)
+7ff	sw $4,5($28)
+7ff	sw $17,5($28)
+7ff	sw $4,6($28)
+7ff	sw $17,6($28)
+7ff	sw $4,7($28)
+7ff	sw $17,7($28)
+7ff	sw $4,12($28)
+7ff	sw $17,12($28)
+7ff	sw $4,14($28)
+7ff	sw $17,14($28)
+7ff	sw $4,15($28)
+7ff	sw $17,15($28)
+7ff	sw $4,16($28)
+7ff	sw $17,16($28)
+7ff	sw $4,28($28)
+7ff	sw $17,28($28)
+7ff	sw $4,30($28)
+7ff	sw $17,30($28)
+7ff	sw $4,31($28)
+7ff	sw $17,31($28)
+7ff	sw $4,32($28)
+7ff	sw $17,32($28)
+7ff	sw $4,60($28)
+7ff	sw $17,60($28)
+7ff	sw $4,62($28)
+7ff	sw $17,62($28)
+7ff	sw $4,64($28)
+7ff	sw $17,64($28)
+7ff	sw $4,120($28)
+7ff	sw $17,120($28)
+7ff	sw $4,124($28)
+7ff	sw $17,124($28)
+7ff	sw $4,125($28)
+7ff	sw $17,125($28)
+7ff	sw $4,126($28)
+7ff	sw $17,126($28)
+7ff	sw $4,128($28)
+7ff	sw $17,128($28)
+7ff	sw $4,252($28)
+7ff	sw $17,252($28)
+7ff	sw $4,256($28)
+7ff	sw $17,256($28)
+7ff	sw $4,508($28)
+7ff	sw $17,508($28)
+7ff	sw $4,512($28)
+7ff	sw $17,512($28)
+7ff	sw $4,-4($28)
+7ff	sw $17,-4($28)
+ff	swsp $0,8($sp)
+ff	jr16 $0
+7ff	jrc $0
+ff	jalrs16 $0
+7ff	jalr $0
+ff	mfhi16 $0
+ff	mflo16 $0
+ff	jr $0
+ff	mfhi $0
+ff	mflo $0
+ff	swsp $at,8($sp)
+ff	jr16 $at
+7ff	jrc $at
+ff	jalrs16 $at
+7ff	jalr $at
+ff	mfhi16 $at
+ff	mflo16 $at
+ff	jr $at
+ff	mfhi $at
+ff	mflo $at
+ff	swsp $2,8($sp)
+ff	jr16 $2
+7ff	jrc $2
+ff	jalrs16 $2
+7ff	jalr $2
+ff	mfhi16 $2
+ff	mflo16 $2
+ff	jr $2
+ff	mfhi $2
+ff	mflo $2
+ff	swsp $3,8($sp)
+ff	jr16 $3
+7ff	jrc $3
+ff	jalrs16 $3
+7ff	jalr $3
+ff	mfhi16 $3
+ff	mflo16 $3
+ff	jr $3
+ff	mfhi $3
+ff	mflo $3
+ff	swsp $4,8($sp)
+ff	jr16 $4
+ff	jalrs16 $4
+ff	mfhi16 $4
+ff	mflo16 $4
+ff	swsp $5,8($sp)
+ff	jr16 $5
+7ff	jrc $5
+ff	jalrs16 $5
+ff	mfhi16 $5
+ff	mflo16 $5
+ff	mfhi $5
+ff	mflo $5
+ff	swsp $6,8($sp)
+ff	jr16 $6
+ff	jalrs16 $6
+7ff	jalr $6
+ff	mfhi16 $6
+ff	mflo16 $6
+ff	jr $6
+ff	mfhi $6
+ff	mflo $6
+ff	swsp $7,8($sp)
+ff	jr16 $7
+7ff	jrc $7
+ff	jalrs16 $7
+7ff	jalr $7
+ff	mfhi16 $7
+ff	mflo16 $7
+ff	jr $7
+ff	swsp $8,8($sp)
+ff	jr16 $8
+7ff	jrc $8
+ff	jalrs16 $8
+ff	mfhi16 $8
+ff	mflo16 $8
+ff	mfhi $8
+ff	mflo $8
+ff	swsp $16,8($sp)
+ff	jr16 $16
+7ff	jrc $16
+ff	jalrs16 $16
+7ff	jalr $16
+ff	mfhi16 $16
+ff	mflo16 $16
+ff	jr $16
+ff	mfhi $16
+ff	mflo $16
+ff	swsp $17,8($sp)
+ff	jr16 $17
+7ff	jrc $17
+ff	jalrs16 $17
+7ff	jalr $17
+ff	mfhi16 $17
+ff	mflo16 $17
+ff	jr $17
+ff	mfhi $17
+ff	mflo $17
+ff	swsp $18,8($sp)
+ff	jr16 $18
+7ff	jrc $18
+ff	jalrs16 $18
+7ff	jalr $18
+ff	mfhi16 $18
+ff	mflo16 $18
+ff	jr $18
+ff	mfhi $18
+ff	mflo $18
+ff	swsp $25,8($sp)
+0	slti $4, $5, 0xffff
+0	dsrl $4, 3
+0	dli $4, 0xffff
+0	cfc1 $4, $fcsr
+0	teq $4, 5
+0	blezc $0,foo
+0	rol $4, $5, 32768
+0	addu16 $4,$5,$gp
+0	and16 $sp,$5
+0	not16 $4,$8
+0	lw16 $4,7($5)
+0	sw16 $4,30($5)
+0	lbu16 $4,126($5)
+0	lhu16 $4,508($5)
+0	sh16 $4,4($at)
+0	jalr.hb $2
+0	jalr.hb $s0
+0	swsp $4,252($sp)
+0	li16 $0,1025
+0	li16 $at,4095
+0	li16 $3,256
+0	li16 $5,-3
+0	li16 $7,-17
+0	li16 $8,31
+0	li16 $17,-128
+0	li16 $18,12
+0	li16 $25,15
+0	li16 $28,16
+0	li16 $29,17
+0	li16 $30,24
+0	li16 $31,31
+0	li16 $zero,32
+0	li16 $sp,33
+0	li16 $gp,63
+0	li16 $ra,64
+0	li16 $s1,-32
+0	li16 $v0,65536
+0	srl16 $4,$17,-129
+0	addiur1sp $17,-128
+0	addiur1sp $4,-65
+0	andi16 $0,$5,-65
+0	sll16 $29,$5,-64
+0	sll16 $8,$5,-33
+0	srl16 $2,$5,-32
+0	srl16 $17,$5,-17
+0	andi16 $4,$4,-16
+0	break16 -9
+0	addius5 $0,-9
+0	srl16 $29,$5,-8
+0	addiur2 $29,$5,-5
+0	andi16 $4,$8,-4
+0	addiur2 $4,$8,-3
+0	sll16 $4,$2,-2
+0	addiur1sp $8,-1
+0	addiur2 $4,$8,0
+0	andi16 $4,$0,1
+0	addiur2 $4,$8,3
+0	jraddiusp 5
+0	andi16 $4,$17,6
+0	addiur2 $29,$5,7
+0	addiur2 $4,$5,9
+0	srl16 $0,$5,9
+0	srl16 $4,$0,12
+0	andi16 $4,$0,15
+0	addiur1sp $4,17
+0	andi16 $0,$5,17
+0	sll16 $0,$5,24
+0	addius5 $0,31
+0	addiur2 $0,$5,32
+0	addiur2 $29,$5,33
+0	sll16 $4,$8,63
+0	srl16 $4,$8,64
+0	srl16 $4,$2,65
+0	srl16 $4,$17,126
+0	srl16 $4,$4,127
+0	addius5 $4,128
+0	jraddiusp 129
+0	addiur2 $4,$0,129
+0	srl16 $4,$29,255
+0	addiur1sp $29,256
+0	addiur1sp $8,511
+0	addius5 $2,512
+0	addius5 $17,1023
+0	addiur2 $4,$5,1024
+0	srl16 $0,$5,1024
+0	srl16 $29,$5,1025
+0	srl16 $8,$5,4095
+0	srl16 $2,$5,4096
+0	srl16 $17,$5,32767
+0	sll16 $4,$4,32768
+0	addiur2 $4,$5,65535
+0	sdbbp16 65536
+0	addiur2 $0,$5,65536
+0	bltzals foo-2
+0	beqz16 $17,128
+0	bgezals -1026
+0	bnez16 $4,1
+0	bgezal $17,3
+0	bposge32 $4,.+1024
+0	lwp $31,0($4)
+0	bltzal .-1024
+0	lwp $5,8($5)
+0	swp $5,-2049($4)
+0	sgeu $0, $0, 0
+0	sgeu $4, $4, 1
+0	sle $1, $5, -1
+0	sgt $4, 2
+0	sgt $0, $5, 32767
+0	sge $4, $1, 32768
+0	ror $1, $5, 32768
+0	sgtu $4, $5, 65535
+0	sge $4, $0, 65536
+0	ror $4, $5, 65536
+0	sgeu $1, $5, 2147483647
+0	lbu $0, 2147483647($4)
+0	div $4, $1, 2147483648
+0	lh $4, 2147483648($5)
+0	sle $0, $0, 2147483649
+0	ror $4, $0, 2147483649
+0	lw16 $4,125($5)
+0	lbu16 $4,4($at)
+0	lhu16 $zero,4($5)
+0	sb16 $4,32($5)
+0	sh16 $4,foo
+0	lwsp $6,8($sp)
+ff	jr16 $25
+7ff	jrc $25
+ff	jalrs16 $25
+7ff	jalr $25
+ff	mfhi16 $25
+ff	mflo16 $25
+ff	jr $25
+ff	mfhi $25
+ff	mflo $25
+ff	swsp $28,8($sp)
+ff	jr16 $28
+7ff	jrc $28
+ff	jalrs16 $28
+7ff	jalr $28
+ff	mfhi16 $28
+ff	mflo16 $28
+ff	jr $28
+ff	mfhi $28
+ff	mflo $28
+ff	swsp $29,8($sp)
+ff	jr16 $29
+7ff	jrc $29
+ff	jalrs16 $29
+7ff	jalr $29
+ff	mfhi16 $29
+ff	mflo16 $29
+ff	jr $29
+ff	mfhi $29
+ff	mflo $29
+ff	swsp $30,8($sp)
+ff	jr16 $30
+7ff	jrc $30
+ff	jalrs16 $30
+7ff	jalr $30
+ff	mfhi16 $30
+ff	mflo16 $30
+ff	jr $30
+ff	mfhi $30
+ff	mflo $30
+ff	swsp $31,8($sp)
+ff	jr16 $31
+7ff	jrc $31
+ff	jalrs16 $31
+7ff	jalr $31
+ff	mfhi16 $31
+ff	mflo16 $31
+ff	jr $31
+ff	mfhi $31
+ff	mflo $31
+ff	swsp $zero,8($sp)
+ff	jr16 $zero
+7ff	jrc $zero
+ff	jalrs16 $zero
+7ff	jalr $zero
+ff	mfhi16 $zero
+ff	mflo16 $zero
+ff	jr $zero
+ff	mfhi $zero
+ff	mflo $zero
+ff	swsp $sp,8($sp)
+ff	jr16 $sp
+7ff	jrc $sp
+ff	jalrs16 $sp
+7ff	jalr $sp
+ff	mfhi16 $sp
+ff	mflo16 $sp
+ff	jr $sp
+ff	mfhi $sp
+ff	mflo $sp
+ff	swsp $gp,8($sp)
+ff	jr16 $gp
+7ff	jrc $gp
+ff	jalrs16 $gp
+7ff	jalr $gp
+ff	mfhi16 $gp
+ff	mflo16 $gp
+ff	jr $gp
+ff	mfhi $gp
+ff	mflo $gp
+ff	swsp $ra,8($sp)
+ff	jr16 $ra
+7ff	jrc $ra
+ff	jalrs16 $ra
+7ff	jalr $ra
+ff	mfhi16 $ra
+ff	mflo16 $ra
+ff	mfhi $ra
+ff	mflo $ra
+ff	swsp $s0,8($sp)
+ff	jr16 $s0
+7ff	jrc $s0
+ff	jalrs16 $s0
+7ff	jalr $s0
+ff	mfhi16 $s0
+ff	mflo16 $s0
+ff	jr $s0
+ff	mfhi $s0
+ff	mflo $s0
+ff	swsp $s1,8($sp)
+ff	jr16 $s1
+7ff	jrc $s1
+ff	jalrs16 $s1
+7ff	jalr $s1
+ff	mfhi16 $s1
+ff	mflo16 $s1
+ff	jr $s1
+ff	mfhi $s1
+ff	mflo $s1
+ff	swsp $v0,8($sp)
+ff	jr16 $v0
+7ff	jrc $v0
+ff	jalrs16 $v0
+7ff	jalr $v0
+ff	mfhi16 $v0
+ff	mflo16 $v0
+ff	jr $v0
+ff	mfhi $v0
+ff	mflo $v0
+ff	swsp $a0,8($sp)
+ff	jr16 $a0
+7ff	jrc $a0
+ff	jalrs16 $a0
+7ff	jalr $a0
+ff	mfhi16 $a0
+ff	mflo16 $a0
+ff	jr $a0
+ff	mfhi $a0
+ff	mflo $a0
+ff	swsp $4,0($sp)
+ff	swsp $4,4($sp)
+ff	swsp $4,12($sp)
+ff	swsp $4,16($sp)
+ff	swsp $4,28($sp)
+ff	swsp $4,32($sp)
+ff	swsp $4,60($sp)
+ff	swsp $4,64($sp)
+ff	swsp $4,120($sp)
+ff	swsp $4,124($sp)
+7ff	li16 $2,-1
+7ff	li16 $2,0
+7ff	li16 $2,1
+7ff	li16 $2,2
+7ff	li16 $2,3
+7ff	li16 $2,4
+7ff	li16 $2,5
+7ff	li16 $2,6
+7ff	li16 $2,7
+7ff	li16 $2,8
+7ff	li16 $2,9
+7ff	li16 $2,12
+7ff	li16 $2,15
+7ff	li16 $2,16
+7ff	li16 $2,17
+7ff	li16 $2,24
+7ff	li16 $2,31
+7ff	li16 $2,32
+7ff	li16 $2,33
+7ff	li16 $2,63
+7ff	li16 $2,64
+7ff	li16 $2,65
+7ff	li16 $2,126
+7ff	li16 $3,-1
+7ff	li16 $3,0
+7ff	li16 $3,1
+7ff	li16 $3,2
+7ff	li16 $3,3
+7ff	li16 $3,4
+7ff	li16 $3,5
+7ff	li16 $3,6
+7ff	li16 $3,7
+7ff	li16 $3,8
+7ff	li16 $3,9
+7ff	li16 $3,12
+7ff	li16 $3,15
+7ff	li16 $3,16
+7ff	li16 $3,17
+7ff	li16 $3,24
+7ff	li16 $3,31
+7ff	li16 $3,32
+7ff	li16 $3,33
+7ff	li16 $3,63
+7ff	li16 $3,64
+7ff	li16 $3,65
+7ff	li16 $3,126
+7ff	li16 $4,-1
+7ff	li16 $4,0
+7ff	li16 $4,1
+7ff	li16 $4,2
+7ff	li16 $4,3
+7ff	li16 $4,4
+7ff	li16 $4,5
+7ff	li16 $4,6
+7ff	li16 $4,7
+7ff	li16 $4,8
+7ff	li16 $4,9
+7ff	li16 $4,12
+7ff	li16 $4,15
+7ff	li16 $4,16
+7ff	li16 $4,17
+7ff	li16 $4,24
+7ff	li16 $4,31
+7ff	li16 $4,32
+7ff	li16 $4,33
+7ff	li16 $4,63
+7ff	li16 $4,64
+7ff	li16 $4,65
+7ff	li16 $4,126
+7ff	li16 $5,-1
+7ff	li16 $5,0
+7ff	li16 $5,1
+7ff	li16 $5,2
+7ff	li16 $5,3
+7ff	li16 $5,4
+7ff	li16 $5,5
+7ff	li16 $5,6
+7ff	li16 $5,7
+7ff	li16 $5,8
+7ff	li16 $5,9
+7ff	li16 $5,12
+7ff	li16 $5,15
+7ff	li16 $5,16
+7ff	li16 $5,17
+7ff	li16 $5,24
+7ff	li16 $5,31
+7ff	li16 $5,32
+7ff	li16 $5,33
+7ff	li16 $5,63
+7ff	li16 $5,64
+7ff	li16 $5,65
+7ff	li16 $5,126
+7ff	li16 $6,-1
+7ff	li16 $6,0
+7ff	li16 $6,1
+7ff	li16 $6,2
+7ff	li16 $6,3
+7ff	li16 $6,4
+7ff	li16 $6,5
+7ff	li16 $6,6
+7ff	li16 $6,7
+7ff	li16 $6,8
+7ff	li16 $6,9
+7ff	li16 $6,12
+7ff	li16 $6,15
+7ff	li16 $6,16
+7ff	li16 $6,17
+7ff	li16 $6,24
+7ff	li16 $6,31
+7ff	li16 $6,32
+7ff	li16 $6,33
+7ff	li16 $6,63
+7ff	li16 $6,64
+7ff	li16 $6,65
+7ff	li16 $6,126
+7ff	li16 $7,-1
+7ff	li16 $7,0
+7ff	li16 $7,1
+7ff	li16 $7,2
+7ff	li16 $7,3
+7ff	li16 $7,4
+7ff	li16 $7,5
+7ff	li16 $7,6
+7ff	li16 $7,7
+7ff	li16 $7,8
+7ff	li16 $7,9
+7ff	li16 $7,12
+7ff	li16 $7,15
+7ff	li16 $7,16
+7ff	li16 $7,17
+7ff	li16 $7,24
+7ff	li16 $7,31
+7ff	li16 $7,32
+7ff	li16 $7,33
+7ff	li16 $7,63
+7ff	li16 $7,64
+7ff	li16 $7,65
+7ff	li16 $7,126
+7ff	li16 $16,-1
+7ff	li16 $16,0
+7ff	li16 $16,1
+7ff	li16 $16,2
+7ff	li16 $16,3
+7ff	li16 $16,4
+7ff	li16 $16,5
+7ff	li16 $16,6
+7ff	li16 $16,7
+7ff	li16 $16,8
+7ff	li16 $16,9
+7ff	li16 $16,12
+7ff	li16 $16,15
+7ff	li16 $16,16
+7ff	li16 $16,17
+7ff	li16 $16,24
+7ff	li16 $16,31
+7ff	li16 $16,32
+7ff	li16 $16,33
+7ff	li16 $16,63
+7ff	li16 $16,64
+7ff	li16 $16,65
+7ff	li16 $16,126
+7ff	li16 $17,-1
+7ff	li16 $17,0
+7ff	li16 $17,1
+7ff	li16 $17,2
+7ff	li16 $17,3
+7ff	li16 $17,4
+7ff	li16 $17,5
+7ff	li16 $17,6
+7ff	li16 $17,7
+7ff	li16 $17,8
+7ff	li16 $17,9
+7ff	li16 $17,12
+7ff	li16 $17,15
+7ff	li16 $17,16
+7ff	li16 $17,17
+7ff	li16 $17,24
+7ff	li16 $17,31
+7ff	li16 $17,32
+7ff	li16 $17,33
+7ff	li16 $17,63
+7ff	li16 $17,64
+7ff	li16 $17,65
+7ff	li16 $17,126
+7ff	li16 $s0,-1
+7ff	li16 $s0,0
+7ff	li16 $s0,1
+7ff	li16 $s0,2
+7ff	li16 $s0,3
+7ff	li16 $s0,4
+7ff	li16 $s0,5
+7ff	li16 $s0,6
+7ff	li16 $s0,7
+7ff	li16 $s0,8
+7ff	li16 $s0,9
+7ff	li16 $s0,12
+7ff	li16 $s0,15
+7ff	li16 $s0,16
+7ff	li16 $s0,17
+7ff	li16 $s0,24
+7ff	li16 $s0,31
+7ff	li16 $s0,32
+7ff	li16 $s0,33
+7ff	li16 $s0,63
+7ff	li16 $s0,64
+7ff	li16 $s0,65
+7ff	li16 $s0,126
+7ff	li16 $s1,-1
+7ff	li16 $s1,0
+7ff	li16 $s1,1
+7ff	li16 $s1,2
+7ff	li16 $s1,3
+7ff	li16 $s1,4
+7ff	li16 $s1,5
+7ff	li16 $s1,6
+7ff	li16 $s1,7
+7ff	li16 $s1,8
+7ff	li16 $s1,9
+7ff	li16 $s1,12
+7ff	li16 $s1,15
+7ff	li16 $s1,16
+7ff	li16 $s1,17
+7ff	li16 $s1,24
+7ff	li16 $s1,31
+7ff	li16 $s1,32
+7ff	li16 $s1,33
+7ff	li16 $s1,63
+7ff	li16 $s1,64
+7ff	li16 $s1,65
+7ff	li16 $s1,126
+7ff	li16 $v0,-1
+7ff	li16 $v0,0
+7ff	li16 $v0,1
+7ff	li16 $v0,2
+7ff	li16 $v0,3
+7ff	li16 $v0,4
+7ff	li16 $v0,5
+7ff	li16 $v0,6
+7ff	li16 $v0,7
+7ff	li16 $v0,8
+7ff	li16 $v0,9
+7ff	li16 $v0,12
+7ff	li16 $v0,15
+7ff	li16 $v0,16
+7ff	li16 $v0,17
+7ff	li16 $v0,24
+7ff	li16 $v0,31
+7ff	li16 $v0,32
+7ff	li16 $v0,33
+7ff	li16 $v0,63
+7ff	li16 $v0,64
+7ff	li16 $v0,65
+7ff	li16 $v0,126
+7ff	li16 $a0,-1
+7ff	li16 $a0,0
+7ff	li16 $a0,1
+7ff	li16 $a0,2
+7ff	li16 $a0,3
+7ff	li16 $a0,4
+7ff	li16 $a0,5
+7ff	li16 $a0,6
+7ff	li16 $a0,7
+7ff	li16 $a0,8
+7ff	li16 $a0,9
+7ff	li16 $a0,12
+7ff	li16 $a0,15
+7ff	li16 $a0,16
+7ff	li16 $a0,17
+7ff	li16 $a0,24
+7ff	li16 $a0,31
+7ff	li16 $a0,32
+7ff	li16 $a0,33
+7ff	li16 $a0,63
+7ff	li16 $a0,64
+7ff	li16 $a0,65
+7ff	li16 $a0,126
+7ff	addiusp -128
+7ff	addiusp -64
+7ff	addiusp -32
+7ff	addiusp -16
+7ff	addius5 $4,-8
+7ff	addius5 $17,-8
+7ff	addius5 $2,-8
+7ff	addius5 $8,-8
+7ff	addius5 $29,-8
+7ff	addius5 $0,-8
+7ff	addius5 $4,-5
+7ff	addius5 $17,-5
+7ff	addius5 $2,-5
+7ff	addius5 $8,-5
+7ff	addius5 $29,-5
+7ff	addius5 $0,-5
+7ff	addius5 $4,-4
+7ff	addius5 $17,-4
+7ff	addius5 $2,-4
+7ff	addius5 $8,-4
+7ff	addius5 $29,-4
+7ff	addius5 $0,-4
+7ff	addius5 $4,-3
+7ff	addius5 $17,-3
+7ff	addius5 $2,-3
+7ff	addius5 $8,-3
+7ff	addius5 $29,-3
+7ff	addius5 $0,-3
+7ff	addius5 $4,-2
+7ff	addius5 $17,-2
+7ff	addius5 $2,-2
+7ff	addius5 $8,-2
+7ff	addius5 $29,-2
+7ff	addius5 $0,-2
+7ff	addius5 $4,-1
+7ff	addiur2 $4,$5,-1
+7ff	addiur2 $4,$4,-1
+7ff	addius5 $17,-1
+7ff	addiur2 $17,$5,-1
+7ff	addiur2 $4,$17,-1
+7ff	addius5 $2,-1
+7ff	addiur2 $2,$5,-1
+7ff	addiur2 $4,$2,-1
+7ff	addius5 $8,-1
+7ff	addius5 $29,-1
+7ff	addius5 $0,-1
+7ff	break16 0
+7ff	sdbbp16 0
+ff	jraddiusp 0
+7ff	addiur1sp $4,0
+7ff	addius5 $4,0
+7ff	addiur1sp $17,0
+7ff	addius5 $17,0
+7ff	addiur1sp $2,0
+7ff	addius5 $2,0
+7ff	addius5 $8,0
+7ff	addius5 $29,0
+7ff	addius5 $0,0
+7ff	break16 1
+7ff	sdbbp16 1
+7ff	addius5 $4,1
+7ff	addiur2 $4,$5,1
+7ff	addiur2 $4,$4,1
+7ff	andi16 $4,$5,1
+7ff	sll16 $4,$5,1
+7ff	srl16 $4,$5,1
+7ff	andi16 $4,$4,1
+7ff	sll16 $4,$4,1
+7ff	srl16 $4,$4,1
+7ff	addius5 $17,1
+7ff	addiur2 $17,$5,1
+7ff	addiur2 $4,$17,1
+7ff	andi16 $17,$5,1
+7ff	sll16 $17,$5,1
+7ff	srl16 $17,$5,1
+7ff	andi16 $4,$17,1
+7ff	sll16 $4,$17,1
+7ff	srl16 $4,$17,1
+7ff	addius5 $2,1
+7ff	addiur2 $2,$5,1
+7ff	addiur2 $4,$2,1
+7ff	andi16 $2,$5,1
+7ff	sll16 $2,$5,1
+7ff	srl16 $2,$5,1
+7ff	andi16 $4,$2,1
+7ff	sll16 $4,$2,1
+7ff	srl16 $4,$2,1
+7ff	addius5 $8,1
+7ff	addius5 $29,1
+7ff	addius5 $0,1
+7ff	break16 2
+7ff	sdbbp16 2
+7ff	addius5 $4,2
+7ff	andi16 $4,$5,2
+7ff	sll16 $4,$5,2
+7ff	srl16 $4,$5,2
+7ff	andi16 $4,$4,2
+7ff	sll16 $4,$4,2
+7ff	srl16 $4,$4,2
+7ff	addius5 $17,2
+7ff	andi16 $17,$5,2
+7ff	sll16 $17,$5,2
+7ff	srl16 $17,$5,2
+7ff	andi16 $4,$17,2
+7ff	sll16 $4,$17,2
+7ff	srl16 $4,$17,2
+7ff	addius5 $2,2
+7ff	andi16 $2,$5,2
+7ff	sll16 $2,$5,2
+7ff	srl16 $2,$5,2
+7ff	andi16 $4,$2,2
+7ff	sll16 $4,$2,2
+7ff	srl16 $4,$2,2
+7ff	addius5 $8,2
+7ff	addius5 $29,2
+7ff	addius5 $0,2
+7ff	break16 3
+7ff	sdbbp16 3
+7ff	addius5 $4,3
+7ff	andi16 $4,$5,3
+7ff	sll16 $4,$5,3
+7ff	srl16 $4,$5,3
+7ff	andi16 $4,$4,3
+7ff	sll16 $4,$4,3
+7ff	srl16 $4,$4,3
+7ff	addius5 $17,3
+7ff	andi16 $17,$5,3
+7ff	sll16 $17,$5,3
+7ff	srl16 $17,$5,3
+7ff	andi16 $4,$17,3
+7ff	sll16 $4,$17,3
+7ff	srl16 $4,$17,3
+7ff	addius5 $2,3
+7ff	andi16 $2,$5,3
+7ff	sll16 $2,$5,3
+7ff	srl16 $2,$5,3
+7ff	andi16 $4,$2,3
+7ff	sll16 $4,$2,3
+7ff	srl16 $4,$2,3
+7ff	addius5 $8,3
+7ff	addius5 $29,3
+7ff	addius5 $0,3
+7ff	break16 4
+7ff	sdbbp16 4
+ff	jraddiusp 4
+7ff	addiur1sp $4,4
+7ff	addius5 $4,4
+7ff	addiur2 $4,$5,4
+7ff	addiur2 $4,$4,4
+7ff	andi16 $4,$5,4
+7ff	sll16 $4,$5,4
+7ff	srl16 $4,$5,4
+7ff	andi16 $4,$4,4
+7ff	sll16 $4,$4,4
+7ff	srl16 $4,$4,4
+7ff	addiur1sp $17,4
+7ff	addius5 $17,4
+7ff	addiur2 $17,$5,4
+7ff	addiur2 $4,$17,4
+7ff	andi16 $17,$5,4
+7ff	sll16 $17,$5,4
+7ff	srl16 $17,$5,4
+7ff	andi16 $4,$17,4
+7ff	sll16 $4,$17,4
+7ff	srl16 $4,$17,4
+7ff	addiur1sp $2,4
+7ff	addius5 $2,4
+7ff	addiur2 $2,$5,4
+7ff	addiur2 $4,$2,4
+7ff	andi16 $2,$5,4
+7ff	sll16 $2,$5,4
+7ff	srl16 $2,$5,4
+7ff	andi16 $4,$2,4
+7ff	sll16 $4,$2,4
+7ff	srl16 $4,$2,4
+7ff	addius5 $8,4
+7ff	addius5 $29,4
+7ff	addius5 $0,4
+7ff	break16 5
+7ff	sdbbp16 5
+7ff	addius5 $4,5
+7ff	sll16 $4,$5,5
+7ff	srl16 $4,$5,5
+7ff	sll16 $4,$4,5
+7ff	srl16 $4,$4,5
+7ff	addius5 $17,5
+7ff	sll16 $17,$5,5
+7ff	srl16 $17,$5,5
+7ff	sll16 $4,$17,5
+7ff	srl16 $4,$17,5
+7ff	addius5 $2,5
+7ff	sll16 $2,$5,5
+7ff	srl16 $2,$5,5
+7ff	sll16 $4,$2,5
+7ff	srl16 $4,$2,5
+7ff	addius5 $8,5
+7ff	addius5 $29,5
+7ff	addius5 $0,5
+7ff	break16 6
+7ff	sdbbp16 6
+7ff	addius5 $4,6
+7ff	sll16 $4,$5,6
+7ff	srl16 $4,$5,6
+7ff	sll16 $4,$4,6
+7ff	srl16 $4,$4,6
+7ff	addius5 $17,6
+7ff	sll16 $17,$5,6
+7ff	srl16 $17,$5,6
+7ff	sll16 $4,$17,6
+7ff	srl16 $4,$17,6
+7ff	addius5 $2,6
+7ff	sll16 $2,$5,6
+7ff	srl16 $2,$5,6
+7ff	sll16 $4,$2,6
+7ff	srl16 $4,$2,6
+7ff	addius5 $8,6
+7ff	addius5 $29,6
+7ff	addius5 $0,6
+7ff	break16 7
+7ff	sdbbp16 7
+7ff	addius5 $4,7
+7ff	andi16 $4,$5,7
+7ff	sll16 $4,$5,7
+7ff	srl16 $4,$5,7
+7ff	andi16 $4,$4,7
+7ff	sll16 $4,$4,7
+7ff	srl16 $4,$4,7
+7ff	addius5 $17,7
+7ff	andi16 $17,$5,7
+7ff	sll16 $17,$5,7
+7ff	srl16 $17,$5,7
+7ff	andi16 $4,$17,7
+7ff	sll16 $4,$17,7
+7ff	srl16 $4,$17,7
+7ff	addius5 $2,7
+7ff	andi16 $2,$5,7
+7ff	sll16 $2,$5,7
+7ff	srl16 $2,$5,7
+7ff	andi16 $4,$2,7
+7ff	sll16 $4,$2,7
+7ff	srl16 $4,$2,7
+7ff	addius5 $8,7
+7ff	addius5 $29,7
+7ff	addius5 $0,7
+7ff	addiusp 8
+7ff	break16 8
+7ff	sdbbp16 8
+ff	jraddiusp 8
+7ff	addiur1sp $4,8
+7ff	addiur2 $4,$5,8
+7ff	addiur2 $4,$4,8
+7ff	andi16 $4,$5,8
+7ff	sll16 $4,$5,8
+7ff	srl16 $4,$5,8
+7ff	andi16 $4,$4,8
+7ff	sll16 $4,$4,8
+7ff	srl16 $4,$4,8
+7ff	addiur1sp $17,8
+7ff	addiur2 $17,$5,8
+7ff	addiur2 $4,$17,8
+7ff	andi16 $17,$5,8
+7ff	sll16 $17,$5,8
+7ff	srl16 $17,$5,8
+7ff	andi16 $4,$17,8
+7ff	sll16 $4,$17,8
+7ff	srl16 $4,$17,8
+7ff	addiur1sp $2,8
+7ff	addiur2 $2,$5,8
+7ff	addiur2 $4,$2,8
+7ff	andi16 $2,$5,8
+7ff	sll16 $2,$5,8
+7ff	srl16 $2,$5,8
+7ff	andi16 $4,$2,8
+7ff	sll16 $4,$2,8
+7ff	srl16 $4,$2,8
+7ff	break16 9
+7ff	sdbbp16 9
+7ff	addiusp 12
+7ff	break16 12
+7ff	sdbbp16 12
+ff	jraddiusp 12
+7ff	addiur1sp $4,12
+7ff	addiur2 $4,$5,12
+7ff	addiur2 $4,$4,12
+7ff	addiur1sp $17,12
+7ff	addiur2 $17,$5,12
+7ff	addiur2 $4,$17,12
+7ff	addiur1sp $2,12
+7ff	addiur2 $2,$5,12
+7ff	addiur2 $4,$2,12
+7ff	break16 15
+7ff	sdbbp16 15
+7ff	andi16 $4,$5,15
+7ff	andi16 $4,$4,15
+7ff	andi16 $17,$5,15
+7ff	andi16 $4,$17,15
+7ff	andi16 $2,$5,15
+7ff	andi16 $4,$2,15
+7ff	addiusp 16
+ff	jraddiusp 16
+7ff	addiur1sp $4,16
+7ff	addiur2 $4,$5,16
+7ff	addiur2 $4,$4,16
+7ff	andi16 $4,$5,16
+7ff	andi16 $4,$4,16
+7ff	addiur1sp $17,16
+7ff	addiur2 $17,$5,16
+7ff	addiur2 $4,$17,16
+7ff	andi16 $17,$5,16
+7ff	andi16 $4,$17,16
+7ff	addiur1sp $2,16
+7ff	addiur2 $2,$5,16
+7ff	addiur2 $4,$2,16
+7ff	andi16 $2,$5,16
+7ff	andi16 $4,$2,16
+7ff	addiusp 24
+ff	jraddiusp 24
+7ff	addiur1sp $4,24
+7ff	addiur2 $4,$5,24
+7ff	addiur2 $4,$4,24
+7ff	addiur1sp $17,24
+7ff	addiur2 $17,$5,24
+7ff	addiur2 $4,$17,24
+7ff	addiur1sp $2,24
+7ff	addiur2 $2,$5,24
+7ff	addiur2 $4,$2,24
+7ff	andi16 $4,$5,31
+7ff	andi16 $4,$4,31
+7ff	andi16 $17,$5,31
+7ff	andi16 $4,$17,31
+7ff	andi16 $2,$5,31
+7ff	andi16 $4,$2,31
+7ff	addiusp 32
+ff	jraddiusp 32
+7ff	addiur1sp $4,32
+7ff	andi16 $4,$5,32
+7ff	andi16 $4,$4,32
+7ff	addiur1sp $17,32
+7ff	andi16 $17,$5,32
+7ff	andi16 $4,$17,32
+7ff	addiur1sp $2,32
+7ff	andi16 $2,$5,32
+7ff	andi16 $4,$2,32
+7ff	andi16 $4,$5,63
+7ff	andi16 $4,$4,63
+7ff	andi16 $17,$5,63
+7ff	andi16 $4,$17,63
+7ff	andi16 $2,$5,63
+7ff	andi16 $4,$2,63
+7ff	addiusp 64
+ff	jraddiusp 64
+7ff	addiur1sp $4,64
+7ff	andi16 $4,$5,64
+7ff	andi16 $4,$4,64
+7ff	addiur1sp $17,64
+7ff	andi16 $17,$5,64
+7ff	andi16 $4,$17,64
+7ff	addiur1sp $2,64
+7ff	andi16 $2,$5,64
+7ff	andi16 $4,$2,64
+7ff	addiusp 128
+7ff	addiur1sp $4,128
+7ff	andi16 $4,$5,128
+7ff	andi16 $4,$4,128
+7ff	addiur1sp $17,128
+7ff	andi16 $17,$5,128
+7ff	andi16 $4,$17,128
+7ff	addiur1sp $2,128
+7ff	andi16 $2,$5,128
+7ff	andi16 $4,$2,128
+7ff	andi16 $4,$5,255
+7ff	andi16 $4,$4,255
+7ff	andi16 $17,$5,255
+7ff	andi16 $4,$17,255
+7ff	andi16 $2,$5,255
+7ff	andi16 $4,$2,255
+7ff	addiusp 256
+7ff	addiusp 512
+7ff	addiusp 1024
+7ff	andi16 $4,$5,32768
+7ff	andi16 $4,$4,32768
+7ff	andi16 $17,$5,32768
+7ff	andi16 $4,$17,32768
+7ff	andi16 $2,$5,32768
+7ff	andi16 $4,$2,32768
+7ff	andi16 $4,$5,65535
+7ff	andi16 $4,$4,65535
+7ff	andi16 $17,$5,65535
+7ff	andi16 $4,$17,65535
+7ff	andi16 $2,$5,65535
+7ff	andi16 $4,$2,65535
+ff	move $0,$4
+ff	move $4,$0
+ff	move $0,$29
+ff	move $29,$0
+ff	move $0,$0
+ff	move $0,$17
+ff	move $17,$0
+ff	move $0,$31
+ff	move $31,$0
+ff	move $at,$4
+ff	move $4,$at
+ff	move $at,$29
+ff	move $29,$at
+ff	move $at,$0
+ff	move $0,$at
+ff	move $at,$17
+ff	move $17,$at
+ff	move $at,$31
+ff	move $31,$at
+ff	move $2,$4
+ff	move $4,$2
+ff	move $2,$29
+ff	move $29,$2
+ff	move $2,$0
+ff	move $0,$2
+ff	move $2,$17
+ff	move $17,$2
+ff	move $2,$31
+ff	move $31,$2
+ff	move $3,$4
+ff	move $4,$3
+ff	move $3,$29
+ff	move $29,$3
+ff	move $3,$0
+ff	move $0,$3
+ff	move $3,$17
+ff	move $17,$3
+ff	move $3,$31
+ff	move $31,$3
+ff	move $4,$4
+ff	move $4,$29
+ff	move $29,$4
+ff	move $4,$17
+ff	move $17,$4
+ff	move $4,$31
+ff	move $31,$4
+ff	move $5,$4
+ff	move $4,$5
+ff	move $5,$29
+ff	move $29,$5
+ff	move $5,$0
+ff	move $0,$5
+ff	move $5,$17
+ff	move $17,$5
+ff	move $5,$31
+ff	move $31,$5
+ff	move $6,$4
+ff	move $4,$6
+ff	move $6,$29
+ff	move $29,$6
+ff	move $6,$0
+0	jrc.hb $v0
+0	swsp $4,126($sp)
+0	li16 $0,65535
+0	li16 $2,-9
+0	li16 $4,-4
+0	li16 $6,127
+0	li16 $8,2
+0	li16 $16,32768
+0	li16 $18,31
+0	li16 $25,255
+0	li16 $28,32768
+0	li16 $30,-16
+0	li16 $31,2
+0	li16 $zero,16
+0	li16 $sp,127
+0	li16 $gp,4095
+0	li16 $s0,-33
+0	li16 $v0,-16
+0	addiur1sp $17,-129
+0	addiur1sp $8,-128
+0	addius5 $29,-65
+0	addiur2 $4,$0,-64
+0	addius5 $4,-32
+0	addiur1sp $2,-17
+0	srl16 $8,$5,-16
+0	andi16 $4,$29,-9
+0	addiur1sp $4,-5
+0	addiur2 $4,$8,-4
+0	addiur2 $0,$5,-3
+0	andi16 $4,$17,-1
+0	addiur1sp $0,0
+0	addiur2 $4,$29,2
+0	sll16 $4,$8,4
+0	srl16 $4,$0,5
+0	sll16 $4,$8,7
+0	addius5 $17,9
+0	addiur2 $29,$5,12
+0	sdbbp16 16
+0	srl16 $8,$5,17
+0	andi16 $4,$0,24
+0	addiur2 $8,$5,32
+0	addiur2 $4,$29,33
+0	break16 64
+0	andi16 $4,$2,65
+0	addiur1sp $29,126
+0	addius5 $0,127
+0	addiur2 $17,$5,129
+0	andi16 $4,$8,255
+0	srl16 $4,$29,256
+0	break16 512
+0	addiur2 $17,$5,1023
+0	addiur2 $8,$5,1024
+0	addiur2 $4,$29,1025
+0	andi16 $0,$5,4095
+0	addius5 $4,32767
+0	addiur1sp $8,32768
+0	andi16 $4,$29,65535
+0	sll16 $4,$0,65536
+ff	move $0,$6
+ff	move $6,$17
+ff	move $17,$6
+ff	move $6,$31
+ff	move $31,$6
+ff	move $7,$4
+ff	move $4,$7
+ff	move $7,$29
+ff	move $29,$7
+ff	move $7,$0
+ff	move $0,$7
+ff	move $7,$17
+ff	move $17,$7
+ff	move $7,$31
+ff	move $31,$7
+ff	move $8,$4
+ff	move $4,$8
+ff	move $8,$29
+ff	move $29,$8
+ff	move $8,$0
+ff	move $0,$8
+ff	move $8,$17
+ff	move $17,$8
+ff	move $8,$31
+ff	move $31,$8
+ff	move $16,$4
+ff	move $4,$16
+ff	move $16,$29
+ff	move $29,$16
+ff	move $16,$0
+ff	move $0,$16
+ff	move $16,$17
+ff	move $17,$16
+ff	move $16,$31
+ff	move $31,$16
+ff	move $17,$29
+ff	move $29,$17
+ff	move $17,$17
+ff	move $17,$31
+ff	move $31,$17
+ff	move $18,$4
+ff	move $4,$18
+ff	move $18,$29
+ff	move $29,$18
+ff	move $18,$0
+ff	move $0,$18
+ff	move $18,$17
+ff	move $17,$18
+ff	move $18,$31
+ff	move $31,$18
+ff	move $25,$4
+ff	move $4,$25
+ff	move $25,$29
+ff	move $29,$25
+ff	move $25,$0
+ff	move $0,$25
+ff	move $25,$17
+ff	move $17,$25
+ff	move $25,$31
+ff	move $31,$25
+ff	move $28,$4
+ff	move $4,$28
+ff	move $28,$29
+ff	move $29,$28
+ff	move $28,$0
+ff	move $0,$28
+ff	move $28,$17
+ff	move $17,$28
+ff	move $28,$31
+ff	move $31,$28
+ff	move $29,$29
+ff	move $29,$31
+ff	move $31,$29
+ff	move $30,$4
+ff	move $4,$30
+ff	move $30,$29
+ff	move $29,$30
+ff	move $30,$0
+ff	move $0,$30
+ff	move $30,$17
+ff	move $17,$30
+ff	move $30,$31
+ff	move $31,$30
+ff	move $31,$31
+ff	move $zero,$4
+ff	move $4,$zero
+ff	move $zero,$29
+ff	move $29,$zero
+ff	move $zero,$0
+ff	move $0,$zero
+ff	move $zero,$17
+ff	move $17,$zero
+ff	move $zero,$31
+ff	move $31,$zero
+ff	move $sp,$4
+ff	move $4,$sp
+ff	move $sp,$29
+ff	move $29,$sp
+ff	move $sp,$0
+ff	move $0,$sp
+ff	move $sp,$17
+ff	move $17,$sp
+ff	move $sp,$31
+ff	move $31,$sp
+ff	move $gp,$4
+ff	move $4,$gp
+ff	move $gp,$29
+ff	move $29,$gp
+ff	move $gp,$0
+ff	move $0,$gp
+ff	move $gp,$17
+ff	move $17,$gp
+ff	move $gp,$31
+ff	move $31,$gp
+ff	move $ra,$4
+ff	move $4,$ra
+ff	move $ra,$29
+ff	move $29,$ra
+ff	move $ra,$0
+ff	move $0,$ra
+ff	move $ra,$17
+ff	move $17,$ra
+ff	move $ra,$31
+ff	move $31,$ra
+ff	move $s0,$4
+ff	move $4,$s0
+ff	move $s0,$29
+ff	move $29,$s0
+ff	move $s0,$0
+ff	move $0,$s0
+ff	move $s0,$17
+ff	move $17,$s0
+ff	move $s0,$31
+ff	move $31,$s0
+ff	move $s1,$4
+ff	move $4,$s1
+ff	move $s1,$29
+ff	move $29,$s1
+ff	move $s1,$0
+ff	move $0,$s1
+ff	move $s1,$17
+ff	move $17,$s1
+ff	move $s1,$31
+ff	move $31,$s1
+ff	move $v0,$4
+ff	move $4,$v0
+ff	move $v0,$29
+ff	move $29,$v0
+ff	move $v0,$0
+ff	move $0,$v0
+ff	move $v0,$17
+ff	move $17,$v0
+ff	move $v0,$31
+ff	move $31,$v0
+ff	move $a0,$4
+ff	move $4,$a0
+ff	move $a0,$29
+ff	move $29,$a0
+ff	move $a0,$0
+ff	move $0,$a0
+ff	move $a0,$17
+ff	move $17,$a0
+ff	move $a0,$31
+ff	move $31,$a0
+7ff	beqz16 $2,8
+7ff	bnez16 $2,8
+7ff	beqz16 $3,8
+7ff	bnez16 $3,8
+7ff	beqz16 $4,8
+7ff	bnez16 $4,8
+7ff	beqz16 $5,8
+7ff	bnez16 $5,8
+7ff	beqz16 $6,8
+7ff	bnez16 $6,8
+7ff	beqz16 $7,8
+7ff	bnez16 $7,8
+7ff	beqz16 $16,8
+7ff	bnez16 $16,8
+7ff	beqz16 $17,8
+7ff	bnez16 $17,8
+7ff	beqz16 $s0,8
+7ff	bnez16 $s0,8
+7ff	beqz16 $s1,8
+7ff	bnez16 $s1,8
+7ff	beqz16 $v0,8
+7ff	bnez16 $v0,8
+7ff	beqz16 $a0,8
+7ff	bnez16 $a0,8
+bb	jalx foo
+ff	beqz $4,foo
+ff	beqz $17,foo
+ff	bnez $4,foo
+ff	bnez $17,foo
+ff	bgez $4,foo
+ff	bgez $17,foo
+ff	bltz $4,foo
+ff	bltz $17,foo
+ff	bgtz $4,foo
+ff	bgtz $17,foo
+ff	blez $4,foo
+ff	blez $17,foo
+ff	bltzal $4,foo
+ff	bltzal $17,foo
+ff	bgezal $4,foo
+ff	bgezal $17,foo
+ff	beq $4,$5,foo
+ff	beq $4,$0,foo
+ff	beq $0,$4,foo
+ff	beq $17,$17,foo
+ff	bne $4,$5,foo
+ff	bne $4,$0,foo
+ff	bne $0,$4,foo
+ff	bne $17,$17,foo
+7ff	b bar
+ff	bal bar
+7ff	jal bar
+bb	jalx bar
+ff	bc1t bar
+ff	bc1f bar
+ff	beqz $4,bar
+ff	beqz $17,bar
+ff	bnez $4,bar
+ff	bnez $17,bar
+ff	bgez $4,bar
+ff	bgez $17,bar
+ff	bltz $4,bar
+ff	bltz $17,bar
+ff	bgtz $4,bar
+ff	bgtz $17,bar
+ff	blez $4,bar
+ff	blez $17,bar
+ff	bltzal $4,bar
+ff	bltzal $17,bar
+ff	bgezal $4,bar
+ff	bgezal $17,bar
+ff	beq $4,$5,bar
+ff	beq $4,$0,bar
+ff	beq $0,$4,bar
+ff	beq $17,$17,bar
+ff	bne $4,$5,bar
+ff	bne $4,$0,bar
+ff	bne $0,$4,bar
+ff	bne $17,$17,bar
+7ff	b foo+2
+ff	bal foo+2
+7ff	jal foo+2
+bb	jalx foo+2
+0	bnez16 $ra,8
+ff	bc1t foo+2
+ff	bc1f foo+2
+ff	beqz $4,foo+2
+ff	beqz $17,foo+2
+ff	bnez $4,foo+2
+ff	bnez $17,foo+2
+ff	bgez $4,foo+2
+ff	bgez $17,foo+2
+ff	bltz $4,foo+2
+ff	bltz $17,foo+2
+ff	bgtz $4,foo+2
+ff	bgtz $17,foo+2
+ff	blez $4,foo+2
+ff	blez $17,foo+2
+ff	bltzal $4,foo+2
+ff	bltzal $17,foo+2
+ff	bgezal $4,foo+2
+ff	bgezal $17,foo+2
+ff	beq $4,$5,foo+2
+ff	beq $4,$0,foo+2
+ff	beq $0,$4,foo+2
+ff	beq $17,$17,foo+2
+ff	bne $4,$5,foo+2
+ff	bne $4,$0,foo+2
+ff	bne $0,$4,foo+2
+ff	bne $17,$17,foo+2
+7ff	b foo-2
+ff	bal foo-2
+7ff	jal foo-2
+bb	jalx foo-2
+ff	bc1t foo-2
+ff	bc1f foo-2
+ff	beqz $4,foo-2
+ff	beqz $17,foo-2
+ff	bnez $4,foo-2
+ff	bnez $17,foo-2
+ff	bgez $4,foo-2
+ff	bgez $17,foo-2
+ff	bltz $4,foo-2
+ff	bltz $17,foo-2
+ff	bgtz $4,foo-2
+ff	bgtz $17,foo-2
+ff	blez $4,foo-2
+ff	blez $17,foo-2
+ff	bltzal $4,foo-2
+ff	bltzal $17,foo-2
+ff	bgezal $4,foo-2
+ff	bgezal $17,foo-2
+ff	beq $4,$5,foo-2
+ff	beq $4,$0,foo-2
+ff	beq $0,$4,foo-2
+ff	beq $17,$17,foo-2
+ff	bne $4,$5,foo-2
+ff	bne $4,$0,foo-2
+ff	bne $0,$4,foo-2
+ff	bne $17,$17,foo-2
+7ff	b bar-4
+ff	bal bar-4
+7ff	jal bar-4
+bb	jalx bar-4
+ff	bc1t bar-4
+ff	bc1f bar-4
+ff	beqz $4,bar-4
+ff	beqz $17,bar-4
+ff	bnez $4,bar-4
+ff	bnez $17,bar-4
+ff	bgez $4,bar-4
+ff	bgez $17,bar-4
+ff	bltz $4,bar-4
+ff	bltz $17,bar-4
+ff	bgtz $4,bar-4
+ff	bgtz $17,bar-4
+ff	blez $4,bar-4
+ff	blez $17,bar-4
+ff	bltzal $4,bar-4
+ff	bltzal $17,bar-4
+ff	bgezal $4,bar-4
+ff	bgezal $17,bar-4
+ff	beq $4,$5,bar-4
+ff	beq $4,$0,bar-4
+ff	beq $0,$4,bar-4
+ff	beq $17,$17,bar-4
+ff	bne $4,$5,bar-4
+ff	bne $4,$0,bar-4
+ff	bne $0,$4,bar-4
+ff	bne $17,$17,bar-4
+7ff	b16 0
+7ff	b 0
+ff	bal 0
+ff	j 0
+7ff	jal 0
+ff	jals 0
+ff	jalx 0
+ff	bc1t 0
+ff	bc1f 0
+7ff	beqz16 $4,0
+7ff	beqz16 $17,0
+7ff	bnez16 $4,0
+7ff	bnez16 $17,0
+ff	beqz $4,0
+ff	beqz $17,0
+ff	bnez $4,0
+ff	bnez $17,0
+ff	bgez $4,0
+ff	bgez $17,0
+ff	bltz $4,0
+ff	bltz $17,0
+ff	bgtz $4,0
+ff	bgtz $17,0
+ff	blez $4,0
+ff	blez $17,0
+ff	bltzal $4,0
+ff	bltzal $17,0
+ff	bgezal $4,0
+ff	bgezal $17,0
+ff	beq $4,$5,0
+ff	beq $4,$0,0
+ff	beq $0,$4,0
+ff	beq $17,$17,0
+ff	bne $4,$5,0
+ff	bne $4,$0,0
+ff	bne $0,$4,0
+ff	bne $17,$17,0
+7ff	b16 2
+7ff	b 2
+ff	bal 2
+ff	j 2
+7ff	jal 2
+ff	jals 2
+ff	jalx 2
+ff	bc1t 2
+ff	bc1f 2
+7ff	beqz16 $4,2
+7ff	beqz16 $17,2
+7ff	bnez16 $4,2
+7ff	bnez16 $17,2
+ff	beqz $4,2
+ff	beqz $17,2
+ff	bnez $4,2
+ff	bnez $17,2
+ff	bgez $4,2
+ff	bgez $17,2
+ff	bltz $4,2
+ff	bltz $17,2
+ff	bgtz $4,2
+ff	bgtz $17,2
+ff	blez $4,2
+ff	blez $17,2
+ff	bltzal $4,2
+ff	bltzal $17,2
+ff	bgezal $4,2
+ff	bgezal $17,2
+ff	beq $4,$5,2
+ff	beq $4,$0,2
+ff	beq $0,$4,2
+ff	beq $17,$17,2
+ff	bne $4,$5,2
+ff	bne $4,$0,2
+ff	bne $0,$4,2
+ff	bne $17,$17,2
+7ff	b16 -2
+7ff	b -2
+ff	bal -2
+ff	j -2
+7ff	jal -2
+ff	jals -2
+ff	jalx -2
+ff	bc1t -2
+ff	bc1f -2
+7ff	beqz16 $4,-2
+7ff	beqz16 $17,-2
+7ff	bnez16 $4,-2
+7ff	bnez16 $17,-2
+ff	beqz $4,-2
+ff	beqz $17,-2
+ff	bnez $4,-2
+ff	bnez $17,-2
+ff	bgez $4,-2
+ff	bgez $17,-2
+ff	bltz $4,-2
+ff	bltz $17,-2
+ff	bgtz $4,-2
+ff	bgtz $17,-2
+ff	blez $4,-2
+ff	blez $17,-2
+ff	bltzal $4,-2
+ff	bltzal $17,-2
+ff	bgezal $4,-2
+ff	bgezal $17,-2
+ff	beq $4,$5,-2
+ff	beq $4,$0,-2
+ff	beq $0,$4,-2
+ff	beq $17,$17,-2
+ff	bne $4,$5,-2
+ff	bne $4,$0,-2
+ff	bne $0,$4,-2
+ff	bne $17,$17,-2
+7ff	b16 4
+7ff	b 4
+ff	bal 4
+ff	j 4
+7ff	jal 4
+ff	jals 4
+ff	jalx 4
+ff	bc1t 4
+ff	bc1f 4
+7ff	beqz16 $4,4
+7ff	beqz16 $17,4
+7ff	bnez16 $4,4
+7ff	bnez16 $17,4
+ff	beqz $4,4
+ff	beqz $17,4
+ff	bnez $4,4
+ff	bnez $17,4
+ff	bgez $4,4
+ff	bgez $17,4
+ff	bltz $4,4
+ff	bltz $17,4
+ff	bgtz $4,4
+ff	bgtz $17,4
+ff	blez $4,4
+ff	blez $17,4
+ff	bltzal $4,4
+ff	bltzal $17,4
+ff	bgezal $4,4
+ff	bgezal $17,4
+ff	beq $4,$5,4
+ff	beq $4,$0,4
+ff	beq $0,$4,4
+ff	beq $17,$17,4
+ff	bne $4,$5,4
+ff	bne $4,$0,4
+ff	bne $0,$4,4
+ff	bne $17,$17,4
+7ff	b16 126
+7ff	b 126
+ff	bal 126
+ff	j 126
+7ff	jal 126
+ff	jals 126
+ff	jalx 126
+ff	bc1t 126
+ff	bc1f 126
+7ff	beqz16 $4,126
+7ff	beqz16 $17,126
+7ff	bnez16 $4,126
+7ff	bnez16 $17,126
+ff	beqz $4,126
+ff	beqz $17,126
+ff	bnez $4,126
+ff	bnez $17,126
+ff	bgez $4,126
+ff	bgez $17,126
+ff	bltz $4,126
+ff	bltz $17,126
+ff	bgtz $4,126
+ff	bgtz $17,126
+ff	blez $4,126
+ff	blez $17,126
+ff	bltzal $4,126
+ff	bltzal $17,126
+ff	bgezal $4,126
+ff	bgezal $17,126
+ff	beq $4,$5,126
+ff	beq $4,$0,126
+ff	beq $0,$4,126
+ff	beq $17,$17,126
+ff	bne $4,$5,126
+ff	bne $4,$0,126
+ff	bne $0,$4,126
+ff	bne $17,$17,126
+7ff	b16 128
+7ff	b 128
+ff	bal 128
+ff	j 128
+7ff	jal 128
+ff	jals 128
+ff	jalx 128
+ff	bc1t 128
+ff	bc1f 128
+ff	beqz $4,128
+ff	beqz $17,128
+ff	bnez $4,128
+ff	bnez $17,128
+ff	bgez $4,128
+ff	bgez $17,128
+ff	bltz $4,128
+ff	bltz $17,128
+ff	bgtz $4,128
+ff	bgtz $17,128
+ff	blez $4,128
+ff	blez $17,128
+ff	bltzal $4,128
+ff	bltzal $17,128
+ff	bgezal $4,128
+ff	bgezal $17,128
+ff	beq $4,$5,128
+ff	beq $4,$0,128
+ff	beq $0,$4,128
+ff	beq $17,$17,128
+ff	bne $4,$5,128
+ff	bne $4,$0,128
+ff	bne $0,$4,128
+ff	bne $17,$17,128
+7ff	b16 -128
+7ff	b -128
+ff	bal -128
+ff	j -128
+7ff	jal -128
+ff	jals -128
+ff	jalx -128
+ff	bc1t -128
+ff	bc1f -128
+7ff	beqz16 $4,-128
+7ff	beqz16 $17,-128
+7ff	bnez16 $4,-128
+7ff	bnez16 $17,-128
+ff	beqz $4,-128
+ff	beqz $17,-128
+ff	bnez $4,-128
+ff	bnez $17,-128
+ff	bgez $4,-128
+ff	bgez $17,-128
+ff	bltz $4,-128
+ff	bltz $17,-128
+ff	bgtz $4,-128
+ff	bgtz $17,-128
+ff	blez $4,-128
+ff	blez $17,-128
+ff	bltzal $4,-128
+ff	bltzal $17,-128
+ff	bgezal $4,-128
+ff	bgezal $17,-128
+ff	beq $4,$5,-128
+ff	beq $4,$0,-128
+ff	beq $0,$4,-128
+ff	beq $17,$17,-128
+ff	bne $4,$5,-128
+ff	bne $4,$0,-128
+ff	bne $0,$4,-128
+ff	bne $17,$17,-128
+7ff	b16 -130
+7ff	b -130
+ff	bal -130
+ff	j -130
+7ff	jal -130
+ff	jals -130
+ff	jalx -130
+ff	bc1t -130
+0	bltzal 2
+0	bgezal 4
+0	bltzals 128
+ff	bc1f -130
+ff	beqz $4,-130
+ff	beqz $17,-130
+ff	bnez $4,-130
+ff	bnez $17,-130
+ff	bgez $4,-130
+ff	bgez $17,-130
+ff	bltz $4,-130
+ff	bltz $17,-130
+ff	bgtz $4,-130
+ff	bgtz $17,-130
+ff	blez $4,-130
+ff	blez $17,-130
+ff	bltzal $4,-130
+ff	bltzal $17,-130
+ff	bgezal $4,-130
+ff	bgezal $17,-130
+ff	beq $4,$5,-130
+ff	beq $4,$0,-130
+ff	beq $0,$4,-130
+ff	beq $17,$17,-130
+ff	bne $4,$5,-130
+ff	bne $4,$0,-130
+ff	bne $0,$4,-130
+ff	bne $17,$17,-130
+7ff	b16 1022
+7ff	b 1022
+ff	bal 1022
+ff	j 1022
+7ff	jal 1022
+ff	jals 1022
+ff	jalx 1022
+ff	bc1t 1022
+ff	bc1f 1022
+ff	beqz $4,1022
+ff	beqz $17,1022
+ff	bnez $4,1022
+ff	bnez $17,1022
+ff	bgez $4,1022
+ff	bgez $17,1022
+ff	bltz $4,1022
+ff	bltz $17,1022
+ff	bgtz $4,1022
+ff	bgtz $17,1022
+ff	blez $4,1022
+ff	blez $17,1022
+ff	bltzal $4,1022
+ff	bltzal $17,1022
+ff	bgezal $4,1022
+ff	bgezal $17,1022
+ff	beq $4,$5,1022
+ff	beq $4,$0,1022
+ff	beq $0,$4,1022
+ff	beq $17,$17,1022
+ff	bne $4,$5,1022
+ff	bne $4,$0,1022
+ff	bne $0,$4,1022
+ff	bne $17,$17,1022
+7ff	b16 1024
+7ff	b 1024
+ff	bal 1024
+ff	j 1024
+7ff	jal 1024
+ff	jals 1024
+ff	jalx 1024
+ff	bc1t 1024
+ff	bc1f 1024
+ff	beqz $4,1024
+ff	beqz $17,1024
+ff	bnez $4,1024
+ff	bnez $17,1024
+ff	bgez $4,1024
+ff	bgez $17,1024
+ff	bltz $4,1024
+ff	bltz $17,1024
+ff	bgtz $4,1024
+ff	bgtz $17,1024
+ff	blez $4,1024
+ff	blez $17,1024
+ff	bltzal $4,1024
+ff	bltzal $17,1024
+ff	bgezal $4,1024
+ff	bgezal $17,1024
+ff	beq $4,$5,1024
+ff	beq $4,$0,1024
+ff	beq $0,$4,1024
+ff	beq $17,$17,1024
+ff	bne $4,$5,1024
+ff	bne $4,$0,1024
+ff	bne $0,$4,1024
+ff	bne $17,$17,1024
+7ff	b16 -1024
+7ff	b -1024
+ff	bal -1024
+ff	j -1024
+7ff	jal -1024
+ff	jals -1024
+ff	jalx -1024
+ff	bc1t -1024
+ff	bc1f -1024
+ff	beqz $4,-1024
+ff	beqz $17,-1024
+ff	bnez $4,-1024
+ff	bnez $17,-1024
+ff	bgez $4,-1024
+ff	bgez $17,-1024
+ff	bltz $4,-1024
+ff	bltz $17,-1024
+ff	bgtz $4,-1024
+ff	bgtz $17,-1024
+ff	blez $4,-1024
+ff	blez $17,-1024
+ff	bltzal $4,-1024
+ff	bltzal $17,-1024
+ff	bgezal $4,-1024
+ff	bgezal $17,-1024
+ff	beq $4,$5,-1024
+ff	beq $4,$0,-1024
+ff	beq $0,$4,-1024
+ff	beq $17,$17,-1024
+ff	bne $4,$5,-1024
+ff	bne $4,$0,-1024
+ff	bne $0,$4,-1024
+ff	bne $17,$17,-1024
+7ff	b16 -1026
+7ff	b -1026
+ff	bal -1026
+ff	j -1026
+7ff	jal -1026
+ff	jals -1026
+ff	jalx -1026
+ff	bc1t -1026
+ff	bc1f -1026
+ff	beqz $4,-1026
+ff	beqz $17,-1026
+ff	bnez $4,-1026
+ff	bnez $17,-1026
+ff	bgez $4,-1026
+ff	bgez $17,-1026
+ff	bltz $4,-1026
+ff	bltz $17,-1026
+ff	bgtz $4,-1026
+ff	bgtz $17,-1026
+ff	blez $4,-1026
+ff	blez $17,-1026
+ff	bltzal $4,-1026
+ff	bltzal $17,-1026
+ff	bgezal $4,-1026
+ff	bgezal $17,-1026
+ff	beq $4,$5,-1026
+ff	beq $4,$0,-1026
+ff	beq $0,$4,-1026
+ff	beq $17,$17,-1026
+ff	bne $4,$5,-1026
+ff	bne $4,$0,-1026
+ff	bne $0,$4,-1026
+ff	bne $17,$17,-1026
+7ff	b16 0x10000
+ff	j 0x10000
+7ff	jal 0x10000
+ff	jals 0x10000
+ff	jalx 0x10000
+7ff	b16 1
+7ff	b 1
+ff	j 1
+7ff	jal 1
+ff	jals 1
+ff	jalx 1
+7ff	b16 3
+7ff	b 3
+ff	j 3
+7ff	jal 3
+ff	jals 3
+0	bposge32 $4,-1024
+0	bgez $4,0x10000
+ff	jalx 3
+7ff	b16 .
+7ff	b .
+ff	bal .
+88	j .
+7ff	jal .
+88	jals .
+bb	jalx .
+ff	bc1t .
+ff	bc1f .
+ff	beqz $4,.
+ff	beqz $17,.
+ff	bnez $4,.
+ff	bnez $17,.
+ff	bgez $4,.
+ff	bgez $17,.
+ff	bltz $4,.
+ff	bltz $17,.
+ff	bgtz $4,.
+ff	bgtz $17,.
+ff	blez $4,.
+ff	blez $17,.
+ff	bltzal $4,.
+ff	bltzal $17,.
+ff	bgezal $4,.
+ff	bgezal $17,.
+ff	beq $4,$5,.
+ff	beq $4,$0,.
+ff	beq $0,$4,.
+ff	beq $17,$17,.
+ff	bne $4,$5,.
+ff	bne $4,$0,.
+ff	bne $0,$4,.
+ff	bne $17,$17,.
+7ff	b16 .+2
+7ff	b .+2
+ff	bal .+2
+88	j .+2
+7ff	jal .+2
+88	jals .+2
+bb	jalx .+2
+ff	bc1t .+2
+ff	bc1f .+2
+ff	beqz $4,.+2
+ff	beqz $17,.+2
+ff	bnez $4,.+2
+ff	bnez $17,.+2
+ff	bgez $4,.+2
+ff	bgez $17,.+2
+ff	bltz $4,.+2
+ff	bltz $17,.+2
+ff	bgtz $4,.+2
+ff	bgtz $17,.+2
+ff	blez $4,.+2
+ff	blez $17,.+2
+ff	bltzal $4,.+2
+ff	bltzal $17,.+2
+ff	bgezal $4,.+2
+ff	bgezal $17,.+2
+ff	beq $4,$5,.+2
+ff	beq $4,$0,.+2
+ff	beq $0,$4,.+2
+ff	beq $17,$17,.+2
+ff	bne $4,$5,.+2
+ff	bne $4,$0,.+2
+ff	bne $0,$4,.+2
+ff	bne $17,$17,.+2
+7ff	b16 .-2
+7ff	b .-2
+ff	bal .-2
+88	j .-2
+7ff	jal .-2
+88	jals .-2
+bb	jalx .-2
+ff	bc1t .-2
+ff	bc1f .-2
+ff	beqz $4,.-2
+ff	beqz $17,.-2
+ff	bnez $4,.-2
+ff	bnez $17,.-2
+ff	bgez $4,.-2
+ff	bgez $17,.-2
+ff	bltz $4,.-2
+ff	bltz $17,.-2
+ff	bgtz $4,.-2
+ff	bgtz $17,.-2
+ff	blez $4,.-2
+ff	blez $17,.-2
+ff	bltzal $4,.-2
+ff	bltzal $17,.-2
+ff	bgezal $4,.-2
+ff	bgezal $17,.-2
+ff	beq $4,$5,.-2
+ff	beq $4,$0,.-2
+ff	beq $0,$4,.-2
+ff	beq $17,$17,.-2
+ff	bne $4,$5,.-2
+ff	bne $4,$0,.-2
+ff	bne $0,$4,.-2
+ff	bne $17,$17,.-2
+7ff	b16 .+4
+7ff	b .+4
+ff	bal .+4
+88	j .+4
+7ff	jal .+4
+88	jals .+4
+bb	jalx .+4
+ff	bc1t .+4
+ff	bc1f .+4
+ff	beqz $4,.+4
+ff	beqz $17,.+4
+ff	bnez $4,.+4
+ff	bnez $17,.+4
+ff	bgez $4,.+4
+ff	bgez $17,.+4
+ff	bltz $4,.+4
+ff	bltz $17,.+4
+ff	bgtz $4,.+4
+ff	bgtz $17,.+4
+ff	blez $4,.+4
+ff	blez $17,.+4
+ff	bltzal $4,.+4
+ff	bltzal $17,.+4
+ff	bgezal $4,.+4
+ff	bgezal $17,.+4
+ff	beq $4,$5,.+4
+ff	beq $4,$0,.+4
+ff	beq $0,$4,.+4
+ff	beq $17,$17,.+4
+ff	bne $4,$5,.+4
+ff	bne $4,$0,.+4
+ff	bne $0,$4,.+4
+ff	bne $17,$17,.+4
+7ff	b16 .+128
+7ff	b .+128
+ff	bal .+128
+88	j .+128
+7ff	jal .+128
+88	jals .+128
+bb	jalx .+128
+ff	bc1t .+128
+ff	bc1f .+128
+ff	beqz $4,.+128
+ff	beqz $17,.+128
+ff	bnez $4,.+128
+ff	bnez $17,.+128
+ff	bgez $4,.+128
+ff	bgez $17,.+128
+ff	bltz $4,.+128
+ff	bltz $17,.+128
+ff	bgtz $4,.+128
+ff	bgtz $17,.+128
+ff	blez $4,.+128
+ff	blez $17,.+128
+ff	bltzal $4,.+128
+ff	bltzal $17,.+128
+ff	bgezal $4,.+128
+ff	bgezal $17,.+128
+ff	beq $4,$5,.+128
+ff	beq $4,$0,.+128
+ff	beq $0,$4,.+128
+ff	beq $17,$17,.+128
+ff	bne $4,$5,.+128
+ff	bne $4,$0,.+128
+ff	bne $0,$4,.+128
+ff	bne $17,$17,.+128
+7ff	b16 .-128
+7ff	b .-128
+ff	bal .-128
+88	j .-128
+7ff	jal .-128
+88	jals .-128
+bb	jalx .-128
+ff	bc1t .-128
+ff	bc1f .-128
+ff	beqz $4,.-128
+ff	beqz $17,.-128
+ff	bnez $4,.-128
+ff	bnez $17,.-128
+ff	bgez $4,.-128
+ff	bgez $17,.-128
+ff	bltz $4,.-128
+ff	bltz $17,.-128
+ff	bgtz $4,.-128
+ff	bgtz $17,.-128
+ff	blez $4,.-128
+ff	blez $17,.-128
+ff	bltzal $4,.-128
+ff	bltzal $17,.-128
+ff	bgezal $4,.-128
+ff	bgezal $17,.-128
+ff	beq $4,$5,.-128
+ff	beq $4,$0,.-128
+ff	beq $0,$4,.-128
+ff	beq $17,$17,.-128
+ff	bne $4,$5,.-128
+ff	bne $4,$0,.-128
+ff	bne $0,$4,.-128
+ff	bne $17,$17,.-128
+7ff	b16 .+1024
+7ff	b .+1024
+ff	bal .+1024
+88	j .+1024
+7ff	jal .+1024
+88	jals .+1024
+bb	jalx .+1024
+ff	bc1t .+1024
+ff	bc1f .+1024
+ff	beqz $4,.+1024
+ff	beqz $17,.+1024
+ff	bnez $4,.+1024
+ff	bnez $17,.+1024
+ff	bgez $4,.+1024
+ff	bgez $17,.+1024
+ff	bltz $4,.+1024
+ff	bltz $17,.+1024
+ff	bgtz $4,.+1024
+ff	bgtz $17,.+1024
+ff	blez $4,.+1024
+ff	blez $17,.+1024
+ff	bltzal $4,.+1024
+ff	bltzal $17,.+1024
+ff	bgezal $4,.+1024
+ff	bgezal $17,.+1024
+ff	beq $4,$5,.+1024
+ff	beq $4,$0,.+1024
+ff	beq $0,$4,.+1024
+ff	beq $17,$17,.+1024
+ff	bne $4,$5,.+1024
+ff	bne $4,$0,.+1024
+ff	bne $0,$4,.+1024
+ff	bne $17,$17,.+1024
+7ff	b .-1024
+ff	bal .-1024
+88	j .-1024
+7ff	jal .-1024
+88	jals .-1024
+bb	jalx .-1024
+ff	bc1t .-1024
+ff	bc1f .-1024
+ff	beqz $4,.-1024
+ff	beqz $17,.-1024
+ff	bnez $4,.-1024
+ff	bnez $17,.-1024
+ff	bgez $4,.-1024
+ff	bgez $17,.-1024
+ff	bltz $4,.-1024
+ff	bltz $17,.-1024
+ff	bgtz $4,.-1024
+ff	bgtz $17,.-1024
+ff	blez $4,.-1024
+ff	blez $17,.-1024
+ff	bltzal $4,.-1024
+ff	bltzal $17,.-1024
+ff	bgezal $4,.-1024
+ff	bgezal $17,.-1024
+ff	beq $4,$5,.-1024
+ff	beq $4,$0,.-1024
+ff	beq $0,$4,.-1024
+ff	beq $17,$17,.-1024
+ff	bne $4,$5,.-1024
+ff	bne $4,$0,.-1024
+ff	bne $0,$4,.-1024
+ff	bne $17,$17,.-1024
+ff	bgt $0,$5,foo
+ff	bgt $4,$5,bar
+ff	bgt $4,5,bar
+ff	bgt $0,$5,bar
+ff	bge $4,5,foo
+ff	bge $0,$5,foo
+ff	bge $4,$5,bar
+ff	bge $4,5,bar
+ff	bge $0,$5,bar
+ff	blt $4,5,foo
+ff	blt $0,$5,foo
+ff	blt $4,$5,bar
+ff	blt $4,5,bar
+ff	blt $0,$5,bar
+ff	ble $0,$5,foo
+ff	ble $4,$5,bar
+ff	ble $4,5,bar
+ff	ble $0,$5,bar
+ff	bgtu $4,5,foo
+7ff	bgtu $0,$5,foo
+ff	bgtu $4,$5,bar
+ff	bgtu $4,5,bar
+7ff	bgtu $0,$5,bar
+ff	bgeu $4,$5,foo
+ff	bgeu $0,$5,foo
+ff	bgeu $4,$5,bar
+ff	bgeu $4,5,bar
+ff	bgeu $0,$5,bar
+ff	bltu $4,$5,foo
+ff	bltu $0,$5,foo
+ff	bltu $4,$5,bar
+ff	bltu $4,5,bar
+ff	bltu $0,$5,bar
+ff	bleu $4,$5,foo
+ff	bleu $4,5,foo
+ff	bleu $0,$5,foo
+ff	bleu $4,$5,bar
+ff	bleu $4,5,bar
+ff	bleu $0,$5,bar
+ff	jalr $5,$4
+ff	jalr $4,$5
+ff	jalrs $5,$4
+7ff	break 1
+7ff	sdbbp 1
+7ff	li $4,5
+ff	li $4,0x12345678
+7ff	li $4,-1
+7ff	li $4,0x8000
+ff	li $4,0x10000
+ff	la $4,foo
+ff	la $4,foo+4
+ff	la $4,bar
+ff	lw $4,foo
+ff	sw $4,foo
+ff	lw $4,foo+8($5)
+ff	lw $4,0x12345($5)
+ff	sw $4,0x12345($5)
+7ff	lui $4,%hi(foo)
+7ff	addiu $4,$4,%lo(foo)
+7ff	ori $4,$4,%lo(foo)
+ff	ulw $4,0($5)
+ff	usw $4,0($5)
+ff	abs $4,$5
+7ff	not $4,$5
+7ff	div $4,$5
+7ff	div $4,$5,$6
+7ff	mul $4,$5,$6
+ff	rem $4,$5,$6
+7ff	lwp $4,0($5)
+7ff	lwp $4,8($5)
+7ff	lwp $4,2047($5)
+7ff	lwp $4,-2048($5)
+7ff	lwp $4,8
+7ff	lwp $4,($5)
+7ff	lwp $3,0($5)
+7ff	lwp $3,0($4)
+7ff	lwp $3,8($5)
+7ff	lwp $3,8($4)
+7ff	lwp $3,2047($5)
+7ff	lwp $3,2047($4)
+7ff	lwp $3,-2048($5)
+7ff	lwp $3,-2048($4)
+7ff	lwp $3,8
+7ff	lwp $3,($5)
+7ff	lwp $0,0($5)
+7ff	lwp $0,0($4)
+7ff	lwp $0,8($5)
+7ff	lwp $0,8($4)
+7ff	lwp $0,2047($5)
+7ff	lwp $0,2047($4)
+7ff	lwp $0,-2048($5)
+7ff	lwp $0,-2048($4)
+7ff	lwp $0,($5)
+7ff	lwp $30,0($5)
+7ff	lwp $30,0($4)
+7ff	lwp $30,8($5)
+7ff	lwp $30,8($4)
+7ff	lwp $30,2047($5)
+7ff	lwp $30,2047($4)
+7ff	lwp $30,-2048($5)
+7ff	lwp $30,-2048($4)
+7ff	lwp $30,8
+7ff	lwp $30,($5)
+7ff	lwp $5,0($4)
+7ff	lwp $5,8($4)
+7ff	lwp $5,2047($4)
+7ff	lwp $5,-2048($4)
+7ff	lwp $5,8
+7ff	swp $4,0($5)
+7ff	swp $4,0($4)
+7ff	swp $4,8($5)
+7ff	swp $4,8($4)
+7ff	swp $4,2047($5)
+7ff	swp $4,2047($4)
+7ff	swp $4,-2048($5)
+7ff	swp $4,-2048($4)
+7ff	swp $4,8
+7ff	swp $4,($5)
+7ff	swp $3,0($5)
+7ff	swp $3,0($4)
+7ff	swp $3,8($5)
+7ff	swp $3,8($4)
+7ff	swp $3,2047($5)
+7ff	swp $3,2047($4)
+7ff	swp $3,-2048($5)
+7ff	swp $3,-2048($4)
+7ff	swp $3,8
+7ff	swp $3,($5)
+7ff	swp $0,0($5)
+7ff	swp $0,0($4)
+7ff	swp $0,8($5)
+7ff	swp $0,8($4)
+7ff	swp $0,2047($5)
+7ff	swp $0,2047($4)
+7ff	swp $0,-2048($5)
+7ff	swp $0,-2048($4)
+7ff	swp $0,8
+7ff	swp $0,($5)
+7ff	swp $30,0($5)
+7ff	swp $30,0($4)
+7ff	swp $30,8($5)
+7ff	swp $30,8($4)
+7ff	swp $30,2047($5)
+7ff	swp $30,2047($4)
+7ff	swp $30,-2048($5)
+7ff	swp $30,-2048($4)
+7ff	swp $30,8
+7ff	swp $30,($5)
+7ff	swp $5,0($5)
+7ff	swp $5,0($4)
+7ff	swp $5,8($5)
+7ff	swp $5,8($4)
+7ff	swp $5,2047($5)
+7ff	swp $5,2047($4)
+7ff	swp $5,-2048($5)
+7ff	swp $5,-2048($4)
+7ff	swp $5,8
+7ff	swp $5,($5)
+7ff	ext $4,$5,3,5
+7ff	ext $4,$5,0,32
+7ff	ext $4,$5,31,1
+7ff	ext $4,$5,0,1
+7ff	ext $0,$5,3,5
+7ff	ext $4,$0,3,5
+7ff	ins $4,$5,3,5
+7ff	ins $4,$5,0,32
+7ff	ins $4,$5,31,1
+7ff	ins $4,$5,0,1
+7ff	ins $0,$5,3,5
+7ff	ins $4,$0,3,5
+7ff	lwm32 $16, 8($sp)
+7ff	lwm32 $16, $17, 8($sp)
+7ff	lwm32 $16-$23, $30, $ra, 8($sp)
+7ff	lwm32 $ra, 4($sp)
+7ff	lwm32 $16, $ra, 2047($4)
+7ff	swm32 $16, $17, $ra, -8($sp)
+7ff	swm32 $16-$18, 12($5)
+7ff	lwm $16, $17, 8($sp)
+7ff	lwm $16, $ra, 8($sp)
+7ff	swm $16, $17, $18, $ra, 16($sp)
+7ff	swm $16-$23, $30, $ra, 8($sp)
+7ff	lwm16 $16, $17, $ra, 8($sp)
+7ff	lwm16 $16, $ra, 0($sp)
+7ff	lwm16 $16-$19, $ra, 60($sp)
+7ff	swm16 $16, $17, $ra, 8($sp)
+7ff	swm16 $16-$19, $ra, 4($sp)
+7ff	movep $4, $5, $2, $3
+7ff	movep $4, $5, $16, $17
+7ff	movep $5, $6, $0, $17
+7ff	movep $6, $7, $18, $19
+7ff	movep $4, $21, $20, $19
+7ff	movep $4, $22, $2, $3
+7ff	movep $4, $6, $2, $3
+ff	lwxs $4, $5($6)
+ff	lwxs $4, $5($4)
+ff	prefx 1, $5($6)
+ff	prefx 31, $0($6)
+7ff	addiupc $4, 8
+7ff	addiupc $4, -0x100
+ff	addiupc $16, 0x3ffffc
+ff	movz.d $f2, $f4, $5
+ff	movn.d $f2, $f4, $5
+ff	movz.s $f2, $f4, $5
+ff	movn.s $f2, $f4, $5
+7ff	ceil.w.d $f2, $f4
+7ff	floor.w.d $f2, $f4
+7ff	round.w.d $f2, $f4
+7ff	trunc.w.d $f2, $f4
+7ff	ceil.w.s $f2, $f4
+7ff	floor.w.s $f2, $f4
+7ff	round.w.s $f2, $f4
+7ff	trunc.w.s $f2, $f4
+ff	ll $4, 0x7ff($5)
+ff	ll $4, -0x800($5)
+ff	sc $4, 0x7ff($5)
+700	jrcaddiusp 16
+700	jrcaddiusp 124
+700	move16 $4, $5
+700	move16 $16, $31
+700	sdc2 $4, -8($5)
+700	lwc2 $4, 0x3ff($5)
+7ff	pref 1, 0x7ff($5)
+7ff	pref 1, -0x800($5)
+7ff	cache 1, 0x7ff($5)
+ff	bgezals $4, foo
+ff	bltzals $4, foo
+ff	li.s $4, 1.5
+700	bovc $4, $5, 8
+700	jic $4, -0x8000
+700	bc1eqzc $f2, foo
+700	bc1nezc $f2, foo
+700	bc2eqzc $2, foo
+700	bc2nezc $2, foo
+7ff	cfc2 $4, $5
+7ff	ctc2 $4, $5
+7ff	wait 3
+ff	movf.d $f2, $f4, $fcc1
+ff	movt.d $f2, $f4, $fcc1
+700	rdpgpr $4, $5
+700	wrpgpr $4, $5
+7ff	addu $4, $5, 0
+7ff	addu $4, $4, 0
+7ff	addu $0, $5, 0
+7ff	addu $4, $0, 0
+7ff	addu $1, $5, 0
+7ff	addu $4, $1, 0
+7ff	addu $0, $0, 0
+7ff	addu $4, 0
+ff	add $4, $5, 0
+ff	add $4, $4, 0
+ff	add $0, $5, 0
+ff	add $4, $0, 0
+ff	add $1, $5, 0
+ff	add $4, $1, 0
+ff	add $0, $0, 0
+ff	add $4, 0
+ff	sub $4, $5, 0
+ff	sub $4, $4, 0
+ff	sub $0, $5, 0
+ff	sub $4, $0, 0
+ff	sub $1, $5, 0
+ff	sub $4, $1, 0
+ff	sub $0, $0, 0
+ff	sub $4, 0
+7ff	subu $4, $5, 0
+7ff	subu $4, $4, 0
+7ff	subu $0, $5, 0
+7ff	subu $4, $0, 0
+7ff	subu $1, $5, 0
+7ff	subu $4, $1, 0
+7ff	subu $0, $0, 0
+7ff	subu $4, 0
+7ff	and $4, $5, 0
+7ff	and $4, $4, 0
+7ff	and $0, $5, 0
+7ff	and $4, $0, 0
+7ff	and $1, $5, 0
+7ff	and $4, $1, 0
+7ff	and $0, $0, 0
+7ff	and $4, 0
+7ff	or $4, $5, 0
+7ff	or $4, $4, 0
+7ff	or $0, $5, 0
+7ff	or $4, $0, 0
+7ff	or $1, $5, 0
+7ff	or $4, $1, 0
+7ff	or $0, $0, 0
+7ff	or $4, 0
+7ff	xor $4, $5, 0
+7ff	xor $4, $4, 0
+7ff	xor $0, $5, 0
+7ff	xor $4, $0, 0
+7ff	xor $1, $5, 0
+7ff	xor $4, $1, 0
+7ff	xor $0, $0, 0
+7ff	xor $4, 0
+7ff	nor $4, $5, 0
+7ff	nor $4, $4, 0
+7ff	nor $0, $5, 0
+7ff	nor $4, $0, 0
+7ff	nor $1, $5, 0
+7ff	nor $4, $1, 0
+7ff	nor $0, $0, 0
+7ff	nor $4, 0
+7ff	slt $4, $5, 0
+7ff	slt $4, $4, 0
+7ff	slt $0, $5, 0
+7ff	slt $4, $0, 0
+7ff	slt $1, $5, 0
+7ff	slt $4, $1, 0
+7ff	slt $0, $0, 0
+7ff	slt $4, 0
+7ff	sltu $4, $5, 0
+7ff	sltu $4, $4, 0
+7ff	sltu $0, $5, 0
+7ff	sltu $4, $0, 0
+7ff	sltu $1, $5, 0
+7ff	sltu $4, $1, 0
+7ff	sltu $0, $0, 0
+7ff	sltu $4, 0
+ff	seq $4, $5, 0
+ff	seq $4, $4, 0
+ff	seq $0, $5, 0
+ff	seq $4, $0, 0
+ff	seq $1, $5, 0
+ff	seq $4, $1, 0
+ff	seq $0, $0, 0
+ff	seq $4, 0
+ff	sne $4, $5, 0
+ff	sne $4, $4, 0
+ff	sne $0, $5, 0
+ff	sne $4, $0, 0
+ff	sne $1, $5, 0
+ff	sne $4, $1, 0
+ff	sne $0, $0, 0
+ff	sne $4, 0
+ff	div $4, $5, 0
+ff	div $4, $4, 0
+ff	div $0, $5, 0
+ff	div $4, $0, 0
+ff	div $1, $5, 0
+ff	div $4, $1, 0
+ff	div $0, $0, 0
+ff	div $4, 0
+ff	divu $4, $5, 0
+ff	divu $4, $4, 0
+ff	divu $0, $5, 0
+ff	divu $4, $0, 0
+ff	divu $1, $5, 0
+ff	divu $4, $1, 0
+ff	divu $0, $0, 0
+ff	divu $4, 0
+ff	rem $4, $5, 0
+ff	rem $4, $4, 0
+ff	rem $0, $5, 0
+ff	rem $4, $0, 0
+ff	rem $1, $5, 0
+ff	rem $4, $1, 0
+ff	rem $0, $0, 0
+ff	rem $4, 0
+ff	remu $4, $5, 0
+ff	remu $4, $4, 0
+ff	remu $0, $5, 0
+ff	remu $4, $0, 0
+ff	remu $1, $5, 0
+ff	remu $4, $1, 0
+ff	remu $0, $0, 0
+ff	remu $4, 0
+ff	mul $4, $5, 0
+ff	mul $4, $4, 0
+ff	mul $0, $5, 0
+ff	mul $4, $0, 0
+ff	mul $1, $5, 0
+0	lwp $0,0x12345($4)
+0	swp $31,8($4)
+0	sgt $0, $0, 0
+0	sgt $4, $4, 1
+0	sge $1, $5, -1
+0	bgtul $1, -1, foo
+0	bnel $0, 2, foo
+0	mul $4, 32767
+0	sleu $4, $0, 32768
+0	sle $4, $5, 65535
+0	bnel $1, 65535, foo
+0	sleu $4, $4, 65536
+0	sgt $1, $5, 2147483647
+0	beql $0, 2147483647, foo
+0	sgtu $4, $1, 2147483648
+0	lw $4, 2147483648($5)
+0	sge $0, $0, 2147483649
+0	divu $1, $5, 2147483649
+0	lhu $0, 2147483649($4)
+0	sgeu $4, $1, 4294967294
+0	beql $1, 4294967294, foo
+0	subu $0, $0, 4294967295
+0	div $1, $5, 4294967295
+0	sb $0, 4294967295($4)
+0	sle $4, $0, 4294967296
+0	ror $4, $5, 4294967296
+0	lb $4, 4294967296($5)
+0	sge $0, $0, 4886718345
+0	divu $1, $5, 4886718345
+0	bnel $4, 4886718345, foo
+0	sgt $4, $0, -32768
+0	sge $0, $0, -32769
+0	ror $4, $0, -32769
+0	sgeu $4, -2147483648
+0	sge $4, $5, -2147483649
+0	div $0, $0, -2147483649
+0	bgeu $4, -2147483649, foo
+0	addu $4, 9223372036854775807
+0	nor $4, $1, 9223372036854775807
+0	sle $4, $0, 9223372036854775807
+0	remu $4, $4, 9223372036854775807
+0	bleu $1, 9223372036854775807, foo
+0	sge $4, $4, 18446744073709551615
+0	bltl $4, 18446744073709551615, foo
+0	sleu $4, $5, $1
+0	ulhu $1, $5, $6
+0	dnegu $4, $4, $5
+0	sle $0, $0, 0
+ff	mul $4, $1, 0
+ff	mul $0, $0, 0
+ff	rol $4, $4, 0
+ff	rol $0, $5, 0
+ff	rol $4, $0, 0
+ff	rol $1, $5, 0
+ff	rol $4, $1, 0
+ff	rol $0, $0, 0
+ff	rol $4, 0
+ff	ror $4, $4, 0
+ff	ror $0, $5, 0
+ff	ror $4, $0, 0
+ff	ror $1, $5, 0
+ff	ror $4, $1, 0
+ff	ror $0, $0, 0
+ff	ror $4, 0
+ff	beq $0, 0, foo
+ff	beq $1, 0, foo
+ff	bne $4, 0, foo
+ff	bne $0, 0, foo
+ff	bne $1, 0, foo
+ff	blt $4, 0, foo
+ff	blt $0, 0, foo
+ff	blt $1, 0, foo
+ff	ble $4, 0, foo
+ff	ble $0, 0, foo
+ff	ble $1, 0, foo
+ff	bgt $4, 0, foo
+ff	bgt $0, 0, foo
+ff	bgt $1, 0, foo
+ff	bge $4, 0, foo
+ff	bge $0, 0, foo
+ff	bge $1, 0, foo
+ff	bltu $4, 0, foo
+ff	bltu $0, 0, foo
+ff	bltu $1, 0, foo
+ff	bleu $4, 0, foo
+ff	bleu $0, 0, foo
+ff	bleu $1, 0, foo
+ff	bgtu $4, 0, foo
+7ff	bgtu $0, 0, foo
+ff	bgtu $1, 0, foo
+ff	bgeu $4, 0, foo
+ff	bgeu $0, 0, foo
+ff	bgeu $1, 0, foo
+ff	bltl $0, 0, foo
+ff	bgtul $0, 0, foo
+7ff	lw $4, 0($5)
+7ff	lw $4, 0($4)
+7ff	lw $4, 0
+7ff	lw $0, 0($4)
+7ff	lb $4, 0($5)
+7ff	lb $4, 0($4)
+7ff	lb $4, 0
+7ff	lb $0, 0($4)
+7ff	sw $4, 0($5)
+7ff	sw $4, 0($4)
+7ff	sw $4, 0
+7ff	sw $0, 0($4)
+7ff	sb $4, 0($5)
+7ff	sb $4, 0($4)
+7ff	sb $4, 0
+7ff	sb $0, 0($4)
+7ff	lh $4, 0($5)
+7ff	lh $4, 0($4)
+7ff	lh $4, 0
+7ff	lh $0, 0($4)
+7ff	lhu $4, 0($5)
+7ff	lhu $4, 0($4)
+7ff	lhu $4, 0
+7ff	lhu $0, 0($4)
+7ff	lbu $4, 0($5)
+7ff	lbu $4, 0($4)
+7ff	lbu $4, 0
+7ff	lbu $0, 0($4)
+7ff	sh $4, 0($5)
+7ff	sh $4, 0($4)
+7ff	sh $4, 0
+7ff	sh $0, 0($4)
+7ff	li $0, 0
+7ff	addu $4, $5, 1
+7ff	addu $4, $4, 1
+7ff	addu $0, $5, 1
+7ff	addu $4, $0, 1
+7ff	addu $1, $5, 1
+7ff	addu $4, $1, 1
+7ff	addu $0, $0, 1
+7ff	addu $4, 1
+ff	add $4, $5, 1
+ff	add $4, $4, 1
+ff	add $0, $5, 1
+ff	add $4, $0, 1
+ff	add $1, $5, 1
+ff	add $4, $1, 1
+ff	add $0, $0, 1
+ff	add $4, 1
+ff	sub $4, $5, 1
+ff	sub $4, $4, 1
+ff	sub $0, $5, 1
+ff	sub $4, $0, 1
+ff	sub $1, $5, 1
+ff	sub $4, $1, 1
+ff	sub $0, $0, 1
+ff	sub $4, 1
+7ff	subu $4, $5, 1
+7ff	subu $4, $4, 1
+7ff	subu $0, $5, 1
+7ff	subu $4, $0, 1
+7ff	subu $1, $5, 1
+7ff	subu $4, $1, 1
+7ff	subu $0, $0, 1
+7ff	subu $4, 1
+7ff	and $4, $5, 1
+7ff	and $4, $4, 1
+7ff	and $0, $5, 1
+7ff	and $4, $0, 1
+7ff	and $1, $5, 1
+7ff	and $4, $1, 1
+7ff	and $0, $0, 1
+7ff	and $4, 1
+7ff	or $4, $5, 1
+7ff	or $4, $4, 1
+7ff	or $0, $5, 1
+7ff	or $4, $0, 1
+7ff	or $1, $5, 1
+7ff	or $4, $1, 1
+7ff	or $0, $0, 1
+7ff	or $4, 1
+7ff	xor $4, $5, 1
+7ff	xor $4, $4, 1
+7ff	xor $0, $5, 1
+7ff	xor $4, $0, 1
+7ff	xor $1, $5, 1
+7ff	xor $4, $1, 1
+7ff	xor $0, $0, 1
+7ff	xor $4, 1
+7ff	nor $4, $5, 1
+7ff	nor $4, $4, 1
+7ff	nor $0, $5, 1
+7ff	nor $4, $0, 1
+7ff	nor $1, $5, 1
+7ff	nor $4, $1, 1
+7ff	nor $0, $0, 1
+7ff	nor $4, 1
+7ff	slt $4, $5, 1
+7ff	slt $4, $4, 1
+7ff	slt $0, $5, 1
+7ff	slt $4, $0, 1
+7ff	slt $1, $5, 1
+7ff	slt $4, $1, 1
+7ff	slt $0, $0, 1
+7ff	slt $4, 1
+7ff	sltu $4, $5, 1
+7ff	sltu $4, $4, 1
+7ff	sltu $0, $5, 1
+7ff	sltu $4, $0, 1
+7ff	sltu $1, $5, 1
+7ff	sltu $4, $1, 1
+7ff	sltu $0, $0, 1
+7ff	sltu $4, 1
+ff	seq $4, $5, 1
+ff	seq $4, $4, 1
+ff	seq $0, $5, 1
+7ff	seq $4, $0, 1
+ff	seq $1, $5, 1
+ff	seq $4, $1, 1
+7ff	seq $0, $0, 1
+ff	seq $4, 1
+ff	sne $4, $5, 1
+ff	sne $4, $4, 1
+ff	sne $0, $5, 1
+7ff	sne $4, $0, 1
+ff	sne $1, $5, 1
+ff	sne $4, $1, 1
+7ff	sne $0, $0, 1
+ff	sne $4, 1
+ff	div $4, $5, 1
+ff	div $4, $4, 1
+ff	div $0, $5, 1
+ff	div $4, $0, 1
+ff	div $1, $5, 1
+ff	div $4, $1, 1
+ff	div $0, $0, 1
+ff	div $4, 1
+ff	divu $4, $5, 1
+ff	divu $4, $4, 1
+ff	divu $0, $5, 1
+ff	divu $4, $0, 1
+ff	divu $1, $5, 1
+ff	divu $4, $1, 1
+ff	divu $0, $0, 1
+ff	divu $4, 1
+ff	rem $4, $5, 1
+ff	rem $4, $4, 1
+ff	rem $0, $5, 1
+ff	rem $4, $0, 1
+ff	rem $1, $5, 1
+ff	rem $4, $1, 1
+ff	rem $0, $0, 1
+ff	rem $4, 1
+ff	remu $4, $5, 1
+ff	remu $4, $4, 1
+ff	remu $0, $5, 1
+ff	remu $4, $0, 1
+ff	remu $1, $5, 1
+ff	remu $4, $1, 1
+ff	remu $0, $0, 1
+ff	remu $4, 1
+ff	mul $4, $5, 1
+ff	mul $4, $4, 1
+ff	mul $0, $5, 1
+ff	mul $4, $0, 1
+ff	mul $1, $5, 1
+ff	mul $4, $1, 1
+ff	mul $0, $0, 1
+ff	rol $4, $5, 1
+ff	rol $4, $4, 1
+ff	rol $0, $5, 1
+ff	rol $4, $0, 1
+ff	rol $1, $5, 1
+ff	rol $4, $1, 1
+ff	rol $0, $0, 1
+ff	rol $4, 1
+ff	ror $4, $5, 1
+ff	ror $4, $4, 1
+ff	ror $0, $5, 1
+ff	ror $4, $0, 1
+ff	ror $1, $5, 1
+ff	ror $4, $1, 1
+ff	ror $0, $0, 1
+ff	ror $4, 1
+ff	beq $4, 1, foo
+ff	beq $0, 1, foo
+ff	beq $1, 1, foo
+ff	bne $4, 1, foo
+ff	bne $0, 1, foo
+ff	bne $1, 1, foo
+ff	blt $4, 1, foo
+ff	blt $0, 1, foo
+ff	blt $1, 1, foo
+ff	ble $4, 1, foo
+ff	ble $0, 1, foo
+ff	ble $1, 1, foo
+ff	bgt $4, 1, foo
+ff	bgt $0, 1, foo
+ff	bgt $1, 1, foo
+ff	bge $4, 1, foo
+ff	bge $0, 1, foo
+ff	bge $1, 1, foo
+ff	bltu $4, 1, foo
+ff	bltu $0, 1, foo
+ff	bltu $1, 1, foo
+ff	bleu $4, 1, foo
+ff	bleu $0, 1, foo
+ff	bleu $1, 1, foo
+ff	bgtu $4, 1, foo
+7ff	bgtu $0, 1, foo
+ff	bgtu $1, 1, foo
+ff	bgeu $4, 1, foo
+ff	bgeu $0, 1, foo
+ff	bgeu $1, 1, foo
+ff	bltl $0, 1, foo
+ff	bgtul $0, 1, foo
+7ff	lw $4, 1($5)
+7ff	lw $4, 1($4)
+7ff	lw $4, 1
+7ff	lw $0, 1($4)
+7ff	lb $4, 1($5)
+7ff	lb $4, 1($4)
+7ff	lb $4, 1
+7ff	lb $0, 1($4)
+7ff	sw $4, 1($5)
+7ff	sw $4, 1($4)
+7ff	sw $4, 1
+7ff	sw $0, 1($4)
+7ff	sb $4, 1($5)
+7ff	sb $4, 1($4)
+7ff	sb $4, 1
+7ff	sb $0, 1($4)
+7ff	lh $4, 1($5)
+7ff	lh $4, 1($4)
+7ff	lh $4, 1
+7ff	lh $0, 1($4)
+7ff	lhu $4, 1($5)
+7ff	lhu $4, 1($4)
+7ff	lhu $4, 1
+7ff	lhu $0, 1($4)
+7ff	lbu $4, 1($5)
+7ff	lbu $4, 1($4)
+7ff	lbu $4, 1
+7ff	lbu $0, 1($4)
+7ff	sh $4, 1($5)
+7ff	sh $4, 1($4)
+7ff	sh $4, 1
+7ff	sh $0, 1($4)
+7ff	li $0, 1
+7ff	addu $4, $5, -1
+7ff	addu $4, $4, -1
+7ff	addu $0, $5, -1
+7ff	addu $4, $0, -1
+7ff	addu $1, $5, -1
+7ff	addu $4, $1, -1
+7ff	addu $0, $0, -1
+7ff	addu $4, -1
+ff	add $4, $5, -1
+ff	add $4, $4, -1
+ff	add $0, $5, -1
+ff	add $4, $0, -1
+ff	add $1, $5, -1
+ff	add $4, $1, -1
+ff	add $0, $0, -1
+ff	add $4, -1
+ff	sub $4, $5, -1
+ff	sub $4, $4, -1
+ff	sub $0, $5, -1
+ff	sub $4, $0, -1
+ff	sub $1, $5, -1
+ff	sub $4, $1, -1
+ff	sub $0, $0, -1
+ff	sub $4, -1
+7ff	subu $4, $5, -1
+7ff	subu $4, $4, -1
+7ff	subu $0, $5, -1
+7ff	subu $4, $0, -1
+7ff	subu $1, $5, -1
+7ff	subu $4, $1, -1
+7ff	subu $0, $0, -1
+7ff	subu $4, -1
+7ff	and $4, $5, -1
+7ff	and $4, $4, -1
+7ff	and $0, $5, -1
+7ff	and $4, $0, -1
+7ff	and $1, $5, -1
+7ff	and $4, $1, -1
+7ff	and $0, $0, -1
+7ff	and $4, -1
+7ff	or $4, $5, -1
+7ff	or $4, $4, -1
+7ff	or $0, $5, -1
+7ff	or $4, $0, -1
+7ff	or $1, $5, -1
+7ff	or $4, $1, -1
+7ff	or $0, $0, -1
+7ff	or $4, -1
+7ff	xor $4, $5, -1
+7ff	xor $4, $4, -1
+7ff	xor $0, $5, -1
+7ff	xor $4, $0, -1
+7ff	xor $1, $5, -1
+7ff	xor $4, $1, -1
+7ff	xor $0, $0, -1
+7ff	xor $4, -1
+7ff	nor $4, $5, -1
+7ff	nor $4, $4, -1
+7ff	nor $0, $5, -1
+7ff	nor $4, $0, -1
+7ff	nor $1, $5, -1
+7ff	nor $4, $1, -1
+7ff	nor $0, $0, -1
+7ff	nor $4, -1
+7ff	slt $4, $5, -1
+7ff	slt $4, $4, -1
+7ff	slt $0, $5, -1
+7ff	slt $4, $0, -1
+7ff	slt $1, $5, -1
+7ff	slt $4, $1, -1
+7ff	slt $0, $0, -1
+7ff	slt $4, -1
+7ff	sltu $4, $4, -1
+7ff	sltu $0, $5, -1
+7ff	sltu $4, $0, -1
+7ff	sltu $1, $5, -1
+7ff	sltu $4, $1, -1
+7ff	sltu $0, $0, -1
+7ff	sltu $4, -1
+ff	seq $4, $5, -1
+ff	seq $4, $4, -1
+ff	seq $0, $5, -1
+7ff	seq $4, $0, -1
+ff	seq $1, $5, -1
+ff	seq $4, $1, -1
+7ff	seq $0, $0, -1
+ff	seq $4, -1
+ff	sne $4, $5, -1
+ff	sne $4, $4, -1
+ff	sne $0, $5, -1
+7ff	sne $4, $0, -1
+ff	sne $1, $5, -1
+ff	sne $4, $1, -1
+7ff	sne $0, $0, -1
+ff	sne $4, -1
+ff	div $4, $5, -1
+ff	div $4, $4, -1
+ff	div $0, $5, -1
+ff	div $4, $0, -1
+ff	div $1, $5, -1
+ff	div $4, $1, -1
+ff	div $0, $0, -1
+ff	div $4, -1
+ff	divu $4, $5, -1
+ff	divu $4, $4, -1
+ff	divu $0, $5, -1
+ff	divu $4, $0, -1
+ff	divu $1, $5, -1
+ff	divu $4, $1, -1
+ff	divu $0, $0, -1
+ff	divu $4, -1
+ff	rem $4, $5, -1
+ff	rem $4, $4, -1
+ff	rem $0, $5, -1
+ff	rem $4, $0, -1
+ff	rem $1, $5, -1
+ff	rem $4, $1, -1
+ff	rem $0, $0, -1
+ff	rem $4, -1
+ff	remu $4, $5, -1
+ff	remu $4, $4, -1
+0	sgt $4, $0, -1
+ff	remu $0, $5, -1
+ff	remu $4, $0, -1
+ff	remu $1, $5, -1
+ff	remu $4, $1, -1
+ff	remu $0, $0, -1
+ff	remu $4, -1
+ff	mul $4, $5, -1
+ff	mul $4, $4, -1
+ff	mul $0, $5, -1
+ff	mul $4, $0, -1
+ff	mul $1, $5, -1
+ff	mul $4, $1, -1
+ff	mul $0, $0, -1
+ff	rol $4, $4, -1
+ff	rol $0, $5, -1
+ff	rol $4, $0, -1
+ff	rol $1, $5, -1
+ff	rol $4, $1, -1
+ff	rol $0, $0, -1
+ff	rol $4, -1
+ff	ror $4, $4, -1
+ff	ror $0, $5, -1
+ff	ror $4, $0, -1
+ff	ror $1, $5, -1
+ff	ror $4, $1, -1
+ff	ror $0, $0, -1
+ff	ror $4, -1
+ff	beq $4, -1, foo
+ff	beq $0, -1, foo
+ff	beq $1, -1, foo
+ff	bne $4, -1, foo
+ff	bne $0, -1, foo
+ff	bne $1, -1, foo
+ff	blt $4, -1, foo
+ff	blt $0, -1, foo
+ff	blt $1, -1, foo
+ff	ble $4, -1, foo
+ff	ble $0, -1, foo
+ff	ble $1, -1, foo
+ff	bgt $4, -1, foo
+ff	bgt $0, -1, foo
+ff	bgt $1, -1, foo
+ff	bge $4, -1, foo
+ff	bge $0, -1, foo
+ff	bge $1, -1, foo
+ff	bltu $4, -1, foo
+ff	bltu $0, -1, foo
+ff	bltu $1, -1, foo
+ff	bleu $4, -1, foo
+ff	bleu $0, -1, foo
+ff	bleu $1, -1, foo
+ff	bgtu $4, -1, foo
+7ff	bgtu $0, -1, foo
+ff	bgtu $1, -1, foo
+ff	bgeu $4, -1, foo
+ff	bgeu $0, -1, foo
+ff	bgeu $1, -1, foo
+ff	bltl $0, -1, foo
+ff	bgtul $0, -1, foo
+7ff	lw $4, -1($5)
+7ff	lw $4, -1($4)
+7ff	lw $4, -1
+7ff	lw $0, -1($4)
+7ff	lb $4, -1($5)
+7ff	lb $4, -1($4)
+7ff	lb $4, -1
+7ff	lb $0, -1($4)
+7ff	sw $4, -1($5)
+7ff	sw $4, -1($4)
+7ff	sw $4, -1
+7ff	sw $0, -1($4)
+7ff	sb $4, -1($5)
+7ff	sb $4, -1($4)
+7ff	sb $4, -1
+7ff	sb $0, -1($4)
+7ff	lh $4, -1($5)
+7ff	lh $4, -1($4)
+7ff	lh $4, -1
+7ff	lh $0, -1($4)
+7ff	lhu $4, -1($5)
+7ff	lhu $4, -1($4)
+7ff	lhu $4, -1
+7ff	lhu $0, -1($4)
+7ff	lbu $4, -1($5)
+7ff	lbu $4, -1($4)
+7ff	lbu $4, -1
+7ff	lbu $0, -1($4)
+7ff	sh $4, -1($5)
+7ff	sh $4, -1($4)
+7ff	sh $4, -1
+7ff	sh $0, -1($4)
+7ff	li $0, -1
+7ff	addu $4, $5, 2
+7ff	addu $4, $4, 2
+7ff	addu $0, $5, 2
+7ff	addu $4, $0, 2
+7ff	addu $1, $5, 2
+7ff	addu $4, $1, 2
+7ff	addu $0, $0, 2
+7ff	addu $4, 2
+ff	add $4, $5, 2
+ff	add $4, $4, 2
+ff	add $0, $5, 2
+ff	add $4, $0, 2
+ff	add $1, $5, 2
+ff	add $4, $1, 2
+ff	add $0, $0, 2
+ff	add $4, 2
+ff	sub $4, $5, 2
+ff	sub $4, $4, 2
+ff	sub $0, $5, 2
+ff	sub $4, $0, 2
+ff	sub $1, $5, 2
+ff	sub $4, $1, 2
+ff	sub $0, $0, 2
+ff	sub $4, 2
+7ff	subu $4, $5, 2
+7ff	subu $4, $4, 2
+7ff	subu $0, $5, 2
+7ff	subu $4, $0, 2
+7ff	subu $1, $5, 2
+7ff	subu $4, $1, 2
+7ff	subu $0, $0, 2
+7ff	subu $4, 2
+7ff	and $4, $5, 2
+7ff	and $4, $4, 2
+7ff	and $0, $5, 2
+7ff	and $4, $0, 2
+7ff	and $1, $5, 2
+7ff	and $4, $1, 2
+7ff	and $0, $0, 2
+7ff	and $4, 2
+7ff	or $4, $5, 2
+7ff	or $4, $4, 2
+7ff	or $0, $5, 2
+7ff	or $4, $0, 2
+7ff	or $1, $5, 2
+7ff	or $4, $1, 2
+7ff	or $0, $0, 2
+7ff	or $4, 2
+7ff	xor $4, $5, 2
+7ff	xor $4, $4, 2
+7ff	xor $0, $5, 2
+7ff	xor $4, $0, 2
+7ff	xor $1, $5, 2
+7ff	xor $4, $1, 2
+7ff	xor $0, $0, 2
+7ff	xor $4, 2
+7ff	nor $4, $5, 2
+7ff	nor $4, $4, 2
+7ff	nor $0, $5, 2
+7ff	nor $4, $0, 2
+7ff	nor $1, $5, 2
+7ff	nor $4, $1, 2
+7ff	nor $0, $0, 2
+7ff	nor $4, 2
+7ff	slt $4, $5, 2
+7ff	slt $4, $4, 2
+7ff	slt $0, $5, 2
+7ff	slt $4, $0, 2
+7ff	slt $1, $5, 2
+7ff	slt $4, $1, 2
+7ff	slt $0, $0, 2
+7ff	slt $4, 2
+7ff	sltu $4, $5, 2
+7ff	sltu $4, $4, 2
+7ff	sltu $0, $5, 2
+7ff	sltu $4, $0, 2
+7ff	sltu $1, $5, 2
+7ff	sltu $4, $1, 2
+7ff	sltu $0, $0, 2
+7ff	sltu $4, 2
+ff	seq $4, $5, 2
+ff	seq $4, $4, 2
+ff	seq $0, $5, 2
+7ff	seq $4, $0, 2
+ff	seq $1, $5, 2
+ff	seq $4, $1, 2
+7ff	seq $0, $0, 2
+ff	seq $4, 2
+ff	sne $4, $5, 2
+ff	sne $4, $4, 2
+ff	sne $0, $5, 2
+7ff	sne $4, $0, 2
+ff	sne $1, $5, 2
+ff	sne $4, $1, 2
+7ff	sne $0, $0, 2
+ff	sne $4, 2
+ff	div $4, $5, 2
+ff	div $4, $4, 2
+ff	div $0, $5, 2
+ff	div $4, $0, 2
+ff	div $1, $5, 2
+ff	div $4, $1, 2
+ff	div $0, $0, 2
+ff	div $4, 2
+ff	divu $4, $5, 2
+ff	divu $4, $4, 2
+ff	divu $0, $5, 2
+ff	divu $4, $0, 2
+ff	divu $1, $5, 2
+ff	divu $4, $1, 2
+ff	divu $0, $0, 2
+ff	divu $4, 2
+ff	rem $4, $5, 2
+ff	rem $4, $4, 2
+ff	rem $0, $5, 2
+ff	rem $4, $0, 2
+ff	rem $1, $5, 2
+ff	rem $4, $1, 2
+ff	rem $0, $0, 2
+ff	rem $4, 2
+ff	remu $4, $5, 2
+ff	remu $4, $4, 2
+ff	remu $0, $5, 2
+ff	remu $4, $0, 2
+ff	remu $1, $5, 2
+ff	remu $4, $1, 2
+ff	remu $0, $0, 2
+ff	remu $4, 2
+ff	mul $4, $5, 2
+ff	mul $4, $4, 2
+ff	mul $0, $5, 2
+ff	mul $4, $0, 2
+ff	mul $1, $5, 2
+ff	mul $4, $1, 2
+ff	mul $0, $0, 2
+ff	rol $4, $5, 2
+ff	rol $4, $4, 2
+ff	rol $0, $5, 2
+ff	rol $4, $0, 2
+ff	rol $1, $5, 2
+ff	rol $4, $1, 2
+ff	rol $0, $0, 2
+ff	rol $4, 2
+ff	ror $4, $5, 2
+ff	ror $4, $4, 2
+ff	ror $0, $5, 2
+ff	ror $4, $0, 2
+ff	ror $1, $5, 2
+ff	ror $4, $1, 2
+ff	ror $0, $0, 2
+ff	ror $4, 2
+ff	beq $4, 2, foo
+ff	beq $0, 2, foo
+ff	beq $1, 2, foo
+ff	bne $4, 2, foo
+ff	bne $0, 2, foo
+ff	bne $1, 2, foo
+ff	blt $4, 2, foo
+ff	blt $0, 2, foo
+ff	blt $1, 2, foo
+ff	ble $4, 2, foo
+ff	ble $0, 2, foo
+ff	ble $1, 2, foo
+ff	bgt $4, 2, foo
+ff	bgt $0, 2, foo
+ff	bgt $1, 2, foo
+ff	bge $4, 2, foo
+ff	bge $0, 2, foo
+ff	bge $1, 2, foo
+ff	bltu $4, 2, foo
+ff	bltu $0, 2, foo
+ff	bltu $1, 2, foo
+ff	bleu $4, 2, foo
+ff	bleu $0, 2, foo
+ff	bleu $1, 2, foo
+ff	bgtu $4, 2, foo
+7ff	bgtu $0, 2, foo
+ff	bgtu $1, 2, foo
+ff	bgeu $4, 2, foo
+ff	bgeu $0, 2, foo
+ff	bgeu $1, 2, foo
+ff	bltl $0, 2, foo
+ff	bgtul $0, 2, foo
+7ff	lw $4, 2($5)
+7ff	lw $4, 2($4)
+7ff	lw $4, 2
+7ff	lw $0, 2($4)
+7ff	lb $4, 2($5)
+7ff	lb $4, 2($4)
+7ff	lb $4, 2
+7ff	lb $0, 2($4)
+7ff	sw $4, 2($5)
+7ff	sw $4, 2($4)
+7ff	sw $4, 2
+7ff	sw $0, 2($4)
+7ff	sb $4, 2($5)
+7ff	sb $4, 2($4)
+7ff	sb $4, 2
+7ff	sb $0, 2($4)
+7ff	lh $4, 2($5)
+7ff	lh $4, 2($4)
+7ff	lh $4, 2
+7ff	lh $0, 2($4)
+7ff	lhu $4, 2($5)
+7ff	lhu $4, 2($4)
+7ff	lhu $4, 2
+7ff	lhu $0, 2($4)
+7ff	lbu $4, 2($5)
+7ff	lbu $4, 2($4)
+7ff	lbu $4, 2
+7ff	lbu $0, 2($4)
+7ff	sh $4, 2($5)
+7ff	sh $4, 2($4)
+7ff	sh $4, 2
+7ff	sh $0, 2($4)
+7ff	li $4, 2
+7ff	li $0, 2
+7ff	addu $4, $5, 32767
+7ff	addu $4, $4, 32767
+7ff	addu $0, $5, 32767
+7ff	addu $4, $0, 32767
+7ff	addu $1, $5, 32767
+7ff	addu $4, $1, 32767
+7ff	addu $0, $0, 32767
+7ff	addu $4, 32767
+ff	add $4, $5, 32767
+ff	add $4, $4, 32767
+ff	add $0, $5, 32767
+ff	add $4, $0, 32767
+ff	add $1, $5, 32767
+ff	add $4, $1, 32767
+ff	add $0, $0, 32767
+ff	add $4, 32767
+ff	sub $4, $5, 32767
+ff	sub $4, $4, 32767
+ff	sub $0, $5, 32767
+ff	sub $4, $0, 32767
+ff	sub $1, $5, 32767
+ff	sub $4, $1, 32767
+ff	sub $0, $0, 32767
+ff	sub $4, 32767
+7ff	subu $4, $5, 32767
+7ff	subu $4, $4, 32767
+7ff	subu $0, $5, 32767
+7ff	subu $4, $0, 32767
+7ff	subu $1, $5, 32767
+7ff	subu $4, $1, 32767
+7ff	subu $0, $0, 32767
+7ff	subu $4, 32767
+7ff	and $4, $5, 32767
+7ff	and $4, $4, 32767
+7ff	and $0, $5, 32767
+7ff	and $4, $0, 32767
+7ff	and $1, $5, 32767
+7ff	and $4, $1, 32767
+7ff	and $0, $0, 32767
+7ff	and $4, 32767
+7ff	or $4, $5, 32767
+7ff	or $4, $4, 32767
+7ff	or $0, $5, 32767
+7ff	or $4, $0, 32767
+7ff	or $1, $5, 32767
+7ff	or $4, $1, 32767
+7ff	or $0, $0, 32767
+7ff	or $4, 32767
+7ff	xor $4, $5, 32767
+7ff	xor $4, $4, 32767
+7ff	xor $0, $5, 32767
+7ff	xor $4, $0, 32767
+7ff	xor $1, $5, 32767
+7ff	xor $4, $1, 32767
+7ff	xor $0, $0, 32767
+7ff	xor $4, 32767
+7ff	nor $4, $5, 32767
+7ff	nor $4, $4, 32767
+7ff	nor $0, $5, 32767
+7ff	nor $4, $0, 32767
+7ff	nor $1, $5, 32767
+7ff	nor $4, $1, 32767
+7ff	nor $0, $0, 32767
+7ff	nor $4, 32767
+7ff	slt $4, $5, 32767
+7ff	slt $4, $4, 32767
+7ff	slt $0, $5, 32767
+7ff	slt $4, $0, 32767
+7ff	slt $1, $5, 32767
+7ff	slt $4, $1, 32767
+7ff	slt $0, $0, 32767
+7ff	slt $4, 32767
+7ff	sltu $4, $5, 32767
+7ff	sltu $4, $4, 32767
+7ff	sltu $0, $5, 32767
+7ff	sltu $4, $0, 32767
+7ff	sltu $1, $5, 32767
+7ff	sltu $4, $1, 32767
+7ff	sltu $0, $0, 32767
+7ff	sltu $4, 32767
+ff	seq $4, $5, 32767
+ff	seq $4, $4, 32767
+ff	seq $0, $5, 32767
+7ff	seq $4, $0, 32767
+ff	seq $1, $5, 32767
+ff	seq $4, $1, 32767
+7ff	seq $0, $0, 32767
+ff	seq $4, 32767
+ff	sne $4, $5, 32767
+ff	sne $4, $4, 32767
+ff	sne $0, $5, 32767
+7ff	sne $4, $0, 32767
+ff	sne $1, $5, 32767
+ff	sne $4, $1, 32767
+7ff	sne $0, $0, 32767
+ff	sne $4, 32767
+ff	div $4, $5, 32767
+ff	div $4, $4, 32767
+ff	div $0, $5, 32767
+ff	div $4, $0, 32767
+ff	div $1, $5, 32767
+ff	div $4, $1, 32767
+ff	div $0, $0, 32767
+ff	div $4, 32767
+ff	divu $4, $5, 32767
+ff	divu $4, $4, 32767
+ff	divu $0, $5, 32767
+ff	divu $4, $0, 32767
+ff	divu $1, $5, 32767
+ff	divu $4, $1, 32767
+ff	divu $0, $0, 32767
+0	sgtu $4, $1, 2
+0	sge $4, $5, 32767
+ff	divu $4, 32767
+ff	rem $4, $5, 32767
+ff	rem $4, $4, 32767
+ff	rem $0, $5, 32767
+ff	rem $4, $0, 32767
+ff	rem $1, $5, 32767
+ff	rem $4, $1, 32767
+ff	rem $0, $0, 32767
+ff	rem $4, 32767
+ff	remu $4, $5, 32767
+ff	remu $4, $4, 32767
+ff	remu $0, $5, 32767
+ff	remu $4, $0, 32767
+ff	remu $1, $5, 32767
+ff	remu $4, $1, 32767
+ff	remu $0, $0, 32767
+ff	remu $4, 32767
+ff	mul $4, $5, 32767
+ff	mul $4, $4, 32767
+ff	mul $0, $5, 32767
+ff	mul $4, $0, 32767
+ff	mul $1, $5, 32767
+ff	mul $4, $1, 32767
+ff	mul $0, $0, 32767
+ff	rol $4, $4, 32767
+ff	rol $0, $5, 32767
+ff	rol $4, $0, 32767
+ff	rol $1, $5, 32767
+ff	rol $4, $1, 32767
+ff	rol $0, $0, 32767
+ff	rol $4, 32767
+ff	ror $4, $4, 32767
+ff	ror $0, $5, 32767
+ff	ror $4, $0, 32767
+ff	ror $1, $5, 32767
+ff	ror $4, $1, 32767
+ff	ror $0, $0, 32767
+ff	ror $4, 32767
+ff	beq $4, 32767, foo
+ff	beq $0, 32767, foo
+ff	beq $1, 32767, foo
+ff	bne $4, 32767, foo
+ff	bne $0, 32767, foo
+ff	bne $1, 32767, foo
+ff	blt $4, 32767, foo
+ff	blt $0, 32767, foo
+ff	blt $1, 32767, foo
+ff	ble $4, 32767, foo
+ff	ble $0, 32767, foo
+ff	ble $1, 32767, foo
+ff	bgt $4, 32767, foo
+ff	bgt $0, 32767, foo
+ff	bgt $1, 32767, foo
+ff	bge $4, 32767, foo
+ff	bge $0, 32767, foo
+ff	bge $1, 32767, foo
+ff	bltu $4, 32767, foo
+ff	bltu $0, 32767, foo
+ff	bltu $1, 32767, foo
+ff	bleu $4, 32767, foo
+ff	bleu $0, 32767, foo
+ff	bleu $1, 32767, foo
+ff	bgtu $4, 32767, foo
+7ff	bgtu $0, 32767, foo
+ff	bgtu $1, 32767, foo
+ff	bgeu $4, 32767, foo
+ff	bgeu $0, 32767, foo
+ff	bgeu $1, 32767, foo
+ff	bltl $0, 32767, foo
+ff	bgtul $0, 32767, foo
+7ff	lw $4, 32767($5)
+7ff	lw $4, 32767($4)
+7ff	lw $4, 32767
+7ff	lw $0, 32767($4)
+7ff	lb $4, 32767($5)
+7ff	lb $4, 32767($4)
+7ff	lb $4, 32767
+7ff	lb $0, 32767($4)
+7ff	sw $4, 32767($5)
+7ff	sw $4, 32767($4)
+7ff	sw $4, 32767
+7ff	sw $0, 32767($4)
+7ff	sb $4, 32767($5)
+7ff	sb $4, 32767($4)
+7ff	sb $4, 32767
+7ff	sb $0, 32767($4)
+7ff	lh $4, 32767($5)
+7ff	lh $4, 32767($4)
+7ff	lh $4, 32767
+7ff	lh $0, 32767($4)
+7ff	lhu $4, 32767($5)
+7ff	lhu $4, 32767($4)
+7ff	lhu $4, 32767
+7ff	lhu $0, 32767($4)
+7ff	lbu $4, 32767($5)
+7ff	lbu $4, 32767($4)
+7ff	lbu $4, 32767
+7ff	lbu $0, 32767($4)
+7ff	sh $4, 32767($5)
+7ff	sh $4, 32767($4)
+7ff	sh $4, 32767
+7ff	sh $0, 32767($4)
+7ff	li $4, 32767
+7ff	li $0, 32767
+7ff	addu $4, $5, 32768
+7ff	addu $4, $4, 32768
+7ff	addu $0, $5, 32768
+7ff	addu $4, $0, 32768
+7ff	addu $1, $5, 32768
+7ff	addu $4, $1, 32768
+7ff	addu $0, $0, 32768
+7ff	addu $4, 32768
+7ff	add $4, $5, 32768
+7ff	add $4, $4, 32768
+7ff	add $0, $5, 32768
+7ff	add $4, $0, 32768
+7ff	add $1, $5, 32768
+7ff	add $4, $1, 32768
+7ff	add $0, $0, 32768
+7ff	add $4, 32768
+ff	sub $4, $4, 32768
+ff	sub $0, $5, 32768
+ff	sub $4, $0, 32768
+ff	sub $1, $5, 32768
+ff	sub $4, $1, 32768
+ff	sub $0, $0, 32768
+ff	sub $4, 32768
+7ff	subu $4, $5, 32768
+7ff	subu $4, $4, 32768
+7ff	subu $0, $5, 32768
+7ff	subu $4, $0, 32768
+7ff	subu $1, $5, 32768
+7ff	subu $4, $1, 32768
+7ff	subu $0, $0, 32768
+7ff	subu $4, 32768
+7ff	and $4, $5, 32768
+7ff	and $4, $4, 32768
+7ff	and $0, $5, 32768
+7ff	and $4, $0, 32768
+7ff	and $1, $5, 32768
+7ff	and $4, $1, 32768
+7ff	and $0, $0, 32768
+7ff	and $4, 32768
+7ff	or $4, $5, 32768
+7ff	or $4, $4, 32768
+7ff	or $0, $5, 32768
+7ff	or $4, $0, 32768
+7ff	or $1, $5, 32768
+7ff	or $4, $1, 32768
+7ff	or $0, $0, 32768
+7ff	or $4, 32768
+7ff	xor $4, $5, 32768
+7ff	xor $4, $4, 32768
+7ff	xor $0, $5, 32768
+7ff	xor $4, $0, 32768
+7ff	xor $1, $5, 32768
+7ff	xor $4, $1, 32768
+7ff	xor $0, $0, 32768
+7ff	xor $4, 32768
+7ff	nor $4, $5, 32768
+7ff	nor $4, $4, 32768
+7ff	nor $0, $5, 32768
+7ff	nor $4, $0, 32768
+7ff	nor $1, $5, 32768
+7ff	nor $4, $1, 32768
+7ff	nor $0, $0, 32768
+7ff	nor $4, 32768
+7ff	slt $4, $4, 32768
+7ff	slt $0, $0, 32768
+7ff	slt $4, 32768
+7ff	sltu $4, $4, 32768
+7ff	sltu $0, $0, 32768
+7ff	sltu $4, 32768
+ff	seq $4, $5, 32768
+ff	seq $4, $4, 32768
+ff	seq $0, $5, 32768
+7ff	seq $4, $0, 32768
+ff	seq $1, $5, 32768
+ff	seq $4, $1, 32768
+7ff	seq $0, $0, 32768
+ff	seq $4, 32768
+ff	sne $4, $5, 32768
+ff	sne $4, $4, 32768
+ff	sne $0, $5, 32768
+7ff	sne $4, $0, 32768
+ff	sne $1, $5, 32768
+ff	sne $4, $1, 32768
+7ff	sne $0, $0, 32768
+ff	sne $4, 32768
+ff	div $4, $5, 32768
+ff	div $4, $4, 32768
+ff	div $0, $5, 32768
+ff	div $4, $0, 32768
+ff	div $1, $5, 32768
+ff	div $4, $1, 32768
+ff	div $0, $0, 32768
+ff	div $4, 32768
+ff	divu $4, $5, 32768
+ff	divu $4, $4, 32768
+ff	divu $0, $5, 32768
+ff	divu $4, $0, 32768
+ff	divu $1, $5, 32768
+ff	divu $4, $1, 32768
+ff	divu $0, $0, 32768
+ff	divu $4, 32768
+ff	rem $4, $5, 32768
+ff	rem $4, $4, 32768
+ff	rem $0, $5, 32768
+ff	rem $4, $0, 32768
+ff	rem $1, $5, 32768
+ff	rem $4, $1, 32768
+ff	rem $0, $0, 32768
+ff	rem $4, 32768
+ff	remu $4, $5, 32768
+ff	remu $4, $4, 32768
+ff	remu $0, $5, 32768
+ff	remu $4, $0, 32768
+ff	remu $1, $5, 32768
+ff	remu $4, $1, 32768
+ff	remu $0, $0, 32768
+ff	remu $4, 32768
+ff	mul $4, $5, 32768
+ff	mul $4, $4, 32768
+ff	mul $0, $5, 32768
+ff	mul $4, $0, 32768
+ff	mul $1, $5, 32768
+ff	mul $4, $1, 32768
+ff	mul $0, $0, 32768
+ff	beq $4, 32768, foo
+ff	beq $0, 32768, foo
+ff	beq $1, 32768, foo
+ff	bne $4, 32768, foo
+ff	bne $0, 32768, foo
+ff	bne $1, 32768, foo
+ff	blt $4, 32768, foo
+ff	blt $0, 32768, foo
+ff	blt $1, 32768, foo
+ff	ble $4, 32768, foo
+ff	ble $0, 32768, foo
+ff	ble $1, 32768, foo
+ff	bgt $4, 32768, foo
+ff	bgt $0, 32768, foo
+ff	bgt $1, 32768, foo
+ff	bge $4, 32768, foo
+ff	bge $0, 32768, foo
+ff	bge $1, 32768, foo
+ff	bltu $4, 32768, foo
+ff	bltu $0, 32768, foo
+ff	bltu $1, 32768, foo
+ff	bleu $4, 32768, foo
+ff	bleu $0, 32768, foo
+ff	bleu $1, 32768, foo
+ff	bgtu $4, 32768, foo
+7ff	bgtu $0, 32768, foo
+ff	bgtu $1, 32768, foo
+ff	bgeu $4, 32768, foo
+ff	bgeu $0, 32768, foo
+ff	bgeu $1, 32768, foo
+ff	bltl $0, 32768, foo
+ff	bgtul $0, 32768, foo
+ff	sw $4, 32768($5)
+ff	sw $4, 32768
+ff	sw $0, 32768($4)
+ff	sb $4, 32768($5)
+ff	sb $4, 32768($4)
+ff	sb $4, 32768
+ff	sb $0, 32768($4)
+ff	lh $4, 32768($5)
+ff	lh $4, 32768($4)
+ff	lh $4, 32768
+ff	lhu $4, 32768($5)
+ff	lhu $4, 32768($4)
+ff	lhu $4, 32768
+ff	sh $4, 32768($5)
+ff	sh $4, 32768($4)
+ff	sh $4, 32768
+ff	sh $0, 32768($4)
+7ff	li $0, 32768
+7ff	addu $4, $5, 65535
+7ff	addu $4, $4, 65535
+7ff	addu $0, $5, 65535
+7ff	addu $4, $0, 65535
+7ff	addu $1, $5, 65535
+7ff	addu $4, $1, 65535
+7ff	addu $0, $0, 65535
+7ff	addu $4, 65535
+7ff	add $4, $5, 65535
+7ff	add $4, $4, 65535
+7ff	add $0, $5, 65535
+7ff	add $4, $0, 65535
+7ff	add $1, $5, 65535
+7ff	add $4, $1, 65535
+7ff	add $0, $0, 65535
+7ff	add $4, 65535
+ff	sub $4, $5, 65535
+ff	sub $4, $4, 65535
+ff	sub $0, $5, 65535
+ff	sub $4, $0, 65535
+ff	sub $1, $5, 65535
+ff	sub $4, $1, 65535
+ff	sub $0, $0, 65535
+ff	sub $4, 65535
+ff	subu $4, $5, 65535
+ff	subu $4, $4, 65535
+ff	subu $0, $5, 65535
+ff	subu $4, $0, 65535
+ff	subu $1, $5, 65535
+ff	subu $4, $1, 65535
+ff	subu $0, $0, 65535
+ff	subu $4, 65535
+7ff	and $4, $5, 65535
+7ff	and $4, $4, 65535
+7ff	and $0, $5, 65535
+7ff	and $4, $0, 65535
+7ff	and $1, $5, 65535
+7ff	and $4, $1, 65535
+7ff	and $0, $0, 65535
+7ff	and $4, 65535
+7ff	or $4, $5, 65535
+7ff	or $4, $4, 65535
+7ff	or $0, $5, 65535
+7ff	or $4, $0, 65535
+7ff	or $1, $5, 65535
+7ff	or $4, $1, 65535
+7ff	or $0, $0, 65535
+7ff	or $4, 65535
+7ff	xor $4, $5, 65535
+7ff	xor $4, $4, 65535
+7ff	xor $0, $5, 65535
+7ff	xor $4, $0, 65535
+7ff	xor $1, $5, 65535
+7ff	xor $4, $1, 65535
+7ff	xor $0, $0, 65535
+7ff	xor $4, 65535
+7ff	nor $4, $5, 65535
+7ff	nor $4, $4, 65535
+7ff	nor $0, $5, 65535
+7ff	nor $4, $0, 65535
+7ff	nor $1, $5, 65535
+7ff	nor $4, $1, 65535
+7ff	nor $0, $0, 65535
+7ff	nor $4, 65535
+7ff	slt $4, $4, 65535
+7ff	slt $0, $0, 65535
+7ff	slt $4, 65535
+7ff	sltu $4, $4, 65535
+7ff	sltu $0, $0, 65535
+7ff	sltu $4, 65535
+ff	seq $4, $5, 65535
+ff	seq $4, $4, 65535
+ff	seq $0, $5, 65535
+7ff	seq $4, $0, 65535
+ff	seq $1, $5, 65535
+ff	seq $4, $1, 65535
+7ff	seq $0, $0, 65535
+ff	seq $4, 65535
+ff	sne $4, $5, 65535
+ff	sne $4, $4, 65535
+ff	sne $0, $5, 65535
+7ff	sne $4, $0, 65535
+ff	sne $1, $5, 65535
+ff	sne $4, $1, 65535
+7ff	sne $0, $0, 65535
+ff	sne $4, 65535
+ff	div $4, $5, 65535
+ff	div $4, $4, 65535
+ff	div $0, $5, 65535
+ff	div $4, $0, 65535
+ff	div $1, $5, 65535
+ff	div $4, $1, 65535
+ff	div $0, $0, 65535
+ff	div $4, 65535
+ff	divu $4, $5, 65535
+ff	divu $4, $4, 65535
+ff	divu $0, $5, 65535
+ff	divu $4, $0, 65535
+ff	divu $1, $5, 65535
+ff	divu $4, $1, 65535
+ff	divu $0, $0, 65535
+ff	divu $4, 65535
+ff	rem $4, $5, 65535
+ff	rem $4, $4, 65535
+ff	rem $0, $5, 65535
+ff	rem $4, $0, 65535
+ff	rem $1, $5, 65535
+ff	rem $4, $1, 65535
+ff	rem $0, $0, 65535
+ff	rem $4, 65535
+ff	remu $4, $5, 65535
+ff	remu $4, $4, 65535
+ff	remu $0, $5, 65535
+ff	remu $4, $0, 65535
+ff	remu $1, $5, 65535
+ff	remu $4, $1, 65535
+ff	remu $0, $0, 65535
+ff	remu $4, 65535
+ff	mul $4, $5, 65535
+ff	mul $4, $4, 65535
+ff	mul $0, $5, 65535
+ff	mul $4, $0, 65535
+ff	mul $1, $5, 65535
+0	sgeu $0, $5, 32768
+0	rol $0, $5, 32768
+0	sle $0, $0, 65535
+ff	mul $4, $1, 65535
+ff	mul $0, $0, 65535
+ff	beq $4, 65535, foo
+ff	beq $0, 65535, foo
+ff	beq $1, 65535, foo
+ff	bne $4, 65535, foo
+ff	bne $0, 65535, foo
+ff	bne $1, 65535, foo
+ff	blt $4, 65535, foo
+ff	blt $0, 65535, foo
+ff	blt $1, 65535, foo
+ff	ble $4, 65535, foo
+ff	ble $0, 65535, foo
+ff	ble $1, 65535, foo
+ff	bgt $4, 65535, foo
+ff	bgt $0, 65535, foo
+ff	bgt $1, 65535, foo
+ff	bge $4, 65535, foo
+ff	bge $0, 65535, foo
+ff	bge $1, 65535, foo
+ff	bltu $4, 65535, foo
+ff	bltu $0, 65535, foo
+ff	bltu $1, 65535, foo
+ff	bleu $4, 65535, foo
+ff	bleu $0, 65535, foo
+ff	bleu $1, 65535, foo
+ff	bgtu $4, 65535, foo
+7ff	bgtu $0, 65535, foo
+ff	bgtu $1, 65535, foo
+ff	bgeu $4, 65535, foo
+ff	bgeu $0, 65535, foo
+ff	bgeu $1, 65535, foo
+ff	bltl $0, 65535, foo
+ff	bgtul $0, 65535, foo
+ff	lw $4, 65535($5)
+ff	lw $4, 65535($4)
+ff	lw $4, 65535
+ff	sw $4, 65535($5)
+ff	sw $4, 65535($4)
+ff	sw $4, 65535
+ff	sw $0, 65535($4)
+ff	sb $4, 65535($5)
+ff	sb $4, 65535($4)
+ff	sb $4, 65535
+ff	sb $0, 65535($4)
+ff	lh $4, 65535($5)
+ff	lh $4, 65535($4)
+ff	lh $4, 65535
+ff	lhu $4, 65535($5)
+ff	lhu $4, 65535($4)
+ff	lhu $4, 65535
+ff	sh $4, 65535($5)
+ff	sh $4, 65535($4)
+ff	sh $4, 65535
+ff	sh $0, 65535($4)
+7ff	li $4, 65535
+7ff	li $0, 65535
+ff	addu $4, $5, 65536
+ff	addu $4, $4, 65536
+ff	addu $0, $5, 65536
+ff	addu $4, $0, 65536
+ff	addu $1, $5, 65536
+ff	addu $4, $1, 65536
+ff	addu $0, $0, 65536
+ff	addu $4, 65536
+ff	add $4, $5, 65536
+ff	add $4, $4, 65536
+ff	add $0, $5, 65536
+ff	add $4, $0, 65536
+ff	add $1, $5, 65536
+ff	add $4, $1, 65536
+ff	add $0, $0, 65536
+ff	add $4, 65536
+ff	sub $4, $5, 65536
+ff	sub $4, $4, 65536
+ff	sub $0, $5, 65536
+ff	sub $4, $0, 65536
+ff	sub $1, $5, 65536
+ff	sub $4, $1, 65536
+ff	sub $0, $0, 65536
+ff	sub $4, 65536
+ff	subu $4, $5, 65536
+ff	subu $4, $4, 65536
+ff	subu $0, $5, 65536
+ff	subu $4, $0, 65536
+ff	subu $1, $5, 65536
+ff	subu $4, $1, 65536
+ff	subu $0, $0, 65536
+ff	subu $4, 65536
+ff	and $4, $5, 65536
+ff	and $4, $4, 65536
+ff	and $0, $5, 65536
+ff	and $4, $0, 65536
+ff	and $1, $5, 65536
+ff	and $4, $1, 65536
+ff	and $0, $0, 65536
+ff	and $4, 65536
+ff	or $4, $5, 65536
+ff	or $4, $4, 65536
+ff	or $0, $5, 65536
+ff	or $4, $0, 65536
+ff	or $1, $5, 65536
+ff	or $4, $1, 65536
+ff	or $0, $0, 65536
+ff	or $4, 65536
+ff	xor $4, $5, 65536
+ff	xor $4, $4, 65536
+ff	xor $0, $5, 65536
+ff	xor $4, $0, 65536
+ff	xor $1, $5, 65536
+ff	xor $4, $1, 65536
+ff	xor $0, $0, 65536
+ff	xor $4, 65536
+ff	nor $4, $5, 65536
+ff	nor $4, $4, 65536
+ff	nor $0, $5, 65536
+ff	nor $4, $0, 65536
+ff	nor $1, $5, 65536
+ff	nor $4, $1, 65536
+ff	nor $0, $0, 65536
+ff	nor $4, 65536
+ff	slt $4, $4, 65536
+ff	slt $0, $0, 65536
+ff	slt $4, 65536
+ff	sltu $4, $4, 65536
+ff	sltu $0, $0, 65536
+ff	sltu $4, 65536
+ff	seq $4, $5, 65536
+ff	seq $4, $4, 65536
+ff	seq $0, $5, 65536
+7ff	seq $4, $0, 65536
+ff	seq $1, $5, 65536
+ff	seq $4, $1, 65536
+7ff	seq $0, $0, 65536
+ff	seq $4, 65536
+ff	sne $4, $5, 65536
+ff	sne $4, $4, 65536
+ff	sne $0, $5, 65536
+7ff	sne $4, $0, 65536
+ff	sne $1, $5, 65536
+ff	sne $4, $1, 65536
+7ff	sne $0, $0, 65536
+ff	sne $4, 65536
+ff	div $4, $5, 65536
+ff	div $4, $4, 65536
+ff	div $0, $5, 65536
+ff	div $4, $0, 65536
+ff	div $1, $5, 65536
+ff	div $4, $1, 65536
+ff	div $0, $0, 65536
+ff	div $4, 65536
+ff	divu $4, $5, 65536
+ff	divu $4, $4, 65536
+ff	divu $0, $5, 65536
+ff	divu $4, $0, 65536
+ff	divu $1, $5, 65536
+ff	divu $4, $1, 65536
+ff	divu $0, $0, 65536
+ff	divu $4, 65536
+ff	rem $4, $5, 65536
+ff	rem $4, $4, 65536
+ff	rem $0, $5, 65536
+ff	rem $4, $0, 65536
+ff	rem $1, $5, 65536
+ff	rem $4, $1, 65536
+ff	rem $0, $0, 65536
+ff	rem $4, 65536
+ff	remu $4, $5, 65536
+ff	remu $4, $4, 65536
+ff	remu $0, $5, 65536
+ff	remu $4, $0, 65536
+ff	remu $1, $5, 65536
+ff	remu $4, $1, 65536
+ff	remu $0, $0, 65536
+0	sle $4, $5, 65536
+ff	remu $4, 65536
+ff	mul $4, $5, 65536
+ff	mul $4, $4, 65536
+ff	mul $0, $5, 65536
+ff	mul $4, $0, 65536
+ff	mul $1, $5, 65536
+ff	mul $4, $1, 65536
+ff	mul $0, $0, 65536
+ff	beq $4, 65536, foo
+ff	beq $0, 65536, foo
+ff	beq $1, 65536, foo
+ff	bne $4, 65536, foo
+ff	bne $0, 65536, foo
+ff	bne $1, 65536, foo
+ff	blt $4, 65536, foo
+ff	blt $0, 65536, foo
+ff	blt $1, 65536, foo
+ff	ble $4, 65536, foo
+ff	ble $0, 65536, foo
+ff	ble $1, 65536, foo
+ff	bgt $4, 65536, foo
+ff	bgt $0, 65536, foo
+ff	bgt $1, 65536, foo
+ff	bge $4, 65536, foo
+ff	bge $0, 65536, foo
+ff	bge $1, 65536, foo
+ff	bltu $4, 65536, foo
+ff	bltu $0, 65536, foo
+ff	bltu $1, 65536, foo
+ff	bleu $4, 65536, foo
+ff	bleu $0, 65536, foo
+ff	bleu $1, 65536, foo
+ff	bgtu $4, 65536, foo
+ff	bgtu $0, 65536, foo
+ff	bgtu $1, 65536, foo
+ff	bgeu $4, 65536, foo
+ff	bgeu $0, 65536, foo
+ff	bgeu $1, 65536, foo
+ff	bltl $0, 65536, foo
+ff	bgtul $0, 65536, foo
+ff	lw $4, 65536($5)
+ff	lw $4, 65536($4)
+ff	lw $4, 65536
+ff	sw $4, 65536($5)
+ff	sw $4, 65536($4)
+ff	sw $4, 65536
+ff	sw $0, 65536($4)
+ff	sb $4, 65536($5)
+ff	sb $4, 65536($4)
+ff	sb $4, 65536
+ff	sb $0, 65536($4)
+ff	lh $4, 65536($5)
+ff	lh $4, 65536($4)
+ff	lh $4, 65536
+ff	lhu $4, 65536($5)
+ff	lhu $4, 65536($4)
+ff	lhu $4, 65536
+ff	sh $4, 65536($5)
+ff	sh $4, 65536($4)
+ff	sh $4, 65536
+ff	sh $0, 65536($4)
+ff	li $0, 65536
+ff	addu $4, $5, 2147483647
+ff	addu $4, $4, 2147483647
+ff	addu $0, $5, 2147483647
+ff	addu $4, $0, 2147483647
+ff	addu $1, $5, 2147483647
+ff	addu $4, $1, 2147483647
+ff	addu $0, $0, 2147483647
+ff	addu $4, 2147483647
+ff	add $4, $5, 2147483647
+ff	add $4, $4, 2147483647
+ff	add $0, $5, 2147483647
+ff	add $4, $0, 2147483647
+ff	add $1, $5, 2147483647
+ff	add $4, $1, 2147483647
+ff	add $0, $0, 2147483647
+ff	add $4, 2147483647
+ff	sub $4, $5, 2147483647
+ff	sub $4, $4, 2147483647
+ff	sub $0, $5, 2147483647
+ff	sub $4, $0, 2147483647
+ff	sub $1, $5, 2147483647
+ff	sub $4, $1, 2147483647
+ff	sub $0, $0, 2147483647
+ff	sub $4, 2147483647
+ff	subu $4, $5, 2147483647
+ff	subu $4, $4, 2147483647
+ff	subu $0, $5, 2147483647
+ff	subu $4, $0, 2147483647
+ff	subu $1, $5, 2147483647
+ff	subu $4, $1, 2147483647
+ff	subu $0, $0, 2147483647
+ff	subu $4, 2147483647
+ff	and $4, $5, 2147483647
+ff	and $4, $4, 2147483647
+ff	and $0, $5, 2147483647
+ff	and $4, $0, 2147483647
+ff	and $1, $5, 2147483647
+ff	and $4, $1, 2147483647
+ff	and $0, $0, 2147483647
+ff	and $4, 2147483647
+ff	or $4, $5, 2147483647
+ff	or $4, $4, 2147483647
+ff	or $0, $5, 2147483647
+ff	or $4, $0, 2147483647
+ff	or $1, $5, 2147483647
+ff	or $4, $1, 2147483647
+ff	or $0, $0, 2147483647
+ff	or $4, 2147483647
+ff	xor $4, $5, 2147483647
+ff	xor $4, $4, 2147483647
+ff	xor $0, $5, 2147483647
+ff	xor $4, $0, 2147483647
+ff	xor $1, $5, 2147483647
+ff	xor $4, $1, 2147483647
+ff	xor $0, $0, 2147483647
+ff	xor $4, 2147483647
+ff	nor $4, $5, 2147483647
+ff	nor $4, $4, 2147483647
+ff	nor $0, $5, 2147483647
+ff	nor $4, $0, 2147483647
+ff	nor $1, $5, 2147483647
+ff	nor $4, $1, 2147483647
+ff	nor $0, $0, 2147483647
+ff	nor $4, 2147483647
+ff	slt $4, $4, 2147483647
+ff	slt $0, $0, 2147483647
+ff	slt $4, 2147483647
+ff	sltu $4, $4, 2147483647
+ff	sltu $0, $0, 2147483647
+ff	sltu $4, 2147483647
+ff	seq $4, $5, 2147483647
+ff	seq $4, $4, 2147483647
+ff	seq $0, $5, 2147483647
+7ff	seq $4, $0, 2147483647
+ff	seq $1, $5, 2147483647
+ff	seq $4, $1, 2147483647
+7ff	seq $0, $0, 2147483647
+ff	seq $4, 2147483647
+ff	sne $4, $5, 2147483647
+ff	sne $4, $4, 2147483647
+ff	sne $0, $5, 2147483647
+7ff	sne $4, $0, 2147483647
+ff	sne $1, $5, 2147483647
+ff	sne $4, $1, 2147483647
+7ff	sne $0, $0, 2147483647
+ff	sne $4, 2147483647
+ff	div $4, $5, 2147483647
+ff	div $4, $4, 2147483647
+ff	div $0, $5, 2147483647
+ff	div $4, $0, 2147483647
+ff	div $1, $5, 2147483647
+ff	div $4, $1, 2147483647
+ff	div $0, $0, 2147483647
+ff	div $4, 2147483647
+ff	divu $4, $5, 2147483647
+ff	divu $4, $4, 2147483647
+ff	divu $0, $5, 2147483647
+ff	divu $4, $0, 2147483647
+ff	divu $1, $5, 2147483647
+ff	divu $4, $1, 2147483647
+ff	divu $0, $0, 2147483647
+ff	divu $4, 2147483647
+ff	rem $4, $5, 2147483647
+ff	rem $4, $4, 2147483647
+ff	rem $0, $5, 2147483647
+ff	rem $4, $0, 2147483647
+ff	rem $1, $5, 2147483647
+ff	rem $4, $1, 2147483647
+ff	rem $0, $0, 2147483647
+ff	rem $4, 2147483647
+ff	remu $4, $5, 2147483647
+0	sgt $0, $5, 2147483647
+ff	remu $4, $4, 2147483647
+ff	remu $0, $5, 2147483647
+ff	remu $4, $0, 2147483647
+ff	remu $1, $5, 2147483647
+ff	remu $4, $1, 2147483647
+ff	remu $0, $0, 2147483647
+ff	remu $4, 2147483647
+ff	mul $4, $5, 2147483647
+ff	mul $4, $4, 2147483647
+ff	mul $0, $5, 2147483647
+ff	mul $4, $0, 2147483647
+ff	mul $1, $5, 2147483647
+ff	mul $4, $1, 2147483647
+ff	mul $0, $0, 2147483647
+ff	beq $4, 2147483647, foo
+ff	beq $0, 2147483647, foo
+ff	beq $1, 2147483647, foo
+ff	bne $4, 2147483647, foo
+ff	bne $0, 2147483647, foo
+ff	bne $1, 2147483647, foo
+ff	blt $4, 2147483647, foo
+ff	blt $0, 2147483647, foo
+ff	blt $1, 2147483647, foo
+ff	ble $4, 2147483647, foo
+ff	ble $0, 2147483647, foo
+ff	ble $1, 2147483647, foo
+ff	bgt $4, 2147483647, foo
+ff	bgt $0, 2147483647, foo
+ff	bgt $1, 2147483647, foo
+ff	bge $4, 2147483647, foo
+ff	bge $0, 2147483647, foo
+ff	bge $1, 2147483647, foo
+ff	bltu $4, 2147483647, foo
+ff	bltu $0, 2147483647, foo
+ff	bltu $1, 2147483647, foo
+ff	bleu $4, 2147483647, foo
+ff	bleu $0, 2147483647, foo
+ff	bleu $1, 2147483647, foo
+ff	bgtu $4, 2147483647, foo
+ff	bgtu $0, 2147483647, foo
+ff	bgtu $1, 2147483647, foo
+ff	bgeu $4, 2147483647, foo
+ff	bgeu $0, 2147483647, foo
+ff	bgeu $1, 2147483647, foo
+ff	bltl $0, 2147483647, foo
+ff	bgtul $0, 2147483647, foo
+ff	lw $4, 2147483647($5)
+ff	lw $4, 2147483647($4)
+ff	lw $4, 2147483647
+ff	sw $4, 2147483647($5)
+ff	sw $4, 2147483647($4)
+ff	sw $4, 2147483647
+ff	sw $0, 2147483647($4)
+ff	sb $4, 2147483647($5)
+ff	sb $4, 2147483647($4)
+ff	sb $4, 2147483647
+ff	sb $0, 2147483647($4)
+ff	lh $4, 2147483647($5)
+ff	lh $4, 2147483647($4)
+ff	lh $4, 2147483647
+ff	lhu $4, 2147483647($5)
+ff	lhu $4, 2147483647($4)
+ff	lhu $4, 2147483647
+ff	sh $4, 2147483647($5)
+ff	sh $4, 2147483647($4)
+ff	sh $4, 2147483647
+ff	sh $0, 2147483647($4)
+ff	li $4, 2147483647
+ff	li $0, 2147483647
+ff	addu $4, $5, 2147483648
+ff	addu $4, $4, 2147483648
+ff	addu $0, $5, 2147483648
+ff	addu $4, $0, 2147483648
+ff	addu $1, $5, 2147483648
+ff	addu $4, $1, 2147483648
+ff	addu $0, $0, 2147483648
+ff	addu $4, 2147483648
+ff	add $4, $5, 2147483648
+ff	add $4, $4, 2147483648
+ff	add $0, $5, 2147483648
+ff	add $4, $0, 2147483648
+ff	add $1, $5, 2147483648
+ff	add $4, $1, 2147483648
+ff	add $0, $0, 2147483648
+ff	add $4, 2147483648
+ff	sub $4, $5, 2147483648
+ff	sub $4, $4, 2147483648
+ff	sub $0, $5, 2147483648
+ff	sub $4, $0, 2147483648
+ff	sub $1, $5, 2147483648
+ff	sub $4, $1, 2147483648
+ff	sub $0, $0, 2147483648
+ff	sub $4, 2147483648
+ff	subu $4, $5, 2147483648
+ff	subu $4, $4, 2147483648
+ff	subu $0, $5, 2147483648
+ff	subu $4, $0, 2147483648
+ff	subu $1, $5, 2147483648
+ff	subu $4, $1, 2147483648
+ff	subu $0, $0, 2147483648
+ff	subu $4, 2147483648
+ff	and $4, $5, 2147483648
+ff	and $4, $4, 2147483648
+ff	and $0, $5, 2147483648
+ff	and $4, $0, 2147483648
+ff	and $1, $5, 2147483648
+ff	and $4, $1, 2147483648
+ff	and $0, $0, 2147483648
+ff	and $4, 2147483648
+ff	or $4, $5, 2147483648
+ff	or $4, $4, 2147483648
+ff	or $0, $5, 2147483648
+ff	or $4, $0, 2147483648
+ff	or $1, $5, 2147483648
+ff	or $4, $1, 2147483648
+ff	or $0, $0, 2147483648
+ff	or $4, 2147483648
+ff	xor $4, $5, 2147483648
+ff	xor $4, $4, 2147483648
+ff	xor $0, $5, 2147483648
+ff	xor $4, $0, 2147483648
+ff	xor $1, $5, 2147483648
+ff	xor $4, $1, 2147483648
+ff	xor $0, $0, 2147483648
+ff	xor $4, 2147483648
+ff	nor $4, $5, 2147483648
+ff	nor $4, $4, 2147483648
+ff	nor $0, $5, 2147483648
+ff	nor $4, $0, 2147483648
+ff	nor $1, $5, 2147483648
+ff	nor $4, $1, 2147483648
+ff	nor $0, $0, 2147483648
+ff	nor $4, 2147483648
+ff	slt $4, $4, 2147483648
+ff	slt $0, $0, 2147483648
+ff	slt $4, 2147483648
+ff	sltu $4, $4, 2147483648
+ff	sltu $0, $0, 2147483648
+ff	sltu $4, 2147483648
+ff	seq $4, $5, 2147483648
+ff	seq $4, $4, 2147483648
+ff	seq $0, $5, 2147483648
+7ff	seq $4, $0, 2147483648
+ff	seq $1, $5, 2147483648
+ff	seq $4, $1, 2147483648
+7ff	seq $0, $0, 2147483648
+ff	sne $4, $5, 2147483648
+ff	sne $4, $4, 2147483648
+ff	sne $0, $5, 2147483648
+7ff	sne $4, $0, 2147483648
+ff	sne $1, $5, 2147483648
+ff	sne $4, $1, 2147483648
+7ff	sne $0, $0, 2147483648
+ff	rem $4, $5, 2147483648
+ff	rem $4, $4, 2147483648
+ff	rem $0, $5, 2147483648
+0	sge $1, $5, 2147483648
+ff	rem $4, $0, 2147483648
+ff	rem $1, $5, 2147483648
+ff	rem $4, $1, 2147483648
+ff	rem $0, $0, 2147483648
+ff	rem $4, 2147483648
+ff	remu $4, $5, 2147483648
+ff	remu $4, $4, 2147483648
+ff	remu $0, $5, 2147483648
+ff	remu $4, $0, 2147483648
+ff	remu $1, $5, 2147483648
+ff	remu $4, $1, 2147483648
+ff	remu $0, $0, 2147483648
+ff	remu $4, 2147483648
+ff	mul $4, $5, 2147483648
+ff	mul $4, $4, 2147483648
+ff	mul $0, $5, 2147483648
+ff	mul $4, $0, 2147483648
+ff	mul $1, $5, 2147483648
+ff	mul $4, $1, 2147483648
+ff	mul $0, $0, 2147483648
+ff	beq $4, 2147483648, foo
+ff	beq $0, 2147483648, foo
+ff	beq $1, 2147483648, foo
+ff	bne $4, 2147483648, foo
+ff	bne $0, 2147483648, foo
+ff	bne $1, 2147483648, foo
+ff	blt $4, 2147483648, foo
+ff	blt $0, 2147483648, foo
+ff	blt $1, 2147483648, foo
+ff	ble $4, 2147483648, foo
+ff	ble $0, 2147483648, foo
+ff	ble $1, 2147483648, foo
+ff	bgt $4, 2147483648, foo
+ff	bgt $0, 2147483648, foo
+ff	bgt $1, 2147483648, foo
+ff	bge $4, 2147483648, foo
+ff	bge $0, 2147483648, foo
+ff	bge $1, 2147483648, foo
+ff	bltu $4, 2147483648, foo
+ff	bltu $0, 2147483648, foo
+ff	bltu $1, 2147483648, foo
+ff	bleu $4, 2147483648, foo
+ff	bleu $0, 2147483648, foo
+ff	bleu $1, 2147483648, foo
+ff	bgtu $4, 2147483648, foo
+ff	bgtu $0, 2147483648, foo
+ff	bgtu $1, 2147483648, foo
+ff	bgeu $4, 2147483648, foo
+ff	bgeu $0, 2147483648, foo
+ff	bgeu $1, 2147483648, foo
+ff	bltl $0, 2147483648, foo
+ff	bgtul $0, 2147483648, foo
+ff	li $4, 2147483648
+ff	li $0, 2147483648
+ff	addu $4, $5, 2147483649
+ff	addu $4, $4, 2147483649
+ff	addu $0, $5, 2147483649
+ff	addu $4, $0, 2147483649
+ff	addu $1, $5, 2147483649
+ff	addu $4, $1, 2147483649
+ff	addu $0, $0, 2147483649
+ff	addu $4, 2147483649
+ff	add $4, $5, 2147483649
+ff	add $4, $4, 2147483649
+ff	add $0, $5, 2147483649
+ff	add $4, $0, 2147483649
+ff	add $1, $5, 2147483649
+ff	add $4, $1, 2147483649
+ff	add $0, $0, 2147483649
+ff	add $4, 2147483649
+ff	and $4, $5, 2147483649
+ff	and $4, $4, 2147483649
+ff	and $0, $5, 2147483649
+ff	and $4, $0, 2147483649
+ff	and $1, $5, 2147483649
+ff	and $4, $1, 2147483649
+ff	and $0, $0, 2147483649
+ff	and $4, 2147483649
+ff	or $4, $5, 2147483649
+ff	or $4, $4, 2147483649
+ff	or $0, $5, 2147483649
+ff	or $4, $0, 2147483649
+ff	or $1, $5, 2147483649
+ff	or $4, $1, 2147483649
+ff	or $0, $0, 2147483649
+ff	or $4, 2147483649
+ff	xor $4, $5, 2147483649
+ff	xor $4, $4, 2147483649
+ff	xor $0, $5, 2147483649
+ff	xor $4, $0, 2147483649
+ff	xor $1, $5, 2147483649
+ff	xor $4, $1, 2147483649
+ff	xor $0, $0, 2147483649
+ff	xor $4, 2147483649
+ff	nor $4, $5, 2147483649
+ff	nor $4, $4, 2147483649
+ff	nor $0, $5, 2147483649
+ff	nor $4, $0, 2147483649
+ff	nor $1, $5, 2147483649
+ff	nor $4, $1, 2147483649
+ff	nor $0, $0, 2147483649
+ff	nor $4, 2147483649
+ff	slt $4, $4, 2147483649
+ff	slt $0, $0, 2147483649
+ff	slt $4, 2147483649
+ff	sltu $4, $4, 2147483649
+ff	sltu $0, $0, 2147483649
+ff	sltu $4, 2147483649
+ff	seq $4, $5, 2147483649
+ff	seq $4, $4, 2147483649
+ff	seq $0, $5, 2147483649
+7ff	seq $4, $0, 2147483649
+ff	seq $1, $5, 2147483649
+ff	seq $4, $1, 2147483649
+7ff	seq $0, $0, 2147483649
+ff	sne $4, $5, 2147483649
+ff	sne $4, $4, 2147483649
+ff	sne $0, $5, 2147483649
+7ff	sne $4, $0, 2147483649
+ff	sne $1, $5, 2147483649
+ff	sne $4, $1, 2147483649
+7ff	sne $0, $0, 2147483649
+ff	rem $4, $5, 2147483649
+ff	rem $4, $4, 2147483649
+ff	rem $0, $5, 2147483649
+ff	rem $4, $0, 2147483649
+ff	rem $1, $5, 2147483649
+ff	rem $4, $1, 2147483649
+ff	rem $0, $0, 2147483649
+ff	rem $4, 2147483649
+ff	remu $4, $5, 2147483649
+ff	remu $4, $4, 2147483649
+ff	remu $0, $5, 2147483649
+ff	remu $4, $0, 2147483649
+ff	remu $1, $5, 2147483649
+ff	remu $4, $1, 2147483649
+ff	remu $0, $0, 2147483649
+ff	remu $4, 2147483649
+ff	mul $4, $5, 2147483649
+ff	mul $4, $4, 2147483649
+ff	mul $0, $5, 2147483649
+ff	mul $4, $0, 2147483649
+ff	mul $1, $5, 2147483649
+ff	mul $4, $1, 2147483649
+ff	mul $0, $0, 2147483649
+ff	beq $4, 2147483649, foo
+ff	beq $0, 2147483649, foo
+ff	beq $1, 2147483649, foo
+ff	bne $4, 2147483649, foo
+ff	bne $0, 2147483649, foo
+ff	bne $1, 2147483649, foo
+ff	blt $4, 2147483649, foo
+ff	blt $0, 2147483649, foo
+ff	blt $1, 2147483649, foo
+ff	ble $4, 2147483649, foo
+ff	ble $0, 2147483649, foo
+ff	ble $1, 2147483649, foo
+ff	bgt $4, 2147483649, foo
+ff	bgt $0, 2147483649, foo
+ff	bgt $1, 2147483649, foo
+ff	bge $4, 2147483649, foo
+ff	bge $0, 2147483649, foo
+ff	bge $1, 2147483649, foo
+ff	bltu $4, 2147483649, foo
+ff	bltu $0, 2147483649, foo
+ff	bltu $1, 2147483649, foo
+ff	bleu $4, 2147483649, foo
+ff	bleu $0, 2147483649, foo
+ff	bleu $1, 2147483649, foo
+ff	bgtu $4, 2147483649, foo
+ff	bgtu $0, 2147483649, foo
+ff	bgtu $1, 2147483649, foo
+ff	bgeu $4, 2147483649, foo
+ff	bgeu $0, 2147483649, foo
+ff	bgeu $1, 2147483649, foo
+ff	bltl $0, 2147483649, foo
+ff	bgtul $0, 2147483649, foo
+ff	li $4, 2147483649
+ff	li $0, 2147483649
+7ff	addu $4, $5, 4294967294
+7ff	addu $4, $4, 4294967294
+7ff	addu $0, $5, 4294967294
+7ff	addu $4, $0, 4294967294
+7ff	addu $1, $5, 4294967294
+7ff	addu $4, $1, 4294967294
+7ff	addu $0, $0, 4294967294
+7ff	addu $4, 4294967294
+ff	add $4, $5, 4294967294
+ff	add $4, $4, 4294967294
+ff	add $0, $5, 4294967294
+ff	add $4, $0, 4294967294
+ff	add $1, $5, 4294967294
+ff	add $4, $1, 4294967294
+ff	add $0, $0, 4294967294
+ff	add $4, 4294967294
+7ff	and $4, $5, 4294967294
+7ff	and $4, $4, 4294967294
+7ff	and $0, $5, 4294967294
+7ff	and $4, $0, 4294967294
+7ff	and $1, $5, 4294967294
+7ff	and $4, $1, 4294967294
+7ff	and $0, $0, 4294967294
+7ff	and $4, 4294967294
+7ff	or $4, $5, 4294967294
+7ff	or $4, $4, 4294967294
+7ff	or $0, $5, 4294967294
+7ff	or $4, $0, 4294967294
+7ff	or $1, $5, 4294967294
+7ff	or $4, $1, 4294967294
+7ff	or $0, $0, 4294967294
+7ff	or $4, 4294967294
+7ff	xor $4, $5, 4294967294
+7ff	xor $4, $4, 4294967294
+7ff	xor $0, $5, 4294967294
+7ff	xor $4, $0, 4294967294
+7ff	xor $1, $5, 4294967294
+7ff	xor $4, $1, 4294967294
+7ff	xor $0, $0, 4294967294
+7ff	xor $4, 4294967294
+7ff	nor $4, $5, 4294967294
+7ff	nor $4, $4, 4294967294
+7ff	nor $0, $5, 4294967294
+7ff	nor $4, $0, 4294967294
+7ff	nor $1, $5, 4294967294
+7ff	nor $4, $1, 4294967294
+7ff	nor $0, $0, 4294967294
+7ff	nor $4, 4294967294
+7ff	slt $4, $5, 4294967294
+7ff	slt $4, $4, 4294967294
+7ff	slt $0, $5, 4294967294
+7ff	slt $4, $0, 4294967294
+7ff	slt $1, $5, 4294967294
+7ff	slt $4, $1, 4294967294
+7ff	slt $0, $0, 4294967294
+7ff	slt $4, 4294967294
+7ff	sltu $4, $5, 4294967294
+7ff	sltu $4, $4, 4294967294
+7ff	sltu $0, $5, 4294967294
+7ff	sltu $4, $0, 4294967294
+7ff	sltu $1, $5, 4294967294
+7ff	sltu $4, $1, 4294967294
+7ff	sltu $0, $0, 4294967294
+7ff	sltu $4, 4294967294
+ff	seq $4, $5, 4294967294
+ff	seq $4, $4, 4294967294
+ff	seq $0, $5, 4294967294
+7ff	seq $4, $0, 4294967294
+ff	seq $1, $5, 4294967294
+ff	seq $4, $1, 4294967294
+7ff	seq $0, $0, 4294967294
+ff	sne $4, $5, 4294967294
+ff	sne $4, $4, 4294967294
+ff	sne $0, $5, 4294967294
+7ff	sne $4, $0, 4294967294
+ff	sne $1, $5, 4294967294
+ff	sne $4, $1, 4294967294
+7ff	sne $0, $0, 4294967294
+ff	rem $4, $5, 4294967294
+ff	rem $4, $4, 4294967294
+ff	rem $0, $5, 4294967294
+ff	rem $4, $0, 4294967294
+ff	rem $1, $5, 4294967294
+ff	rem $4, $1, 4294967294
+ff	rem $0, $0, 4294967294
+ff	rem $4, 4294967294
+ff	remu $4, $5, 4294967294
+ff	remu $4, $4, 4294967294
+ff	remu $0, $5, 4294967294
+ff	remu $4, $0, 4294967294
+ff	remu $1, $5, 4294967294
+ff	remu $4, $1, 4294967294
+ff	remu $0, $0, 4294967294
+ff	remu $4, 4294967294
+ff	mul $4, $5, 4294967294
+ff	mul $4, $4, 4294967294
+ff	mul $0, $5, 4294967294
+ff	mul $4, $0, 4294967294
+ff	mul $1, $5, 4294967294
+ff	mul $4, $1, 4294967294
+ff	mul $0, $0, 4294967294
+ff	beq $4, 4294967294, foo
+ff	beq $0, 4294967294, foo
+ff	beq $1, 4294967294, foo
+ff	bne $4, 4294967294, foo
+ff	bne $0, 4294967294, foo
+ff	bne $1, 4294967294, foo
+ff	blt $4, 4294967294, foo
+ff	blt $0, 4294967294, foo
+ff	blt $1, 4294967294, foo
+ff	ble $4, 4294967294, foo
+ff	ble $0, 4294967294, foo
+ff	ble $1, 4294967294, foo
+ff	bgt $4, 4294967294, foo
+ff	bgt $0, 4294967294, foo
+ff	bgt $1, 4294967294, foo
+ff	bge $4, 4294967294, foo
+ff	bge $0, 4294967294, foo
+ff	bge $1, 4294967294, foo
+ff	bltu $4, 4294967294, foo
+ff	bltu $0, 4294967294, foo
+ff	bltu $1, 4294967294, foo
+ff	bleu $4, 4294967294, foo
+ff	bleu $0, 4294967294, foo
+ff	bleu $1, 4294967294, foo
+ff	bgtu $4, 4294967294, foo
+7ff	bgtu $0, 4294967294, foo
+ff	bgtu $1, 4294967294, foo
+ff	bgeu $4, 4294967294, foo
+ff	bgeu $0, 4294967294, foo
+ff	bgeu $1, 4294967294, foo
+ff	bltl $0, 4294967294, foo
+ff	bgtul $0, 4294967294, foo
+7ff	li $4, 4294967294
+7ff	li $0, 4294967294
+7ff	addu $4, $5, 4294967295
+7ff	addu $4, $4, 4294967295
+7ff	addu $0, $5, 4294967295
+7ff	addu $4, $0, 4294967295
+7ff	addu $1, $5, 4294967295
+7ff	addu $4, $1, 4294967295
+7ff	addu $0, $0, 4294967295
+7ff	addu $4, 4294967295
+ff	add $4, $5, 4294967295
+ff	add $4, $4, 4294967295
+ff	add $0, $5, 4294967295
+ff	add $4, $0, 4294967295
+ff	add $1, $5, 4294967295
+ff	add $4, $1, 4294967295
+ff	add $0, $0, 4294967295
+ff	add $4, 4294967295
+7ff	and $4, $5, 4294967295
+7ff	and $4, $4, 4294967295
+7ff	and $0, $5, 4294967295
+7ff	and $4, $0, 4294967295
+7ff	and $1, $5, 4294967295
+7ff	and $4, $1, 4294967295
+7ff	and $0, $0, 4294967295
+7ff	and $4, 4294967295
+7ff	or $4, $5, 4294967295
+7ff	or $4, $4, 4294967295
+7ff	or $0, $5, 4294967295
+7ff	or $4, $0, 4294967295
+7ff	or $1, $5, 4294967295
+7ff	or $4, $1, 4294967295
+7ff	or $0, $0, 4294967295
+7ff	or $4, 4294967295
+7ff	xor $4, $5, 4294967295
+7ff	xor $4, $4, 4294967295
+7ff	xor $0, $5, 4294967295
+7ff	xor $4, $0, 4294967295
+7ff	xor $1, $5, 4294967295
+7ff	xor $4, $1, 4294967295
+7ff	xor $0, $0, 4294967295
+7ff	xor $4, 4294967295
+7ff	nor $4, $5, 4294967295
+7ff	nor $4, $4, 4294967295
+7ff	nor $0, $5, 4294967295
+7ff	nor $4, $0, 4294967295
+7ff	nor $1, $5, 4294967295
+7ff	nor $4, $1, 4294967295
+7ff	nor $0, $0, 4294967295
+7ff	nor $4, 4294967295
+7ff	slt $4, $5, 4294967295
+7ff	slt $4, $4, 4294967295
+7ff	slt $0, $5, 4294967295
+7ff	slt $4, $0, 4294967295
+7ff	slt $1, $5, 4294967295
+7ff	slt $4, $1, 4294967295
+7ff	slt $0, $0, 4294967295
+7ff	slt $4, 4294967295
+7ff	sltu $4, $5, 4294967295
+7ff	sltu $4, $4, 4294967295
+7ff	sltu $0, $5, 4294967295
+7ff	sltu $4, $0, 4294967295
+7ff	sltu $1, $5, 4294967295
+7ff	sltu $4, $1, 4294967295
+7ff	sltu $0, $0, 4294967295
+7ff	sltu $4, 4294967295
+ff	seq $4, $5, 4294967295
+ff	seq $4, $4, 4294967295
+ff	seq $0, $5, 4294967295
+7ff	seq $4, $0, 4294967295
+ff	seq $1, $5, 4294967295
+ff	seq $4, $1, 4294967295
+7ff	seq $0, $0, 4294967295
+ff	sne $4, $5, 4294967295
+ff	sne $4, $4, 4294967295
+ff	sne $0, $5, 4294967295
+7ff	sne $4, $0, 4294967295
+ff	sne $1, $5, 4294967295
+ff	sne $4, $1, 4294967295
+7ff	sne $0, $0, 4294967295
+ff	rem $4, $5, 4294967295
+ff	rem $4, $4, 4294967295
+ff	rem $0, $5, 4294967295
+ff	rem $4, $0, 4294967295
+ff	rem $1, $5, 4294967295
+ff	rem $4, $1, 4294967295
+ff	rem $0, $0, 4294967295
+ff	rem $4, 4294967295
+ff	remu $4, $5, 4294967295
+ff	remu $4, $4, 4294967295
+ff	remu $0, $5, 4294967295
+ff	remu $4, $0, 4294967295
+ff	remu $1, $5, 4294967295
+ff	remu $4, $1, 4294967295
+ff	remu $0, $0, 4294967295
+0	sb $4, 2147483648
+0	sgeu $4, $1, 2147483649
+0	rol $1, $5, 2147483649
+0	sub $4, 4294967294
+0	sleu $4, $1, 4294967294
+0	sw $4, 4294967294($5)
+0	sgt $0, $0, 4294967295
+0	rol $4, $0, 4294967295
+0	sh $0, 4294967295($4)
+0	sgtu $4, $0, 4294967296
+0	blt $1, 4294967296, foo
+0	lhu $4, 4294967296($5)
+0	sle $0, $0, 4886718345
+0	ror $4, $0, 4886718345
+0	lb $0, 4886718345($4)
+0	sgeu $4, $0, -32768
+0	sle $0, $0, -32769
+0	lb $4, -32769($4)
+0	sleu $4, -2147483648
+0	sle $4, $5, -2147483649
+0	rol $4, $1, -2147483649
+0	lw $4, -2147483649($4)
+0	sub $4, 9223372036854775807
+0	sltu $4, $1, 9223372036854775807
+0	sgtu $4, $0, 9223372036854775807
+0	rol $4, $4, 9223372036854775807
+0	bgtul $4, 9223372036854775807, foo
+0	sle $4, $4, 18446744073709551615
+0	sge $1, $5, $6
+0	dmulou $0, $5, $6
+0	neg $4, $0, $6
+0	div $0, $0, 4294967294
+0	lw $4, 4294967294($4)
+0	sle $4, $5, 4294967295
+ff	remu $4, 4294967295
+ff	mul $4, $5, 4294967295
+ff	mul $4, $4, 4294967295
+ff	mul $0, $5, 4294967295
+ff	mul $4, $0, 4294967295
+ff	mul $1, $5, 4294967295
+ff	mul $4, $1, 4294967295
+ff	mul $0, $0, 4294967295
+ff	beq $4, 4294967295, foo
+ff	beq $0, 4294967295, foo
+ff	beq $1, 4294967295, foo
+ff	bne $4, 4294967295, foo
+ff	bne $0, 4294967295, foo
+ff	bne $1, 4294967295, foo
+ff	blt $4, 4294967295, foo
+ff	blt $0, 4294967295, foo
+ff	blt $1, 4294967295, foo
+ff	ble $4, 4294967295, foo
+ff	ble $0, 4294967295, foo
+ff	ble $1, 4294967295, foo
+ff	bgt $4, 4294967295, foo
+ff	bgt $0, 4294967295, foo
+ff	bgt $1, 4294967295, foo
+ff	bge $4, 4294967295, foo
+ff	bge $0, 4294967295, foo
+ff	bge $1, 4294967295, foo
+ff	bltu $4, 4294967295, foo
+ff	bltu $0, 4294967295, foo
+ff	bltu $1, 4294967295, foo
+ff	bleu $4, 4294967295, foo
+ff	bleu $0, 4294967295, foo
+ff	bleu $1, 4294967295, foo
+ff	bgtu $4, 4294967295, foo
+7ff	bgtu $0, 4294967295, foo
+ff	bgtu $1, 4294967295, foo
+ff	bgeu $4, 4294967295, foo
+ff	bgeu $0, 4294967295, foo
+ff	bgeu $1, 4294967295, foo
+ff	bltl $0, 4294967295, foo
+ff	bgtul $0, 4294967295, foo
+7ff	li $4, 4294967295
+7ff	li $0, 4294967295
+7ff	addu $4, $5, -32768
+7ff	addu $4, $4, -32768
+7ff	addu $0, $5, -32768
+7ff	addu $4, $0, -32768
+7ff	addu $1, $5, -32768
+7ff	addu $4, $1, -32768
+7ff	addu $0, $0, -32768
+7ff	addu $4, -32768
+ff	add $4, $5, -32768
+ff	add $4, $4, -32768
+ff	add $0, $5, -32768
+ff	add $4, $0, -32768
+ff	add $1, $5, -32768
+ff	add $4, $1, -32768
+ff	add $0, $0, -32768
+ff	add $4, -32768
+ff	sub $4, $5, -32768
+ff	sub $4, $4, -32768
+ff	sub $0, $5, -32768
+ff	sub $4, $0, -32768
+ff	sub $1, $5, -32768
+ff	sub $4, $1, -32768
+ff	sub $0, $0, -32768
+ff	sub $4, -32768
+7ff	subu $4, $5, -32768
+7ff	subu $4, $4, -32768
+7ff	subu $0, $5, -32768
+7ff	subu $4, $0, -32768
+7ff	subu $1, $5, -32768
+7ff	subu $4, $1, -32768
+7ff	subu $0, $0, -32768
+7ff	subu $4, -32768
+7ff	and $4, $5, -32768
+7ff	and $4, $4, -32768
+7ff	and $0, $5, -32768
+7ff	and $4, $0, -32768
+7ff	and $1, $5, -32768
+7ff	and $4, $1, -32768
+7ff	and $0, $0, -32768
+7ff	and $4, -32768
+7ff	or $4, $5, -32768
+7ff	or $4, $4, -32768
+7ff	or $0, $5, -32768
+7ff	or $4, $0, -32768
+7ff	or $1, $5, -32768
+7ff	or $4, $1, -32768
+7ff	or $0, $0, -32768
+7ff	or $4, -32768
+7ff	xor $4, $5, -32768
+7ff	xor $4, $4, -32768
+7ff	xor $0, $5, -32768
+7ff	xor $4, $0, -32768
+7ff	xor $1, $5, -32768
+7ff	xor $4, $1, -32768
+7ff	xor $0, $0, -32768
+7ff	xor $4, -32768
+7ff	nor $4, $5, -32768
+7ff	nor $4, $4, -32768
+7ff	nor $0, $5, -32768
+7ff	nor $4, $0, -32768
+7ff	nor $1, $5, -32768
+7ff	nor $4, $1, -32768
+7ff	nor $0, $0, -32768
+7ff	nor $4, -32768
+7ff	slt $4, $5, -32768
+7ff	slt $4, $4, -32768
+7ff	slt $0, $5, -32768
+7ff	slt $4, $0, -32768
+7ff	slt $1, $5, -32768
+7ff	slt $4, $1, -32768
+7ff	slt $0, $0, -32768
+7ff	slt $4, -32768
+7ff	sltu $4, $5, -32768
+7ff	sltu $4, $4, -32768
+7ff	sltu $0, $5, -32768
+7ff	sltu $4, $0, -32768
+7ff	sltu $1, $5, -32768
+7ff	sltu $4, $1, -32768
+7ff	sltu $0, $0, -32768
+7ff	sltu $4, -32768
+ff	seq $4, $5, -32768
+ff	seq $4, $4, -32768
+ff	seq $0, $5, -32768
+7ff	seq $4, $0, -32768
+ff	seq $1, $5, -32768
+ff	seq $4, $1, -32768
+7ff	seq $0, $0, -32768
+ff	seq $4, -32768
+ff	sne $4, $5, -32768
+ff	sne $4, $4, -32768
+ff	sne $0, $5, -32768
+7ff	sne $4, $0, -32768
+ff	sne $1, $5, -32768
+ff	sne $4, $1, -32768
+7ff	sne $0, $0, -32768
+ff	sne $4, -32768
+ff	div $4, $5, -32768
+ff	div $4, $4, -32768
+ff	div $0, $5, -32768
+ff	div $4, $0, -32768
+ff	div $1, $5, -32768
+ff	div $4, $1, -32768
+ff	div $0, $0, -32768
+ff	div $4, -32768
+ff	divu $4, $5, -32768
+ff	divu $4, $4, -32768
+ff	divu $0, $5, -32768
+ff	divu $4, $0, -32768
+ff	divu $1, $5, -32768
+ff	divu $4, $1, -32768
+ff	divu $0, $0, -32768
+ff	divu $4, -32768
+ff	rem $4, $5, -32768
+ff	rem $4, $4, -32768
+ff	rem $0, $5, -32768
+ff	rem $4, $0, -32768
+ff	rem $1, $5, -32768
+ff	rem $4, $1, -32768
+ff	rem $0, $0, -32768
+ff	rem $4, -32768
+ff	remu $4, $5, -32768
+ff	remu $4, $4, -32768
+ff	remu $0, $5, -32768
+ff	remu $4, $0, -32768
+ff	remu $1, $5, -32768
+ff	remu $4, $1, -32768
+ff	remu $0, $0, -32768
+ff	remu $4, -32768
+ff	mul $4, $5, -32768
+ff	mul $4, $4, -32768
+ff	mul $0, $5, -32768
+ff	mul $4, $0, -32768
+ff	mul $1, $5, -32768
+ff	mul $4, $1, -32768
+ff	mul $0, $0, -32768
+ff	rol $4, $4, -32768
+ff	rol $0, $5, -32768
+ff	rol $4, $0, -32768
+ff	rol $1, $5, -32768
+ff	rol $4, $1, -32768
+ff	rol $0, $0, -32768
+ff	rol $4, -32768
+ff	ror $4, $4, -32768
+ff	ror $0, $5, -32768
+ff	ror $4, $0, -32768
+ff	ror $1, $5, -32768
+ff	ror $4, $1, -32768
+ff	ror $0, $0, -32768
+ff	ror $4, -32768
+ff	beq $4, -32768, foo
+ff	beq $0, -32768, foo
+ff	beq $1, -32768, foo
+ff	bne $4, -32768, foo
+ff	bne $0, -32768, foo
+ff	bne $1, -32768, foo
+ff	blt $4, -32768, foo
+ff	blt $0, -32768, foo
+ff	blt $1, -32768, foo
+ff	ble $4, -32768, foo
+ff	ble $0, -32768, foo
+ff	ble $1, -32768, foo
+ff	bgt $4, -32768, foo
+ff	bgt $0, -32768, foo
+ff	bgt $1, -32768, foo
+ff	bge $4, -32768, foo
+ff	bge $0, -32768, foo
+ff	bge $1, -32768, foo
+ff	bltu $4, -32768, foo
+ff	bltu $0, -32768, foo
+ff	bltu $1, -32768, foo
+ff	bleu $4, -32768, foo
+ff	bleu $0, -32768, foo
+ff	bleu $1, -32768, foo
+ff	bgtu $4, -32768, foo
+7ff	bgtu $0, -32768, foo
+ff	bgtu $1, -32768, foo
+ff	bgeu $4, -32768, foo
+ff	bgeu $0, -32768, foo
+ff	bgeu $1, -32768, foo
+ff	bltl $0, -32768, foo
+ff	bgtul $0, -32768, foo
+7ff	lw $4, -32768($5)
+7ff	lw $4, -32768($4)
+7ff	lw $4, -32768
+7ff	lw $0, -32768($4)
+7ff	lb $4, -32768($5)
+7ff	lb $4, -32768($4)
+7ff	lb $4, -32768
+7ff	lb $0, -32768($4)
+7ff	sw $4, -32768($5)
+7ff	sw $4, -32768($4)
+7ff	sw $4, -32768
+7ff	sw $0, -32768($4)
+7ff	sb $4, -32768($5)
+7ff	sb $4, -32768($4)
+7ff	sb $4, -32768
+7ff	sb $0, -32768($4)
+7ff	lh $4, -32768($5)
+7ff	lh $4, -32768($4)
+7ff	lh $4, -32768
+7ff	lh $0, -32768($4)
+7ff	lhu $4, -32768($5)
+7ff	lhu $4, -32768($4)
+7ff	lhu $4, -32768
+7ff	lhu $0, -32768($4)
+7ff	lbu $4, -32768($5)
+7ff	lbu $4, -32768($4)
+7ff	lbu $4, -32768
+7ff	lbu $0, -32768($4)
+7ff	sh $4, -32768($5)
+7ff	sh $4, -32768($4)
+7ff	sh $4, -32768
+7ff	sh $0, -32768($4)
+7ff	li $0, -32768
+ff	addu $4, $5, -32769
+ff	addu $4, $4, -32769
+ff	addu $0, $5, -32769
+ff	addu $4, $0, -32769
+ff	addu $1, $5, -32769
+ff	addu $4, $1, -32769
+ff	addu $0, $0, -32769
+ff	addu $4, -32769
+ff	add $4, $5, -32769
+ff	add $4, $4, -32769
+ff	add $0, $5, -32769
+ff	add $4, $0, -32769
+ff	add $1, $5, -32769
+ff	add $4, $1, -32769
+ff	add $0, $0, -32769
+ff	add $4, -32769
+ff	sub $4, $5, -32769
+ff	sub $4, $4, -32769
+ff	sub $0, $5, -32769
+ff	sub $4, $0, -32769
+ff	sub $1, $5, -32769
+ff	sub $4, $1, -32769
+ff	sub $0, $0, -32769
+ff	sub $4, -32769
+7ff	subu $4, $5, -32769
+7ff	subu $4, $4, -32769
+7ff	subu $0, $5, -32769
+7ff	subu $4, $0, -32769
+7ff	subu $1, $5, -32769
+7ff	subu $4, $1, -32769
+7ff	subu $0, $0, -32769
+7ff	subu $4, -32769
+ff	and $4, $5, -32769
+ff	and $4, $4, -32769
+ff	and $0, $5, -32769
+ff	and $4, $0, -32769
+ff	and $1, $5, -32769
+ff	and $4, $1, -32769
+ff	and $0, $0, -32769
+ff	and $4, -32769
+ff	or $4, $5, -32769
+ff	or $4, $4, -32769
+ff	or $0, $5, -32769
+ff	or $4, $0, -32769
+ff	or $1, $5, -32769
+ff	or $4, $1, -32769
+ff	or $0, $0, -32769
+ff	or $4, -32769
+ff	xor $4, $5, -32769
+ff	xor $4, $4, -32769
+ff	xor $0, $5, -32769
+ff	xor $4, $0, -32769
+ff	xor $1, $5, -32769
+ff	xor $4, $1, -32769
+ff	xor $0, $0, -32769
+ff	xor $4, -32769
+ff	nor $4, $5, -32769
+ff	nor $4, $4, -32769
+ff	nor $0, $5, -32769
+ff	nor $4, $0, -32769
+ff	nor $1, $5, -32769
+ff	nor $4, $1, -32769
+ff	nor $0, $0, -32769
+ff	nor $4, -32769
+ff	slt $4, $4, -32769
+ff	slt $0, $0, -32769
+ff	slt $4, -32769
+ff	sltu $4, $4, -32769
+ff	sltu $0, $0, -32769
+ff	sltu $4, -32769
+ff	seq $4, $5, -32769
+ff	seq $4, $4, -32769
+ff	seq $0, $5, -32769
+7ff	seq $4, $0, -32769
+ff	seq $1, $5, -32769
+ff	seq $4, $1, -32769
+7ff	seq $0, $0, -32769
+ff	seq $4, -32769
+ff	sne $4, $5, -32769
+ff	sne $4, $4, -32769
+ff	sne $0, $5, -32769
+7ff	sne $4, $0, -32769
+ff	sne $1, $5, -32769
+ff	sne $4, $1, -32769
+7ff	sne $0, $0, -32769
+ff	sne $4, -32769
+ff	div $4, $5, -32769
+0	lbu $4, 4294967295
+0	sgtu $4, 4294967296
+0	ror $0, $0, 4294967296
+0	lh $0, 4294967296($4)
+0	sgeu $0, $0, 4886718345
+0	rol $4, $1, 4886718345
+0	sw $4, 4886718345
+0	sgeu $4, -32768
+0	bltl $4, -32768, foo
+ff	div $4, $4, -32769
+ff	div $0, $5, -32769
+ff	div $4, $0, -32769
+ff	div $1, $5, -32769
+ff	div $4, $1, -32769
+ff	div $0, $0, -32769
+ff	div $4, -32769
+ff	divu $4, $5, -32769
+ff	divu $4, $4, -32769
+ff	divu $0, $5, -32769
+ff	divu $4, $0, -32769
+ff	divu $1, $5, -32769
+ff	divu $4, $1, -32769
+ff	divu $0, $0, -32769
+ff	divu $4, -32769
+ff	rem $4, $5, -32769
+ff	rem $4, $4, -32769
+ff	rem $0, $5, -32769
+ff	rem $4, $0, -32769
+ff	rem $1, $5, -32769
+ff	rem $4, $1, -32769
+ff	rem $0, $0, -32769
+ff	rem $4, -32769
+ff	remu $4, $5, -32769
+ff	remu $4, $4, -32769
+ff	remu $0, $5, -32769
+ff	remu $4, $0, -32769
+ff	remu $1, $5, -32769
+ff	remu $4, $1, -32769
+ff	remu $0, $0, -32769
+ff	remu $4, -32769
+ff	mul $4, $5, -32769
+ff	mul $4, $4, -32769
+ff	mul $0, $5, -32769
+ff	mul $4, $0, -32769
+ff	mul $1, $5, -32769
+ff	mul $4, $1, -32769
+ff	mul $0, $0, -32769
+ff	beq $4, -32769, foo
+ff	beq $0, -32769, foo
+ff	beq $1, -32769, foo
+ff	bne $4, -32769, foo
+ff	bne $0, -32769, foo
+ff	bne $1, -32769, foo
+ff	blt $4, -32769, foo
+ff	blt $0, -32769, foo
+ff	blt $1, -32769, foo
+ff	ble $4, -32769, foo
+ff	ble $0, -32769, foo
+ff	ble $1, -32769, foo
+ff	bgt $4, -32769, foo
+ff	bgt $0, -32769, foo
+ff	bgt $1, -32769, foo
+ff	bge $4, -32769, foo
+ff	bge $0, -32769, foo
+ff	bge $1, -32769, foo
+ff	bltu $4, -32769, foo
+ff	bltu $0, -32769, foo
+ff	bltu $1, -32769, foo
+ff	bleu $4, -32769, foo
+ff	bleu $0, -32769, foo
+ff	bleu $1, -32769, foo
+ff	bgtu $4, -32769, foo
+ff	bgtu $0, -32769, foo
+ff	bgtu $1, -32769, foo
+ff	bgeu $4, -32769, foo
+ff	bgeu $0, -32769, foo
+ff	bgeu $1, -32769, foo
+ff	bltl $0, -32769, foo
+ff	bgtul $0, -32769, foo
+ff	lw $4, -32769($4)
+ff	lw $4, -32769
+ff	sw $4, -32769($5)
+ff	sw $4, -32769($4)
+ff	sw $4, -32769
+ff	sw $0, -32769($4)
+ff	sb $4, -32769($5)
+ff	sb $4, -32769($4)
+ff	sb $4, -32769
+ff	sb $0, -32769($4)
+ff	lh $4, -32769($5)
+ff	lh $4, -32769($4)
+ff	lh $4, -32769
+ff	lhu $4, -32769($5)
+ff	lhu $4, -32769($4)
+ff	lhu $4, -32769
+ff	sh $4, -32769($5)
+ff	sh $4, -32769($4)
+ff	sh $4, -32769
+ff	sh $0, -32769($4)
+ff	li $0, -32769
+ff	addu $4, $5, -2147483648
+ff	addu $4, $4, -2147483648
+ff	addu $0, $5, -2147483648
+ff	addu $4, $0, -2147483648
+ff	addu $1, $5, -2147483648
+ff	addu $4, $1, -2147483648
+ff	addu $0, $0, -2147483648
+ff	addu $4, -2147483648
+ff	add $4, $5, -2147483648
+ff	add $4, $4, -2147483648
+ff	add $0, $5, -2147483648
+ff	add $4, $0, -2147483648
+ff	add $1, $5, -2147483648
+ff	add $4, $1, -2147483648
+ff	add $0, $0, -2147483648
+ff	add $4, -2147483648
+ff	sub $4, $5, -2147483648
+ff	sub $4, $4, -2147483648
+ff	sub $0, $5, -2147483648
+ff	sub $4, $0, -2147483648
+ff	sub $1, $5, -2147483648
+ff	sub $4, $1, -2147483648
+ff	sub $0, $0, -2147483648
+ff	sub $4, -2147483648
+ff	subu $4, $5, -2147483648
+ff	subu $4, $4, -2147483648
+ff	subu $0, $5, -2147483648
+ff	subu $4, $0, -2147483648
+ff	subu $1, $5, -2147483648
+ff	subu $4, $1, -2147483648
+ff	subu $0, $0, -2147483648
+ff	subu $4, -2147483648
+ff	and $4, $5, -2147483648
+ff	and $4, $4, -2147483648
+ff	and $0, $5, -2147483648
+ff	and $4, $0, -2147483648
+ff	and $1, $5, -2147483648
+ff	and $4, $1, -2147483648
+ff	and $0, $0, -2147483648
+ff	and $4, -2147483648
+ff	or $4, $5, -2147483648
+ff	or $4, $4, -2147483648
+ff	or $0, $5, -2147483648
+ff	or $4, $0, -2147483648
+ff	or $1, $5, -2147483648
+ff	or $4, $1, -2147483648
+ff	or $0, $0, -2147483648
+ff	or $4, -2147483648
+ff	xor $4, $5, -2147483648
+ff	xor $4, $4, -2147483648
+ff	xor $0, $5, -2147483648
+ff	xor $4, $0, -2147483648
+ff	xor $1, $5, -2147483648
+ff	xor $4, $1, -2147483648
+ff	xor $0, $0, -2147483648
+ff	xor $4, -2147483648
+ff	nor $4, $5, -2147483648
+ff	nor $4, $4, -2147483648
+ff	nor $0, $5, -2147483648
+ff	nor $4, $0, -2147483648
+ff	nor $1, $5, -2147483648
+ff	nor $4, $1, -2147483648
+ff	nor $0, $0, -2147483648
+ff	nor $4, -2147483648
+ff	slt $4, $4, -2147483648
+ff	slt $0, $0, -2147483648
+ff	slt $4, -2147483648
+ff	sltu $4, $4, -2147483648
+ff	sltu $0, $0, -2147483648
+ff	sltu $4, -2147483648
+ff	seq $4, $5, -2147483648
+ff	seq $4, $4, -2147483648
+ff	seq $0, $5, -2147483648
+7ff	seq $4, $0, -2147483648
+ff	seq $1, $5, -2147483648
+ff	seq $4, $1, -2147483648
+7ff	seq $0, $0, -2147483648
+ff	seq $4, -2147483648
+ff	sne $4, $5, -2147483648
+ff	sne $4, $4, -2147483648
+ff	sne $0, $5, -2147483648
+7ff	sne $4, $0, -2147483648
+ff	sne $1, $5, -2147483648
+ff	sne $4, $1, -2147483648
+7ff	sne $0, $0, -2147483648
+ff	sne $4, -2147483648
+ff	div $4, $5, -2147483648
+ff	div $4, $4, -2147483648
+ff	div $0, $5, -2147483648
+ff	div $4, $0, -2147483648
+ff	div $1, $5, -2147483648
+ff	div $4, $1, -2147483648
+ff	div $0, $0, -2147483648
+ff	div $4, -2147483648
+ff	divu $4, $5, -2147483648
+ff	divu $4, $4, -2147483648
+ff	divu $0, $5, -2147483648
+ff	divu $4, $0, -2147483648
+ff	divu $1, $5, -2147483648
+ff	divu $4, $1, -2147483648
+ff	divu $0, $0, -2147483648
+ff	divu $4, -2147483648
+ff	rem $4, $5, -2147483648
+ff	rem $4, $4, -2147483648
+ff	rem $0, $5, -2147483648
+ff	rem $4, $0, -2147483648
+ff	rem $1, $5, -2147483648
+ff	rem $4, $1, -2147483648
+ff	rem $0, $0, -2147483648
+ff	rem $4, -2147483648
+ff	remu $4, $5, -2147483648
+ff	remu $4, $4, -2147483648
+ff	remu $0, $5, -2147483648
+ff	remu $4, $0, -2147483648
+ff	remu $1, $5, -2147483648
+ff	remu $4, $1, -2147483648
+ff	remu $0, $0, -2147483648
+ff	remu $4, -2147483648
+ff	mul $4, $5, -2147483648
+ff	mul $4, $4, -2147483648
+ff	mul $0, $5, -2147483648
+ff	mul $4, $0, -2147483648
+ff	mul $1, $5, -2147483648
+ff	mul $4, $1, -2147483648
+ff	mul $0, $0, -2147483648
+ff	beq $4, -2147483648, foo
+ff	beq $0, -2147483648, foo
+ff	beq $1, -2147483648, foo
+ff	bne $4, -2147483648, foo
+ff	bne $0, -2147483648, foo
+ff	bne $1, -2147483648, foo
+ff	blt $4, -2147483648, foo
+ff	blt $0, -2147483648, foo
+ff	blt $1, -2147483648, foo
+ff	ble $4, -2147483648, foo
+ff	ble $0, -2147483648, foo
+ff	ble $1, -2147483648, foo
+ff	bgt $4, -2147483648, foo
+ff	bgt $0, -2147483648, foo
+ff	bgt $1, -2147483648, foo
+ff	bge $4, -2147483648, foo
+ff	bge $0, -2147483648, foo
+ff	bge $1, -2147483648, foo
+ff	bltu $4, -2147483648, foo
+ff	bltu $0, -2147483648, foo
+ff	bltu $1, -2147483648, foo
+ff	bleu $4, -2147483648, foo
+ff	bleu $0, -2147483648, foo
+ff	bleu $1, -2147483648, foo
+ff	bgtu $4, -2147483648, foo
+ff	bgtu $0, -2147483648, foo
+ff	bgtu $1, -2147483648, foo
+ff	bgeu $4, -2147483648, foo
+ff	bgeu $0, -2147483648, foo
+ff	bgeu $1, -2147483648, foo
+ff	bltl $0, -2147483648, foo
+ff	bgtul $0, -2147483648, foo
+ff	lw $4, -2147483648($5)
+ff	lw $4, -2147483648($4)
+ff	lw $4, -2147483648
+ff	sw $4, -2147483648($5)
+ff	sw $4, -2147483648($4)
+ff	sw $4, -2147483648
+ff	sw $0, -2147483648($4)
+ff	sb $4, -2147483648($5)
+ff	sb $4, -2147483648($4)
+ff	sb $4, -2147483648
+ff	sb $0, -2147483648($4)
+ff	lh $4, -2147483648($5)
+ff	lh $4, -2147483648($4)
+ff	lh $4, -2147483648
+ff	lhu $4, -2147483648($5)
+ff	lhu $4, -2147483648($4)
+ff	lhu $4, -2147483648
+ff	sh $4, -2147483648($5)
+ff	sh $4, -2147483648($4)
+ff	sh $4, -2147483648
+ff	sh $0, -2147483648($4)
+ff	li $4, -2147483648
+ff	li $0, -2147483648
+ff	sub $4, $5, -2147483649
+ff	sub $4, $4, -2147483649
+ff	sub $0, $5, -2147483649
+ff	sub $4, $0, -2147483649
+ff	sub $1, $5, -2147483649
+ff	sub $4, $1, -2147483649
+ff	sub $0, $0, -2147483649
+ff	sub $4, -2147483649
+ff	subu $4, $5, -2147483649
+ff	subu $4, $4, -2147483649
+ff	subu $0, $5, -2147483649
+ff	subu $4, $0, -2147483649
+ff	subu $1, $5, -2147483649
+ff	subu $4, $1, -2147483649
+ff	subu $0, $0, -2147483649
+ff	subu $4, -2147483649
+7ff	addu $4, $5, 18446744073709551615
+7ff	addu $4, $4, 18446744073709551615
+7ff	addu $0, $5, 18446744073709551615
+7ff	addu $4, $0, 18446744073709551615
+7ff	addu $1, $5, 18446744073709551615
+7ff	addu $4, $1, 18446744073709551615
+7ff	addu $0, $0, 18446744073709551615
+7ff	addu $4, 18446744073709551615
+ff	add $4, $5, 18446744073709551615
+ff	add $4, $4, 18446744073709551615
+ff	add $0, $5, 18446744073709551615
+ff	add $4, $0, 18446744073709551615
+ff	add $1, $5, 18446744073709551615
+ff	add $4, $1, 18446744073709551615
+ff	add $0, $0, 18446744073709551615
+ff	add $4, 18446744073709551615
+ff	sub $4, $5, 18446744073709551615
+ff	sub $4, $4, 18446744073709551615
+ff	sub $0, $5, 18446744073709551615
+ff	sub $4, $0, 18446744073709551615
+ff	sub $1, $5, 18446744073709551615
+ff	sub $4, $1, 18446744073709551615
+ff	sub $0, $0, 18446744073709551615
+ff	sub $4, 18446744073709551615
+7ff	subu $4, $5, 18446744073709551615
+7ff	subu $4, $4, 18446744073709551615
+7ff	subu $0, $5, 18446744073709551615
+7ff	subu $4, $0, 18446744073709551615
+7ff	subu $1, $5, 18446744073709551615
+7ff	subu $4, $1, 18446744073709551615
+7ff	subu $0, $0, 18446744073709551615
+7ff	subu $4, 18446744073709551615
+7ff	and $4, $5, 18446744073709551615
+7ff	and $4, $4, 18446744073709551615
+7ff	and $0, $5, 18446744073709551615
+7ff	and $4, $0, 18446744073709551615
+7ff	and $1, $5, 18446744073709551615
+7ff	and $4, $1, 18446744073709551615
+7ff	and $0, $0, 18446744073709551615
+7ff	and $4, 18446744073709551615
+7ff	or $4, $5, 18446744073709551615
+7ff	or $4, $4, 18446744073709551615
+7ff	or $0, $5, 18446744073709551615
+7ff	or $4, $0, 18446744073709551615
+7ff	or $1, $5, 18446744073709551615
+7ff	or $4, $1, 18446744073709551615
+7ff	or $0, $0, 18446744073709551615
+7ff	or $4, 18446744073709551615
+7ff	xor $4, $5, 18446744073709551615
+7ff	xor $4, $4, 18446744073709551615
+7ff	xor $0, $5, 18446744073709551615
+7ff	xor $4, $0, 18446744073709551615
+7ff	xor $1, $5, 18446744073709551615
+7ff	xor $4, $1, 18446744073709551615
+7ff	xor $0, $0, 18446744073709551615
+7ff	xor $4, 18446744073709551615
+7ff	nor $4, $5, 18446744073709551615
+7ff	nor $4, $4, 18446744073709551615
+7ff	nor $0, $5, 18446744073709551615
+7ff	nor $4, $0, 18446744073709551615
+7ff	nor $1, $5, 18446744073709551615
+7ff	nor $4, $1, 18446744073709551615
+7ff	nor $0, $0, 18446744073709551615
+7ff	nor $4, 18446744073709551615
+7ff	slt $4, $5, 18446744073709551615
+7ff	slt $4, $4, 18446744073709551615
+7ff	slt $0, $5, 18446744073709551615
+7ff	slt $4, $0, 18446744073709551615
+7ff	slt $1, $5, 18446744073709551615
+7ff	slt $4, $1, 18446744073709551615
+7ff	slt $0, $0, 18446744073709551615
+7ff	slt $4, 18446744073709551615
+7ff	sltu $4, $5, 18446744073709551615
+7ff	sltu $4, $4, 18446744073709551615
+7ff	sltu $0, $5, 18446744073709551615
+7ff	sltu $4, $0, 18446744073709551615
+7ff	sltu $1, $5, 18446744073709551615
+7ff	sltu $4, $1, 18446744073709551615
+7ff	sltu $0, $0, 18446744073709551615
+7ff	sltu $4, 18446744073709551615
+ff	seq $4, $5, 18446744073709551615
+ff	seq $4, $4, 18446744073709551615
+ff	seq $0, $5, 18446744073709551615
+7ff	seq $4, $0, 18446744073709551615
+ff	seq $1, $5, 18446744073709551615
+ff	seq $4, $1, 18446744073709551615
+7ff	seq $0, $0, 18446744073709551615
+ff	seq $4, 18446744073709551615
+ff	sne $4, $5, 18446744073709551615
+ff	sne $4, $4, 18446744073709551615
+ff	sne $0, $5, 18446744073709551615
+7ff	sne $4, $0, 18446744073709551615
+ff	sne $1, $5, 18446744073709551615
+ff	sne $4, $1, 18446744073709551615
+7ff	sne $0, $0, 18446744073709551615
+ff	sne $4, 18446744073709551615
+ff	div $4, $5, 18446744073709551615
+ff	div $4, $4, 18446744073709551615
+ff	div $0, $5, 18446744073709551615
+ff	div $4, $0, 18446744073709551615
+ff	div $1, $5, 18446744073709551615
+ff	div $4, $1, 18446744073709551615
+ff	div $0, $0, 18446744073709551615
+ff	div $4, 18446744073709551615
+ff	divu $4, $5, 18446744073709551615
+ff	divu $4, $4, 18446744073709551615
+ff	divu $0, $5, 18446744073709551615
+ff	divu $4, $0, 18446744073709551615
+ff	divu $1, $5, 18446744073709551615
+ff	divu $4, $1, 18446744073709551615
+ff	divu $0, $0, 18446744073709551615
+ff	divu $4, 18446744073709551615
+ff	rem $4, $5, 18446744073709551615
+ff	rem $4, $4, 18446744073709551615
+ff	rem $0, $5, 18446744073709551615
+ff	rem $4, $0, 18446744073709551615
+ff	rem $1, $5, 18446744073709551615
+ff	rem $4, $1, 18446744073709551615
+ff	rem $0, $0, 18446744073709551615
+ff	rem $4, 18446744073709551615
+ff	remu $4, $5, 18446744073709551615
+ff	remu $4, $4, 18446744073709551615
+ff	remu $0, $5, 18446744073709551615
+ff	remu $4, $0, 18446744073709551615
+ff	remu $1, $5, 18446744073709551615
+ff	remu $4, $1, 18446744073709551615
+ff	remu $0, $0, 18446744073709551615
+ff	remu $4, 18446744073709551615
+ff	mul $4, $5, 18446744073709551615
+ff	mul $4, $4, 18446744073709551615
+ff	mul $0, $5, 18446744073709551615
+ff	mul $4, $0, 18446744073709551615
+ff	mul $1, $5, 18446744073709551615
+0	bltl $1, -32769, foo
+0	sleu $4, $0, -2147483648
+0	beql $1, -2147483648, foo
+0	sgtu $4, $0, -2147483649
+0	ror $0, $5, -2147483649
+0	sb $0, -2147483649($4)
+0	or $0, $0, 9223372036854775807
+0	sgt $4, $1, 9223372036854775807
+0	remu $1, $5, 9223372036854775807
+0	bnel $1, 9223372036854775807, foo
+0	sle $0, $0, 18446744073709551615
+ff	mul $4, $1, 18446744073709551615
+ff	mul $0, $0, 18446744073709551615
+ff	rol $4, $5, 18446744073709551615
+ff	rol $4, $4, 18446744073709551615
+ff	rol $0, $5, 18446744073709551615
+ff	rol $4, $0, 18446744073709551615
+ff	rol $1, $5, 18446744073709551615
+ff	rol $4, $1, 18446744073709551615
+ff	rol $0, $0, 18446744073709551615
+ff	rol $4, 18446744073709551615
+ff	ror $4, $5, 18446744073709551615
+ff	ror $4, $4, 18446744073709551615
+ff	ror $0, $5, 18446744073709551615
+ff	ror $4, $0, 18446744073709551615
+ff	ror $1, $5, 18446744073709551615
+ff	ror $4, $1, 18446744073709551615
+ff	ror $0, $0, 18446744073709551615
+ff	ror $4, 18446744073709551615
+ff	beq $4, 18446744073709551615, foo
+ff	beq $0, 18446744073709551615, foo
+ff	beq $1, 18446744073709551615, foo
+ff	bne $4, 18446744073709551615, foo
+ff	bne $0, 18446744073709551615, foo
+ff	bne $1, 18446744073709551615, foo
+ff	blt $4, 18446744073709551615, foo
+ff	blt $0, 18446744073709551615, foo
+ff	blt $1, 18446744073709551615, foo
+ff	ble $4, 18446744073709551615, foo
+ff	ble $0, 18446744073709551615, foo
+ff	ble $1, 18446744073709551615, foo
+ff	bgt $4, 18446744073709551615, foo
+ff	bgt $0, 18446744073709551615, foo
+ff	bgt $1, 18446744073709551615, foo
+ff	bge $4, 18446744073709551615, foo
+ff	bge $0, 18446744073709551615, foo
+ff	bge $1, 18446744073709551615, foo
+ff	bltu $4, 18446744073709551615, foo
+ff	bltu $0, 18446744073709551615, foo
+ff	bltu $1, 18446744073709551615, foo
+ff	bleu $4, 18446744073709551615, foo
+ff	bleu $0, 18446744073709551615, foo
+ff	bleu $1, 18446744073709551615, foo
+ff	bgtu $4, 18446744073709551615, foo
+7ff	bgtu $0, 18446744073709551615, foo
+ff	bgtu $1, 18446744073709551615, foo
+ff	bgeu $4, 18446744073709551615, foo
+ff	bgeu $0, 18446744073709551615, foo
+ff	bgeu $1, 18446744073709551615, foo
+ff	bltl $0, 18446744073709551615, foo
+ff	bgtul $0, 18446744073709551615, foo
+7ff	lw $4, 18446744073709551615($5)
+7ff	lw $4, 18446744073709551615($4)
+7ff	lw $4, 18446744073709551615
+7ff	lw $0, 18446744073709551615($4)
+7ff	lb $4, 18446744073709551615($5)
+7ff	lb $4, 18446744073709551615($4)
+7ff	lb $4, 18446744073709551615
+7ff	lb $0, 18446744073709551615($4)
+7ff	sw $4, 18446744073709551615($5)
+7ff	sw $4, 18446744073709551615($4)
+7ff	sw $4, 18446744073709551615
+7ff	sw $0, 18446744073709551615($4)
+7ff	sb $4, 18446744073709551615($5)
+7ff	sb $4, 18446744073709551615($4)
+7ff	sb $4, 18446744073709551615
+7ff	sb $0, 18446744073709551615($4)
+7ff	lh $4, 18446744073709551615($5)
+7ff	lh $4, 18446744073709551615($4)
+7ff	lh $4, 18446744073709551615
+7ff	lh $0, 18446744073709551615($4)
+7ff	lhu $4, 18446744073709551615($5)
+7ff	lhu $4, 18446744073709551615($4)
+7ff	lhu $4, 18446744073709551615
+7ff	lhu $0, 18446744073709551615($4)
+7ff	lbu $4, 18446744073709551615($5)
+7ff	lbu $4, 18446744073709551615($4)
+7ff	lbu $4, 18446744073709551615
+7ff	lbu $0, 18446744073709551615($4)
+7ff	sh $4, 18446744073709551615($5)
+7ff	sh $4, 18446744073709551615($4)
+7ff	sh $4, 18446744073709551615
+7ff	sh $0, 18446744073709551615($4)
+7ff	li $4, 18446744073709551615
+7ff	li $0, 18446744073709551615
+7ff	addu $4, $5, $6
+7ff	addu $4, $4, $5
+7ff	addu $4, $5, $4
+7ff	addu $0, $5, $6
+7ff	addu $4, $0, $6
+7ff	addu $4, $5, $0
+7ff	addu $1, $5, $6
+7ff	addu $4, $1, $6
+7ff	addu $4, $5, $1
+7ff	addu $0, $0, $0
+7ff	addu $0, $5
+7ff	addu $4, $0
+7ff	add $4, $5, $6
+7ff	add $4, $4, $5
+7ff	add $4, $5, $4
+7ff	add $0, $5, $6
+7ff	add $4, $0, $6
+7ff	add $4, $5, $0
+7ff	add $1, $5, $6
+7ff	add $4, $1, $6
+7ff	add $4, $5, $1
+7ff	add $0, $0, $0
+7ff	add $0, $5
+7ff	add $4, $0
+7ff	sub $4, $5, $6
+7ff	sub $4, $4, $5
+7ff	sub $4, $5, $4
+7ff	sub $0, $5, $6
+7ff	sub $4, $0, $6
+7ff	sub $4, $5, $0
+7ff	sub $1, $5, $6
+7ff	sub $4, $1, $6
+7ff	sub $4, $5, $1
+7ff	sub $0, $0, $0
+7ff	sub $0, $5
+7ff	sub $4, $0
+7ff	subu $4, $5, $6
+7ff	subu $4, $4, $5
+7ff	subu $4, $5, $4
+7ff	subu $0, $5, $6
+7ff	subu $4, $0, $6
+7ff	subu $4, $5, $0
+7ff	subu $1, $5, $6
+7ff	subu $4, $1, $6
+7ff	subu $4, $5, $1
+7ff	subu $0, $0, $0
+7ff	subu $0, $5
+7ff	subu $4, $0
+7ff	and $4, $5, $6
+7ff	and $4, $4, $5
+7ff	and $4, $5, $4
+7ff	and $0, $5, $6
+7ff	and $4, $0, $6
+7ff	and $4, $5, $0
+7ff	and $1, $5, $6
+7ff	and $4, $1, $6
+7ff	and $4, $5, $1
+7ff	and $0, $0, $0
+7ff	and $0, $5
+7ff	and $4, $0
+7ff	or $4, $5, $6
+7ff	or $4, $4, $5
+7ff	or $4, $5, $4
+7ff	or $0, $5, $6
+7ff	or $4, $0, $6
+7ff	or $4, $5, $0
+7ff	or $1, $5, $6
+7ff	or $4, $1, $6
+7ff	or $4, $5, $1
+7ff	or $0, $0, $0
+7ff	or $0, $5
+7ff	or $4, $0
+7ff	xor $4, $5, $6
+7ff	xor $4, $4, $5
+7ff	xor $4, $5, $4
+7ff	xor $0, $5, $6
+7ff	xor $4, $0, $6
+7ff	xor $4, $5, $0
+7ff	xor $1, $5, $6
+7ff	xor $4, $1, $6
+7ff	xor $4, $5, $1
+7ff	xor $0, $0, $0
+7ff	xor $0, $5
+7ff	xor $4, $0
+7ff	nor $4, $5, $6
+7ff	nor $4, $4, $5
+7ff	nor $4, $5, $4
+7ff	nor $0, $5, $6
+7ff	nor $4, $0, $6
+7ff	nor $4, $5, $0
+7ff	nor $1, $5, $6
+7ff	nor $4, $1, $6
+7ff	nor $4, $5, $1
+7ff	nor $0, $0, $0
+7ff	slt $4, $5, $6
+7ff	slt $4, $4, $5
+7ff	slt $4, $5, $4
+7ff	slt $0, $5, $6
+7ff	slt $4, $0, $6
+7ff	slt $4, $5, $0
+7ff	slt $1, $5, $6
+7ff	slt $4, $1, $6
+7ff	slt $4, $5, $1
+7ff	slt $0, $0, $0
+7ff	sltu $4, $5, $6
+7ff	sltu $4, $4, $5
+7ff	sltu $4, $5, $4
+7ff	sltu $0, $5, $6
+7ff	sltu $4, $0, $6
+7ff	sltu $4, $5, $0
+7ff	sltu $1, $5, $6
+7ff	sltu $4, $1, $6
+7ff	sltu $4, $5, $1
+7ff	sltu $0, $0, $0
+ff	seq $4, $5, $6
+ff	seq $4, $4, $5
+ff	seq $4, $5, $4
+ff	seq $0, $5, $6
+ff	seq $4, $0, $6
+ff	seq $4, $5, $0
+ff	seq $1, $5, $6
+ff	seq $4, $1, $6
+ff	seq $4, $5, $1
+ff	seq $0, $0, $0
+ff	seq $0, $5
+ff	seq $4, $0
+ff	sne $4, $5, $6
+ff	sne $4, $4, $5
+ff	sne $4, $5, $4
+ff	sne $0, $5, $6
+ff	sne $4, $0, $6
+ff	sne $4, $5, $0
+ff	sne $1, $5, $6
+ff	sne $4, $1, $6
+ff	sne $4, $5, $1
+ff	sne $0, $0, $0
+ff	sne $0, $5
+ff	sne $4, $0
+7ff	sgt $4, $5, $6
+7ff	sgt $4, $4, $5
+7ff	sgt $4, $5, $4
+7ff	sgt $0, $5, $6
+7ff	sgt $4, $0, $6
+7ff	sgt $4, $5, $0
+7ff	sgt $1, $5, $6
+7ff	sgt $4, $1, $6
+7ff	sgt $4, $5, $1
+7ff	sgt $0, $0, $0
+7ff	sgt $0, $5
+7ff	sgt $4, $0
+7ff	sgtu $4, $5, $6
+7ff	sgtu $4, $4, $5
+7ff	sgtu $4, $5, $4
+7ff	sgtu $0, $5, $6
+7ff	sgtu $4, $0, $6
+7ff	sgtu $4, $5, $0
+7ff	sgtu $1, $5, $6
+7ff	sgtu $4, $1, $6
+7ff	sgtu $4, $5, $1
+7ff	sgtu $0, $0, $0
+7ff	sgtu $0, $5
+7ff	sgtu $4, $0
+7ff	div $4, $4, $5
+7ff	div $4, $5, $4
+7ff	div $0, $5, $6
+7ff	div $4, $0, $6
+7ff	div $4, $5, $0
+7ff	div $1, $5, $6
+7ff	div $4, $1, $6
+7ff	div $4, $5, $1
+7ff	div $0, $0, $0
+7ff	div $0, $5
+7ff	div $4, $0
+7ff	divu $4, $4, $5
+7ff	divu $4, $5, $4
+7ff	divu $0, $5, $6
+7ff	divu $4, $0, $6
+7ff	divu $4, $5, $0
+7ff	divu $1, $5, $6
+7ff	divu $4, $1, $6
+7ff	divu $4, $5, $1
+7ff	divu $0, $0, $0
+7ff	divu $0, $5
+7ff	divu $4, $0
+ff	rem $4, $4, $5
+ff	rem $4, $5, $4
+ff	rem $0, $5, $6
+ff	rem $4, $0, $6
+ff	rem $4, $5, $0
+ff	rem $1, $5, $6
+ff	rem $4, $1, $6
+ff	rem $4, $5, $1
+ff	rem $0, $0, $0
+ff	rem $0, $5
+ff	rem $4, $0
+ff	remu $4, $4, $5
+ff	remu $4, $5, $4
+ff	remu $0, $5, $6
+ff	remu $4, $0, $6
+ff	remu $4, $5, $0
+ff	remu $1, $5, $6
+ff	remu $4, $1, $6
+ff	remu $4, $5, $1
+ff	remu $0, $0, $0
+ff	remu $0, $5
+ff	remu $4, $0
+7ff	mul $4, $4, $5
+7ff	mul $4, $5, $4
+7ff	mul $0, $5, $6
+7ff	mul $4, $0, $6
+7ff	mul $4, $5, $0
+7ff	mul $1, $5, $6
+7ff	mul $4, $1, $6
+7ff	mul $4, $5, $1
+7ff	mul $0, $0, $0
+7ff	mul $0, $5
+7ff	mul $4, $0
+ff	rol $4, $4, $5
+ff	rol $4, $5, $4
+ff	rol $0, $5, $6
+ff	rol $4, $0, $6
+ff	rol $4, $5, $0
+ff	rol $1, $5, $6
+ff	rol $4, $1, $6
+ff	rol $4, $5, $1
+ff	rol $0, $0, $0
+ff	rol $0, $5
+ff	rol $4, $0
+ff	ror $4, $4, $5
+ff	ror $4, $5, $4
+ff	ror $0, $5, $6
+ff	ror $4, $0, $6
+ff	ror $4, $5, $0
+ff	ror $1, $5, $6
+ff	ror $4, $1, $6
+ff	ror $4, $5, $1
+ff	ror $0, $0, $0
+ff	ror $0, $5
+ff	ror $4, $0
+ff	mulo $4, $5, $6
+ff	mulo $4, $4, $5
+ff	mulo $0, $5, $6
+ff	mulo $4, $0, $6
+ff	mulo $4, $5, $0
+ff	mulo $1, $5, $6
+ff	mulo $0, $5
+ff	mulou $4, $5, $6
+ff	mulou $4, $4, $5
+ff	mulou $0, $5, $6
+ff	mulou $4, $0, $6
+ff	mulou $4, $5, $0
+ff	mulou $1, $5, $6
+ff	mulou $0, $5
+7ff	neg $0, $5
+7ff	negu $0, $5
+7ff	not $0, $5
+ff	move $0, $5
+ff	abs $0, $5
+0	sleu $1, $5, $6
+0	ulw $4, $0, $6
+0	move $4, $0, $6
