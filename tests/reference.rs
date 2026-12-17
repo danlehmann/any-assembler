@@ -4720,3 +4720,129 @@ fn fpu_and_extension_gating_matches_llvm() {
     }
     batch.check();
 }
+
+/// A Thumb instruction with a condition outside an IT block used to be
+/// assembled unconditionally, and one inside an IT block was not checked
+/// against its slot.  LLVM rejects both.
+#[test]
+fn thumb_conditions_must_match_the_it_block_like_llvm() {
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4, Cpu::CortexR5] {
+        for source in [
+            "bxeq lr",
+            "addeq r0, r1, r2",
+            "moveq r0, r1",
+            "ldreq r0, [r1]",
+            "nopeq",
+            "bleq l\nl:",
+            "blxeq r0",
+            "svceq #1",
+            "bkpteq #1",
+            "addseq r0, r1, r2",
+            "umullsal r0, r1, r2, r3",
+            // Wrong, missing or surplus conditions inside IT blocks.
+            "it eq\nadd r0, r1, r2",
+            "it eq\naddne r0, r1, r2",
+            "ite eq\naddeq r0, r1, r2\naddeq r0, r1, r2",
+            "itt ne\naddne r0, r1, r2\nadd r0, r1, r2",
+            "itet hi\naddhi r0, r1, r2\naddhi r0, r1, r2\naddhi r0, r1, r2",
+            "it eq\nbkpteq #1",
+            "it eq\ncbz r0, l\nl:",
+            "it eq\nit ne\nnop",
+            // Branches and PC writes must end the block.
+            "itt eq\nbeq l\nnopeq\nl:",
+            "itt eq\nbxeq lr\nnopeq",
+            "itt eq\npopeq {pc}\nnopeq",
+            "itt eq\nmoveq pc, r0\nnopeq",
+            "itt eq\nldreq pc, [r0]\nnopeq",
+            "itt eq\ntbbeq [pc, r0]\nnopeq",
+            // The long multiplies and MLA have no flag-setting Thumb form.
+            "umulls r0, r1, r2, r3",
+            "smlals r0, r1, r2, r3",
+            "mlas r0, r1, r2, r3",
+            // These S forms with PC or SP would be other instructions.
+            "adds pc, r0, #1",
+            "ands pc, r0, #1",
+            "subs pc, r0, #1",
+            "orrs r0, sp, #4",
+        ] {
+            check_rejected_like_llvm(source, cpu, Isa::Thumb);
+        }
+        let mut batch = Batch::new(Isa::Thumb);
+        for source in [
+            "beq l1\nl1:",
+            "bal l2\nl2:",
+            "addal r0, r1, r2",
+            "lslsal r0, r0, r1",
+            "it eq\naddeq r0, r1, r2",
+            "ite eq\naddeq r0, r1, r2\naddne r0, r1, r2",
+            "itet hi\nmovhi r0, r1\nmovls r0, r1\nmovhi r0, r1",
+            "itt eq\nnopeq\nwfeeq",
+            "it eq\nbeq l3\nl3:",
+            "it eq\nbxeq lr",
+            "it eq\nbleq l4\nl4:",
+            "it eq\npopeq {pc}",
+            "it eq\nbkpt #1",
+            "it eq\ndmbeq",
+            "it eq\nl5:\naddeq r0, r1, r2",
+            "mvns r0, #1",
+            "it eq\nmvneq r0, #1",
+            "it eq\nmvnseq r0, #1",
+            "pkhtb r0, r1, r2",
+        ] {
+            batch.add(source, cpu);
+        }
+        batch.check();
+    }
+    // Thumb-1 has no IT blocks, so only `b<cond>` may carry a condition.
+    for source in [
+        "bxeq lr",
+        "nopeq",
+        "bleq l\nl:",
+        "bkpteq #1",
+        "it eq\nnop",
+        "cbz r0, l\nl:",
+    ] {
+        check_rejected_like_llvm(source, Cpu::Arm7Tdmi, Isa::Thumb);
+    }
+    let mut batch = Batch::new(Isa::Thumb);
+    batch.add("bne l\nl:", Cpu::Arm7Tdmi);
+    batch.check();
+}
+
+/// Instructions with no condition field assembled to their unconditional
+/// encoding, silently dropping a condition; `pkhtb` without a shift was
+/// encoded as a different instruction than LLVM's `pkhbt` alias; and the
+/// `=constant` form was accepted on loads that cannot have it.
+#[test]
+fn unpredicable_and_alias_forms_match_llvm() {
+    for source in [
+        "clrexeq",
+        "dmbeq",
+        "dsbeq #1",
+        "isbeq",
+        "pldeq [r0]",
+        "pldweq [r0]",
+        "plieq [r0]",
+        "bkpteq #1",
+        "ldrb r0, =1",
+        "ldrh r0, =1",
+        "ldrsb r0, =1",
+        "adr r0, =1",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::A32);
+    }
+    for source in ["ldrb r0, =1", "ldrsh r0, =1", "adr r0, =1", "cbz r0, =1"] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
+    let mut batch = Batch::new(Isa::A32);
+    for source in [
+        "pkhtb r0, r1, r2",
+        "pkhtb r0, r1, r2, asr #3",
+        "ldr r0, =1",
+        "dmbal",
+        "clrexal",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+}

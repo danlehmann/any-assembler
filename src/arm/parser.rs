@@ -713,6 +713,16 @@ impl<'a> Parser<'a> {
         }
         check_operand_forms(mnemonic, &operands, line)?;
 
+        // As in LLVM, `pkhtb Rd, Rn, Rm` with no shift is `pkhbt Rd, Rm, Rn`.
+        let mut mnemonic = mnemonic;
+        if mnemonic == Mnemonic::Pkhtb
+            && operands.len() == 3
+            && !matches!(operands[2], Operand::Shifted(..))
+        {
+            mnemonic = Mnemonic::Pkhbt;
+            operands.swap(1, 2);
+        }
+
         Ok(Instruction {
             mnemonic,
             condition,
@@ -1698,6 +1708,10 @@ fn check_operand_forms(
                     return error("invalid shift");
                 }
             }
+        }
+        // Only LDR has the `=constant` pseudo-instruction form.
+        _ if mnemonic != Ldr && operands.iter().any(|o| matches!(o, Operand::Pool(_))) => {
+            return error("`=value` operands are only valid on LDR");
         }
         // The shifted register of a shift instruction must be a register.
         Lsl | Lsr | Asr | Ror => {

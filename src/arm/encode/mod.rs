@@ -38,7 +38,9 @@ struct AsmState {
     isa: Isa,
     cpu: Cpu,
     /// Instructions (by statement index) inside an IT block.
-    in_it_block: HashSet<usize>,
+    /// For each instruction covered by an IT instruction, the condition
+    /// (4-bit field) its slot requires.
+    in_it_block: HashMap<usize, u8>,
     /// Instructions (by statement index) that LLVM assembles as a different
     /// instruction: `ldr Rt, =constant` that fits a move, and `nop` on cores
     /// without the NOP hint.
@@ -249,46 +251,130 @@ fn effective_instruction(
     }
     // Inside an IT block the condition of a branch comes from the IT
     // instruction, so it uses the unconditional B encodings (T2/T4).
-    if inst.mnemonic == Mnemonic::B && state.in_it_block.contains(&index) {
+    if let Some(&required) = state.in_it_block.get(&index) {
+        if inst.mnemonic == Mnemonic::B {
+            inst.condition = None;
+        } else if inst.condition.is_none() && required == Condition::Al.bits() {
+            // Only `it al` lets an instruction go without a condition.
+            inst.condition = Some(Condition::Al);
+        }
+    } else if state.isa == Isa::Thumb && inst.condition == Some(Condition::Al) {
         inst.condition = None;
     }
     inst
 }
 
-/// Statement indices of the instructions each IT instruction covers.  A
-/// branch inside an IT block must be its last instruction.
-fn it_block_members(stmts: &[Statement]) -> Result<HashSet<usize>, AsmError> {
-    let mut members = HashSet::new();
-    let mut remaining = 0u32;
+/// The instructions each IT instruction covers, with the condition each of
+/// them must carry.  A branch inside an IT block must be its last
+/// instruction, and IT blocks do not nest.
+fn it_block_members(stmts: &[Statement]) -> Result<HashMap<usize, u8>, AsmError> {
+    let mut members = HashMap::new();
+    // (first condition, mask, slots left, slots in total)
+    let mut block: Option<(u8, u8, u32, u32)> = None;
     for (index, stmt) in stmts.iter().enumerate() {
         let Statement::Instruction(inst) = stmt else {
             continue;
         };
-        if remaining > 0 {
-            members.insert(index);
-            remaining -= 1;
-            let branch = matches!(
-                inst.mnemonic,
-                Mnemonic::B
-                    | Mnemonic::Bl
-                    | Mnemonic::Bx
-                    | Mnemonic::Blx
-                    | Mnemonic::Cbz
-                    | Mnemonic::Cbnz
-            );
-            if branch && remaining > 0 {
+        if let Some((first, mask, remaining, total)) = block {
+            if inst.mnemonic == Mnemonic::It {
+                return Err(AsmError::new(
+                    inst.line,
+                    "IT: instructions in an IT block must be predicable",
+                ));
+            }
+            let slot = total - remaining;
+            let required = if slot == 0 || (mask >> (4 - slot)) & 1 == first & 1 {
+                first
+            } else {
+                first ^ 1
+            };
+            members.insert(index, required);
+            block = (remaining > 1).then_some((first, mask, remaining - 1, total));
+            if remaining > 1 && ends_basic_block(inst) {
                 return Err(AsmError::new(
                     inst.line,
                     "a branch must be outside an IT block or its last instruction",
                 ));
             }
         } else if inst.mnemonic == Mnemonic::It
-            && let [Operand::Imm(mask)] = inst.operands.as_slice()
+            && let ([Operand::Imm(mask)], Some(condition)) =
+                (inst.operands.as_slice(), inst.condition)
         {
-            remaining = 4 - (*mask as u8 & 0xF).trailing_zeros().min(4);
+            let mask = *mask as u8 & 0xF;
+            let total = 4 - mask.trailing_zeros().min(4);
+            block = Some((condition.bits(), mask, total, total));
         }
     }
     Ok(members)
+}
+
+/// Whether `inst` is a branch or otherwise writes the program counter, which
+/// LLVM only allows as the last instruction of an IT block.
+fn ends_basic_block(inst: &Instruction) -> bool {
+    use Mnemonic::*;
+    match inst.mnemonic {
+        B | Bl | Bx | Blx | Cbz | Cbnz | Tbb | Tbh => true,
+        Mov | Add | Ldr | Sub | Mvn | And | Orr | Eor | Bic | Adc | Sbc | Rsb | Lsl | Lsr | Asr
+        | Ror => matches!(inst.operands.first(), Some(Operand::Reg(15))),
+        // Loads of a register list that includes PC (stores of PC are not
+        // branches).
+        Pop | Ldm | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea => {
+            inst.operands.iter().any(|operand| match operand {
+                Operand::RegList(mask) => mask & (1 << 15) != 0,
+                _ => false,
+            })
+        }
+        _ => false,
+    }
+}
+
+/// Rejects a Thumb instruction whose condition does not fit where it is: a
+/// condition outside an IT block (except on `b`, which encodes its own), or
+/// one that is not the condition the IT instruction gave its slot.
+fn check_it_condition(inst: &Instruction, required: Option<u8>, cpu: Cpu) -> Result<(), AsmError> {
+    use Mnemonic::*;
+    let name = inst.mnemonic.name();
+    let fail = |message: String| Err(AsmError::new(inst.line, format!("{name}: {message}")));
+    if inst.mnemonic == It {
+        return Ok(());
+    }
+    let condition = inst.condition.filter(|c| *c != Condition::Al);
+    if condition.is_some() && inst.mnemonic == Bkpt {
+        return fail("instruction is not predicable, but a condition code was specified".into());
+    }
+    match required {
+        Some(required) => {
+            if matches!(inst.mnemonic, Cbz | Cbnz) {
+                return fail("instructions in an IT block must be predicable".into());
+            }
+            let got = inst.condition.map_or(Condition::Al.bits(), Condition::bits);
+            if got != required && inst.mnemonic != Bkpt {
+                return fail(format!(
+                    "incorrect condition in IT block; got '{}', but expected '{}'",
+                    condition_name(got),
+                    condition_name(required)
+                ));
+            }
+        }
+        None => {
+            if condition.is_some() && inst.mnemonic != B {
+                return if cpu == Cpu::Arm7Tdmi {
+                    fail("conditional execution is not supported in Thumb-1".into())
+                } else {
+                    fail("predicated instructions must be in an IT block".into())
+                };
+            }
+        }
+    }
+    Ok(())
+}
+
+fn condition_name(bits: u8) -> &'static str {
+    const NAMES: [&str; 16] = [
+        "eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al",
+        "nv",
+    ];
+    NAMES[usize::from(bits & 0xF)]
 }
 
 fn pass1(
@@ -325,6 +411,23 @@ fn pass1(
             Statement::Instruction(inst) => {
                 check_shift_instruction(inst, state.isa)?;
                 arch::check_architecture(inst, state.isa, state.cpu)?;
+                if state.isa == Isa::Thumb {
+                    check_it_condition(inst, state.in_it_block.get(&index).copied(), state.cpu)?;
+                }
+                // An `al` outside an IT block is no condition at all.
+                let unconditional;
+                let inst = if state.isa == Isa::Thumb
+                    && inst.condition == Some(Condition::Al)
+                    && !state.in_it_block.contains_key(&index)
+                {
+                    unconditional = Instruction {
+                        condition: None,
+                        ..inst.clone()
+                    };
+                    &unconditional
+                } else {
+                    inst
+                };
                 let replacement = ldr_constant_replacement(inst, state)
                     .or_else(|| nop_replacement(inst, state.isa, state.cpu))
                     .or_else(|| llvm_alias(inst, state.isa, state.cpu));

@@ -13,6 +13,63 @@ use crate::error::AsmError;
 
 /// Rejects `inst` if `cpu` does not implement it in `isa`.
 pub(super) fn check_architecture(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
+    check_instruction_set(inst, isa, cpu)?;
+    check_conditions_and_forms(inst, isa)
+}
+
+/// Instructions that have no condition field, or no flag-setting form, in the
+/// given instruction set: LLVM rejects them, where the encoders would
+/// silently drop the condition or the `s`.
+fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmError> {
+    use Mnemonic::*;
+    let fail = |message: &str| {
+        Err(AsmError::new(
+            inst.line,
+            format!("{}: {message}", inst.mnemonic.name()),
+        ))
+    };
+    let conditional = inst.condition.is_some_and(|c| c != Condition::Al);
+    // These always assemble to the unconditional encoding space in A32.
+    if isa == Isa::A32
+        && conditional
+        && matches!(
+            inst.mnemonic,
+            Clrex | Dmb | Dsb | Isb | Pld | Pldw | Pli | Bkpt | Setend
+        )
+    {
+        return fail("instruction is not predicable, but a condition code was specified");
+    }
+    if isa == Isa::Thumb {
+        // The Thumb long multiplies and MLA cannot set the flags.
+        if inst.set_flags && matches!(inst.mnemonic, Umull | Smull | Umlal | Smlal | Mla) {
+            return fail("instruction cannot set flags, but an `s` suffix was specified");
+        }
+        let uses = |wanted: &dyn Fn(u8) -> bool| {
+            inst.operands
+                .iter()
+                .any(|operand| matches!(operand, Operand::Reg(r) if wanted(*r)))
+        };
+        // SP and PC are not valid operands of these data-processing
+        // instructions (the S forms with Rd = PC would even be CMP, CMN,
+        // TST and TEQ).
+        if matches!(
+            inst.mnemonic,
+            Adc | And | Asr | Bic | Eor | Lsl | Lsr | Orn | Orr | Ror | Sbc | Rsb
+        ) && uses(&|r| r == 13 || r == 15)
+        {
+            return fail("SP and PC are not valid operands of this instruction");
+        }
+        if matches!(inst.mnemonic, Add | Sub | Addw | Subw)
+            && matches!(inst.operands.first(), Some(Operand::Reg(15)))
+            && (inst.set_flags || matches!(inst.operands.last(), Some(Operand::Imm(_))))
+        {
+            return fail("PC is not a valid destination of this instruction");
+        }
+    }
+    Ok(())
+}
+
+fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), AsmError> {
     use Mnemonic::*;
     let requirement = match cpu {
         Cpu::Arm7Tdmi => match inst.mnemonic {
@@ -68,6 +125,7 @@ pub(super) fn check_architecture(inst: &Instruction, isa: Isa, cpu: Cpu) -> Resu
             Dmb | Dsb | Isb | Dbg | Pli => Some("ARMv7"),
             Sdiv | Udiv => Some("hardware integer division"),
             Pldw => Some("the multiprocessing extensions"),
+            It | Cbz | Cbnz => Some("ARMv6T2"),
             m if super::vfp::is_vfp(m) => Some("a floating-point unit"),
             _ => None,
         },

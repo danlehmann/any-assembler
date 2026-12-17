@@ -1367,6 +1367,8 @@ pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
         // Check operands for narrow feasibility
         Mov | Mvn | Add | Adc | Sub | Sbc | And | Orr | Eor | Bic | Cmp | Cmn | Tst => {
             match inst.operands.as_slice() {
+                // MVN has no narrow immediate form
+                [Operand::Reg(_), Operand::Imm(_)] if inst.mnemonic == Mvn => 4,
                 // High register or large immediate -> wide
                 [Operand::Reg(rd), Operand::Imm(imm)] if *rd > 7 || *imm < 0 || *imm > 255 => 4,
                 // Rd, #imm without S flag (outside IT): narrow sets flags, need wide
@@ -1617,7 +1619,8 @@ pub fn encode_thumb(
         Mov => encode_mov(inst),
         Mvn => match inst.operands.as_slice() {
             [Operand::Reg(_), Operand::Reg(_)] => encode_alu(inst),
-            _ => encode_mov(inst),
+            // There is no 16-bit MVN with an immediate (MOV would be wrong).
+            _ => Err(AsmError::new(inst.line, "MVN has no 16-bit form here")),
         },
         Add => encode_add(inst, offset, symbols, equs, local_labels, section),
         Sub => encode_sub(inst, offset),
