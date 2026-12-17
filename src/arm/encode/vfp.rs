@@ -374,9 +374,18 @@ fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
 fn encode_unary_dp(inst: &Instruction) -> Result<u32, AsmError> {
     use Mnemonic::*;
     let line = inst.line;
-    let fp_size = inst
-        .fp_size
-        .ok_or_else(|| AsmError::new(line, "VFP unary op: need .F32 or .F64 suffix"))?;
+    // Only VSQRT takes its size from its registers when it has no suffix.
+    let fp_size = match (inst.fp_size, inst.mnemonic, inst.operands.first()) {
+        (Some(size), ..) => size,
+        (None, Vsqrt, Some(Operand::SReg(_))) => FpSize::F32,
+        (None, Vsqrt, Some(Operand::DReg(_))) => FpSize::F64,
+        _ => {
+            return Err(AsmError::new(
+                line,
+                "VFP unary op: need .F32 or .F64 suffix",
+            ));
+        }
+    };
     let double = fp_size == FpSize::F64;
 
     let (rd, rm) = match inst.operands.as_slice() {

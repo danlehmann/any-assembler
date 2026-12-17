@@ -1,6 +1,7 @@
 mod a32;
 mod arch;
 mod bits;
+mod coproc;
 mod regrules;
 mod system;
 mod thumb;
@@ -477,6 +478,18 @@ fn pass1(
                 arch::check_architecture(inst, state.isa, state.cpu)?;
                 // An IT block carries over a switch to ARM state, where its
                 // instructions still need their slot's condition.
+                // `ite al` and the like are unpredictable in Thumb state; ARM
+                // state takes (and ignores) them.
+                if state.isa == Isa::Thumb
+                    && inst.mnemonic == Mnemonic::It
+                    && inst.condition == Some(Condition::Al)
+                    && matches!(inst.operands.as_slice(), [Operand::Imm(mask)] if mask.count_ones() > 1)
+                {
+                    return Err(AsmError::new(
+                        inst.line,
+                        "IT: unpredictable IT predicate sequence",
+                    ));
+                }
                 let slot = state.in_it_block.get(&index).copied();
                 if state.isa == Isa::Thumb || slot.is_some() {
                     check_it_condition(inst, slot, state.cpu)?;
@@ -573,6 +586,89 @@ fn encodes(inst: &Instruction, isa: Isa) -> bool {
 /// `and` with `bic`, `adc` with `sbc`, `cmp` with `cmn`, `orr` with `orn`),
 /// `movw`/`addw`/`subw` for 16-bit and 12-bit immediates, `ror` #0 as `mov`,
 /// and a few 16-bit Thumb forms.
+/// The spellings LLVM reads as something else: a single register naming a
+/// register pair (`ldrd r0, [r1]` is `ldrd r0, r1, [r1]`), Thumb `ldmea` as
+/// `ldmdb`, and a bare offset as a PC-relative one (`adr r0, #8` is
+/// `add r0, pc, #8`, `ldr r0, #8` is `ldr r0, [pc, #8]`).
+fn literal_and_pair_aliases(inst: &Instruction, isa: Isa) -> Option<Instruction> {
+    use Mnemonic::*;
+    let replace = |mnemonic: Mnemonic, operands: Vec<Operand>| {
+        Some(Instruction {
+            mnemonic,
+            operands,
+            ..inst.clone()
+        })
+    };
+    match (inst.mnemonic, inst.operands.as_slice()) {
+        // (There is no `.w` spelling of these in Thumb, and Rt2 = SP is no pair.)
+        (Ldrd | Strd | Ldrexd, [Operand::Reg(rt @ 0..=11), memory @ Operand::Memory { .. }])
+            if !(isa == Isa::Thumb && inst.wide) =>
+        {
+            replace(
+                inst.mnemonic,
+                vec![Operand::Reg(*rt), Operand::Reg(rt + 1), memory.clone()],
+            )
+        }
+        (
+            Strexd,
+            [
+                status,
+                Operand::Reg(rt @ 0..=11),
+                memory @ Operand::Memory { .. },
+            ],
+        ) if !(isa == Isa::Thumb && inst.wide) => replace(
+            Strexd,
+            vec![
+                status.clone(),
+                Operand::Reg(*rt),
+                Operand::Reg(rt + 1),
+                memory.clone(),
+            ],
+        ),
+        (Ldmea, _) if isa == Isa::Thumb => replace(Ldmdb, inst.operands.clone()),
+        (Adr, [rd @ Operand::Reg(_), Operand::Imm(offset)]) => {
+            let pc = Operand::Reg(15);
+            // The 16-bit ADR is kept as it is: the Thumb encoder reads the offset.
+            let narrow = !inst.wide
+                && matches!(rd, Operand::Reg(0..=7))
+                && offset % 4 == 0
+                && (0..=1020).contains(offset);
+            if isa == Isa::Thumb && narrow {
+                return None;
+            }
+            let (add, sub) = if isa == Isa::A32 {
+                (Add, Sub)
+            } else {
+                (Addw, Subw)
+            };
+            match offset.checked_neg() {
+                Some(magnitude) if *offset < 0 => {
+                    replace(sub, vec![rd.clone(), pc, Operand::Imm(magnitude)])
+                }
+                _ => replace(add, vec![rd.clone(), pc, Operand::Imm(*offset)]),
+            }
+        }
+        (Ldr | Ldrb | Ldrh | Ldrsb | Ldrsh, [rt @ Operand::Reg(_), Operand::Imm(offset)])
+            if isa == Isa::Thumb =>
+        {
+            let offset = i32::try_from(*offset).ok()?;
+            replace(
+                inst.mnemonic,
+                vec![
+                    rt.clone(),
+                    Operand::Memory {
+                        base: 15,
+                        offset: MemOffset::Imm(offset),
+                        pre_index: true,
+                        writeback: false,
+                    },
+                ],
+            )
+        }
+        _ => None,
+    }
+}
+
 fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
     use Mnemonic::*;
     // BKPT's immediate defaults to 0.
@@ -581,6 +677,9 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             operands: vec![Operand::Imm(0)],
             ..inst.clone()
         });
+    }
+    if let Some(alias) = literal_and_pair_aliases(inst, isa) {
+        return Some(alias);
     }
     // `mov Rd, Rm, lsl Rs` is `lsl Rd, Rm, Rs` (and likewise for the other
     // shifts).
@@ -1608,6 +1707,9 @@ fn encode_instruction_inner(
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
     // VFP instructions share the same encoding for A32 and Thumb-2
+    if coproc::is_coprocessor(inst.mnemonic) {
+        return coproc::encode(inst, isa);
+    }
     if vfp::is_vfp(inst.mnemonic) {
         return vfp::encode_vfp(inst, isa, offset, symbols, equs, local_labels, section);
     }

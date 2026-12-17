@@ -23,8 +23,8 @@
 //!   have), and nor is `srs #mode` there (it is undefined in ARMv7-M).
 //! * `b`/`bl`/`blx` with an immediate (or with a register name, which LLVM
 //!   reads as a symbol) are not accepted.
-//! * Coprocessor instructions and NEON are not covered (apart from
-//!   `vmov dD, dM`, which is NEON's VORR).
+//! * NEON is not covered (apart from `vmov dD, dM`, which is NEON's VORR).
+//! * The `label` form of `ldc` and `stc` is not accepted.
 
 use super::regrules;
 use crate::arm::ast::*;
@@ -124,6 +124,15 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
                 | Ssbb
                 | Pssbb
                 | Csdb
+                | Mcr2
+                | Mrc2
+                | Mcrr2
+                | Mrrc2
+                | Cdp2
+                | Ldc2
+                | Ldc2l
+                | Stc2
+                | Stc2l
         )
     {
         return fail("instruction is not predicable, but a condition code was specified");
@@ -382,6 +391,13 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
                             writeback: false,
                             ..
                         }
+                    ] | [
+                        _,
+                        Operand::Memory {
+                            pre_index: true,
+                            writeback: false,
+                            ..
+                        }
                     ]
                 ) =>
             {
@@ -481,6 +497,8 @@ fn system_requirement(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<&'static
         {
             Some("ARMv6T2 (the CPS forms with a mode or .w)")
         }
+        m if thumb && cpu == Cpu::Arm7Tdmi && super::coproc::is_coprocessor(m) => Some("ARMv6T2"),
+        Ldrexd | Strexd if thumb && cpu == Cpu::CortexM4 => Some("ARMv7-A or ARMv7-R"),
         Setend if thumb && cpu == Cpu::CortexM4 => Some("ARMv6"),
         _ => None,
     }

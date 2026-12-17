@@ -2190,6 +2190,31 @@ fn encode_ldrd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm4l((abs & 0xF) as u8);
             Ok(emit32(enc.raw_value()))
         }
+        [
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
+            check_dual_registers(line, *rt, *rt2)?;
+            check_writeback_base(line, &[*rt, *rt2], *base, *pre_index, *writeback)?;
+            let enc = HalfWordReg::new()
+                .with_cond(cond_val(inst))
+                .with_pre(*pre_index)
+                .with_add(!*sub)
+                .with_writeback(*pre_index && *writeback)
+                .with_load(false)
+                .with_rn(*base)
+                .with_rt(*rt)
+                .with_s(true)
+                .with_h(false)
+                .with_rm(*rm);
+            Ok(emit32(enc.raw_value()))
+        }
         _ => Err(AsmError::new(line, "LDRD: need Rt, Rt2, [Rn, #imm]")),
     }
 }
@@ -2226,6 +2251,31 @@ fn encode_strd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_h(true)
                 .with_imm4h((abs >> 4) as u8)
                 .with_imm4l((abs & 0xF) as u8);
+            Ok(emit32(enc.raw_value()))
+        }
+        [
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
+            check_dual_registers(line, *rt, *rt2)?;
+            check_writeback_base(line, &[*rt, *rt2], *base, *pre_index, *writeback)?;
+            let enc = HalfWordReg::new()
+                .with_cond(cond_val(inst))
+                .with_pre(*pre_index)
+                .with_add(!*sub)
+                .with_writeback(*pre_index && *writeback)
+                .with_load(false)
+                .with_rn(*base)
+                .with_rt(*rt)
+                .with_s(true)
+                .with_h(true)
+                .with_rm(*rm);
             Ok(emit32(enc.raw_value()))
         }
         _ => Err(AsmError::new(line, "STRD: need Rt, Rt2, [Rn, #imm]")),

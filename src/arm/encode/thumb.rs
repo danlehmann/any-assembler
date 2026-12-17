@@ -1728,6 +1728,8 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Ldrex
             | Strex
             | Ldrexb
+            | Ldrexd
+            | Strexd
             | Strexb
             | Ldrexh
             | Strexh
@@ -1899,6 +1901,7 @@ fn encode_thumb_wide(
         Ldrex => encode_t2_ldrex(inst),
         Strex => encode_t2_strex(inst),
         Ldrexb | Ldrexh => encode_t2_ldrex_bh(inst),
+        Ldrexd | Strexd => encode_t2_exclusive_double(inst),
         Strexb | Strexh => encode_t2_strex_bh(inst),
         Clrex => Ok(emit32_thumb(0xF3BF, 0x8F2F)),
         // System
@@ -3059,6 +3062,16 @@ fn encode_adr(
                 .with_prefix(0b1010)
                 .with_rd(require_lo(*rd, line, "ADR")?)
                 .with_imm8((disp / 4) as u8);
+            Ok(emit16(hw.raw_value()))
+        }
+        // `adr r0, #offset` is the offset from the word-aligned PC itself.
+        [Operand::Reg(rd), Operand::Imm(offset)]
+            if *rd <= 7 && offset % 4 == 0 && (0..=1020).contains(offset) =>
+        {
+            let hw = LoadAddr::ZERO
+                .with_prefix(0b1010)
+                .with_rd(*rd)
+                .with_imm8((offset / 4) as u8);
             Ok(emit16(hw.raw_value()))
         }
         _ => Err(AsmError::new(line, "ADR requires low register and label")),
@@ -4242,6 +4255,42 @@ fn encode_t2_strex(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         .with_rt(rt)
         .with_rt2(rd)
         .with_imm8((imm / 4) as u8);
+    Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
+}
+
+/// LDREXD Rt, Rt2, [Rn] and STREXD Rd, Rt, Rt2, [Rn].
+fn encode_t2_exclusive_double(inst: &Instruction) -> Result<EncodedInst, AsmError> {
+    let line = inst.line;
+    let load = inst.mnemonic == Mnemonic::Ldrexd;
+    let (rd, rt, rt2, rn) = match inst.operands.as_slice() {
+        [
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] if load => (0, *rt, *rt2, *base),
+        [
+            Operand::Reg(rd),
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Imm(0),
+                ..
+            },
+        ] if !load => (*rd, *rt, *rt2, *base),
+        _ => return Err(AsmError::new(line, "LDREXD/STREXD: need Rt, Rt2, [Rn]")),
+    };
+    let hw1 = T2Hw1Rn::ZERO
+        .with_prefix(if load { 0xE8D } else { 0xE8C })
+        .with_rn(rn);
+    let hw2 = T2DualRegImm8::ZERO
+        .with_rt(rt)
+        .with_rt2(rt2)
+        .with_imm8(if load { 0x7F } else { 0x70 | rd });
     Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
 }
 

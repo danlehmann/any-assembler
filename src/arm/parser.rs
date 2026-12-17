@@ -15,6 +15,7 @@ pub fn parse(tokens: &[Token]) -> Result<Vec<Statement>, AsmError> {
         if_stack: Vec::new(),
         consts: HashMap::new(),
         ended: false,
+        coprocessor_option: false,
     };
     parser.parse_program()
 }
@@ -30,6 +31,8 @@ struct Parser<'a> {
     consts: HashMap<String, i64>,
     /// Set by `.end`: the rest of the input is ignored.
     ended: bool,
+    /// Parsing the operands of LDC or STC, whose `[Rn], {option}` is an operand.
+    coprocessor_option: bool,
 }
 
 /// State of a single `.if`/`.else`/`.endif` block.
@@ -577,12 +580,6 @@ impl<'a> Parser<'a> {
                 AsmError::new(line, format!("IT: unknown condition '{cond_str}'"))
             })?;
 
-            if cond == Condition::Al && it_pattern.contains('E') {
-                return Err(AsmError::new(
-                    line,
-                    "IT: unpredictable IT predicate sequence",
-                ));
-            }
             let firstcond = cond.bits();
             let n = it_pattern.len();
             let mut mask: u8 = 0;
@@ -689,6 +686,18 @@ impl<'a> Parser<'a> {
         let mut operands = Vec::new();
         let mut writeback = false;
         let is_vfp = is_vfp_mnemonic(mnemonic);
+        let coprocessor = is_coprocessor_mnemonic(mnemonic);
+        self.coprocessor_option = matches!(
+            mnemonic,
+            Mnemonic::Ldc
+                | Mnemonic::Ldcl
+                | Mnemonic::Ldc2
+                | Mnemonic::Ldc2l
+                | Mnemonic::Stc
+                | Mnemonic::Stcl
+                | Mnemonic::Stc2
+                | Mnemonic::Stc2l
+        );
         while !self.at_end_of_statement() {
             if !operands.is_empty() {
                 self.expect(&TokenKind::Comma)?;
@@ -697,6 +706,12 @@ impl<'a> Parser<'a> {
                 self.parse_vfp_operand()?
             } else {
                 self.parse_operand()?
+            };
+            // Coprocessor and register names (`p15`, `c1`, `cr1`) are numbers.
+            let op = if coprocessor {
+                coprocessor_name(&op, line)?
+            } else {
+                op
             };
             operands.push(op);
 
@@ -742,6 +757,7 @@ impl<'a> Parser<'a> {
             }
         }
 
+        self.coprocessor_option = false;
         if let Some(max) = mnemonic.max_operands()
             && operands.len() > max
         {
@@ -948,11 +964,32 @@ impl<'a> Parser<'a> {
             }
             // Check for post-index: [Rn], #imm or [Rn], Rm{, shift #amt}
             if self.eat(&TokenKind::Comma) {
+                // `[Rn], {option}` of LDC and STC: an unindexed offset.
+                if self.coprocessor_option && self.eat(&TokenKind::LBrace) {
+                    let option = self.parse_number()?;
+                    self.expect(&TokenKind::RBrace)?;
+                    if !(0..=255).contains(&option) {
+                        return Err(AsmError::new(
+                            self.line(),
+                            "coprocessor option must be 0..255",
+                        ));
+                    }
+                    return Ok(Operand::Memory {
+                        base,
+                        offset: MemOffset::Imm(option as i32),
+                        pre_index: false,
+                        writeback: false,
+                    });
+                }
                 let offset = if self.eat(&TokenKind::Hash) {
                     let val = self.parse_offset()?;
                     MemOffset::Imm(val)
                 } else {
                     let neg = self.eat(&TokenKind::Minus);
+                    // `+rm` is `rm`.
+                    if !neg {
+                        self.eat(&TokenKind::Plus);
+                    }
                     let rm = self.parse_reg()?;
                     // Check for shift on register offset
                     if self.eat(&TokenKind::Comma) {
@@ -995,6 +1032,9 @@ impl<'a> Parser<'a> {
             MemOffset::Imm(val)
         } else {
             let neg = self.eat(&TokenKind::Minus);
+            if !neg {
+                self.eat(&TokenKind::Plus);
+            }
             let rm = self.parse_reg()?;
             // Check for shift on register offset
             if self.eat(&TokenKind::Comma) {
@@ -1770,6 +1810,51 @@ fn parse_cpsr_spsr(name: &str) -> Option<u8> {
 }
 
 /// Whether a mnemonic is a VFP instruction (uses FP register operands).
+fn is_coprocessor_mnemonic(m: Mnemonic) -> bool {
+    use Mnemonic::*;
+    matches!(
+        m,
+        Mcr | Mcr2
+            | Mrc
+            | Mrc2
+            | Mcrr
+            | Mcrr2
+            | Mrrc
+            | Mrrc2
+            | Cdp
+            | Cdp2
+            | Ldc
+            | Ldcl
+            | Ldc2
+            | Ldc2l
+            | Stc
+            | Stcl
+            | Stc2
+            | Stc2l
+    )
+}
+
+/// `p0`-`p15` and `c0`-`c15` (or `cr0`-`cr15`) as plain numbers.
+fn coprocessor_name(operand: &Operand, line: usize) -> Result<Operand, AsmError> {
+    match operand {
+        Operand::Expr(Expr::Symbol(name)) => {
+            let lower = name.to_ascii_lowercase();
+            let digits = lower
+                .strip_prefix("cr")
+                .or_else(|| lower.strip_prefix('c'))
+                .or_else(|| lower.strip_prefix('p'));
+            match digits.and_then(|d| d.parse::<u8>().ok()) {
+                Some(number) if number <= 15 => Ok(Operand::Imm(i64::from(number))),
+                _ => Err(AsmError::new(
+                    line,
+                    format!("invalid coprocessor or register name: {name}"),
+                )),
+            }
+        }
+        _ => Ok(operand.clone()),
+    }
+}
+
 fn is_vfp_mnemonic(m: Mnemonic) -> bool {
     matches!(
         m,

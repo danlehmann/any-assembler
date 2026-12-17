@@ -374,6 +374,25 @@ pub enum Mnemonic {
     Ssbb,
     Pssbb,
     Csdb,
+    // --- Coprocessor ---
+    Mcr,
+    Mcr2,
+    Mrc,
+    Mrc2,
+    Mcrr,
+    Mcrr2,
+    Mrrc,
+    Mrrc2,
+    Cdp,
+    Cdp2,
+    Ldc,
+    Ldcl,
+    Ldc2,
+    Ldc2l,
+    Stc,
+    Stcl,
+    Stc2,
+    Stc2l,
     Nop,
     Yield,
     Bkpt,
@@ -501,7 +520,11 @@ impl Mnemonic {
             | Smlaltt | Smlad | Smladx | Smlsd | Smlsdx | Smlald | Smlaldx | Smlsld | Smlsldx
             | Usada8 | Strexd | Bfi | Ubfx | Sbfx | Vmov => 4,
             // SMMUL and SMMULR check their operands themselves.
-            It | Mrs | Msr | Vmrs | Vmsr | Smmul | Smmulr => return None,
+            It | Mrs | Msr | Vmrs | Vmsr | Smmul | Smmulr | Mcr | Mcr2 | Mrc | Mrc2 | Mcrr
+            | Mcrr2 | Mrrc | Mrrc2 | Cdp | Cdp2 | Ldc | Ldcl | Ldc2 | Ldc2l | Stc | Stcl | Stc2
+            | Stc2l => {
+                return None;
+            }
         })
     }
 
@@ -624,6 +647,24 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("QDADD", Mnemonic::Qdadd),
     ("QDSUB", Mnemonic::Qdsub),
     ("CPSIE", Mnemonic::Cpsie),
+    ("MCR", Mnemonic::Mcr),
+    ("MCR2", Mnemonic::Mcr2),
+    ("MRC", Mnemonic::Mrc),
+    ("MRC2", Mnemonic::Mrc2),
+    ("MCRR", Mnemonic::Mcrr),
+    ("MCRR2", Mnemonic::Mcrr2),
+    ("MRRC", Mnemonic::Mrrc),
+    ("MRRC2", Mnemonic::Mrrc2),
+    ("CDP", Mnemonic::Cdp),
+    ("CDP2", Mnemonic::Cdp2),
+    ("LDC", Mnemonic::Ldc),
+    ("LDCL", Mnemonic::Ldcl),
+    ("LDC2", Mnemonic::Ldc2),
+    ("LDC2L", Mnemonic::Ldc2l),
+    ("STC", Mnemonic::Stc),
+    ("STCL", Mnemonic::Stcl),
+    ("STC2", Mnemonic::Stc2),
+    ("STC2L", Mnemonic::Stc2l),
     ("SRSIA", Mnemonic::Srsia),
     ("SRSIB", Mnemonic::Srsib),
     ("SRSDA", Mnemonic::Srsda),

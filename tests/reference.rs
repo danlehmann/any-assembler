@@ -6139,3 +6139,330 @@ fn negative_zero_immediate_is_zero() {
         check(Isa::A32, source, Cpu::CortexA7, 0, &[]);
     }
 }
+
+#[test]
+fn register_pair_shorthand_and_dual_register_offsets_match_llvm() {
+    // `ldrd r0, [r1]` names the pair r0, r1.
+    let a32 = [
+        "ldrd r0, [r1]",
+        "ldrd r2, [r3, #-8]",
+        "strd r10, [sp, #8]",
+        "ldrd r0, [pc, #4]",
+        "ldrdeq r4, [r1]",
+        "ldrd.w r0, [r1]",
+        "ldrexd r0, [r1]",
+        "ldrexd r2, [r3]",
+        "strexd r4, r0, [r1]",
+        "strexd r0, r2, [r1]",
+        // Register offsets (both addressing modes) of the dual loads and stores.
+        "ldrd r0, r1, [r2, r3]",
+        "ldrd r0, r1, [r2, -r3]",
+        "ldrd r0, r1, [r2, +r3]",
+        "ldrd r0, r1, [r2, r3]!",
+        "ldrd r0, r1, [r2], r3",
+        "ldrd r0, r1, [r2], -r3",
+        "strd r2, r3, [r4], r5",
+        "strd r0, r1, [r2, r3]",
+        "ldrd r0, r1, [r2, pc]",
+    ];
+    // (`ldrd r0, [r1, r2]` needs a register offset form: also checked.)
+    let mut lines = a32.to_vec();
+    lines.extend(["ldrd r0, [r1, r2]", "strd r0, [r1, r2]"]);
+    check_lines(Isa::A32, &[Cpu::CortexA7, Cpu::CortexR5], &lines);
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "ldrd r1, [r2]",
+            "ldrd r12, [r1]",
+            "ldrd r14, [r1]",
+            "ldrd r0, [r1], #4",
+            "ldrd r0, r1, [r0, r3]!",
+            "ldrd r0, r1, [r2, r3, lsl #1]",
+            "ldrexd r1, [r2]",
+        ],
+    );
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::Arm7Tdmi],
+        &["ldrd r0, [r1]", "ldrd r0, r1, [r2, r3]"],
+    );
+    let thumb = [
+        "ldrd r0, [r1]",
+        "ldrd r1, [r2]",
+        "ldrd r2, [r3, #-8]",
+        "ldrd r10, [sp, #8]",
+        "strd r11, [r1]",
+        "ldrd r0, [pc, #4]",
+    ];
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexM4, Cpu::CortexA7, Cpu::CortexR5],
+        &thumb,
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "ldrd.w r0, [r1]",
+            "ldrd r12, [r1]",
+            "ldrd r0, [r1], #4",
+            "ldrd r0, [r1, r2]",
+        ],
+    );
+    // LDREXD and STREXD in Thumb state.
+    let exclusive = [
+        "ldrexd r0, r1, [r2]",
+        "ldrexd r0, [r1]",
+        "ldrexd r1, [r2]",
+        "ldrexd r2, r0, [r1]",
+        "strexd r2, r0, r1, [r3]",
+        "strexd r2, r0, [r1]",
+        "strexd r0, r2, [r1]",
+    ];
+    check_lines(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexR5], &exclusive);
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexM4],
+        &["ldrexd r0, r1, [r2]", "strexd r2, r0, r1, [r3]"],
+    );
+}
+
+#[test]
+fn ldmea_pc_relative_offsets_and_adr_immediates_match_llvm() {
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexM4, Cpu::CortexA7, Cpu::CortexR5],
+        &[
+            "ldmea r0, {r1}",
+            "ldmea r0!, {r1, r2}",
+            "ldmea sp!, {r4, lr}",
+            "ldmea.w r0, {r1-r3}",
+        ],
+    );
+    // `adr rd, #offset` and `ldr rt, #offset` are PC-relative with a literal offset.
+    let thumb = [
+        "adr r0, #0",
+        "adr r0, #4",
+        "adr r0, #1020",
+        "adr r0, #1",
+        "adr r0, #1024",
+        "adr r0, #-4",
+        "adr r0, #-1",
+        "adr r8, #4",
+        "adr.w r0, #4",
+        "adr.w r0, #0",
+        "adr r0, #4095",
+        "adr r0, #-4095",
+        "ldr r0, #0",
+        "ldr r0, #4",
+        "ldr r0, #1020",
+        "ldr r0, #1",
+        "ldr r0, #-4",
+        "ldr r8, #4",
+        "ldr.w r0, #4",
+        "ldr.n r0, #1",
+        "ldrb r0, #4",
+        "ldrh r0, #-4",
+        "ldrsb r0, #1020",
+        "ldrsh r0, #1",
+    ];
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexM4, Cpu::CortexA7, Cpu::CortexR5],
+        &thumb,
+    );
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &["adr r0, #0", "adr r0, #4", "adr r0, #1020", "ldr r0, #4"],
+    );
+    let a32 = [
+        "adr r0, #0",
+        "adr r0, #4",
+        "adr r0, #-4",
+        "adr r0, #1024",
+        "adr r0, #-4096",
+        "adr r8, #0x100000",
+        "adreq r0, #4",
+        "adr sp, #4",
+    ];
+    check_lines(Isa::A32, &A32_CPUS, &a32);
+    check_rejected_all(Isa::A32, &[Cpu::CortexA7], &["ldr r0, #4", "ldrb r0, #1"]);
+    // LLVM truncates offsets beyond 12 bits without a diagnostic; here they are errors.
+    for source in [
+        "adr r0, #4096",
+        "adr r0, #-5000",
+        "ldr r0, #4096",
+        "ldrh r0, #-4096",
+    ] {
+        let full = format!(".syntax unified\n.thumb\n{source}\n");
+        assert!(assemble(&full, &AsmConfig::arm(Cpu::CortexA7, Isa::Thumb)).is_err());
+        assert!(!llvm_rejects(source, Cpu::CortexA7, Isa::Thumb));
+    }
+}
+
+#[test]
+fn plus_register_offsets_and_untyped_vsqrt_match_llvm() {
+    let lines = [
+        "ldr r0, [r1, +r2]",
+        "ldr r0, [r1], +r2",
+        "ldrh r0, [r1, +r2]",
+        "ldr r0, [r1, +r2, lsl #2]",
+        "str r0, [r1, +r2]!",
+    ];
+    check_lines(Isa::A32, &[Cpu::CortexA7], &lines);
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "ldr r0, [r1, +r2]",
+            "ldrh r0, [r1, +r2]",
+            "ldr r0, [r1, +r2, lsl #2]",
+        ],
+    );
+    check_lines(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &["vsqrt s0, s1", "vsqrt d0, d1", "vsqrteq s0, s1"],
+    );
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexM4, Cpu::CortexA7],
+        &["vsqrt s0, s1"],
+    );
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &["vabs s0, s1", "vneg d0, d1", "vadd s0, s1, s2"],
+    );
+}
+
+/// ARM state takes an `it` with an else after `al` (and ignores it); Thumb
+/// state calls it unpredictable.
+#[test]
+fn it_al_with_else_in_arm_state_matches_llvm() {
+    for source in ["ite al\nnop", "ittee al\nnop", "itt al\nnop\nnop"] {
+        check(Isa::A32, source, Cpu::CortexA7, 0, &[]);
+    }
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "ite al\nnop\nnop",
+            "ittee al\nnop\nnop\nnop\nnop",
+            "itee al\nnop\nnop\nnop",
+        ],
+    );
+}
+
+#[test]
+fn coprocessor_instructions_match_llvm() {
+    let mut lines: Vec<String> = Vec::new();
+    for mnemonic in ["mcr", "mrc"] {
+        for operands in [
+            "p15, #0, r0, c1, c2, #3",
+            "p15, #7, r1, c15, c15, #7",
+            "p15, #0, r0, c1, c2",
+            "p15, 0, r0, c1, c2",
+            "p15, #0, r0, cr1, c2",
+            "P15, #0, R0, C1, C2",
+            "p0, #0, r0, c0, c0, #0",
+            "p15, #0, r12, c1, c2",
+        ] {
+            lines.push(format!("{mnemonic} {operands}"));
+            lines.push(format!("{mnemonic}2 {operands}"));
+        }
+    }
+    lines.push("mrc p15, #0, apsr_nzcv, c1, c2".into());
+    lines.push("mrc2 p15, #0, apsr_nzcv, c1, c2, #5".into());
+    for mnemonic in ["mcrr", "mrrc"] {
+        for operands in [
+            "p15, #0, r0, r1, c2",
+            "p15, #15, r0, r1, c15",
+            "p15, #0, r1, r0, c2",
+            "p15, #0, r0, r0, c2",
+        ] {
+            lines.push(format!("{mnemonic} {operands}"));
+            lines.push(format!("{mnemonic}2 {operands}"));
+        }
+    }
+    for operands in [
+        "p15, #0, c1, c2, c3, #0",
+        "p15, #15, c1, c2, c3, #7",
+        "p0, #3, c15, c0, c9, #1",
+    ] {
+        lines.push(format!("cdp {operands}"));
+        lines.push(format!("cdp2 {operands}"));
+    }
+    for mnemonic in [
+        "ldc", "ldcl", "ldc2", "ldc2l", "stc", "stcl", "stc2", "stc2l",
+    ] {
+        for operands in [
+            "p14, c1, [r0]",
+            "p14, c1, [r0, #4]",
+            "p14, c1, [r0, #-4]",
+            "p14, c1, [r0, #1020]",
+            "p14, c1, [r0, #-1020]",
+            "p14, c1, [r0, #4]!",
+            "p14, c1, [r0], #4",
+            "p14, c1, [r0], #-4",
+            "p14, c1, [r0], {5}",
+            "p14, c1, [r0], {255}",
+            "p14, c15, [pc, #4]",
+            "p14, c1, [sp, #8]",
+            "p14, c1, [r0, #-0]",
+            "p14, c1, [r0, #0]!",
+        ] {
+            lines.push(format!("{mnemonic} {operands}"));
+        }
+    }
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    // Every CPU has them in ARM state, and all but the ARMv4T core in Thumb state.
+    check_lines(Isa::A32, &A32_CPUS, &lines);
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexM4, Cpu::CortexA7, Cpu::CortexR5],
+        &lines,
+    );
+    check_lines(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "mcreq p15, #0, r0, c1, c2",
+            "ldceq p14, c1, [r0]",
+            "ldcleq p14, c1, [r0]",
+            "cdpeq p1, #0, c1, c2, c3, #0",
+        ],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &["mcr p15, #0, r0, c1, c2", "ldc p14, c1, [r0]"],
+    );
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "mcr p16, #0, r0, c1, c2",
+            "mcr p15, #8, r0, c1, c2",
+            "mcr p15, #0, r0, c16, c2",
+            "mcr p15, #0, r0, c1, c2, #8",
+            "mcr p15, #0, r0, c1, c2, #-1",
+            "mcr p15, #0, apsr_nzcv, c1, c2",
+            "mrc p15, #0, pc, c1, c2",
+            "mcr2eq p15, #0, r0, c1, c2",
+            "cdp p15, #0, c1, c2, c3",
+            "mcrr p15, #16, r0, r1, c2",
+            "mcrr p15, #0, r0, pc, c2",
+            "ldc p14, c1, [r0, #2]",
+            "ldc p14, c1, [r0, #1024]",
+            "ldc p14, c1, [r0, r1]",
+            "ldc p14, c1, [r0], {256}",
+            "ldc p14, c16, [r0]",
+            "ldc2eq p14, c1, [r0]",
+            "stc p14, c1, [r0], -r1",
+            "mcr p15, #0, r0",
+        ],
+    );
+}
