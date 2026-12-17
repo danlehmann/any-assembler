@@ -13,9 +13,6 @@ nop
 s: nop
 e: nop
 //## -
-s: .skip (e - s)
-e: nop
-//## -
 .skip (e - s)
 .balign 16
 s: nop
@@ -53,15 +50,7 @@ e: nop
 s: nop
 e: nop
 //## -
-.skip (e - s)
-s: .skip (e - s)
-e: nop
-//## -
 .skip e - s
 s: nop
 .skip 4
-e: nop
-//## -
-s: nop
-.skip (e - s) / 2
 e: nop

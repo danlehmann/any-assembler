@@ -70,9 +70,15 @@
 //! are rejected, and `ttbr0_el2`/`vttbr_el2` are accepted under `+v8r` because `el2vmsa`
 //! is always on; `.org` is not supported; an `.if` condition that depends on an address
 //! (not on `.set` values) is an error, where LLVM folds some of those; a `.space`/`.skip`
-//! size that never settles (`s: nop; .skip (e - s); e:`) is an error, where LLVM stops after
-//! a few relaxation rounds and emits an arbitrary size; a label difference as the shift
-//! amount of `ext` or `scvtf` is rejected (LLVM encodes garbage); some newer instructions
+//! size that depends on itself or on a cycle of such sizes (`s: nop; .skip (e - s); e:`,
+//! `.skip (16 - ((end - start) & 15)) & 15`) is an error, where LLVM evaluates it against stale
+//! offsets and emits whatever that gives (chains of sizes that depend on each other without
+//! a cycle are fine); a label difference as the shift
+//! amount of `ext` or `scvtf` is rejected (LLVM encodes garbage); in macros, `.irp r, 1 2 3`
+//! (white-space separated values), `.macro m a="x y"` (a quoted default with a space),
+//! `.arch armv8-r`, a forward count in `.fill` and `sve-aes`/`sve-sha3`/`sve-sm4` implying
+//! the NEON crypto features are not handled; `generic` accepts `ttbr0_el2`/`vttbr_el2`
+//! without `+el2vmsa` (it is always on); some newer instructions
 //! are not implemented: FP8 and LUT NEON forms, FPRCVT, LSE128 (`swpp`, ...), RCPC3, LSUI,
 //! LSFE, THE (`rcw*`), D128 (`mrrs`, `msrr`, `sysp`), CMPBR, GCS, `tchange` and `hinte`;
 //! and an alignment

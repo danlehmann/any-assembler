@@ -54,24 +54,43 @@ struct Pre {
     syms: HashMap<String, Option<i128>>,
     conds: Vec<Cond>,
     instances: u64,
+    /// Iterations and instantiations so far (bounds the total work).
+    work: u64,
+    /// Nesting of repetition blocks being run.
+    nest: usize,
+    /// Bytes emitted.
+    bytes: usize,
 }
 
-/// Whether the source needs preprocessing at all.
-fn needs_pre(src: &str) -> bool {
-    let l = src.to_ascii_lowercase();
-    l.contains(".if") || l.contains(".macro") || l.contains(".irp") || l.contains(".rep")
+/// Bounds on the work and the output of the expansion.
+const MAX_WORK: u64 = 1 << 24;
+const MAX_NEST: usize = 200;
+const MAX_BYTES: usize = 256 << 20;
+const MAX_STMT_LEN: usize = 1 << 20;
+
+/// Whether a statement starts one of the directives handled here.
+fn is_trigger(stmt: &str) -> bool {
+    let (_, rest) = split_labels(stmt);
+    let (w, _) = first_word(rest);
+    let w = w.to_ascii_lowercase();
+    w.starts_with(".if")
+        || w == ".macro"
+        || w == ".irp"
+        || w == ".irpc"
+        || w == ".rep"
+        || w == ".rept"
 }
 
 /// Expand the directives. Returns `None` when the source has none of them.
 pub fn expand(src: &str) -> Result<Option<(String, Vec<usize>)>, AsmError> {
-    if !needs_pre(src) {
-        return Ok(None);
-    }
     let mut lines = Vec::new();
     for (i, l) in src.lines().enumerate() {
         for s in split_statements(l) {
             lines.push((s, i + 1));
         }
+    }
+    if !lines.iter().any(|(s, _)| is_trigger(s)) {
+        return Ok(None);
     }
     let mut p = Pre {
         out: Vec::new(),
@@ -79,6 +98,9 @@ pub fn expand(src: &str) -> Result<Option<(String, Vec<usize>)>, AsmError> {
         syms: HashMap::new(),
         conds: Vec::new(),
         instances: 0,
+        work: 0,
+        nest: 0,
+        bytes: 0,
     };
     p.run(&lines, 0)?;
     if !p.conds.is_empty() {
@@ -119,6 +141,22 @@ fn split_statements(line: &str) -> Vec<String> {
             }
             i = (i + 1).min(b.len());
             cur.push_str(&line[start..i]);
+            continue;
+        }
+        if c == b'\'' {
+            // A character literal: `'x'` or `'\n'`.
+            let start = i;
+            i += 1;
+            if b.get(i) == Some(&b'\\') {
+                i += 1;
+            }
+            if i < b.len() {
+                i += line[i..].chars().next().map_or(1, char::len_utf8);
+            }
+            if b.get(i) == Some(&b'\'') {
+                i += 1;
+            }
+            cur.push_str(&line[start..i.min(b.len())]);
             continue;
         }
         if c == b'/' && b.get(i + 1) == Some(&b'/') {
@@ -227,8 +265,8 @@ fn is_op(c: char) -> bool {
 }
 
 /// Macro arguments: separated by commas, or by white space (unless an operator joins the two
-/// sides, as in `#1 + 2`).
-fn split_macro_args(s: &str) -> Vec<String> {
+/// sides, as in `#1 + 2`). Each comes with the character offset where it starts.
+fn split_macro_args(s: &str) -> Vec<(String, usize)> {
     let chars: Vec<char> = s.chars().collect();
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -236,6 +274,7 @@ fn split_macro_args(s: &str) -> Vec<String> {
     let mut quote = false;
     let mut have = false;
     let mut after_comma = false;
+    let mut start = 0;
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
@@ -249,10 +288,16 @@ fn split_macro_args(s: &str) -> Vec<String> {
         }
         after_comma = false;
         if c == '"' {
+            if !have {
+                start = i - 1;
+            }
             quote = true;
             have = true;
             cur.push(c);
         } else if c == '(' {
+            if !have {
+                start = i - 1;
+            }
             depth += 1;
             have = true;
             cur.push(c);
@@ -260,9 +305,10 @@ fn split_macro_args(s: &str) -> Vec<String> {
             depth -= 1;
             cur.push(c);
         } else if depth == 0 && c == ',' {
-            out.push(std::mem::take(&mut cur).trim().to_string());
+            out.push((std::mem::take(&mut cur).trim().to_string(), start));
             have = false;
             after_comma = true;
+            start = i;
         } else if depth == 0 && c.is_whitespace() {
             if !have {
                 continue;
@@ -273,17 +319,20 @@ fn split_macro_args(s: &str) -> Vec<String> {
                 None | Some(',') => {}
                 Some(n) if is_op(n) || is_op(last) => cur.push(' '),
                 Some(_) => {
-                    out.push(std::mem::take(&mut cur));
+                    out.push((std::mem::take(&mut cur), start));
                     have = false;
                 }
             }
         } else {
+            if !have {
+                start = i - 1;
+            }
             have = true;
             cur.push(c);
         }
     }
     if have || after_comma {
-        out.push(cur.trim().to_string());
+        out.push((cur.trim().to_string(), start));
     }
     out
 }
@@ -293,7 +342,7 @@ fn err(line: usize, m: impl Into<String>) -> AsmError {
 }
 
 /// Replace `\name`, `\@` and `\()` in `text`.
-fn substitute(text: &str, names: &[(&str, &str)], instance: u64) -> String {
+fn substitute(text: &str, names: &[(&str, &str)], instance: Option<u64>) -> String {
     let mut out = String::new();
     let mut it = text.char_indices().peekable();
     while let Some((i, c)) = it.next() {
@@ -302,9 +351,9 @@ fn substitute(text: &str, names: &[(&str, &str)], instance: u64) -> String {
             continue;
         }
         match it.peek().copied() {
-            Some((_, '@')) => {
+            Some((_, '@')) if instance.is_some() => {
                 it.next();
-                out.push_str(&instance.to_string());
+                out.push_str(&instance.unwrap_or(0).to_string());
             }
             Some((_, '(')) if text[i..].starts_with("\\()") => {
                 it.next();
@@ -315,12 +364,8 @@ fn substitute(text: &str, names: &[(&str, &str)], instance: u64) -> String {
                     .find(|c: char| !is_ident_char(c))
                     .map_or(text.len(), |n| j + n);
                 let word = &text[j..end];
-                // The longest parameter name that prefixes the word.
-                let best = names
-                    .iter()
-                    .filter(|(n, _)| word.starts_with(n))
-                    .max_by_key(|(n, _)| n.len());
-                match best {
+                // The whole word must name a parameter.
+                match names.iter().find(|(n, _)| *n == word) {
                     Some((n, v)) => {
                         out.push_str(v);
                         for _ in 0..n.chars().count() {
@@ -342,7 +387,8 @@ impl Pre {
     }
 
     fn emit(&mut self, s: String, line: usize) -> Result<(), AsmError> {
-        if self.out.len() >= MAX_LINES {
+        self.bytes += s.len() + 1;
+        if self.out.len() >= MAX_LINES || self.bytes > MAX_BYTES {
             return Err(err(line, "expansion is too large"));
         }
         self.out.push((s, line));
@@ -356,6 +402,9 @@ impl Pre {
             .next()
             .filter(|t| !t.is_empty())
             .ok_or_else(|| err(line, "expected absolute expression"))?;
+        if toks.iter().any(|t| t.tok == Tok::Ident(".".into())) {
+            return Err(err(line, "expected absolute expression"));
+        }
         if toks.iter().any(|t| t.tok == Tok::Punct('=')) {
             return Err(err(line, "expected newline"));
         }
@@ -375,12 +424,11 @@ impl Pre {
     fn block_end(stmts: &[Line], start: usize, opens: &[&str], close: &[&str]) -> Option<usize> {
         let mut depth = 1;
         for (j, (s, _)) in stmts.iter().enumerate().skip(start + 1) {
-            let (_, rest) = split_labels(s);
-            let (w, _) = first_word(rest);
-            let w = w.to_ascii_lowercase();
-            if opens.contains(&w.as_str()) {
+            // Closers are recognised only as the first word, in lower case, as in LLVM.
+            let (w, _) = first_word(s);
+            if opens.contains(&w) {
                 depth += 1;
-            } else if close.contains(&w.as_str()) {
+            } else if close.contains(&w) {
                 depth -= 1;
                 if depth == 0 {
                     return Some(j);
@@ -419,13 +467,18 @@ impl Pre {
                     self.define_macro(args, &stmts[i..end], line)?;
                     i = end + 1;
                 }
-                ".endm" | ".endmacro" => {
+                _ if w == ".endm" || w == ".endmacro" => {
                     return Err(err(
                         line,
                         "unexpected '.endm' in file, no current macro definition",
                     ));
                 }
-                ".exitm" => return Ok(Flow::ExitMacro),
+                ".exitm" => {
+                    if depth == 0 && self.nest == 0 {
+                        return Err(err(line, "unexpected '.exitm' outside of a macro"));
+                    }
+                    return Ok(Flow::ExitMacro);
+                }
                 ".purgem" => {
                     let n = args.trim();
                     if self.macros.remove(n).is_none() {
@@ -446,7 +499,7 @@ impl Pre {
                         return Ok(Flow::ExitMacro);
                     }
                 }
-                ".endr" => return Err(err(line, "unexpected '.endr' in file")),
+                _ if w == ".endr" => return Err(err(line, "unexpected '.endr' in file")),
                 ".set" | ".equ" | ".equiv" | ".eqv" => {
                     let parts = split_commas(args);
                     if parts.len() == 2 {
@@ -470,15 +523,14 @@ impl Pre {
                         continue;
                     }
                     // `name = expr`
-                    let n = w.trim_end_matches('=');
-                    if !w.starts_with('.') && is_plain_ident(n) {
-                        if let Some(r) = args.strip_prefix('=').filter(|_| w == n) {
-                            if !r.starts_with('=') {
-                                self.assign(n, r, line);
-                            }
-                        } else if w.ends_with('=') && !args.starts_with('=') {
-                            self.assign(n, args, line);
-                        }
+                    let n = rest.find(|c: char| !is_ident_char(c)).unwrap_or(rest.len());
+                    let after = rest[n..].trim_start();
+                    if n > 0
+                        && is_plain_ident(&rest[..n])
+                        && let Some(r) = after.strip_prefix('=')
+                        && !r.starts_with('=')
+                    {
+                        self.assign(&rest[..n], r, line);
                     }
                     self.emit(rest.to_string(), line)?;
                 }
@@ -569,7 +621,7 @@ impl Pre {
             ".iflt" => self.eval(args, line)? < 0,
             ".ifdef" | ".ifndef" | ".ifnotdef" => {
                 let n = args.trim();
-                if n.is_empty() {
+                if !is_plain_ident(n) {
                     return Err(err(line, format!("expected identifier after '{w}'")));
                 }
                 self.syms.contains_key(n) == (w == ".ifdef")
@@ -577,12 +629,19 @@ impl Pre {
             ".ifb" => args.trim().is_empty(),
             ".ifnb" => !args.trim().is_empty(),
             _ => {
-                let parts = split_commas(args);
-                if parts.len() != 2 {
+                let Some((p0, p1)) = args.split_once(',') else {
                     return Err(err(
                         line,
                         format!("expected comma after first string for {w}"),
                     ));
+                };
+                let parts = [p0.trim().to_string(), p1.trim().to_string()];
+                if w.ends_with('s')
+                    && !parts
+                        .iter()
+                        .all(|p| p.len() >= 2 && p.starts_with('"') && p.ends_with('"'))
+                {
+                    return Err(err(line, "expected string"));
                 }
                 let strip = |s: &str| {
                     let s = s.trim();
@@ -634,6 +693,9 @@ impl Pre {
             if pname.is_empty() || !pname.chars().all(is_ident_char) {
                 return Err(err(line, "expected identifier in '.macro' directive"));
             }
+            if !matches!(qual, "" | "req" | "vararg") {
+                return Err(err(line, format!("invalid operand qualifier '{qual}'")));
+            }
             if !seen.insert(pname.to_string()) {
                 return Err(err(
                     line,
@@ -681,13 +743,14 @@ impl Pre {
                 "macros cannot be nested more than 20 levels deep",
             ));
         }
-        let mut given = split_macro_args(args);
+        let given = split_macro_args(args);
+        let arg_chars: Vec<char> = args.chars().collect();
         let mut values: Vec<Option<String>> = vec![None; params.len()];
         let mut pos = 0;
         // Named arguments (`name=value`) may appear anywhere.
         let mut positional = Vec::new();
-        for a in given.drain(..) {
-            if let Some((n, v)) = a.split_once('=')
+        for a in given {
+            if let Some((n, v)) = a.0.split_once('=')
                 && let Some(k) = params.iter().position(|p| p.0 == n.trim())
             {
                 values[k] = Some(v.trim().to_string());
@@ -699,9 +762,18 @@ impl Pre {
         while pos < params.len() {
             if values[pos].is_none() {
                 if params[pos].3 {
-                    let rest: Vec<String> = positional.by_ref().collect();
-                    values[pos] = Some(rest.join(", "));
-                } else if let Some(v) = positional.next() {
+                    // A vararg keeps the raw text of the remaining arguments.
+                    if let Some((_, st)) = positional.next() {
+                        values[pos] = Some(
+                            arg_chars[st..]
+                                .iter()
+                                .collect::<String>()
+                                .trim()
+                                .to_string(),
+                        );
+                    }
+                    positional.by_ref().for_each(drop);
+                } else if let Some((v, _)) = positional.next() {
                     values[pos] = Some(v);
                 }
             }
@@ -727,22 +799,24 @@ impl Pre {
                     p.1.clone().unwrap_or_default()
                 }
             };
-            let v = v
-                .strip_prefix('"')
-                .and_then(|s| s.strip_suffix('"'))
-                .map(str::to_string)
-                .unwrap_or(v);
+            let v = if p.3 {
+                v
+            } else {
+                v.strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .map(str::to_string)
+                    .unwrap_or(v)
+            };
             subst.push((p.0.as_str(), v));
         }
         let names: Vec<(&str, &str)> = subst.iter().map(|(n, v)| (*n, v.as_str())).collect();
         let instance = self.instances;
         self.instances += 1;
-        let mut expanded = Vec::new();
-        for (s, l) in body {
-            for piece in split_statements(&substitute(s, &names, instance)) {
-                expanded.push((piece, *l));
-            }
+        self.work += 1;
+        if self.work > MAX_WORK {
+            return Err(err(line, "expansion is too large"));
         }
+        let expanded = expand_body(body, &names, Some(instance), line)?;
         // `.exitm` ends only this instantiation, even from inside a conditional.
         let open = self.conds.len();
         self.run(&expanded, depth + 1)?;
@@ -758,16 +832,24 @@ impl Pre {
         line: usize,
         depth: usize,
     ) -> Result<Flow, AsmError> {
+        if self.nest >= MAX_NEST {
+            return Err(err(line, "repetition blocks are nested too deeply"));
+        }
+        // `\@` in `.irp`/`.irpc` is the current macro instantiation count; `.rept` has none.
+        let count = (kind != ".rept" && kind != ".rep").then_some(self.instances);
         let run_body = |me: &mut Self, sub: &[(&str, &str)]| -> Result<Flow, AsmError> {
-            let instance = me.instances;
-            me.instances += 1;
-            let mut expanded = Vec::new();
-            for (s, l) in body {
-                for piece in split_statements(&substitute(s, sub, instance)) {
-                    expanded.push((piece, *l));
-                }
+            me.work += 1;
+            if me.work > MAX_WORK {
+                return Err(err(line, "expansion is too large"));
             }
-            me.run(&expanded, depth)
+            let expanded = expand_body(body, sub, count, line)?;
+            // `.exitm` ends the whole repetition, not the enclosing macro.
+            let open = me.conds.len();
+            me.nest += 1;
+            let r = me.run(&expanded, depth);
+            me.nest -= 1;
+            me.conds.truncate(open);
+            r
         };
         match kind {
             ".rept" | ".rep" => {
@@ -776,11 +858,8 @@ impl Pre {
                     return Err(err(line, "negative count for .rept"));
                 }
                 for _ in 0..n {
-                    if self.out.len() >= MAX_LINES {
-                        return Err(err(line, ".rept expansion is too large"));
-                    }
                     if run_body(self, &[])? == Flow::ExitMacro {
-                        return Ok(Flow::ExitMacro);
+                        break;
                     }
                 }
             }
@@ -806,7 +885,7 @@ impl Pre {
                 }
                 for v in vals {
                     if run_body(self, &[(sym.as_str(), v.as_str())])? == Flow::ExitMacro {
-                        return Ok(Flow::ExitMacro);
+                        break;
                     }
                 }
             }
@@ -828,7 +907,7 @@ impl Pre {
                 let chars: Vec<String> = rest.chars().map(|c| c.to_string()).collect();
                 for c in chars {
                     if run_body(self, &[(sym, c.as_str())])? == Flow::ExitMacro {
-                        return Ok(Flow::ExitMacro);
+                        break;
                     }
                 }
             }
@@ -858,6 +937,26 @@ fn squeeze_equals(s: &str) -> String {
         out.push(c);
     }
     out
+}
+
+/// Substitute parameters in a body and split it into statements.
+fn expand_body(
+    body: &[Line],
+    names: &[(&str, &str)],
+    instance: Option<u64>,
+    line: usize,
+) -> Result<Vec<Line>, AsmError> {
+    let mut out = Vec::new();
+    for (s, l) in body {
+        let text = substitute(s, names, instance);
+        if text.len() > MAX_STMT_LEN {
+            return Err(err(line, "macro expansion is too large"));
+        }
+        for piece in split_statements(&text) {
+            out.push((piece, *l));
+        }
+    }
+    Ok(out)
 }
 
 fn is_plain_ident(s: &str) -> bool {

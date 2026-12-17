@@ -1523,3 +1523,64 @@ fn space_sizes_may_use_labels_defined_later() {
         include_str!("aarch64/gaps_skip2.err.s"),
     );
 }
+
+#[test]
+fn macro_and_skip_corner_cases() {
+    corpus_programs(
+        include_str!("aarch64/gaps_directives3.s"),
+        include_str!("aarch64/gaps_directives3.err.s"),
+    );
+    corpus_programs(
+        include_str!("aarch64/gaps_skip3.s"),
+        include_str!("aarch64/gaps_skip3.err.s"),
+    );
+}
+
+/// Sizes that depend on themselves are rejected here (LLVM evaluates them against stale
+/// offsets and gives up after a few rounds, so its result is arbitrary).
+#[test]
+fn self_referential_space_sizes_are_rejected() {
+    for src in [
+        "s: nop\n.skip (e - s)\ne: nop\n",
+        "a: nop\n.skip (c - a) & 4\nb: nop\nc: nop\n",
+        "start: nop\n.skip (16 - ((end - start) & 15)) & 15\nend: nop\n",
+        "start: .word 1\n.skip ((end-start) % 8)\nend: nop\n",
+        "a: .skip 4 - (b-a)\nb:\n",
+        "s: nop\n.skip (e - s) / 2\ne: nop\n",
+    ] {
+        let e = assemble(src, &config(None, 0)).unwrap_err();
+        assert!(e.message.contains("depends on itself"), "{src}: {e}");
+    }
+}
+
+/// Runaway expansions are clean errors (LLVM takes minutes or aborts on these).
+#[test]
+fn runaway_expansions_are_errors() {
+    for src in [
+        ".rept 100000000000\n.endr\n".to_string(),
+        // `.` has no value while macros are expanded (llc runs out of memory on this one).
+        ".rept .\nnop\n.endr\n".to_string(),
+        ".macro m a\nm \\a\\a\\a\\a\n.endm\nm x\n".to_string(),
+        ".rept 1\n".repeat(20000) + &".endr\n".repeat(20000),
+    ] {
+        assert!(assemble(&src, &config(None, 0)).is_err());
+    }
+}
+
+#[test]
+fn flag_setting_extended_register_with_w_index() {
+    // `adds x0, x1, w2, uxtx` and `cmp x1, w2, lsl #2` are accepted by LLVM only in the
+    // flag-setting forms (and `add x0, x1, w2, uxtx` is not).
+    corpus_sections(
+        include_str!("aarch64/gaps_ext_w.s"),
+        include_str!("aarch64/gaps_ext_w.err.s"),
+    );
+}
+
+#[test]
+fn chained_space_sizes() {
+    corpus_programs(
+        include_str!("aarch64/gaps_skip4.s"),
+        include_str!("aarch64/gaps_skip4.err.s"),
+    );
+}

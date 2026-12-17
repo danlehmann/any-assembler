@@ -14,6 +14,8 @@ use crate::{AsmConfig, AsmError, AsmOutput, MAX_SECTION_SIZE, Section, Symbol};
 
 /// Rounds of layout tried when a size depends on labels defined later.
 const MAX_LAYOUT_ROUNDS: usize = 16;
+/// Most `.skip` sizes that may depend on labels defined later.
+const MAX_DEFERRED: usize = 32;
 
 const NOP: u32 = 0xd503_201f;
 /// Upper bound on statements after `.rept` expansion.
@@ -132,15 +134,13 @@ pub fn assemble(
     }
     let stmts = flatten(stmts)?;
     // A size that depends on labels defined later is found by repeating the layout with the
-    // previous round's sizes until they no longer change.
-    let mut hints: HashMap<usize, u64> = HashMap::new();
-    for _ in 0..MAX_LAYOUT_ROUNDS {
+    // previous round's sizes until they no longer change. Such a size must not depend on
+    // itself (or on another such size): LLVM evaluates it against stale offsets and gives up
+    // after a few rounds, so only sizes that are the same whatever the others are are taken.
+    let layout = |hints: &HashMap<usize, u64>| -> Result<(Asm, HashMap<usize, u64>), AsmError> {
         let mut a = Asm::new(config, stmts.len(), hints.clone());
         a.new_section(".text", true, 0, 0)?;
         a.pass1(&stmts)?;
-        if a.deferred.is_empty() {
-            return a.pass2(&stmts, target.features);
-        }
         let mut next = HashMap::new();
         for (idx, e) in &a.deferred {
             let p = a.places[*idx];
@@ -158,20 +158,74 @@ pub fn assemble(
             }
             next.insert(*idx, v);
         }
-        if a.deferred.iter().all(|(i, _)| a.places[*i].size == next[i]) {
-            return a.pass2(&stmts, target.features);
-        }
-        hints = next;
-    }
-    let st = stmts
+        Ok((a, next))
+    };
+    let first = stmts
         .iter()
-        .find(|s| matches!(&s.kind, Kind::Directive(n, _) if matches!(n.as_str(), ".space" | ".skip" | ".zero")))
-        .or(stmts.first());
-    Err(AsmError::at(
-        st.map_or(1, |s| s.line),
-        0,
-        "the size of a .space/.skip depends on itself",
-    ))
+        .position(|s| matches!(&s.kind, Kind::Directive(n, _) if matches!(n.as_str(), ".space" | ".skip" | ".zero")));
+    let circular = || {
+        AsmError::at(
+            first.map_or(1, |i| stmts[i].line),
+            0,
+            "the size of a .space/.skip depends on itself",
+        )
+    };
+    let (mut a, mut hints) = layout(&HashMap::new())?;
+    if a.deferred.is_empty() {
+        return a.pass2(&stmts, target.features);
+    }
+    for _ in 0..MAX_LAYOUT_ROUNDS {
+        let (mut a, next) = layout(&hints)?;
+        if next != hints {
+            hints = next;
+            continue;
+        }
+        // Stable: find which sizes move when one size is perturbed, and reject a cycle.
+        let keys: Vec<usize> = next.keys().copied().collect();
+        if keys.len() > MAX_DEFERRED {
+            return Err(circular());
+        }
+        let mut deps: HashMap<usize, Vec<usize>> = HashMap::new();
+        for &j in &keys {
+            for d in [1u64, 3, 4, 16, 64] {
+                let mut h = next.clone();
+                *h.get_mut(&j).unwrap() += d;
+                let Ok((_, n2)) = layout(&h) else {
+                    return Err(circular());
+                };
+                for &k in &keys {
+                    if n2[&k] != next[&k] && !deps.entry(k).or_default().contains(&j) {
+                        deps.entry(k).or_default().push(j);
+                    }
+                }
+            }
+        }
+        // `k` depends on `j`: the sizes must form a chain, not a cycle.
+        fn depth(
+            k: usize,
+            deps: &HashMap<usize, Vec<usize>>,
+            on_path: &mut Vec<usize>,
+        ) -> Option<usize> {
+            if on_path.contains(&k) {
+                return None;
+            }
+            on_path.push(k);
+            let mut best = 0;
+            for &j in deps.get(&k).map_or(&[][..], |v| &v[..]) {
+                best = best.max(1 + depth(j, deps, on_path)?);
+            }
+            on_path.pop();
+            Some(best)
+        }
+        for &k in &keys {
+            match depth(k, &deps, &mut Vec::new()) {
+                Some(_) => {}
+                None => return Err(circular()),
+            }
+        }
+        return a.pass2(&stmts, target.features);
+    }
+    Err(circular())
 }
 
 impl<'a> Asm<'a> {

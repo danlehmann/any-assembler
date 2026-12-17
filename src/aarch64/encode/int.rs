@@ -251,19 +251,26 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
         None => None,
     };
     let is_ext = match &ext {
-        Some((k, _)) => k.is_extend() || (*k == ExtKind::Lsl && has_sp),
+        // LLVM reads `adds x0, x1, w2, lsl #n` as an extended register (`uxtw`).
+        Some((k, _)) => {
+            k.is_extend() || (*k == ExtKind::Lsl && (has_sp || (s && !rn_g.wide && rm_g.wide)))
+        }
         None => has_sp,
     };
     if is_ext {
         if rn_g.zr || (rd_g.zr && !s) {
             return Err(ERR_OPS.into());
         }
+        let explicit = ext.is_some();
         let (kind, amt) = match ext {
             Some((k, amt)) => (k, amt),
             None => (ExtKind::Lsl, None),
         };
+        if kind == ExtKind::Lsl && amt.is_none() && explicit {
+            return Err("expected #imm after shift specifier".into());
+        }
         let opt = if kind == ExtKind::Lsl {
-            if rn_g.wide { 2 } else { 3 }
+            if rn_g.wide || rm_g.wide { 2 } else { 3 }
         } else if matches!(
             kind,
             ExtKind::Lsr | ExtKind::Asr | ExtKind::Ror | ExtKind::Msl
@@ -291,7 +298,8 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
             if !rm_g.wide {
                 return Err("expected a 32-bit register for this extend".into());
             }
-        } else if x_type && rm_g.wide {
+        } else if x_type && rm_g.wide && !s {
+            // The flag-setting forms take a W index with `uxtx`/`sxtx` too.
             return Err("expected a 64-bit register for this extend".into());
         } else if !x_type && !rm_g.wide {
             return Err("expected a 32-bit register for this extend".into());

@@ -228,7 +228,10 @@ impl Features {
         .or(Self::SEL2)
         .or(Self::SPECRES2)
         .or(Self::TRACE)
-        .or(Self::UAO);
+        .or(Self::UAO)
+        .or(Self::TLB_RMI)
+        .or(Self::PAN_RWV)
+        .or(Self::CRC);
 
     pub const fn contains(self, other: Features) -> bool {
         self.0[0] & other.0[0] == other.0[0] && self.0[1] & other.0[1] == other.0[1]
@@ -467,11 +470,16 @@ impl Features {
             "9.3" => Self::V8_8,
             "9.4" => Self::V8_9,
             "9.5" => Self::V8_9.or(Self::CPA),
-            "9.6" => Self::V8_9.or(Self::CPA).or(Self::CMPBR).or(Self::LSUI),
+            "9.6" => Self::V8_9
+                .or(Self::CPA)
+                .or(Self::CMPBR)
+                .or(Self::LSUI)
+                .or(Self::OCCMO),
             "9.7" => Self::V8_9
                 .or(Self::CPA)
                 .or(Self::CMPBR)
                 .or(Self::LSUI)
+                .or(Self::OCCMO)
                 .or(Self::F16F32DOT)
                 .or(Self::FPRCVT)
                 .or(Self::SVE2P3),
