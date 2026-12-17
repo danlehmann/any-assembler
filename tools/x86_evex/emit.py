@@ -50,6 +50,8 @@ def extra_lines(out):
             extra.append("vmovd " + rest)
         if name == "vpextrb" and rest.startswith("Rd,"):
             extra.append(name + " Rq" + rest[2:])
+        if name == "vextractps" and rest.startswith("Ed,"):
+            extra.append(name + " Rq" + rest[2:])
         if name in ("vpinsrb", "vpinsrw") and ",Rd,Ib" in rest:
             extra.append(name + " " + rest.replace(",Rd,Ib", ",Rq,Ib"))
         if name == "vpextrw" and rest.startswith("Gd,"):

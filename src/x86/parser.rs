@@ -978,6 +978,7 @@ fn prefix_of(name: &str) -> Option<Prefix> {
         "repne" | "repnz" => Prefix::Repne,
         "data16" => Prefix::Data16,
         "addr32" => Prefix::Addr32,
+        "rex64" => Prefix::Rex(0x48),
         "notrack" => Prefix::Notrack,
         "xacquire" => Prefix::Xacquire,
         "xrelease" => Prefix::Xrelease,
@@ -987,6 +988,22 @@ fn prefix_of(name: &str) -> Option<Prefix> {
         "ds" => Prefix::Seg(3),
         "fs" => Prefix::Seg(4),
         "gs" => Prefix::Seg(5),
+        _ => return None,
+    })
+}
+
+/// The byte of a prefix written on a line of its own.
+fn prefix_byte(p: Prefix) -> Option<u8> {
+    Some(match p {
+        Prefix::Lock => 0xf0,
+        Prefix::Rep => 0xf3,
+        Prefix::Repne => 0xf2,
+        Prefix::Data16 => 0x66,
+        Prefix::Addr32 => 0x67,
+        Prefix::Rex(b) => b,
+        Prefix::Xacquire => 0xf2,
+        Prefix::Xrelease => 0xf3,
+        Prefix::Seg(s) => [0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65][s as usize],
         _ => return None,
     })
 }
@@ -1114,6 +1131,7 @@ fn parse_statement(
                 "vex2" => Pseudo::Vex2,
                 "vex3" => Pseudo::Vex3,
                 "evex" => Pseudo::Evex,
+                "rex" => Pseudo::Rex,
                 "rex2" => Pseudo::Rex2,
                 "nf" => Pseudo::Nf,
                 "disp8" => Pseudo::Disp8,
@@ -1140,6 +1158,21 @@ fn parse_statement(
         let w = word.to_ascii_lowercase();
         if let Some(p) = prefix_of(&w) {
             let before_end = cur.pos;
+            // A prefix alone on a line is emitted as its byte (LLVM does the same).
+            if cur.at_end()
+                && prefixes.is_empty()
+                && let Some(byte) = prefix_byte(p)
+            {
+                out.push(Stmt {
+                    kind: StmtKind::Directive(Directive::Data {
+                        size: 1,
+                        values: vec![Expr::Num(byte as i128)],
+                    }),
+                    line,
+                    column,
+                });
+                return Ok(());
+            }
             if !cur.at_end() && !matches!(cur.peek(), Some(b':')) {
                 prefixes.push(p);
                 continue;

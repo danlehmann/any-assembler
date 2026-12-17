@@ -799,6 +799,7 @@ vextracti64x2 WX:128,VY,Ib : ev1 evw1 p66 0F 3A 39 n=16 k z @avx512dq+avx512vl
 vextracti64x2 WX:128,VZ,Ib : ev2 evw1 p66 0F 3A 39 n=16 k z @avx512dq
 vextracti64x4 WY:256,VZ,Ib : ev2 evw1 p66 0F 3A 3B n=32 k z @avx512f
 vextractps Ed,VX,Ib : ev0 p66 0F 3A 17 n=4 @avx512f
+vextractps Rq,VX,Ib : ev0 p66 0F 3A 17 n=4 @avx512f
 vfcmaddcph VX,HX,WX:128 : ev0 pf2 map6 56 n=16 b=4 k z @avx512fp16+avx512vl
 vfcmaddcph VY,HY,WY:256 : ev1 pf2 map6 56 n=32 b=4 k z @avx512fp16+avx512vl
 vfcmaddcph VZ,HZ,WZ:512 : ev2 pf2 map6 56 n=64 b=4 k z er rcp=3 @avx512fp16

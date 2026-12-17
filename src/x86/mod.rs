@@ -86,19 +86,18 @@
 //!   symbol).  LLVM accepts a vector register as the index of an ordinary (non-VSIB) memory
 //!   operand and encodes its number as a general index register (`vaddps (%rax,%xmm1), ...`
 //!   is `(%rax,%rcx)`); that is rejected here.
-//! * APX coverage holes, all rejected with an error although LLVM accepts them: the `{rex}`
-//!   pseudo prefix and prefix-only lines (`{evex}` or `rep` alone on a line); `rex64 jmpabs`;
-//!   the EVEX-promoted `movbe` with two register operands; extended registers in the memory
+//! * APX coverage holes, all rejected with an error although LLVM accepts them:
+//!   `rex64 jmpabs`; the EVEX-promoted `movbe` with two register operands; extended registers in the memory
 //!   operands of AMX, CET, Processor Trace, WAITPKG, UINTR and PREFETCHI instructions (these
 //!   instructions are mostly not implemented at all); `saveprevssp`; `lar`/`lsl` with a 16-bit
 //!   or wider extended register; the TBM `bextr` immediate form with extended registers; and
 //!   `$imm` as a rounding-control operand.
+//! * `{rex}` and the raw `rex64` prefix are supported; LLVM's other raw REX spellings are not.
 //! * LLVM accepts `{evex} test %ah, %al`, `{evex} testb $1, %ah` and `{evex} cmpb $1, %bh`
 //!   but encodes `ah`/`bh` as `spl`/`bpl` (the EVEX form cannot name a high-byte register);
 //!   this assembler rejects them, as it does every other EVEX form with a high-byte register.
 //! * Duplicate prefixes are collapsed rather than repeated.  Prefix orders LLVM
 //!   rejects (`rep data16 movsb`, `lock xacquire ...`) are accepted.
-//! * `rex64` and the other raw REX prefixes are not supported.
 //! * Branch relaxation follows LLVM's pass structure (earlier labels exact, later
 //!   ones stale plus the growth so far), validated on tens of thousands of
 //!   random programs; sizes that depend on later labels (`.fill (L2-L1)/64`) are

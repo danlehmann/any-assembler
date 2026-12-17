@@ -152,11 +152,16 @@ fn rex2_incapable(f: &Form) -> bool {
 }
 
 /// The encoding pseudo prefix in effect: the last of `{vex}`, `{vex2}`, `{vex3}`, `{evex}` and
-/// `{rex2}` (`{nf}` is a separate flag).
+/// `{rex}` and `{rex2}` (`{nf}` is a separate flag).
 fn encoding_pseudo(prefixes: &[Prefix]) -> Option<Pseudo> {
     prefixes.iter().rev().find_map(|p| match p {
         Prefix::Pseudo(
-            q @ (Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3 | Pseudo::Evex | Pseudo::Rex2),
+            q @ (Pseudo::Vex
+            | Pseudo::Vex2
+            | Pseudo::Vex3
+            | Pseudo::Evex
+            | Pseudo::Rex
+            | Pseudo::Rex2),
         ) => Some(*q),
         _ => None,
     })
@@ -735,8 +740,9 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     let egpr = ops.iter().any(has_egpr);
     let nf_pseudo = instr.prefixes.contains(&Prefix::Pseudo(Pseudo::Nf));
     let rex2_pseudo = encoding_pseudo == Some(Pseudo::Rex2);
+    let rex_pseudo = encoding_pseudo == Some(Pseudo::Rex);
     // `{nf}` only combines with the EVEX encoding.
-    if nf_pseudo && (force_vex || rex2_pseudo) {
+    if nf_pseudo && (force_vex || rex2_pseudo || rex_pseudo) {
         return err("unsupported instruction");
     }
     // `{evex}` / `{nf}` select the EVEX-promoted (APX) encoding of a legacy instruction.
@@ -786,7 +792,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                     continue;
                 }
                 let legacy = f.vex.is_none() && f.evex.is_none();
-                if rex2_pseudo && !legacy {
+                if (rex2_pseudo || rex_pseudo) && !legacy {
                     continue;
                 }
                 let apx = f.evex.is_some_and(|e| e.map == 4);
@@ -809,9 +815,13 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                     }
                 } else if apx
                     && (rex2_pseudo
+                        || rex_pseudo
                         || f.evex.is_some_and(|e| e.evonly)
                         || !nd && !egpr && !f.evex.is_some_and(|e| e.always))
                 {
+                    continue;
+                }
+                if legacy && rex_pseudo && egpr {
                     continue;
                 }
                 if legacy && egpr && rex2_incapable(f) {
@@ -1377,8 +1387,9 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        if self.has(Prefix::Rex(0)) {
-            rex_w = rex_w || false;
+        let force_rex_pseudo = encoding_pseudo(&self.instr.prefixes) == Some(Pseudo::Rex);
+        if force_rex_pseudo {
+            force_rex = true;
         }
 
         // Memory operand prefixes.
@@ -1403,10 +1414,29 @@ impl<'a> Emitter<'a> {
         // and `data16` as written, then the segment of a memory operand and
         // `addr32` (the other way round for string instructions), then the
         // operand size.  `rep` on a non-string instruction follows the segment.
+        // LLVM emits the REX byte of `{rex}` ahead of explicitly written prefixes (and still adds
+        // the REX an instruction needs after them); without any it takes the REX position.
+        if force_rex_pseudo
+            && self.instr.prefixes.iter().any(|p| {
+                matches!(
+                    p,
+                    Prefix::Data16
+                        | Prefix::Addr32
+                        | Prefix::Seg(_)
+                        | Prefix::Rex(_)
+                        | Prefix::Xacquire
+                        | Prefix::Xrelease
+                )
+            })
+        {
+            bytes.push(0x40);
+            force_rex = false;
+        }
         for p in &self.instr.prefixes {
             match p {
                 Prefix::Data16 => bytes.push(0x66),
                 Prefix::Addr32 => bytes.push(0x67),
+                Prefix::Rex(b) => bytes.push(*b),
                 Prefix::Seg(s) => bytes.push(seg_byte(*s)),
                 _ => {}
             }

@@ -370,3 +370,127 @@ fn indirect_branch_sizes_documented_difference() {
         [0xff, 0x18]
     );
 }
+
+/// The `{rex}` pseudo prefix and the raw `rex64` prefix.
+#[test]
+fn rex_prefixes() {
+    let src = "
+    {rex} add %eax, %ebx
+    {rex} mov %eax, (%rax)
+    {rex} nop
+    {rex} ret
+    {rex} movb %al, (%rax)
+    {rex} movzbl %al, %eax
+    {rex} push %rax
+    {rex} jmp *%rax
+    {rex} addps %xmm1, %xmm2
+    {rex} mov %r8d, %eax
+    {rex} mov %rax, %rbx
+    {rex} add %sil, %al
+    {rex} movsl
+    {rex} lodsb
+    {rex} cmpxchg %eax, (%rbx)
+    {rex} lock xadd %eax, (%rbx)
+    {rex} data16 nop
+    {rex} addr32 nop
+    {rex} cs nop
+    {rex} addr32 mov (%eax), %ebx
+    {rex} data16 mov %r8d, %eax
+    {rex} fs mov %eax, (%rax)
+    {rex} xacquire lock add %eax, (%rax)
+    {rex} cs rep movsl
+    {rex} rep stosb
+    {rex} data16 rep stosb
+    {rex} rex64 nop
+    {rex} {evex} add %eax, %ebx
+    {evex} {rex} add %eax, %ebx
+    rex64 mov %rax, %rbx
+    rex64 mov %eax, %ebx
+    rex64 nop
+    rex64 ret
+    rex64 jmp *%rax
+    rex64 movsl
+    rex64 add %eax, %ebx
+    rex64 syscall
+    rex64 pushq %rax
+    rex64 vaddps %xmm1, %xmm2, %xmm3
+    rex64 data16 nop
+    data16 rex64 nop
+    rex64 rex64 nop
+    rex64 addr32 nop
+";
+    check(src, "x86-64", Some("+avx,+apxf"));
+    check(
+        &format!(
+            "{INTEL}{{rex}} add eax, ebx\n{{rex}} nop\n{{rex}} mov rax, rbx\n{{rex}} movzx eax, al\n"
+        ),
+        "x86-64",
+        None,
+    );
+    for bad in [
+        "{rex} add %ah, %bl",
+        "{rex} vaddps %xmm1, %xmm2, %xmm3",
+        "{rex} movzbl %ah, %eax",
+    ] {
+        check_rejects(&format!("{bad}\n"), "", "x86-64", Some("+avx,+apxf"));
+    }
+}
+
+/// The other encoding pseudo prefixes agree with LLVM too (`{vex}`, `{vex2}`, `{vex3}`, `{evex}`,
+/// `{disp8}`, `{disp32}`, `{rex2}`).
+#[test]
+fn encoding_pseudo_prefixes() {
+    let src = "
+    {vex} vaddps %xmm1, %xmm2, %xmm3
+    {vex2} vaddps %xmm1, %xmm2, %xmm3
+    {vex3} vaddps %xmm1, %xmm2, %xmm3
+    {vex3} vmovaps %xmm1, %xmm2
+    {vex} vmovaps %xmm1, %xmm2
+    {vex} vpdpbusd %xmm1, %xmm2, %xmm3
+    {vex} andn %eax, %ebx, %ecx
+    {vex} vcvtneps2bf16 %xmm1, %xmm2
+    {vex} vcvtneps2bf16x %xmm1, %xmm2
+    {evex} vaddps %xmm1, %xmm2, %xmm3
+    {evex} vmovaps %xmm1, %xmm2
+    {evex} vpdpbusd %xmm1, %xmm2, %xmm3
+    {evex} vextractps $1, %xmm1, %rax
+    {disp8} movl %eax, (%rax)
+    {disp8} movl %eax, 4(%rax)
+    {disp32} movl %eax, (%rax)
+    {disp32} movl %eax, 4(%rax)
+    {disp32} movl %eax, (%rbp)
+    {disp32} movl %eax, (%rsp)
+    {disp32} movl %eax, 4(%rax,%rbx,2)
+    {disp32} vaddps 4(%rax), %xmm1, %xmm2
+    {disp32} vaddps 64(%rax), %zmm1, %zmm2
+    {disp32} leaq 4(%rax), %rax
+    {rex2} add %eax, %ebx
+    {rex2} nop
+    {rex2} mov %r8, %r9
+    {rex2} movzbl %al, %eax
+";
+    let features = "+avx512f,+avx512vl,+avx512vnni,+avxvnni,+avxneconvert,+avx512bf16,+bmi,+egpr";
+    check(src, "x86-64", Some(features));
+    check_rejects(
+        &format!("{INTEL}{{vex}} vcvtneps2bf16x xmm1, xmm1\n"),
+        "",
+        "x86-64",
+        Some(features),
+    );
+}
+
+/// A prefix alone on a line is emitted as its byte.
+#[test]
+fn prefix_only_lines() {
+    check(
+        "rep\nrepne\nlock\ndata16\naddr32\nrex64\nxacquire\nxrelease\ncs\nds\nes\nfs\ngs\nss\nrepz\nrepe\nrepnz\nnop\n",
+        "x86-64",
+        None,
+    );
+    check(
+        &format!("{INTEL}rep\nlock\ndata16\nfs\nnop\n"),
+        "x86-64",
+        None,
+    );
+    check_rejects("notrack\n", "", "x86-64", None);
+}

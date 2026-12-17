@@ -177,6 +177,8 @@ pub enum Pseudo {
     Vex2,
     Vex3,
     Evex,
+    /// `{rex}`: always emit a REX prefix.
+    Rex,
     /// `{rex2}`: use the REX2 prefix (APX).
     Rex2,
     /// `{nf}`: suppress status flag updates (APX).
