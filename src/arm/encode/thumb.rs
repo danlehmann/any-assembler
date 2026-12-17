@@ -3437,7 +3437,17 @@ fn encode_t2_shift(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         _ => unreachable!(),
     };
 
-    match inst.operands.as_slice() {
+    // `lsl Rd, Rs` and `lsl Rd, #imm` shift Rd in place.
+    let operands: Vec<Operand> = match inst.operands.as_slice() {
+        [
+            Operand::Reg(rd),
+            second @ (Operand::Reg(_) | Operand::Imm(_)),
+        ] => {
+            vec![Operand::Reg(*rd), Operand::Reg(*rd), second.clone()]
+        }
+        other => other.to_vec(),
+    };
+    match operands.as_slice() {
         // LSL.W Rd, Rm, #imm → MOV.W Rd, Rm, LSL #imm
         [Operand::Reg(rd), Operand::Reg(rm), Operand::Imm(imm)] => Ok(t2_dp_shift_reg(
             0b0010,
