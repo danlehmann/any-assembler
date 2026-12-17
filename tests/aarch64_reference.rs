@@ -1508,3 +1508,18 @@ fn corpus_macros_conditionals_and_repetition() {
         include_str!("aarch64/gaps_directives2.err.s"),
     );
 }
+
+#[test]
+fn space_sizes_may_use_labels_defined_later() {
+    // `.skip (e - s)` with `s` and `e` after it, and the absolute-expression requirement.
+    // Sizes that only converge by LLVM's bounded relaxation (`s: nop; .skip (e - s); e:`) are
+    // rejected here; see the module documentation.
+    corpus_programs(
+        include_str!("aarch64/gaps_skip.s"),
+        include_str!("aarch64/gaps_skip.err.s"),
+    );
+    corpus_programs(
+        include_str!("aarch64/gaps_skip2.s"),
+        include_str!("aarch64/gaps_skip2.err.s"),
+    );
+}

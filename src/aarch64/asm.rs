@@ -12,6 +12,9 @@ use super::lexer::{Radix, Tok, Token};
 use super::parser::{Bin, Cursor, Expr, Gpr, Insn, Kind, Operand, Stmt, parse};
 use crate::{AsmConfig, AsmError, AsmOutput, MAX_SECTION_SIZE, Section, Symbol};
 
+/// Rounds of layout tried when a size depends on labels defined later.
+const MAX_LAYOUT_ROUNDS: usize = 16;
+
 const NOP: u32 = 0xd503_201f;
 /// Upper bound on statements after `.rept` expansion.
 const MAX_STATEMENTS: usize = 1 << 22;
@@ -94,6 +97,11 @@ struct Asm<'a> {
     /// `ldr =` statement index to (section, entry offset), after flushing.
     lit_off: HashMap<usize, (usize, u64)>,
     places: Vec<Place>,
+    /// Sizes assumed for `.space`/`.skip`/`.zero` operands that name labels defined later,
+    /// by statement index (from the previous layout round).
+    size_hints: HashMap<usize, u64>,
+    /// Statements whose size operand was not yet computable: index and expression.
+    deferred: Vec<(usize, Expr)>,
 }
 
 fn err(s: &Stmt, m: impl Into<String>) -> AsmError {
@@ -123,34 +131,79 @@ pub fn assemble(
         s.line = remap(s.line);
     }
     let stmts = flatten(stmts)?;
-    let mut a = Asm {
-        config,
-        secs: Vec::new(),
-        cur: 0,
-        section_stack: Vec::new(),
-        prev: None,
-        labels: HashMap::new(),
-        label_frag: HashMap::new(),
-        frag: HashMap::new(),
-        local_frag: HashMap::new(),
-        label_order: Vec::new(),
-        equs: HashMap::new(),
-        active: std::cell::RefCell::new(Vec::new()),
-        hide_labels: std::cell::Cell::new(false),
-        shift: std::cell::Cell::new(0),
-        memo: std::cell::RefCell::new(HashMap::new()),
-        def_exprs: HashMap::new(),
-        folded: HashMap::new(),
-        globals: HashSet::new(),
-        locals: HashMap::new(),
-        pools: Vec::new(),
-        flushed: HashMap::new(),
-        lit_off: HashMap::new(),
-        places: vec![Place::default(); stmts.len()],
-    };
-    a.new_section(".text", true, 0, 0)?;
-    a.pass1(&stmts)?;
-    a.pass2(&stmts, target.features)
+    // A size that depends on labels defined later is found by repeating the layout with the
+    // previous round's sizes until they no longer change.
+    let mut hints: HashMap<usize, u64> = HashMap::new();
+    for _ in 0..MAX_LAYOUT_ROUNDS {
+        let mut a = Asm::new(config, stmts.len(), hints.clone());
+        a.new_section(".text", true, 0, 0)?;
+        a.pass1(&stmts)?;
+        if a.deferred.is_empty() {
+            return a.pass2(&stmts, target.features);
+        }
+        let mut next = HashMap::new();
+        for (idx, e) in &a.deferred {
+            let p = a.places[*idx];
+            let dot = a.secs[p.sec].base.wrapping_add(p.off);
+            let st = &stmts[*idx];
+            let v = a
+                .eval_expr(e, *idx, dot)
+                .map_err(|m| err(st, format!("{m} (a value known at this point is required)")))?;
+            if !a.is_address_independent(e, *idx, dot, v) {
+                return Err(err(st, "expected assembly-time absolute expression"));
+            }
+            let v = u64::try_from(v).map_err(|_| err(st, "negative size"))?;
+            if v > MAX_SECTION_SIZE {
+                return Err(err(st, "size exceeds the maximum section size"));
+            }
+            next.insert(*idx, v);
+        }
+        if a.deferred.iter().all(|(i, _)| a.places[*i].size == next[i]) {
+            return a.pass2(&stmts, target.features);
+        }
+        hints = next;
+    }
+    let st = stmts
+        .iter()
+        .find(|s| matches!(&s.kind, Kind::Directive(n, _) if matches!(n.as_str(), ".space" | ".skip" | ".zero")))
+        .or(stmts.first());
+    Err(AsmError::at(
+        st.map_or(1, |s| s.line),
+        0,
+        "the size of a .space/.skip depends on itself",
+    ))
+}
+
+impl<'a> Asm<'a> {
+    fn new(config: &'a AsmConfig, stmts: usize, size_hints: HashMap<usize, u64>) -> Self {
+        Asm {
+            config,
+            secs: Vec::new(),
+            cur: 0,
+            section_stack: Vec::new(),
+            prev: None,
+            labels: HashMap::new(),
+            label_frag: HashMap::new(),
+            frag: HashMap::new(),
+            local_frag: HashMap::new(),
+            label_order: Vec::new(),
+            equs: HashMap::new(),
+            active: std::cell::RefCell::new(Vec::new()),
+            hide_labels: std::cell::Cell::new(false),
+            shift: std::cell::Cell::new(0),
+            memo: std::cell::RefCell::new(HashMap::new()),
+            def_exprs: HashMap::new(),
+            folded: HashMap::new(),
+            globals: HashSet::new(),
+            locals: HashMap::new(),
+            pools: Vec::new(),
+            flushed: HashMap::new(),
+            lit_off: HashMap::new(),
+            places: vec![Place::default(); stmts],
+            size_hints,
+            deferred: Vec::new(),
+        }
+    }
 }
 
 /// Expand `.rept`/`.endr` blocks.
@@ -657,6 +710,15 @@ impl Asm<'_> {
         }
     }
 
+    /// Whether `e`, which evaluated to `v`, keeps that value when the load address moves: a
+    /// difference of labels does, a label does not.
+    fn is_address_independent(&self, e: &Expr, idx: usize, dot: u64, v: i128) -> bool {
+        self.shift.set(0x1000_0000);
+        let moved = self.eval_expr(e, idx, dot.wrapping_add(0x1000_0000));
+        self.shift.set(0);
+        moved.is_ok_and(|w| w == v)
+    }
+
     /// Like `const_arg`, but the value must not depend on label addresses (alignments).
     fn abs_arg(&self, cur: &mut Cursor, s: &Stmt, idx: usize) -> Result<i128, AsmError> {
         let e = cur.parse_expr()?;
@@ -1059,7 +1121,28 @@ impl Asm<'_> {
                 self.grow(size, s)?;
             }
             ".space" | ".skip" | ".zero" => {
-                let n = self.const_arg(&mut cur, s, idx)?;
+                let e = cur.parse_expr()?;
+                let n = match self.eval_expr(&e, idx, self.dot()) {
+                    Ok(n) if self.is_address_independent(&e, idx, self.dot(), n) => n,
+                    Ok(_) => {
+                        return Err(err(s, "expected assembly-time absolute expression"));
+                    }
+                    // A label defined later: assume the size of the previous layout round and
+                    // check it once every label is known.
+                    Err(m)
+                        if m.starts_with("undefined symbol")
+                            || m.starts_with("undefined local label") =>
+                    {
+                        self.deferred.push((idx, e));
+                        self.size_hints.get(&idx).map_or(0, |h| *h as i128)
+                    }
+                    Err(m) => {
+                        return Err(err(
+                            s,
+                            format!("{m} (a value known at this point is required)"),
+                        ));
+                    }
+                };
                 if cur.eat(',') {
                     cur.parse_expr()?;
                 }
