@@ -4850,3 +4850,61 @@ fn unpredicable_and_alias_forms_match_llvm() {
     }
     batch.check();
 }
+
+/// Thumb forms LLVM accepts that were rejected or mis-assembled: `it al`
+/// blocks, `.w` byte/halfword writeback to Rt, `ldr pc, =value` inside an IT
+/// block, `lsl Rd, Rm, #0` with SP, and exception return.
+#[test]
+fn thumb_accepted_edge_forms_match_llvm() {
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4] {
+        let mut batch = Batch::new(Isa::Thumb);
+        for source in [
+            "it al\nnop",
+            "itt al\nnop\nnop",
+            "ittt al\nnop\nnop\nnop",
+            "it al\nadd r0, r1",
+            "ldrb.w r1, [r1, #4]!",
+            "ldrh.w r1, [r1, #4]!",
+            "ldrsb.w r1, [r1, #4]!",
+            "ldrsh.w r1, [r1], #4",
+            "strb.w r1, [r1, #4]!",
+            "strh.w r1, [r1], #4",
+            "lsl sp, r1, #0",
+            "lsl r0, sp, #0",
+            "ldr.w r0, [r1, #-0]!",
+            "ldr r3, [r9, #-4294967296]",
+        ] {
+            batch.add(source, cpu);
+        }
+        if cpu == Cpu::CortexA7 {
+            for source in [
+                "subs pc, lr, #4",
+                "subs pc, lr, #0",
+                "movs pc, lr",
+                "it eq\nsubseq pc, lr, #4",
+            ] {
+                batch.add(source, cpu);
+            }
+        }
+        batch.check();
+        let mut batch = Batch::new(Isa::Thumb);
+        batch.add("itt eq\nldreq pc, =0x12345678\nnopeq", cpu);
+        batch.check();
+        for source in [
+            "ite al\nnop\nnop",
+            "ldr.w r1, [r1, #4]!",
+            "ldrb r1, [r1, #4]!",
+            "lsl sp, sp, #0",
+            "lsl pc, r1, #0",
+            "subs pc, lr, #256",
+            "subs pc, r0, #4",
+            "movs pc, r0",
+            "ldr.w r3, [r9, #-4294967296]",
+            "ldr.w r0, [r1, #-0]",
+            "ldr.w r0, [r1], #-0",
+            "str.w r3, [r9], #-4294967296",
+        ] {
+            check_rejected_like_llvm(source, cpu, Isa::Thumb);
+        }
+    }
+}

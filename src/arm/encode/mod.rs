@@ -258,7 +258,10 @@ fn effective_instruction(
             // Only `it al` lets an instruction go without a condition.
             inst.condition = Some(Condition::Al);
         }
-    } else if state.isa == Isa::Thumb && inst.condition == Some(Condition::Al) {
+    } else if state.isa == Isa::Thumb
+        && inst.condition == Some(Condition::Al)
+        && inst.mnemonic != Mnemonic::It
+    {
         inst.condition = None;
     }
     inst
@@ -314,6 +317,8 @@ fn ends_basic_block(inst: &Instruction) -> bool {
     use Mnemonic::*;
     match inst.mnemonic {
         B | Bl | Bx | Blx | Cbz | Cbnz | Tbb | Tbh => true,
+        // (`ldr pc, =value` is accepted by LLVM anywhere in a block.)
+        Ldr if matches!(inst.operands.get(1), Some(Operand::Pool(_))) => false,
         Mov | Add | Ldr | Sub | Mvn | And | Orr | Eor | Bic | Adc | Sbc | Rsb | Lsl | Lsr | Asr
         | Ror => matches!(inst.operands.first(), Some(Operand::Reg(15))),
         // Loads of a register list that includes PC (stores of PC are not
@@ -418,6 +423,7 @@ fn pass1(
                 let unconditional;
                 let inst = if state.isa == Isa::Thumb
                     && inst.condition == Some(Condition::Al)
+                    && inst.mnemonic != Mnemonic::It
                     && !state.in_it_block.contains_key(&index)
                 {
                     unconditional = Instruction {

@@ -56,10 +56,26 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmErr
             inst.mnemonic,
             Adc | And | Asr | Bic | Eor | Lsl | Lsr | Orn | Orr | Ror | Sbc | Rsb
         ) && uses(&|r| r == 13 || r == 15)
+            // `lsl Rd, Rm, #0` is `mov.w Rd, Rm`, which may use SP.
+            && !(inst.mnemonic == Lsl
+                && !inst.set_flags
+                && matches!(
+                    inst.operands.as_slice(),
+                    [Operand::Reg(rd), Operand::Reg(rm), Operand::Imm(0)] if rd != rm && *rd != 15 && *rm != 15
+                ))
         {
             return fail("SP and PC are not valid operands of this instruction");
         }
+        // MOVS and MVNS with SP or PC would be other (unpredictable) forms.
+        if matches!(inst.mnemonic, Mov | Mvn)
+            && inst.set_flags
+            && uses(&|r| r == 13 || r == 15)
+            && super::thumb::exception_return(inst).is_none()
+        {
+            return fail("SP and PC are not valid operands of the flag-setting form");
+        }
         if matches!(inst.mnemonic, Add | Sub | Addw | Subw)
+            && super::thumb::exception_return(inst).is_none()
             && matches!(inst.operands.first(), Some(Operand::Reg(15)))
             && (inst.set_flags || matches!(inst.operands.last(), Some(Operand::Imm(_))))
         {

@@ -1348,11 +1348,26 @@ fn narrow_ldm_stm(inst: &Instruction) -> bool {
     }
 }
 
+/// `subs pc, lr, #imm8` and its alias `movs pc, lr` (exception return):
+/// the immediate, if `inst` is one of them.
+pub(super) fn exception_return(inst: &Instruction) -> Option<u8> {
+    if !inst.set_flags {
+        return None;
+    }
+    match (inst.mnemonic, inst.operands.as_slice()) {
+        (Mnemonic::Sub, [Operand::Reg(PC), Operand::Reg(LR), Operand::Imm(imm)]) => {
+            u8::try_from(*imm).ok()
+        }
+        (Mnemonic::Mov, [Operand::Reg(PC), Operand::Reg(LR)]) => Some(0),
+        _ => None,
+    }
+}
+
 /// Predict whether this instruction will need a 32-bit (wide) encoding.
 /// Called from instruction_size for instructions with both narrow and wide forms.
 pub fn thumb_instruction_size(inst: &Instruction) -> u32 {
     use Mnemonic::*;
-    if single_register_multiple(inst).is_some() {
+    if single_register_multiple(inst).is_some() || exception_return(inst).is_some() {
         return 4;
     }
     match inst.mnemonic {
@@ -1601,6 +1616,10 @@ pub fn encode_thumb(
 
     if let Some(canonical) = single_register_multiple(inst) {
         return encode_thumb_wide(&canonical, offset, symbols, equs, local_labels, section);
+    }
+
+    if let Some(imm) = exception_return(inst) {
+        return Ok(emit32_thumb(0xF3DE, 0x8F00 | u16::from(imm)));
     }
 
     // Always-wide Thumb-2 instructions dispatch directly
@@ -3628,7 +3647,23 @@ fn encode_t2_ldr_str(
                 writeback,
             },
         ] => {
-            check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
+            // LLVM lets the wide byte and halfword forms write back to Rt.
+            let byte_or_half = matches!(
+                m,
+                Mnemonic::Ldrb
+                    | Mnemonic::Ldrh
+                    | Mnemonic::Ldrsb
+                    | Mnemonic::Ldrsh
+                    | Mnemonic::Strb
+                    | Mnemonic::Strh
+            );
+            if !(inst.wide && byte_or_half) {
+                check_writeback_base(line, &[*rt], *base, *pre_index, *writeback)?;
+            }
+            // A `-0` offset has no .w encoding except with writeback.
+            if inst.wide && *imm == i32::MIN && !(*pre_index && *writeback) {
+                return Err(AsmError::new(line, "invalid offset for a .w load or store"));
+            }
             let rn = *base;
             let imm_val = *imm;
 
