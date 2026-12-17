@@ -43,6 +43,8 @@ struct AsmState {
     /// without the NOP hint.
     replacements: HashMap<usize, Instruction>,
     symbols: HashMap<String, (usize, u32)>, // (section_index, offset)
+    /// Symbol names in definition order, for a deterministic output order.
+    symbol_order: Vec<String>,
     globals: Vec<String>,
     equs: HashMap<String, i64>,
     /// Local (numeric) labels: number → sorted list of (section_index, offset).
@@ -153,6 +155,7 @@ pub fn assemble(
             in_it_block: in_it_block.clone(),
             replacements: HashMap::new(),
             symbols: HashMap::new(),
+            symbol_order: Vec::new(),
             globals: Vec::new(),
             equs: HashMap::new(),
             local_labels: HashMap::new(),
@@ -204,13 +207,16 @@ pub fn assemble(
 
         // Build output
         let symbols = state
-            .symbols
+            .symbol_order
             .iter()
-            .map(|(name, (sec_idx, address))| Symbol {
-                name: name.clone(),
-                section_index: *sec_idx,
-                offset: (address - state.sections[*sec_idx].base) as u64,
-                global: state.globals.contains(name),
+            .filter_map(|name| {
+                let (sec_idx, address) = state.symbols.get(name)?;
+                Some(Symbol {
+                    name: name.clone(),
+                    section_index: *sec_idx,
+                    offset: (address - state.sections[*sec_idx].base) as u64,
+                    global: state.globals.contains(name),
+                })
             })
             .collect();
 
@@ -311,6 +317,8 @@ fn pass1(
                         *line,
                         format!("symbol `{name}` is already defined"),
                     ));
+                } else {
+                    state.symbol_order.push(name.clone());
                 }
             }
             Statement::Instruction(inst) => {

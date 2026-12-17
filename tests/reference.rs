@@ -4336,3 +4336,31 @@ fn thumb_preload_literal_offsets_match_llvm() {
         check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
     }
 }
+
+/// `AsmOutput::symbols` used to be filled from a `HashMap`, so its order
+/// changed from run to run.  Symbols are listed in definition order, like the
+/// other backends do; the names here are deliberately neither sorted nor
+/// related to the order a hash map would visit them in.
+#[test]
+fn symbols_are_listed_in_definition_order() {
+    let mut source = String::from(".syntax unified\n.arm\n.global sym_7, sym_190\n");
+    let mut expected = Vec::new();
+    for i in 0..300u32 {
+        let name = format!("sym_{}", (i * 211 + 7) % 300);
+        if i % 3 == 0 {
+            source.push_str(".data\n");
+        } else {
+            source.push_str(".text\n");
+        }
+        source.push_str(&format!("{name}:\n.word {i}\n"));
+        expected.push(name);
+    }
+    let output = assemble(&source, &AsmConfig::arm(Cpu::CortexA7, Isa::A32)).unwrap();
+    let actual: Vec<&str> = output.symbols.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(actual, expected);
+    for (index, symbol) in output.symbols.iter().enumerate() {
+        let global = symbol.name == "sym_7" || symbol.name == "sym_190";
+        assert_eq!(symbol.global, global, "{}", symbol.name);
+        assert_eq!(symbol.section_index == 0, index % 3 != 0, "{}", symbol.name);
+    }
+}
