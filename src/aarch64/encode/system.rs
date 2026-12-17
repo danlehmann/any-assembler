@@ -46,7 +46,7 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "pssbb" => a.exact(0).map(|_| 0xd503349f),
         "clrex" => clrex(a),
         "dmb" => barrier(a, 0xd50330bf),
-        "dsb" => barrier(a, 0xd503309f),
+        "dsb" => dsb(a),
         "isb" => isb(a),
         "svc" => exception(a, 0xd4000001, true),
         "hvc" => exception(a, 0xd4000002, true),
@@ -65,7 +65,7 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "msr" => msr(a),
         "sys" => sys(a),
         "sysl" => sysl(a),
-        "dc" | "ic" | "at" | "tlbi" | "cfp" | "dvp" | "cpp" => sys_alias(a, m),
+        "dc" | "ic" | "at" | "tlbi" | "cfp" | "dvp" | "cpp" | "gic" | "gsb" => sys_alias(a, m),
         "cfinv" => flagm0(a, 0xd500401f),
         "xaflag" => flagm0(a, 0xd500403f),
         "axflag" => flagm0(a, 0xd500405f),
@@ -153,6 +153,30 @@ fn barrier_crm(a: &Args, i: usize) -> Result<u32, String> {
     }
     let n = a.name(i)?;
     sysregs::barrier(&n).ok_or_else(|| "invalid barrier option name".to_string())
+}
+
+/// `dsb`: the plain barriers plus the `nXS` variants (FEAT_XS).
+fn dsb(a: &Args) -> R {
+    a.exact(1)?;
+    let nxs = if a.is_expr(0) && a.expr(0)?.as_name().is_none() {
+        let v = a.imm(0)?;
+        matches!(v, 16 | 20 | 24 | 28).then_some(v as u32)
+    } else {
+        match a.name(0)?.as_str() {
+            "oshnxs" => Some(16),
+            "nshnxs" => Some(20),
+            "ishnxs" => Some(24),
+            "synxs" => Some(28),
+            _ => None,
+        }
+    };
+    match nxs {
+        Some(v) => {
+            a.need_feat(Features::XS)?;
+            Ok(0xd503323f | (((v - 16) / 4) << 10))
+        }
+        None => barrier(a, 0xd503309f),
+    }
 }
 
 fn barrier(a: &Args, base: u32) -> R {
@@ -286,8 +310,13 @@ fn sys_alias(a: &Args, inst: &str) -> R {
     let (op1, crn, crm, op2, takes_reg, feat) = sysregs::sysop(inst, &name)
         .ok_or_else(|| format!("invalid operand for {} instruction", inst.to_uppercase()))?;
     sysregs::feature_ok(a.cx.feats, feat)?;
+    // With FEAT_TLBID the broadcast invalidations take an optional register.
+    let optional_reg = inst == "tlbi" && a.cx.feats.contains(Features::TLBID) && {
+        let base = name.strip_suffix("nxs").unwrap_or(&name);
+        (base.ends_with("is") || base.ends_with("os")) && !base.starts_with("paall")
+    };
     let t = if a.len() == 2 {
-        if !takes_reg {
+        if !takes_reg && !optional_reg {
             return Err(format!("specified {inst} op does not use a register"));
         }
         a.x_zr(1)?

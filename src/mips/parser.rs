@@ -51,6 +51,54 @@ enum TokenKind {
     Eof,
 }
 
+impl std::fmt::Display for TokenKind {
+    /// The token as it reads in the source.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            TokenKind::Ident(name) => return write!(f, "`{name}`"),
+            TokenKind::Number(value) => return write!(f, "`{value}`"),
+            TokenKind::Float(bits) => return write!(f, "`{}`", f64::from_bits(*bits)),
+            TokenKind::StringLit(bytes) => {
+                return write!(f, "\"{}\"", String::from_utf8_lossy(bytes));
+            }
+            TokenKind::LocalRef { number, forward } => {
+                return write!(f, "`{number}{}`", if *forward { 'f' } else { 'b' });
+            }
+            TokenKind::Comma => ",",
+            TokenKind::LParen => "(",
+            TokenKind::RParen => ")",
+            TokenKind::LBracket => "[",
+            TokenKind::RBracket => "]",
+            TokenKind::Percent => "%",
+            TokenKind::Colon => ":",
+            TokenKind::Plus => "+",
+            TokenKind::Minus => "-",
+            TokenKind::Star => "*",
+            TokenKind::Slash => "/",
+            TokenKind::ShiftLeft => "<<",
+            TokenKind::ShiftRight => ">>",
+            TokenKind::Amp => "&",
+            TokenKind::Pipe => "|",
+            TokenKind::Caret => "^",
+            TokenKind::Tilde => "~",
+            TokenKind::EqEq => "==",
+            TokenKind::Ne => "!=",
+            TokenKind::Lt => "<",
+            TokenKind::Gt => ">",
+            TokenKind::Le => "<=",
+            TokenKind::Ge => ">=",
+            TokenKind::LogicalAnd => "&&",
+            TokenKind::LogicalOr => "||",
+            TokenKind::Bang => "!",
+            TokenKind::Eq => "=",
+            TokenKind::At => "@",
+            TokenKind::Newline => return write!(f, "the end of the line"),
+            TokenKind::Eof => return write!(f, "the end of the input"),
+        };
+        write!(f, "`{text}`")
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Token {
     kind: TokenKind,
@@ -601,7 +649,7 @@ impl Parser {
         if self.at_end_of_statement() {
             Ok(())
         } else {
-            Err(self.error(format!("expected end of line, got {:?}", self.cur().kind)))
+            Err(self.error(format!("expected end of line, got {}", self.cur().kind)))
         }
     }
 
@@ -686,7 +734,7 @@ impl Parser {
                     return Err(AsmError::at(
                         line,
                         column,
-                        format!("expected directive or instruction, got {other:?}"),
+                        format!("expected directive or instruction, got {other}"),
                     ));
                 }
             };
@@ -717,7 +765,7 @@ impl Parser {
                         return Err(AsmError::at(
                             token.line,
                             token.column,
-                            format!("expected section name, got {other:?}"),
+                            format!("expected section name, got {other}"),
                         ));
                     }
                 };
@@ -734,7 +782,7 @@ impl Parser {
                             return Err(AsmError::at(
                                 token.line,
                                 token.column,
-                                format!("expected symbol name, got {other:?}"),
+                                format!("expected symbol name, got {other}"),
                             ));
                         }
                     }
@@ -762,6 +810,25 @@ impl Parser {
             ".short" | ".hword" | ".2byte" => Ok(Directive::Short(self.parse_expr_list()?)),
             ".word" | ".long" | ".4byte" | ".int" => Ok(Directive::Word(self.parse_expr_list()?)),
             ".dword" | ".quad" | ".8byte" => Ok(Directive::Dword(self.parse_expr_list()?)),
+            ".dc.b" => Ok(Directive::Byte(self.parse_expr_list()?)),
+            ".dc.w" => Ok(Directive::Short(self.parse_expr_list()?)),
+            ".dc.l" => Ok(Directive::Word(self.parse_expr_list()?)),
+            ".dc.s" => Ok(Directive::Float(self.parse_expr_list()?)),
+            ".dc.d" => Ok(Directive::Double(self.parse_expr_list()?)),
+            ".ds.b" | ".ds.w" | ".ds.l" => {
+                let unit: i64 = match name.as_str() {
+                    ".ds.b" => 1,
+                    ".ds.w" => 2,
+                    _ => 4,
+                };
+                let count = self.parse_expr()?;
+                let size = Expr::Binary {
+                    op: BinaryOp::Mul,
+                    lhs: Box::new(count),
+                    rhs: Box::new(Expr::Const(unit.into())),
+                };
+                Ok(Directive::Space { size, fill: None })
+            }
             ".float" | ".single" => Ok(Directive::Float(self.parse_expr_list()?)),
             ".double" => Ok(Directive::Double(self.parse_expr_list()?)),
             ".space" | ".skip" | ".zero" => {
@@ -772,6 +839,54 @@ impl Parser {
                     None
                 };
                 Ok(Directive::Space { size, fill })
+            }
+            ".insn" => {
+                self.expect_end_of_statement()?;
+                Ok(Directive::Insn)
+            }
+            ".line" => {
+                if !self.at_end_of_statement() {
+                    self.advance_number()?;
+                }
+                self.expect_end_of_statement()?;
+                Ok(Directive::Ignored)
+            }
+            ".warning" | ".print" => {
+                if name == ".warning" && self.at_end_of_statement() {
+                    return Ok(Directive::Ignored);
+                }
+                let token = self.advance();
+                if !matches!(token.kind, TokenKind::StringLit(_)) {
+                    return Err(AsmError::at(
+                        token.line,
+                        token.column,
+                        format!("{name} expects a string"),
+                    ));
+                }
+                self.expect_end_of_statement()?;
+                Ok(Directive::Ignored)
+            }
+            ".internal" => {
+                while !self.at_end_of_statement() {
+                    let token = self.advance();
+                    if !matches!(token.kind, TokenKind::Ident(_)) {
+                        return Err(AsmError::at(token.line, token.column, "expected a symbol"));
+                    }
+                    if !self.eat_comma() {
+                        break;
+                    }
+                }
+                self.expect_end_of_statement()?;
+                Ok(Directive::Ignored)
+            }
+            ".org" => {
+                let offset = self.parse_expr()?;
+                let fill = if self.eat_comma() {
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(Directive::Org { offset, fill })
             }
             ".fill" => {
                 let count = self.parse_expr()?;
@@ -790,7 +905,7 @@ impl Parser {
             ".rept" => Ok(Directive::Rept(self.parse_expr()?)),
             ".endr" => Ok(Directive::Endr),
             ".ascii" => Ok(Directive::Ascii(self.parse_string_list()?)),
-            ".asciz" | ".string" => Ok(Directive::Asciz(self.parse_string_list()?)),
+            ".asciz" | ".asciiz" | ".string" => Ok(Directive::Asciz(self.parse_string_list()?)),
             ".equ" | ".equiv" => self.parse_equ(),
             ".set" => {
                 // `.set sym, expr` defines a symbol; `.set option` changes state.
@@ -835,7 +950,7 @@ impl Parser {
                 return Err(AsmError::at(
                     token.line,
                     token.column,
-                    format!("expected symbol name, got {other:?}"),
+                    format!("expected symbol name, got {other}"),
                 ));
             }
         };
@@ -859,7 +974,7 @@ impl Parser {
                 return Err(AsmError::at(
                     token.line,
                     token.column,
-                    format!("expected `.set` option, got {other:?}"),
+                    format!("expected `.set` option, got {other}"),
                 ));
             }
         };
@@ -929,6 +1044,14 @@ impl Parser {
                     TokenKind::Ident(name) => name.to_ascii_lowercase(),
                     _ => String::new(),
                 };
+                if name == "octeon" {
+                    let plus = matches!(self.cur().kind, TokenKind::Plus);
+                    if plus {
+                        self.advance();
+                    }
+                    self.expect_end_of_statement()?;
+                    return Ok(Directive::Set(SetOption::Octeon { plus }));
+                }
                 match MipsArch::parse(&name) {
                     Some(arch) => SetOption::Arch(arch),
                     None => {
@@ -958,9 +1081,11 @@ impl Parser {
                 };
                 SetOption::Ext { on, ext }
             }
-            "mips3d" | "nomips3d" | "nomips16" | "hardfloat" | "oddspreg" | "nooddspreg" => {
-                SetOption::Ignored
-            }
+            "oddspreg" | "nooddspreg" => SetOption::Ext {
+                on: word == "nooddspreg",
+                ext: MipsExt::NOODDSPREG,
+            },
+            "mips3d" | "nomips3d" | "nomips16" | "hardfloat" => SetOption::Ignored,
             "mips16" | "softfloat" => {
                 return unsupported("(unimplemented ISA extension) option");
             }
@@ -1005,6 +1130,14 @@ impl Parser {
         Ok(values)
     }
 
+    fn advance_number(&mut self) -> Result<(), AsmError> {
+        let token = self.advance();
+        match token.kind {
+            TokenKind::Number(_) => Ok(()),
+            _ => Err(AsmError::at(token.line, token.column, "expected a number")),
+        }
+    }
+
     fn parse_string_list(&mut self) -> Result<Vec<Vec<u8>>, AsmError> {
         let mut values = Vec::new();
         loop {
@@ -1015,7 +1148,7 @@ impl Parser {
                     return Err(AsmError::at(
                         token.line,
                         token.column,
-                        format!("expected string literal, got {other:?}"),
+                        format!("expected string literal, got {other}"),
                     ));
                 }
             }
@@ -1163,7 +1296,7 @@ impl Parser {
             other => Err(AsmError::at(
                 line,
                 column,
-                format!("expected register, got {other:?}"),
+                format!("expected register, got {other}"),
             )),
         }
     }
@@ -1215,7 +1348,7 @@ impl Parser {
         if self.eat_kind(kind) {
             Ok(())
         } else {
-            Err(self.error(format!("expected {kind:?}, got {:?}", self.cur().kind)))
+            Err(self.error(format!("expected {kind}, got {}", self.cur().kind)))
         }
     }
 
@@ -1435,7 +1568,7 @@ impl Parser {
                         return Err(AsmError::at(
                             line,
                             column,
-                            format!("expected relocation name after `%`, got {other:?}"),
+                            format!("expected relocation name after `%`, got {other}"),
                         ));
                     }
                 };
@@ -1466,7 +1599,7 @@ impl Parser {
             other => Err(AsmError::at(
                 token.line,
                 token.column,
-                format!("expected expression, got {other:?}"),
+                format!("expected expression, got {other}"),
             )),
         }
     }

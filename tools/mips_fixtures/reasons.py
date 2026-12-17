@@ -210,6 +210,65 @@ def _dsub(F):
     return v is not None and mnemonic(F.ldis[0]) in ('daddi', 'daddiu') and int(ops[-1]) != -v
 
 
+@rule('llvm-bug', 'mulo/dmulo into $zero: LLVM keeps the low word of the product in $zero, so the '
+      'overflow check compares the high word with zero and the trap fires on the wrong products',
+      kinds=('reject',))
+def _mulo_zero(F):
+    if F.m not in ('mulo', 'dmulo') or not F.ldis or len(F.args) < 1 or regnum(F.args[0]) != 0:
+        return False
+    ms = mnemonics(F.ldis)
+    return 'mflo' in ms and any(
+        mnemonic(t) == 'beq' and operands(t)[0] == '$0' for t in F.ldis)
+
+
+@rule('llvm-bug', 'lwc3/swc3/ldc3/sdc3 where their opcodes no longer mean coprocessor 3 accesses (from '
+      'MIPS III on they are pref, an unused opcode, ld and sd): LLVM emits the word of that other '
+      'instruction', kinds=('reject',))
+def _cop3(F):
+    return F.m in ('lwc3', 'swc3', 'ldc3', 'sdc3') and bool(F.ldis) \
+        and mnemonics(F.ldis)[0] in ('pref', 'ld', 'sd', 'unknown')
+
+
+@rule('llvm-bug', 'lwc2/ldc2/swc2/sdc2 on cnMIPS, where these opcodes are bbit0/bbit032/bbit1/bbit132: '
+      'LLVM emits the word that the cnMIPS decoder reads as a branch', kinds=('reject',))
+def _cop2_cnmips(F):
+    return F.m in ('lwc2', 'swc2', 'ldc2', 'sdc2') and bool(F.ldis) \
+        and mnemonics(F.ldis)[0].startswith('bbit')
+
+
+@rule('llvm-bug', 'sub with the constant -2^31: LLVM adds 0x80000000, which tests the opposite overflow '
+      'condition (and is not a sign-extended operand on 64-bit CPUs); sub with the constant is used',
+      kinds=('differ',))
+def _sub_min(F):
+    return F.m == 'sub' and len(F.args) in (2, 3) and num(F.args[-1]) == -(1 << 31) and bool(F.ldis) \
+        and mnemonics(F.ldis)[-1] == 'add'
+
+
+@rule('unsupported', 'saa/saad with a symbolic address: LLVM emits a relocated address sequence, '
+      'which a linked-bytes assembler cannot reproduce; an error here', kinds=('reject',))
+def _saa_symbol(F):
+    if F.m not in ('saa', 'saad') or not F.ldis:
+        return False
+    if not any(c.isalpha() or c == '%' for c in ' '.join(F.args).replace('$', '')):
+        return False
+    return F.m in mnemonics(F.ldis)  # LLVM's sequence ends in the real saa/saad
+
+
+@rule('llvm-bug', 'add/sub/dadd/dsub with a constant over 16 bits and $zero as destination: LLVM uses '
+      '$zero as the temporary for the constant, so the constant is lost and the overflow trap '
+      'tests rs + 0 (the trap is the only effect of the instruction); $at is the temporary here',
+      kinds=('differ',))
+def _trap_zero_temp(F):
+    if F.m not in ('add', 'sub', 'dadd', 'dsub') or not F.ldis or len(F.ldis) < 2:
+        return False
+    if len(F.args) < 1 or regnum(F.args[0]) != 0:
+        return False
+    first, last = F.ldis[0], F.ldis[-1]
+    return mnemonic(first) in ('lui', 'aui', 'ori', 'addiu') and operands(first)[0] == '$0' \
+        and mnemonic(last) in ('add', 'dadd') and operands(last)[0] == '$0' \
+        and '$0' in operands(last)[1:]
+
+
 @rule('llvm-bug', 'load into $zero through a temporary: LLVM uses $zero as the temporary, so the '
       'address is wrong', kinds=('differ',))
 def _zero_temp(F):

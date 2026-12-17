@@ -115,6 +115,7 @@ fn vclass(c: Vc) -> RegClass {
         Vc::Y => RegClass::Ymm,
         Vc::Z => RegClass::Zmm,
         Vc::Q => RegClass::Mmx,
+        Vc::T => RegClass::Tmm,
         Vc::K => RegClass::K,
     }
 }
@@ -151,12 +152,25 @@ fn rex2_incapable(f: &Form) -> bool {
             && !matches!(op, [0x0f, b, ..] if !matches!(*b, 0x38 | 0x3a)))
 }
 
+/// The displacement pseudo prefix in effect (`{disp8}` or `{disp32}`, the last one wins).
+fn disp_pseudo(prefixes: &[Prefix]) -> Option<Pseudo> {
+    prefixes.iter().rev().find_map(|p| match p {
+        Prefix::Pseudo(q @ (Pseudo::Disp8 | Pseudo::Disp32)) => Some(*q),
+        _ => None,
+    })
+}
+
 /// The encoding pseudo prefix in effect: the last of `{vex}`, `{vex2}`, `{vex3}`, `{evex}` and
-/// `{rex2}` (`{nf}` is a separate flag).
+/// `{rex}` and `{rex2}` (`{nf}` is a separate flag).
 fn encoding_pseudo(prefixes: &[Prefix]) -> Option<Pseudo> {
     prefixes.iter().rev().find_map(|p| match p {
         Prefix::Pseudo(
-            q @ (Pseudo::Vex | Pseudo::Vex2 | Pseudo::Vex3 | Pseudo::Evex | Pseudo::Rex2),
+            q @ (Pseudo::Vex
+            | Pseudo::Vex2
+            | Pseudo::Vex3
+            | Pseudo::Evex
+            | Pseudo::Rex
+            | Pseudo::Rex2),
         ) => Some(*q),
         _ => None,
     })
@@ -240,6 +254,7 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
             _ => false,
         },
         K::M(b) => mem.is_some_and(|m| mem_size_ok(m, b) && mem_encodable(m, env)),
+        K::Ecx => reg.is_some_and(|r| r.class == RegClass::G32 && r.num == 1),
         K::Cl => reg.is_some_and(|r| r.class == RegClass::G8 && r.num == 1),
         K::Dx => reg.is_some_and(|r| r.class == RegClass::G16 && r.num == 2),
         K::Fs => reg.is_some_and(|r| r.class == RegClass::Seg && r.num == 4),
@@ -271,7 +286,7 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
                     )
                 })
         }),
-        K::Xl => mem.is_some(),
+        K::Xl => mem.is_some_and(|m| mem_size_ok(m, 8)),
         K::Mo(b) => mem.is_some_and(|m| is_absolute(m) && mem_size_ok(m, b)),
         K::Vsib(c) => mem.is_some_and(|m| m.index.is_some_and(|i| i.class == vclass(c))),
         K::One
@@ -319,11 +334,6 @@ fn bcst_matches(ev: &Evex, k: K, o: &Opnd, env: &dyn Env) -> bool {
         && bits % (8 * ev.bcst as u16) == 0
         && m.size.is_none_or(|s| s as u32 == ev.bcst as u32)
         && mem_encodable(m, env)
-}
-
-/// Whether all operands of `f` accept `opnds` (including embedded broadcast).
-fn is_vec_class(c: RegClass) -> bool {
-    matches!(c, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm)
 }
 
 /// The element size in bits of a gather/scatter, from its mnemonic (`vgatherdps`, `vpscatterqq`).
@@ -408,7 +418,58 @@ fn suffix_fits(f: &Form, size: u16) -> bool {
 fn is_sized_alias(base: &str) -> bool {
     // Never suffixable (a suffix would double one already spelled, or the
     // mnemonic has no operand size).
-    if matches!(base, "cwd" | "cmpsd" | "invpcid" | "rdpid") {
+    if matches!(
+        base,
+        "cwd"
+            | "cmpsd"
+            | "invpcid"
+            | "rdpid"
+            | "movdiri"
+            | "wrssd"
+            | "wrussd"
+            | "lkgs"
+            | "vcvttsd2sis"
+            | "vcvttss2sis"
+            | "vcvttsd2usis"
+            | "vcvttss2usis"
+            | "clzero"
+            | "cwtd"
+            | "encodekey128"
+            | "encodekey256"
+            | "enqcmd"
+            | "enqcmds"
+            | "incsspd"
+            | "invept"
+            | "invlpga"
+            | "invvpid"
+            | "jmpabs"
+            | "llwpcb"
+            | "lwpins"
+            | "lwpval"
+            | "movdir64b"
+            | "movsd"
+            | "pop2"
+            | "pop2p"
+            | "popp"
+            | "psmash"
+            | "push2"
+            | "push2p"
+            | "pushp"
+            | "rdmsr"
+            | "rdsspd"
+            | "senduipi"
+            | "skinit"
+            | "slwpcb"
+            | "tpause"
+            | "umonitor"
+            | "umwait"
+            | "urdmsr"
+            | "uwrmsr"
+            | "vmload"
+            | "vmrun"
+            | "vmsave"
+            | "wrmsrns"
+    ) {
         return true;
     }
     if let Some(stem) = base.strip_suffix(['b', 'w', 'l', 'q'])
@@ -436,7 +497,19 @@ fn is_sized_alias(base: &str) -> bool {
 fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
     let t = table();
     let mut v = Vec::new();
-    if t.contains_key(name) {
+    // A mnemonic spelled in the other syntax only is not a mnemonic at all.
+    let wrong_syntax = if intel {
+        super::table::ATT_ONLY_MNEMONICS.contains(&name)
+    } else {
+        super::table::INTEL_ONLY_MNEMONICS.contains(&name)
+    };
+    if !wrong_syntax
+        && t.get(name).is_some_and(|forms| {
+            forms
+                .iter()
+                .any(|f| !(f.att_only && intel) && !(f.intel_only && !intel))
+        })
+    {
         v.push((name.to_string(), None));
     }
     if !intel && name.len() > 1 {
@@ -452,6 +525,7 @@ fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
             && !matches!(base, "movsxd" | "movzx" | "movsx" | "crc32")
             && !(base.starts_with("cmp") && base.ends_with("xadd"))
             && t.contains_key(base)
+            && !super::table::INTEL_ONLY_MNEMONICS.contains(&base)
             && !is_sized_alias(base)
         {
             v.push((base.to_string(), Some(size)));
@@ -489,6 +563,10 @@ pub fn encode(instr: &Instr, ctx: &Ctx) -> R<Encoded> {
 fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     // Normalise operands.
     let mut ops: Vec<Operand> = instr.ops.clone();
+    // `mov.intel` is the table's name for the segment-register moves of Intel syntax.
+    if instr.mnemonic.contains('.') {
+        return err(format!("invalid instruction mnemonic '{}'", instr.mnemonic));
+    }
     let mut mnem = instr.mnemonic.as_str();
     let swapped: String;
     if matches!(
@@ -719,8 +797,9 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     let egpr = ops.iter().any(has_egpr);
     let nf_pseudo = instr.prefixes.contains(&Prefix::Pseudo(Pseudo::Nf));
     let rex2_pseudo = encoding_pseudo == Some(Pseudo::Rex2);
+    let rex_pseudo = encoding_pseudo == Some(Pseudo::Rex);
     // `{nf}` only combines with the EVEX encoding.
-    if nf_pseudo && (force_vex || rex2_pseudo) {
+    if nf_pseudo && (force_vex || rex2_pseudo || rex_pseudo) {
         return err("unsupported instruction");
     }
     // `{evex}` / `{nf}` select the EVEX-promoted (APX) encoding of a legacy instruction.
@@ -732,7 +811,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
         || instr
             .prefixes
             .iter()
-            .any(|p| matches!(p, Prefix::Pseudo(Pseudo::Disp32)))
+            .any(|_| disp_pseudo(&instr.prefixes) == Some(Pseudo::Disp32))
         || opnds.iter().any(|o| match &o.op.kind {
             OpKind::Mem(m) if m.bare => !ctx.env.short_branch_ok(&m.disp),
             OpKind::Imm(e) => !ctx.env.short_branch_ok(e),
@@ -762,7 +841,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 if f.ops.len() != opnds.len() {
                     continue;
                 }
-                if f.att_only && instr.intel {
+                if (f.att_only && instr.intel) || (f.intel_only && !instr.intel) {
                     continue;
                 }
                 // `{dfv=...}` belongs to conditional compares and to nothing else.
@@ -770,7 +849,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                     continue;
                 }
                 let legacy = f.vex.is_none() && f.evex.is_none();
-                if rex2_pseudo && !legacy {
+                if (rex2_pseudo || rex_pseudo) && !legacy {
                     continue;
                 }
                 let apx = f.evex.is_some_and(|e| e.map == 4);
@@ -793,9 +872,13 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                     }
                 } else if apx
                     && (rex2_pseudo
+                        || rex_pseudo
                         || f.evex.is_some_and(|e| e.evonly)
                         || !nd && !egpr && !f.evex.is_some_and(|e| e.always))
                 {
+                    continue;
+                }
+                if legacy && rex_pseudo && egpr {
                     continue;
                 }
                 if legacy && egpr && rex2_incapable(f) {
@@ -812,8 +895,12 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 if nf_pseudo && f.vex.is_some_and(|v| v.promo == 1) {
                     continue;
                 }
+                // LLVM has no `{vex}` spelling of the XOP-encoded (0x8f) instructions.
+                if force_vex && f.vex.is_some_and(|v| v.map >= 8) {
+                    continue;
+                }
                 match &f.evex {
-                    None if promote => {}
+                    None if promote && !needs_evex_hard => {}
                     None if f.vex.is_some() && egpr => continue,
                     None if (needs_evex && !(evex_ignored && !(needs_evex_hard)))
                         || (f.vexp && !force_vex) =>
@@ -952,17 +1039,6 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
         if ambiguous {
             return err("ambiguous operand size for instruction");
         }
-        if matches!(mnem, "vmovd" | "vmovw" | "vmpsadbw")
-            && opnds.iter().all(|o| {
-                matches!(o.op.kind, OpKind::Imm(_))
-                    || reg_of(o).is_some_and(|r| is_vec_class(r.class))
-            })
-        {
-            return err(format!(
-                "AVX10.2 instruction form of '{}' is not supported",
-                instr.mnemonic
-            ));
-        }
         if force_evex
             && cands
                 .iter()
@@ -989,6 +1065,21 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     }
     if nf_pseudo && !ctx.features.contains(X86Features::NF) {
         return err("`{nf}` requires the `nf` feature");
+    }
+    // AMX tile arithmetic needs three different tiles.
+    let tiles: Vec<u8> = opnds
+        .iter()
+        .filter_map(|o| {
+            reg_of(o)
+                .filter(|r| r.class == RegClass::Tmm)
+                .map(|r| r.num)
+        })
+        .collect();
+    if tiles.len() == 3
+        && !form.mnem.ends_with("f8ps")
+        && (tiles[0] == tiles[1] || tiles[0] == tiles[2] || tiles[1] == tiles[2])
+    {
+        return err("all tmm registers must be distinct");
     }
     Emitter::new(form, instr, &opnds, ctx, force_vex3, rc).emit()
 }
@@ -1140,7 +1231,7 @@ impl<'a> Emitter<'a> {
             base = Some(i);
             index = Some(b);
         }
-        let mut force_sib = false;
+        let mut force_sib = self.form.sib;
         if let Some(i) = index
             && matches!(i.class, RegClass::Riz | RegClass::Eiz)
         {
@@ -1172,6 +1263,9 @@ impl<'a> Emitter<'a> {
             if index.is_some() {
                 return err("rip-relative addressing cannot have an index register");
             }
+            if self.form.sib {
+                return err("invalid operand for instruction");
+            }
             e.modrm_mod = 0;
             e.modrm_rm = 5;
             // A symbolic displacement is the target address; a constant one is literal.
@@ -1194,7 +1288,7 @@ impl<'a> Emitter<'a> {
         let d8 = !sym_disp
             && value % n == 0
             && fits_signed(value / n, 8)
-            && !self.pseudo(Pseudo::Disp32);
+            && disp_pseudo(&self.instr.prefixes) != Some(Pseudo::Disp32);
         let scale_bits = match m.scale {
             1 => 0,
             2 => 1,
@@ -1227,11 +1321,14 @@ impl<'a> Emitter<'a> {
                 let (md, disp) = if value == 0
                     && !sym_disp
                     && low != 5
-                    && !self.pseudo(Pseudo::Disp8)
-                    && !self.pseudo(Pseudo::Disp32)
+                    && disp_pseudo(&self.instr.prefixes).is_none()
                 {
                     (0, None)
-                } else if d8 || (value == 0 && !sym_disp && self.pseudo(Pseudo::Disp8)) {
+                } else if d8
+                    || (value == 0
+                        && !sym_disp
+                        && disp_pseudo(&self.instr.prefixes) == Some(Pseudo::Disp8))
+                {
                     (1, Some((1, value / n, false, true, true)))
                 } else {
                     (2, Some((4, value, false, true, !sym_disp)))
@@ -1361,8 +1458,9 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        if self.has(Prefix::Rex(0)) {
-            rex_w = rex_w || false;
+        let force_rex_pseudo = encoding_pseudo(&self.instr.prefixes) == Some(Pseudo::Rex);
+        if force_rex_pseudo {
+            force_rex = true;
         }
 
         // Memory operand prefixes.
@@ -1383,39 +1481,44 @@ impl<'a> Emitter<'a> {
 
         let mut bytes: Vec<u8> = Vec::new();
         let seg_byte = |s: u8| [0x26u8, 0x2e, 0x36, 0x3e, 0x64, 0x65][s as usize];
-        // LLVM order: an explicit segment prefix, then the `rep`/HLE prefixes
-        // and `data16` as written, then the segment of a memory operand and
-        // `addr32` (the other way round for string instructions), then the
-        // operand size.  `rep` on a non-string instruction follows the segment.
-        for p in &self.instr.prefixes {
-            match p {
-                Prefix::Data16 => bytes.push(0x66),
-                Prefix::Addr32 => bytes.push(0x67),
-                Prefix::Seg(s) => bytes.push(seg_byte(*s)),
-                _ => {}
-            }
+        // LLVM order: the standalone prefixes as written (`data16`, `addr32`, segments, `rex64`,
+        // `xacquire`/`xrelease`: each is an instruction of its own), the `fwait` of x87 forms,
+        // then the `rep`/`repne` flags, the segment and address size of a memory operand, the
+        // operand size, `lock` and `notrack`.  `rep` on a non-string instruction follows the
+        // segment.
+        bytes.extend_from_slice(&self.instr.lead);
+        let fwait =
+            f.opcode.len() > 1 && f.opcode[0] == 0x9b && f.vex.is_none() && f.evex.is_none();
+        if fwait {
+            bytes.push(0x9b);
         }
         let mem_seg = seg;
-        let has_rep = self
-            .instr
-            .prefixes
-            .iter()
-            .any(|p| matches!(p, Prefix::Rep | Prefix::Repne));
-        let has_hle = self
-            .instr
-            .prefixes
-            .iter()
-            .any(|p| matches!(p, Prefix::Xacquire | Prefix::Xrelease));
-        let seg_before = has_rep && !has_hle && string_seg.is_none() && !is_string;
+        let has_rep = self.has(Prefix::Rep) || self.has(Prefix::Repne);
+        // The padlock instructions carry the F3 prefix as part of the instruction, which `rep`
+        // shares; `repne` follows it.
+        let rep_form = f.pp == 2
+            && f.vex.is_none()
+            && f.evex.is_none()
+            && matches!(
+                f.mnem.as_str(),
+                "xsha1"
+                    | "xsha256"
+                    | "montmul"
+                    | "xcryptecb"
+                    | "xcryptcbc"
+                    | "xcryptctr"
+                    | "xcryptcfb"
+                    | "xcryptofb"
+            );
+        let seg_before = has_rep && string_seg.is_none() && !is_string;
         if seg_before && let Some(s) = mem_seg {
             bytes.push(seg_byte(s));
         }
-        for p in &self.instr.prefixes {
-            match p {
-                Prefix::Rep | Prefix::Xrelease => bytes.push(0xf3),
-                Prefix::Repne | Prefix::Xacquire => bytes.push(0xf2),
-                _ => {}
-            }
+        if self.has(Prefix::Rep) || rep_form {
+            bytes.push(0xf3);
+        }
+        if self.has(Prefix::Repne) {
+            bytes.push(0xf2);
         }
         let mem_seg = if seg_before { None } else { mem_seg };
         if string_seg.is_some() && addr32 {
@@ -1483,12 +1586,7 @@ impl<'a> Emitter<'a> {
             );
         }
 
-        // `fwait` is emitted before any REX prefix.
-        let fwait = f.opcode.len() > 1 && f.opcode[0] == 0x9b;
-        if fwait {
-            bytes.push(0x9b);
-        }
-        if f.pp != 0 {
+        if f.pp != 0 && !rep_form {
             bytes.push([0, 0x66, 0xf3, 0xf2][f.pp as usize]);
         }
         let rex2 =
@@ -1712,7 +1810,10 @@ impl<'a> Emitter<'a> {
         } else {
             !vnum & 0xf
         };
-        let p1 = ((ev.w as u8) << 7) | (vbits << 3) | ((!x4 as u8) << 2) | f.pp;
+        // AVX10.2 embedded rounding / SAE of a 256-bit operation clears EVEX.U (bit 2 of P1)
+        // instead of using L'L = 2.
+        let u = !x4 && !(self.rc.is_some() && ev.l == 1);
+        let p1 = ((ev.w as u8) << 7) | (vbits << 3) | ((u as u8) << 2) | f.pp;
         let low = match ev.scc {
             Some(c) => c & 0xf,
             None => ((!v_hi as u8) << 3) | mask,
@@ -1765,7 +1866,7 @@ impl<'a> Emitter<'a> {
         let w = vex.w;
         // LLVM swaps operands to reach the two-byte prefix when it can.
         if !self.vex3
-            && !self.pseudo(Pseudo::Vex3)
+            && encoding_pseudo(&self.instr.prefixes) != Some(Pseudo::Vex3)
             && vex.map == 1
             && !w
             && rm_mem.is_none()
@@ -1809,7 +1910,7 @@ impl<'a> Emitter<'a> {
         let b_inv = !b_of(rm_num, &rm_mem) as u8;
         let v_inv = !vvvv_num & 0xf;
         let two = !self.vex3
-            && !self.pseudo(Pseudo::Vex3)
+            && encoding_pseudo(&self.instr.prefixes) != Some(Pseudo::Vex3)
             && vex.map == 1
             && !w
             && x_inv == 1
@@ -1818,7 +1919,7 @@ impl<'a> Emitter<'a> {
             bytes.push(0xc5);
             bytes.push((r_inv << 7) | (v_inv << 3) | (l << 2) | pp);
         } else {
-            bytes.push(0xc4);
+            bytes.push(if vex.map >= 8 { 0x8f } else { 0xc4 });
             bytes.push((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | vex.map);
             bytes.push(((w as u8) << 7) | (v_inv << 3) | (l << 2) | pp);
         }

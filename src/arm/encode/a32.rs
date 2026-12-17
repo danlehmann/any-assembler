@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use super::Equs;
+
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
@@ -1131,7 +1133,7 @@ pub fn encode_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1238,7 +1240,7 @@ pub fn encode_a32(
         Pldw => encode_pldw_a32(inst),
         Pli => encode_pli_a32(inst),
         Swp | Swpb => encode_swp_a32(inst),
-        Cpsie | Cpsid => encode_cps_a32(inst),
+        m if super::system::is_system(m) && m != Setend => super::system::encode(inst, Isa::A32),
         Setend => encode_setend_a32(inst),
         Dbg => encode_dbg_a32(inst),
         Dmb => encode_barrier_a32(inst, 0xF57FF050),
@@ -1260,7 +1262,7 @@ pub fn encode_a32(
         },
         _ => Err(AsmError::new(
             inst.line,
-            format!("{:?} not yet supported in A32 mode", inst.mnemonic),
+            format!("{} is not supported in ARM state", inst.mnemonic.name()),
         )),
     }
 }
@@ -1512,7 +1514,7 @@ fn encode_data_proc(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         }
         _ => Err(AsmError::new(
             line,
-            format!("invalid operands for {:?}", inst.mnemonic),
+            format!("invalid operands for {}", inst.mnemonic.name()),
         )),
     }
 }
@@ -1525,7 +1527,7 @@ fn encode_ldr_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1728,7 +1730,7 @@ fn encode_branch_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -1994,7 +1996,7 @@ fn encode_ldr_half_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2190,6 +2192,31 @@ fn encode_ldrd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm4l((abs & 0xF) as u8);
             Ok(emit32(enc.raw_value()))
         }
+        [
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
+            check_dual_registers(line, *rt, *rt2)?;
+            check_writeback_base(line, &[*rt, *rt2], *base, *pre_index, *writeback)?;
+            let enc = HalfWordReg::new()
+                .with_cond(cond_val(inst))
+                .with_pre(*pre_index)
+                .with_add(!*sub)
+                .with_writeback(*pre_index && *writeback)
+                .with_load(false)
+                .with_rn(*base)
+                .with_rt(*rt)
+                .with_s(true)
+                .with_h(false)
+                .with_rm(*rm);
+            Ok(emit32(enc.raw_value()))
+        }
         _ => Err(AsmError::new(line, "LDRD: need Rt, Rt2, [Rn, #imm]")),
     }
 }
@@ -2228,6 +2255,31 @@ fn encode_strd_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 .with_imm4l((abs & 0xF) as u8);
             Ok(emit32(enc.raw_value()))
         }
+        [
+            Operand::Reg(rt),
+            Operand::Reg(rt2),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, sub),
+                pre_index,
+                writeback,
+            },
+        ] => {
+            check_dual_registers(line, *rt, *rt2)?;
+            check_writeback_base(line, &[*rt, *rt2], *base, *pre_index, *writeback)?;
+            let enc = HalfWordReg::new()
+                .with_cond(cond_val(inst))
+                .with_pre(*pre_index)
+                .with_add(!*sub)
+                .with_writeback(*pre_index && *writeback)
+                .with_load(false)
+                .with_rn(*base)
+                .with_rt(*rt)
+                .with_s(true)
+                .with_h(true)
+                .with_rm(*rm);
+            Ok(emit32(enc.raw_value()))
+        }
         _ => Err(AsmError::new(line, "STRD: need Rt, Rt2, [Rn, #imm]")),
     }
 }
@@ -2250,6 +2302,14 @@ fn encode_ldm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Ldmdb | Mnemonic::Ldmea => (true, false),
         _ => unreachable!(),
     };
+    // `^` (the parser's `set_flags`): the user-mode registers, or the
+    // exception return when PC is loaded; it writes back only with PC.
+    if inst.set_flags && inst.writeback && mask & (1 << 15) == 0 {
+        return Err(AsmError::new(
+            line,
+            "LDM: `^` with writeback needs PC in the register list",
+        ));
+    }
     let enc = LdmStm::new()
         .with_cond(cond_val(inst))
         .with_pre(pre)
@@ -2258,7 +2318,7 @@ fn encode_ldm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         .with_load(true)
         .with_rn(rn)
         .with_reglist(mask);
-    Ok(emit32(enc.raw_value()))
+    Ok(emit32(enc.raw_value() | (u32::from(inst.set_flags) << 22)))
 }
 
 fn encode_stm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
@@ -2274,6 +2334,9 @@ fn encode_stm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         Mnemonic::Stmdb | Mnemonic::Stmfd => (true, false),
         _ => unreachable!(),
     };
+    if inst.set_flags && inst.writeback {
+        return Err(AsmError::new(line, "STM: `^` cannot write back"));
+    }
     let enc = LdmStm::new()
         .with_cond(cond_val(inst))
         .with_pre(pre)
@@ -2282,7 +2345,7 @@ fn encode_stm_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         .with_load(false)
         .with_rn(rn)
         .with_reglist(mask);
-    Ok(emit32(enc.raw_value()))
+    Ok(emit32(enc.raw_value() | (u32::from(inst.set_flags) << 22)))
 }
 
 // ---------------------------------------------------------------------------
@@ -2293,7 +2356,7 @@ fn encode_blx_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -2811,8 +2874,9 @@ fn encode_mrs_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 
 fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let line = inst.line;
-    let (sysm, rn) = match inst.operands.as_slice() {
-        [Operand::SysReg(s), Operand::Reg(rn)] => (*s, *rn),
+    let (sysm, source) = match inst.operands.as_slice() {
+        [Operand::SysReg(s), Operand::Reg(rn)] => (*s, Ok(*rn as u32)),
+        [Operand::SysReg(s), Operand::Imm(value)] => (*s, Err(*value)),
         _ => return Err(AsmError::new(line, "MSR: need sysreg, Rn")),
     };
     let c = cond_bits(inst);
@@ -2831,8 +2895,26 @@ fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         // M-profile: APSR → flags only
         (0, if sysm == 0 { 0x8 } else { 0xF })
     };
-    let enc: u32 = (c << 28) | 0x0120_F000 | (r_bit << 22) | (mask << 16) | (rn as u32);
-    Ok(emit32(enc))
+    match source {
+        Ok(rn) => Ok(emit32(
+            (c << 28) | 0x0120_F000 | (r_bit << 22) | (mask << 16) | rn,
+        )),
+        // MSR CPSR_<fields>, #imm: cond 0011 0R10 mask 1111 imm12
+        Err(value) => {
+            let (imm8, rotation) = u32::try_from(value)
+                .ok()
+                .and_then(encode_imm12)
+                .ok_or_else(|| AsmError::new(line, "MSR: immediate not encodable"))?;
+            Ok(emit32(
+                (c << 28)
+                    | 0x0320_F000
+                    | (r_bit << 22)
+                    | (mask << 16)
+                    | (u32::from(rotation) << 8)
+                    | u32::from(imm8),
+            ))
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -3343,7 +3425,7 @@ fn encode_adr_a32(
     inst: &Instruction,
     offset: u32,
     symbols: &HashMap<String, (usize, u32)>,
-    equs: &HashMap<String, i64>,
+    equs: &Equs,
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
@@ -3558,6 +3640,29 @@ fn encode_ldrh_unpriv_a32(
                 | (1 << 4);
             Ok(emit32(enc))
         }
+        // The post-indexed register form: no immediate, Rm in its place.
+        [
+            Operand::Reg(rt),
+            Operand::Memory {
+                base,
+                offset: MemOffset::Reg(rm, subtract),
+                pre_index: false,
+                ..
+            },
+        ] => {
+            let enc: u32 = (cond_bits(inst) << 28)
+                | (u32::from(!*subtract) << 23)
+                | (1 << 21)
+                | ((load as u32) << 20)
+                | ((*base as u32) << 16)
+                | ((*rt as u32) << 12)
+                | (1 << 7)
+                | ((signed as u32) << 6)
+                | ((half as u32) << 5)
+                | (1 << 4)
+                | (*rm as u32);
+            Ok(emit32(enc))
+        }
         _ => Err(AsmError::new(
             line,
             "halfword unpriv: need Rt, [Rn], #offset",
@@ -3622,89 +3727,17 @@ fn encode_pli_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
 }
 
 // ---------------------------------------------------------------------------
-// CPSIE / CPSID
-// ---------------------------------------------------------------------------
-
-fn encode_cps_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
-    let line = inst.line;
-    // CPSIE/CPSID takes interrupt flags as identifiers (i, f, a, or combinations)
-    // CPSIE if -> 1111 0001 0000 1000 0000 0000 1100 0000 = F1080 0C0
-    // CPSID if -> 1111 0001 0000 1100 0000 0000 1100 0000 = F10C00C0
-    let imod = if inst.mnemonic == Mnemonic::Cpsie {
-        0b10u32
-    } else {
-        0b11u32
-    };
-
-    // Parse flag operand - it's parsed as an identifier like "if", "i", "f", "a", "aif"
-    let flags_val = match inst.operands.as_slice() {
-        [Operand::Expr(Expr::Symbol(s))] => {
-            let mut f = 0u32;
-            for ch in s.to_ascii_lowercase().chars() {
-                match ch {
-                    'a' => f |= 4,
-                    'i' => f |= 2,
-                    'f' => f |= 1,
-                    _ => return Err(AsmError::new(line, format!("CPS: unknown flag '{ch}'"))),
-                }
-            }
-            f
-        }
-        _ => return Err(AsmError::new(line, "CPSIE/CPSID: need flags (a, i, f)")),
-    };
-
-    // 1111 0001 0000 imod 0 0000 000 0 A I F 0 00000
-    let enc: u32 = 0xF100_0000 | (imod << 18) | (flags_val << 6);
-    Ok(emit32(enc))
-}
-
-// ---------------------------------------------------------------------------
 // DBG
 // ---------------------------------------------------------------------------
 
 fn encode_barrier_a32(inst: &Instruction, base: u32) -> Result<EncodedInst, AsmError> {
-    let option = match inst.operands.as_slice() {
-        [] => 0xF, // default SY
-        [Operand::Expr(Expr::Symbol(s))] => match s.to_ascii_uppercase().as_str() {
-            "SY" => 0xF,
-            "ST" => 0xE,
-            "LD" => 0xD,
-            "ISH" => 0xB,
-            "ISHST" => 0xA,
-            "ISHLD" => 0x9,
-            "NSH" => 0x7,
-            "NSHST" => 0x6,
-            "NSHLD" => 0x5,
-            "OSH" => 0x3,
-            "OSHST" => 0x2,
-            "OSHLD" => 0x1,
-            _ => {
-                return Err(AsmError::new(
-                    inst.line,
-                    format!("unknown barrier option: {s}"),
-                ));
-            }
-        },
-        [Operand::Imm(n)] if (0..=15).contains(n) => *n as u32,
-        [Operand::Imm(_)] => {
-            return Err(AsmError::new(inst.line, "barrier option must be 0..15"));
-        }
-        _ => return Err(AsmError::new(inst.line, "barrier: need option")),
-    };
-    Ok(emit32(base | option))
+    Ok(emit32(base | super::system::barrier_option(inst)?))
 }
 
 fn encode_dbg_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
-    let line = inst.line;
-    match inst.operands.as_slice() {
-        [Operand::Imm(opt)] => {
-            let c = cond_bits(inst);
-            // cond 0011 0010 0000 1111 0000 1111 opt
-            let enc: u32 = (c << 28) | 0x0320_F0F0 | (*opt as u32 & 0xF);
-            Ok(emit32(enc))
-        }
-        _ => Err(AsmError::new(line, "DBG: need #option")),
-    }
+    // cond 0011 0010 0000 1111 0000 1111 opt
+    let enc: u32 = (cond_bits(inst) << 28) | 0x0320_F0F0 | super::system::dbg_option(inst)?;
+    Ok(emit32(enc))
 }
 
 // ---------------------------------------------------------------------------

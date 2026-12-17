@@ -354,6 +354,45 @@ pub enum Mnemonic {
     Msr,
     Cpsie,
     Cpsid,
+    Cps,
+    /// RFE and SRS in their four addressing modes; the stack-style names
+    /// (`rfefd`, `srsdb`, ...) are aliases of these.
+    Rfe,
+    Rfeia,
+    Rfeib,
+    Rfeda,
+    Rfedb,
+    Srs,
+    Srsia,
+    Srsib,
+    Srsda,
+    Srsdb,
+    Hvc,
+    Smc,
+    Eret,
+    Bxj,
+    Ssbb,
+    Pssbb,
+    Csdb,
+    // --- Coprocessor ---
+    Mcr,
+    Mcr2,
+    Mrc,
+    Mrc2,
+    Mcrr,
+    Mcrr2,
+    Mrrc,
+    Mrrc2,
+    Cdp,
+    Cdp2,
+    Ldc,
+    Ldcl,
+    Ldc2,
+    Ldc2l,
+    Stc,
+    Stcl,
+    Stc2,
+    Stc2l,
     Nop,
     Yield,
     Bkpt,
@@ -380,6 +419,15 @@ pub enum Mnemonic {
     Vsub,
     Vmul,
     Vdiv,
+    Vmla,
+    Vmls,
+    Vnmla,
+    Vnmls,
+    Vnmul,
+    Vfma,
+    Vfms,
+    Vfnma,
+    Vfnms,
     Vsqrt,
     Vabs,
     Vneg,
@@ -455,16 +503,17 @@ impl Mnemonic {
     pub fn max_operands(self) -> Option<usize> {
         use Mnemonic::*;
         Some(match self {
-            Nop | Yield | Wfe | Wfi | Sev | Clrex => 0,
+            Nop | Yield | Wfe | Wfi | Sev | Clrex | Eret | Ssbb | Pssbb | Csdb => 0,
             Bx | Blx | B | Bl | Svc | Bkpt | Udf | Dmb | Dsb | Isb | Dbg | Setend | Pld | Pldw
-            | Pli | Push | Pop | Tbb | Tbh | Vpush | Vpop => 1,
+            | Pli | Push | Pop | Tbb | Tbh | Vpush | Vpop | Cps | Rfe | Rfeia | Rfeib | Rfeda
+            | Rfedb | Hvc | Smc | Bxj => 1,
             Mov | Mvn | Cmp | Cmn | Tst | Teq | Rrx | Neg | Movw | Movt | Clz | Rbit | Rev
             | Rev16 | Revsh | Sxth | Sxtb | Uxth | Uxtb | Sxtb16 | Uxtb16 | Adr | Cbz | Cbnz
-            | Cpsie | Cpsid | Ldr | Ldrb | Ldrh | Ldrsb | Ldrsh | Str | Strb | Strh | Ldm
-            | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea | Stm | Stmia | Stmea | Stmib
-            | Stmda | Stmdb | Stmfd | Ldrex | Ldrexb | Ldrexh | Ldrt | Strt | Ldrbt | Strbt
-            | Ldrht | Strht | Ldrsbt | Ldrsht | Vsqrt | Vabs | Vneg | Vcmp | Vcmpe | Vcvtr
-            | Vldr | Vstr => 2,
+            | Cpsie | Cpsid | Srs | Srsia | Srsib | Srsda | Srsdb | Ldr | Ldrb | Ldrh | Ldrsb
+            | Ldrsh | Str | Strb | Strh | Ldm | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea
+            | Stm | Stmia | Stmea | Stmib | Stmda | Stmdb | Stmfd | Ldrex | Ldrexb | Ldrexh
+            | Ldrt | Strt | Ldrbt | Strbt | Ldrht | Strht | Ldrsbt | Ldrsht | Vsqrt | Vabs
+            | Vneg | Vcmp | Vcmpe | Vcvtr | Vldr | Vstr => 2,
             Add | Adc | Sub | Sbc | Rsb | Rsc | And | Orr | Orn | Eor | Bic | Lsl | Lsr | Asr
             | Ror | Addw | Subw | Mul | Sdiv | Udiv | Smulbb | Smulbt | Smultb | Smultt
             | Smulwb | Smulwt | Smuad | Smuadx | Smusd | Smusdx | Usad8 | Ldrd | Strd | Strex
@@ -474,13 +523,18 @@ impl Mnemonic {
             | Qadd16 | Qadd8 | Qsub16 | Qsub8 | Shadd16 | Shadd8 | Shsub16 | Shsub8 | Uhadd16
             | Uhadd8 | Uhsub16 | Uhsub8 | Uqadd16 | Uqadd8 | Uqsub16 | Uqsub8 | Sasx | Ssax
             | Uasx | Usax | Qasx | Qsax | Shasx | Shsax | Uhasx | Uhsax | Uqasx | Uqsax | Swp
-            | Swpb | Vadd | Vsub | Vmul | Vdiv | Vcvt => 3,
+            | Swpb | Vadd | Vsub | Vmul | Vdiv | Vcvt | Vmla | Vmls | Vnmla | Vnmls | Vnmul
+            | Vfma | Vfms | Vfnma | Vfnms => 3,
             Mla | Mls | Umull | Smull | Umlal | Smlal | Umaal | Smmla | Smmlar | Smmls | Smmlsr
             | Smlabb | Smlabt | Smlatb | Smlatt | Smlawb | Smlawt | Smlalbb | Smlalbt | Smlaltb
             | Smlaltt | Smlad | Smladx | Smlsd | Smlsdx | Smlald | Smlaldx | Smlsld | Smlsldx
             | Usada8 | Strexd | Bfi | Ubfx | Sbfx | Vmov => 4,
             // SMMUL and SMMULR check their operands themselves.
-            It | Mrs | Msr | Vmrs | Vmsr | Smmul | Smmulr => return None,
+            It | Mrs | Msr | Vmrs | Vmsr | Smmul | Smmulr | Mcr | Mcr2 | Mrc | Mrc2 | Mcrr
+            | Mcrr2 | Mrrc | Mrrc2 | Cdp | Cdp2 | Ldc | Ldcl | Ldc2 | Ldc2l | Stc | Stcl | Stc2
+            | Stc2l => {
+                return None;
+            }
         })
     }
 
@@ -603,6 +657,50 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("QDADD", Mnemonic::Qdadd),
     ("QDSUB", Mnemonic::Qdsub),
     ("CPSIE", Mnemonic::Cpsie),
+    ("MCR", Mnemonic::Mcr),
+    ("MCR2", Mnemonic::Mcr2),
+    ("MRC", Mnemonic::Mrc),
+    ("MRC2", Mnemonic::Mrc2),
+    ("MCRR", Mnemonic::Mcrr),
+    ("MCRR2", Mnemonic::Mcrr2),
+    ("MRRC", Mnemonic::Mrrc),
+    ("MRRC2", Mnemonic::Mrrc2),
+    ("CDP", Mnemonic::Cdp),
+    ("CDP2", Mnemonic::Cdp2),
+    ("LDC", Mnemonic::Ldc),
+    ("LDCL", Mnemonic::Ldcl),
+    ("LDC2", Mnemonic::Ldc2),
+    ("LDC2L", Mnemonic::Ldc2l),
+    ("STC", Mnemonic::Stc),
+    ("STCL", Mnemonic::Stcl),
+    ("STC2", Mnemonic::Stc2),
+    ("STC2L", Mnemonic::Stc2l),
+    ("SRSIA", Mnemonic::Srsia),
+    ("SRSIB", Mnemonic::Srsib),
+    ("SRSDA", Mnemonic::Srsda),
+    ("SRSDB", Mnemonic::Srsdb),
+    ("SRSFD", Mnemonic::Srsdb),
+    ("SRSEA", Mnemonic::Srsia),
+    ("SRSFA", Mnemonic::Srsib),
+    ("SRSED", Mnemonic::Srsda),
+    ("RFEIA", Mnemonic::Rfeia),
+    ("RFEIB", Mnemonic::Rfeib),
+    ("RFEDA", Mnemonic::Rfeda),
+    ("RFEDB", Mnemonic::Rfedb),
+    ("RFEFD", Mnemonic::Rfeia),
+    ("RFEEA", Mnemonic::Rfedb),
+    ("RFEFA", Mnemonic::Rfeda),
+    ("RFEED", Mnemonic::Rfeib),
+    ("PSSBB", Mnemonic::Pssbb),
+    ("SSBB", Mnemonic::Ssbb),
+    ("CSDB", Mnemonic::Csdb),
+    ("ERET", Mnemonic::Eret),
+    ("SRS", Mnemonic::Srs),
+    ("RFE", Mnemonic::Rfe),
+    ("HVC", Mnemonic::Hvc),
+    ("SMC", Mnemonic::Smc),
+    ("BXJ", Mnemonic::Bxj),
+    ("CPS", Mnemonic::Cps),
     ("CPSID", Mnemonic::Cpsid),
     ("SHASX", Mnemonic::Shasx),
     ("SHSAX", Mnemonic::Shsax),
@@ -687,6 +785,7 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("MLS", Mnemonic::Mls),
     ("BLX", Mnemonic::Blx),
     ("SVC", Mnemonic::Svc),
+    ("SWI", Mnemonic::Svc),
     ("NOP", Mnemonic::Nop),
     ("WFI", Mnemonic::Wfi),
     ("WFE", Mnemonic::Wfe),
@@ -722,6 +821,15 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("VSUB", Mnemonic::Vsub),
     ("VMUL", Mnemonic::Vmul),
     ("VDIV", Mnemonic::Vdiv),
+    ("VMLA", Mnemonic::Vmla),
+    ("VMLS", Mnemonic::Vmls),
+    ("VNMLA", Mnemonic::Vnmla),
+    ("VNMLS", Mnemonic::Vnmls),
+    ("VNMUL", Mnemonic::Vnmul),
+    ("VFMA", Mnemonic::Vfma),
+    ("VFMS", Mnemonic::Vfms),
+    ("VFNMA", Mnemonic::Vfnma),
+    ("VFNMS", Mnemonic::Vfnms),
     ("VABS", Mnemonic::Vabs),
     ("VNEG", Mnemonic::Vneg),
     ("VMOV", Mnemonic::Vmov),
@@ -858,6 +966,13 @@ pub enum VcvtKind {
     U32ToF64,
 }
 
+/// The value of the immediate `#-0`.  LLVM reads it as `INT32_MIN` ("subtract
+/// zero"), which Thumb data processing then encodes as 0x80000000 and ARM
+/// data processing as 0.  It is far outside every range, so a field that
+/// cannot take it rejects it, as LLVM does; its low 32 bits are those of
+/// `INT32_MIN`.
+pub const NEGATIVE_ZERO: i64 = -(1 << 40) + 0x8000_0000;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Operand {
     Reg(Reg),
@@ -907,6 +1022,8 @@ pub struct Instruction {
     pub fp_size: Option<FpSize>,
     /// VCVT conversion kind (e.g. .F32.S32).
     pub vcvt_kind: Option<VcvtKind>,
+    /// A memory operand was written `[Rn, #0]` rather than `[Rn]`.
+    pub explicit_zero_offset: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

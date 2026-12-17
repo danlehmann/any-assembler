@@ -429,6 +429,15 @@ impl<'a> Asm<'a> {
         Ok(())
     }
 
+    /// A `nop` between the instructions of a macro (16-bit in microMIPS).
+    pub fn nop_filler(&mut self) -> Result<(), AsmError> {
+        if self.is_micro() {
+            self.emit_sized(0x0c00, 2, None)
+        } else {
+            self.emit(0, None)
+        }
+    }
+
     /// The `nop` that fills the delay slot of branch `name` (16-bit after the branches of
     /// microMIPS that have a short delay slot, unless a macro asked for a full one).
     pub fn nop_after(&mut self, name: &str) -> Result<(), AsmError> {
@@ -525,6 +534,47 @@ impl<'a> Asm<'a> {
             (Some(a), Some(b)) if a == b => Some(a),
             _ => None,
         })
+    }
+
+    /// The section offset named by an `.org` operand: a constant, or an expression over the
+    /// labels already defined (`.org start + 16`, `.org . + 8`), which counts from the start of
+    /// the current section.
+    fn org_offset(&self, expr: &Expr) -> Result<i128, AsmError> {
+        let substituted = self.subst(expr);
+        let foreign = std::cell::Cell::new(false);
+        let evaluate = |shift: i128| {
+            eval_expr(&substituted, &mut |symbol| {
+                Ok(match symbol {
+                    Sym::Name(name) => {
+                        let in_section = self
+                            .label_order
+                            .iter()
+                            .any(|(n, section, _)| n == name && *section == self.cur);
+                        let known = self.labels.contains_key(name);
+                        if known && !in_section {
+                            foreign.set(true);
+                        }
+                        self.labels.get(name).map(|a| i128::from(*a) + shift)
+                    }
+                    Sym::Dot => Some(i128::from(self.here()) + shift),
+                    Sym::Local { .. } => None,
+                })
+            })
+        };
+        let a = evaluate(0).map_err(|m| self.loc.err(m))?;
+        let b = evaluate(0x1000).map_err(|m| self.loc.err(m))?;
+        if foreign.get() {
+            return self.err(".org offset refers to a label in another section");
+        }
+        match (a, b) {
+            // No label involved.
+            (Some(a), Some(b)) if a == b => Ok(a),
+            // One label (or `.`) counted once: an address in this section.
+            (Some(a), Some(b)) if b - a == 0x1000 => {
+                Ok(a - i128::from(self.sections[self.cur].base))
+            }
+            _ => self.err("expected an absolute expression"),
+        }
     }
 
     /// Constant value or an error naming `what`.
@@ -646,11 +696,33 @@ impl<'a> Asm<'a> {
                     .ok()
                     .filter(|s| *s <= MAX_SECTION_SIZE)
                     .ok_or_else(|| self.loc.err(".space size is out of range"))?;
+                // Like LLVM, fill fragments leave pending labels alone.
                 self.grow(size)?;
-                self.pending_labels.clear();
                 self.sections[self.cur]
                     .items
                     .push(Item::Bytes(vec![fill; size as usize]));
+            }
+            Directive::Org { offset, fill } => {
+                let target = self.org_offset(offset)?;
+                let fill = match fill {
+                    Some(fill) => self.require_const(fill, ".org fill")? as u8,
+                    None => 0,
+                };
+                let current = self.sections[self.cur].size;
+                let target = u64::try_from(target)
+                    .ok()
+                    .filter(|t| *t >= current)
+                    .ok_or_else(|| self.loc.err(format!("invalid .org offset `{target}`")))?;
+                if target > MAX_SECTION_SIZE {
+                    return self.err(".org offset is out of range");
+                }
+                let padding = target - current;
+                if padding > 0 {
+                    self.grow(padding)?;
+                    self.sections[self.cur]
+                        .items
+                        .push(Item::Bytes(vec![fill; padding as usize]));
+                }
             }
             Directive::Fill { count, size, value } => {
                 let count = self.require_const(count, ".fill count")?;
@@ -676,7 +748,6 @@ impl<'a> Asm<'a> {
                     Endian::Big => bytes[8 - size..].to_vec(),
                 };
                 self.grow(count * size as u64)?;
-                self.pending_labels.clear();
                 let mut data = Vec::with_capacity(count as usize * size);
                 for _ in 0..count {
                     data.extend_from_slice(&unit);
@@ -691,8 +762,18 @@ impl<'a> Asm<'a> {
                         bytes.push(0);
                     }
                     let len = bytes.len() as u64;
+                    // Strings leave pending labels alone, like in LLVM.
+                    let keep = self.pending_labels.clone();
                     self.push_item(Item::Bytes(bytes), len)?;
+                    self.pending_labels = keep;
                 }
+            }
+            Directive::Insn => {
+                // `.insn` marks the labels before it as code, so they carry the ISA mode bit.
+                if self.opts.micro_labels {
+                    self.micro_labels.extend(self.pending_labels.drain(..));
+                }
+                self.pending_labels.clear();
             }
         }
         Ok(())
@@ -785,6 +866,22 @@ impl<'a> Asm<'a> {
                     a if a.is_64bit() || a.is_r6() => FpMode::Fp64,
                     _ => self.opts.fp,
                 };
+                // Selecting a revision drops the Octeon instructions, like in LLVM.
+                self.opts.ext = self
+                    .opts
+                    .ext
+                    .without(super::MipsExt::CNMIPS.with(super::MipsExt::CNMIPSP));
+            }
+            SetOption::Octeon { plus } => {
+                self.opts.arch = MipsArch::Mips64r2;
+                self.opts.fp = FpMode::Fp64;
+                let cn = super::MipsExt::CNMIPS;
+                let all = cn.with(super::MipsExt::CNMIPSP);
+                self.opts.ext = self
+                    .opts
+                    .ext
+                    .without(all)
+                    .with(if *plus { all } else { cn });
             }
             SetOption::Fp(mode) => {
                 if self.target.xlen == Xlen::X64 && *mode != FpMode::Fp64 {

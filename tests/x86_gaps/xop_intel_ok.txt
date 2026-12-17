@@ -1,0 +1,277 @@
+vfmaddpd xmm1, xmm1, xmm1, xmm1
+vfmaddps xmm1, xmm1, xmm1, xmm1
+vfmaddsd xmm1, xmm1, xmm1, xmm1
+vfmaddss xmm1, xmm1, xmm1, xmm1
+vfmaddsubpd xmm1, xmm1, xmm1, xmm1
+vfmaddsubps xmm1, xmm1, xmm1, xmm1
+vfmsubaddpd xmm1, xmm1, xmm1, xmm1
+vfmsubaddps xmm1, xmm1, xmm1, xmm1
+vfmsubpd xmm1, xmm1, xmm1, xmm1
+vfmsubps xmm1, xmm1, xmm1, xmm1
+vfmsubsd xmm1, xmm1, xmm1, xmm1
+vfmsubss xmm1, xmm1, xmm1, xmm1
+vfnmaddpd xmm1, xmm1, xmm1, xmm1
+vfnmaddps xmm1, xmm1, xmm1, xmm1
+vfnmaddsd xmm1, xmm1, xmm1, xmm1
+vfnmaddss xmm1, xmm1, xmm1, xmm1
+vfnmsubpd xmm1, xmm1, xmm1, xmm1
+vfnmsubps xmm1, xmm1, xmm1, xmm1
+vfnmsubsd xmm1, xmm1, xmm1, xmm1
+vfnmsubss xmm1, xmm1, xmm1, xmm1
+vfrczpd xmm1, xmm1
+vfrczpd xmm1, [rax]
+vfrczpd xmm1, xmmword ptr [rax]
+vfrczpd ymm1, ymm1
+vfrczpd ymm1, [rax]
+vfrczpd ymm1, ymmword ptr [rax]
+vfrczps xmm1, xmm1
+vfrczps xmm1, [rax]
+vfrczps xmm1, xmmword ptr [rax]
+vfrczps ymm1, ymm1
+vfrczps ymm1, [rax]
+vfrczps ymm1, ymmword ptr [rax]
+vfrczsd xmm1, xmm1
+vfrczsd xmm1, [rax]
+vfrczsd xmm1, qword ptr [rax]
+vfrczss xmm1, xmm1
+vfrczss xmm1, [rax]
+vfrczss xmm1, dword ptr [rax]
+vpcmov xmm1, xmm1, xmm1, xmm1
+vpcomb xmm1, xmm1, xmm1, 1
+vpcomd xmm1, xmm1, xmm1, 1
+vpcomeqb xmm1, xmm1, xmm1
+vpcomeqb xmm1, xmm1, xmmword ptr [rax]
+vpcomeqd xmm1, xmm1, xmm1
+vpcomeqd xmm1, xmm1, xmmword ptr [rax]
+vpcomeqq xmm1, xmm1, xmm1
+vpcomeqq xmm1, xmm1, xmmword ptr [rax]
+vpcomequb xmm1, xmm1, xmm1
+vpcomequb xmm1, xmm1, xmmword ptr [rax]
+vpcomequd xmm1, xmm1, xmm1
+vpcomequd xmm1, xmm1, xmmword ptr [rax]
+vpcomequq xmm1, xmm1, xmm1
+vpcomequq xmm1, xmm1, xmmword ptr [rax]
+vpcomequw xmm1, xmm1, xmm1
+vpcomequw xmm1, xmm1, xmmword ptr [rax]
+vpcomeqw xmm1, xmm1, xmm1
+vpcomeqw xmm1, xmm1, xmmword ptr [rax]
+vpcomfalseb xmm1, xmm1, xmm1
+vpcomfalseb xmm1, xmm1, xmmword ptr [rax]
+vpcomfalsed xmm1, xmm1, xmm1
+vpcomfalsed xmm1, xmm1, xmmword ptr [rax]
+vpcomfalseq xmm1, xmm1, xmm1
+vpcomfalseq xmm1, xmm1, xmmword ptr [rax]
+vpcomfalseub xmm1, xmm1, xmm1
+vpcomfalseub xmm1, xmm1, xmmword ptr [rax]
+vpcomfalseud xmm1, xmm1, xmm1
+vpcomfalseud xmm1, xmm1, xmmword ptr [rax]
+vpcomfalseuq xmm1, xmm1, xmm1
+vpcomfalseuq xmm1, xmm1, xmmword ptr [rax]
+vpcomfalseuw xmm1, xmm1, xmm1
+vpcomfalseuw xmm1, xmm1, xmmword ptr [rax]
+vpcomfalsew xmm1, xmm1, xmm1
+vpcomfalsew xmm1, xmm1, xmmword ptr [rax]
+vpcomgeb xmm1, xmm1, xmm1
+vpcomgeb xmm1, xmm1, xmmword ptr [rax]
+vpcomged xmm1, xmm1, xmm1
+vpcomged xmm1, xmm1, xmmword ptr [rax]
+vpcomgeq xmm1, xmm1, xmm1
+vpcomgeq xmm1, xmm1, xmmword ptr [rax]
+vpcomgeub xmm1, xmm1, xmm1
+vpcomgeub xmm1, xmm1, xmmword ptr [rax]
+vpcomgeud xmm1, xmm1, xmm1
+vpcomgeud xmm1, xmm1, xmmword ptr [rax]
+vpcomgeuq xmm1, xmm1, xmm1
+vpcomgeuq xmm1, xmm1, xmmword ptr [rax]
+vpcomgeuw xmm1, xmm1, xmm1
+vpcomgeuw xmm1, xmm1, xmmword ptr [rax]
+vpcomgew xmm1, xmm1, xmm1
+vpcomgew xmm1, xmm1, xmmword ptr [rax]
+vpcomgtb xmm1, xmm1, xmm1
+vpcomgtb xmm1, xmm1, xmmword ptr [rax]
+vpcomgtd xmm1, xmm1, xmm1
+vpcomgtd xmm1, xmm1, xmmword ptr [rax]
+vpcomgtq xmm1, xmm1, xmm1
+vpcomgtq xmm1, xmm1, xmmword ptr [rax]
+vpcomgtub xmm1, xmm1, xmm1
+vpcomgtub xmm1, xmm1, xmmword ptr [rax]
+vpcomgtud xmm1, xmm1, xmm1
+vpcomgtud xmm1, xmm1, xmmword ptr [rax]
+vpcomgtuq xmm1, xmm1, xmm1
+vpcomgtuq xmm1, xmm1, xmmword ptr [rax]
+vpcomgtuw xmm1, xmm1, xmm1
+vpcomgtuw xmm1, xmm1, xmmword ptr [rax]
+vpcomgtw xmm1, xmm1, xmm1
+vpcomgtw xmm1, xmm1, xmmword ptr [rax]
+vpcomleb xmm1, xmm1, xmm1
+vpcomleb xmm1, xmm1, xmmword ptr [rax]
+vpcomled xmm1, xmm1, xmm1
+vpcomled xmm1, xmm1, xmmword ptr [rax]
+vpcomleq xmm1, xmm1, xmm1
+vpcomleq xmm1, xmm1, xmmword ptr [rax]
+vpcomleub xmm1, xmm1, xmm1
+vpcomleub xmm1, xmm1, xmmword ptr [rax]
+vpcomleud xmm1, xmm1, xmm1
+vpcomleud xmm1, xmm1, xmmword ptr [rax]
+vpcomleuq xmm1, xmm1, xmm1
+vpcomleuq xmm1, xmm1, xmmword ptr [rax]
+vpcomleuw xmm1, xmm1, xmm1
+vpcomleuw xmm1, xmm1, xmmword ptr [rax]
+vpcomlew xmm1, xmm1, xmm1
+vpcomlew xmm1, xmm1, xmmword ptr [rax]
+vpcomltb xmm1, xmm1, xmm1
+vpcomltb xmm1, xmm1, xmmword ptr [rax]
+vpcomltd xmm1, xmm1, xmm1
+vpcomltd xmm1, xmm1, xmmword ptr [rax]
+vpcomltq xmm1, xmm1, xmm1
+vpcomltq xmm1, xmm1, xmmword ptr [rax]
+vpcomltub xmm1, xmm1, xmm1
+vpcomltub xmm1, xmm1, xmmword ptr [rax]
+vpcomltud xmm1, xmm1, xmm1
+vpcomltud xmm1, xmm1, xmmword ptr [rax]
+vpcomltuq xmm1, xmm1, xmm1
+vpcomltuq xmm1, xmm1, xmmword ptr [rax]
+vpcomltuw xmm1, xmm1, xmm1
+vpcomltuw xmm1, xmm1, xmmword ptr [rax]
+vpcomltw xmm1, xmm1, xmm1
+vpcomltw xmm1, xmm1, xmmword ptr [rax]
+vpcomneqb xmm1, xmm1, xmm1
+vpcomneqb xmm1, xmm1, xmmword ptr [rax]
+vpcomneqd xmm1, xmm1, xmm1
+vpcomneqd xmm1, xmm1, xmmword ptr [rax]
+vpcomneqq xmm1, xmm1, xmm1
+vpcomneqq xmm1, xmm1, xmmword ptr [rax]
+vpcomnequb xmm1, xmm1, xmm1
+vpcomnequb xmm1, xmm1, xmmword ptr [rax]
+vpcomnequd xmm1, xmm1, xmm1
+vpcomnequd xmm1, xmm1, xmmword ptr [rax]
+vpcomnequq xmm1, xmm1, xmm1
+vpcomnequq xmm1, xmm1, xmmword ptr [rax]
+vpcomnequw xmm1, xmm1, xmm1
+vpcomnequw xmm1, xmm1, xmmword ptr [rax]
+vpcomneqw xmm1, xmm1, xmm1
+vpcomneqw xmm1, xmm1, xmmword ptr [rax]
+vpcomq xmm1, xmm1, xmm1, 1
+vpcomtrueb xmm1, xmm1, xmm1
+vpcomtrueb xmm1, xmm1, xmmword ptr [rax]
+vpcomtrued xmm1, xmm1, xmm1
+vpcomtrued xmm1, xmm1, xmmword ptr [rax]
+vpcomtrueq xmm1, xmm1, xmm1
+vpcomtrueq xmm1, xmm1, xmmword ptr [rax]
+vpcomtrueub xmm1, xmm1, xmm1
+vpcomtrueub xmm1, xmm1, xmmword ptr [rax]
+vpcomtrueud xmm1, xmm1, xmm1
+vpcomtrueud xmm1, xmm1, xmmword ptr [rax]
+vpcomtrueuq xmm1, xmm1, xmm1
+vpcomtrueuq xmm1, xmm1, xmmword ptr [rax]
+vpcomtrueuw xmm1, xmm1, xmm1
+vpcomtrueuw xmm1, xmm1, xmmword ptr [rax]
+vpcomtruew xmm1, xmm1, xmm1
+vpcomtruew xmm1, xmm1, xmmword ptr [rax]
+vpcomub xmm1, xmm1, xmm1, 1
+vpcomud xmm1, xmm1, xmm1, 1
+vpcomuq xmm1, xmm1, xmm1, 1
+vpcomuw xmm1, xmm1, xmm1, 1
+vpcomw xmm1, xmm1, xmm1, 1
+vphaddbd xmm1, xmm1
+vphaddbd xmm1, [rax]
+vphaddbd xmm1, xmmword ptr [rax]
+vphaddbq xmm1, xmm1
+vphaddbq xmm1, [rax]
+vphaddbq xmm1, xmmword ptr [rax]
+vphaddbw xmm1, xmm1
+vphaddbw xmm1, [rax]
+vphaddbw xmm1, xmmword ptr [rax]
+vphadddq xmm1, xmm1
+vphadddq xmm1, [rax]
+vphadddq xmm1, xmmword ptr [rax]
+vphaddubd xmm1, xmm1
+vphaddubd xmm1, [rax]
+vphaddubd xmm1, xmmword ptr [rax]
+vphaddubq xmm1, xmm1
+vphaddubq xmm1, [rax]
+vphaddubq xmm1, xmmword ptr [rax]
+vphaddubw xmm1, xmm1
+vphaddubw xmm1, [rax]
+vphaddubw xmm1, xmmword ptr [rax]
+vphaddudq xmm1, xmm1
+vphaddudq xmm1, [rax]
+vphaddudq xmm1, xmmword ptr [rax]
+vphadduwd xmm1, xmm1
+vphadduwd xmm1, [rax]
+vphadduwd xmm1, xmmword ptr [rax]
+vphadduwq xmm1, xmm1
+vphadduwq xmm1, [rax]
+vphadduwq xmm1, xmmword ptr [rax]
+vphaddwd xmm1, xmm1
+vphaddwd xmm1, [rax]
+vphaddwd xmm1, xmmword ptr [rax]
+vphaddwq xmm1, xmm1
+vphaddwq xmm1, [rax]
+vphaddwq xmm1, xmmword ptr [rax]
+vphsubbw xmm1, xmm1
+vphsubbw xmm1, [rax]
+vphsubbw xmm1, xmmword ptr [rax]
+vphsubdq xmm1, xmm1
+vphsubdq xmm1, [rax]
+vphsubdq xmm1, xmmword ptr [rax]
+vphsubwd xmm1, xmm1
+vphsubwd xmm1, [rax]
+vphsubwd xmm1, xmmword ptr [rax]
+vpmacsdd xmm1, xmm1, xmm1, xmm1
+vpmacsdqh xmm1, xmm1, xmm1, xmm1
+vpmacsdql xmm1, xmm1, xmm1, xmm1
+vpmacssdd xmm1, xmm1, xmm1, xmm1
+vpmacssdqh xmm1, xmm1, xmm1, xmm1
+vpmacssdql xmm1, xmm1, xmm1, xmm1
+vpmacsswd xmm1, xmm1, xmm1, xmm1
+vpmacssww xmm1, xmm1, xmm1, xmm1
+vpmacswd xmm1, xmm1, xmm1, xmm1
+vpmacsww xmm1, xmm1, xmm1, xmm1
+vpmadcsswd xmm1, xmm1, xmm1, xmm1
+vpmadcswd xmm1, xmm1, xmm1, xmm1
+vpperm xmm1, xmm1, xmm1, xmm1
+vprotb xmm1, xmm1, xmm1
+vprotb xmm1, xmm1, xmmword ptr [rax]
+vprotb xmm1, xmm1, 1
+vprotb xmm1, xmmword ptr [rax], xmm1
+vprotb xmm1, xmmword ptr [rax], 1
+vprotd xmm1, xmm1, xmm1
+vprotd xmm1, xmm1, xmmword ptr [rax]
+vprotd xmm1, xmm1, 1
+vprotd xmm1, xmmword ptr [rax], xmm1
+vprotd xmm1, xmmword ptr [rax], 1
+vprotq xmm1, xmm1, xmm1
+vprotq xmm1, xmm1, xmmword ptr [rax]
+vprotq xmm1, xmm1, 1
+vprotq xmm1, xmmword ptr [rax], xmm1
+vprotq xmm1, xmmword ptr [rax], 1
+vprotw xmm1, xmm1, xmm1
+vprotw xmm1, xmm1, xmmword ptr [rax]
+vprotw xmm1, xmm1, 1
+vprotw xmm1, xmmword ptr [rax], xmm1
+vprotw xmm1, xmmword ptr [rax], 1
+vpshab xmm1, xmm1, xmm1
+vpshab xmm1, xmm1, xmmword ptr [rax]
+vpshab xmm1, xmmword ptr [rax], xmm1
+vpshad xmm1, xmm1, xmm1
+vpshad xmm1, xmm1, xmmword ptr [rax]
+vpshad xmm1, xmmword ptr [rax], xmm1
+vpshaq xmm1, xmm1, xmm1
+vpshaq xmm1, xmm1, xmmword ptr [rax]
+vpshaq xmm1, xmmword ptr [rax], xmm1
+vpshaw xmm1, xmm1, xmm1
+vpshaw xmm1, xmm1, xmmword ptr [rax]
+vpshaw xmm1, xmmword ptr [rax], xmm1
+vpshlb xmm1, xmm1, xmm1
+vpshlb xmm1, xmm1, xmmword ptr [rax]
+vpshlb xmm1, xmmword ptr [rax], xmm1
+vpshld xmm1, xmm1, xmm1
+vpshld xmm1, xmm1, xmmword ptr [rax]
+vpshld xmm1, xmmword ptr [rax], xmm1
+vpshlq xmm1, xmm1, xmm1
+vpshlq xmm1, xmm1, xmmword ptr [rax]
+vpshlq xmm1, xmmword ptr [rax], xmm1
+vpshlw xmm1, xmm1, xmm1
+vpshlw xmm1, xmm1, xmmword ptr [rax]
+vpshlw xmm1, xmmword ptr [rax], xmm1

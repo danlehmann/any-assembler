@@ -1,0 +1,400 @@
+pub tmm1
+pub tmm1, eax, eax, xmm1
+pub tmm1, tmm1, eax, xmm1
+pub tmm1, ymm1
+pub xmmword ptr [rax], mm1
+vcmpbf16 1, tmm1, zmm1, xmm1
+vcmpbf16 1, ymm1, 1, 1
+vcmpbf16 rax, rax, 1, xmm1
+vcmpbf16 rax, rax, xmm1, xmm1
+vcmpbf16 rax, zmm1, rax, xmm1
+vcmpbf16 xmm1, k1, k1
+vcmpbf16 ymm1, eax, zmm1, k1
+vcomisbf16 1, rax, xmm1, xmm1
+vcomisbf16 al, st
+vcomisbf16 dword ptr [rax], tmm1, rax
+vcomisbf16 rax, 1, 1, k1
+vcomisbf16 xmm1, eax, rax
+vcomisbf16 xmm1, k1, tmm1, k1
+vcomisbf16 zmm1, 1, 1, 1
+vcomisbf16 zmm1, 1, 1, k1
+vcomxsd 1, tmm1, dword ptr [rax]
+vcomxsd dword ptr [rax], zmm1
+vcomxsd tmm1, k1, rax, xmm1
+vcomxsd xmm1, zmm1, ymm1, k1
+vcomxsh k1, dword ptr [rax], ymm1
+vcomxsh k1, tmm1, k1, 1
+vcomxsh mm1, ymmword ptr [rax]
+vcomxsh rax, st
+vcomxsh ymm1, ymm1, 1, k1
+vcomxsh ymm1, ymm1, k1, 1
+vcomxss tmm1, eax, zmm1, xmm1
+vcomxss ymm1, zmm1, rax, k1
+vcomxss zmm1, tmm1, rax, k1
+vcvt2ph2bf8 rax, k1, 1, 1
+vcvt2ph2bf8 tmm1, dword ptr [rax], xmmword ptr [rax]
+vcvt2ph2bf8 ymm1, 1, dword ptr [rax]
+vcvt2ph2bf8s rax, ymm1, xmm1, 1
+vcvt2ph2bf8s ymm1, tmm1, dword ptr [rax]
+vcvt2ph2hf8 1, eax, eax
+vcvt2ph2hf8 1, eax, xmm1
+vcvt2ph2hf8 dword ptr [rax], zmm1, rax
+vcvt2ph2hf8 rax, xmm1, tmm1, 1
+vcvt2ph2hf8 st(1), st
+vcvt2ph2hf8 ymm1, eax, k1, k1
+vcvt2ph2hf8 zmm1, eax, eax
+vcvt2ph2hf8s 1, zmm1, tmm1, k1
+vcvt2ph2hf8s dword ptr [rax], eax, tmm1
+vcvt2ph2hf8s k1, xmm1, xmm1, 1
+vcvt2ph2hf8s xmm1, rax, tmm1
+vcvt2ph2hf8s xmmword ptr [rax], xmmword ptr [rax], eax
+vcvt2ps2phx 1, xmm1, eax, xmm1
+vcvt2ps2phx k1, eax, zmm1, xmm1
+vcvt2ps2phx k1, k1, rax, 1
+vcvt2ps2phx rax, ymm1, k1, 1
+vcvt2ps2phx xmm1, xmm1, 1, k1
+vcvt2ps2phx ymm1, zmm1, zmm1, xmm1
+vcvtbf162ibs 1, k1, dword ptr [rax]
+vcvtbf162ibs 1, tmm1, eax, k1
+vcvtbf162ibs k1, ymm1, rax, 1
+vcvtbf162ibs rax, byte ptr [rax]
+vcvtbf162ibs xmmword ptr [rax], ymm1
+vcvtbf162ibs ymm1, ymm1, k1, 1
+vcvtbf162ibs ymm1, ymm1, ymm1, xmm1
+vcvtbf162iubs mm1, ax
+vcvtbf162iubs zmm1, rax, eax, xmm1
+vcvtbiasph2bf8 zmm1, zmm1, 1, xmm1
+vcvtbiasph2bf8s k1, xmmword ptr [rax], xmmword ptr [rax]
+vcvtbiasph2bf8s k1, ymm1, rax
+vcvtbiasph2bf8s qword ptr [rax], rax
+vcvtbiasph2bf8s rax, rax, 1, xmm1
+vcvtbiasph2bf8s xmm1, zmm1, tmm1, 1
+vcvtbiasph2bf8s zmm1, xmmword ptr [rax], k1
+vcvtbiasph2hf8 1, eax, xmmword ptr [rax]
+vcvtbiasph2hf8 dword ptr [rax], xmm1, k1
+vcvtbiasph2hf8 eax, zmm1, xmm1, 1
+vcvtbiasph2hf8 xmm1, 1, dword ptr [rax]
+vcvtbiasph2hf8 xmm1, k1, 1, 1
+vcvtbiasph2hf8 xmmword ptr [rax], 1, eax
+vcvtbiasph2hf8 zmm1, st(1)
+vcvtbiasph2hf8s mm1, ymmword ptr [rax]
+vcvtbiasph2hf8s rax, eax, ymm1, k1
+vcvtbiasph2hf8s st(1), k1
+vcvthf82ph dword ptr [rax], rax, ymm1
+vcvthf82ph xmm1, 1, xmm1, 1
+vcvtph2bf8sx rax, zmm1, 1
+vcvtph2bf8sx zmm1, eax, k1, xmm1
+vcvtph2bf8sy 1, eax, eax, xmm1
+vcvtph2bf8sy 1, k1, tmm1
+vcvtph2bf8sy 1, zmm1, k1, xmm1
+vcvtph2bf8sy rax, tmm1, 1, k1
+vcvtph2bf8sy ymm1, rax, dword ptr [rax]
+vcvtph2bf8sy ymm1, zmm1, rax, 1
+vcvtph2bf8x qword ptr [rax], st
+vcvtph2bf8x xmm1, zmm1, eax
+vcvtph2bf8x ymm1, xmm1, xmm1, xmm1
+vcvtph2bf8y 1, k1, 1, xmm1
+vcvtph2bf8y xmm1, k1, xmmword ptr [rax]
+vcvtph2bf8y xmm1, tmm1, k1
+vcvtph2bf8y xmm1, xmm1, xmmword ptr [rax]
+vcvtph2bf8y zmm1, 1, tmm1, xmm1
+vcvtph2hf8 1, rax, rax, 1
+vcvtph2hf8 1, xmm1, tmm1, 1
+vcvtph2hf8 ax, k1
+vcvtph2hf8 rax, dword ptr [rax], dword ptr [rax]
+vcvtph2hf8 tmm1, dword ptr [rax]
+vcvtph2hf8 xmm1, xmmword ptr [rax], k1
+vcvtph2hf8 zmm1, 1, eax, 1
+vcvtph2hf8 zmm1, tmm1, ymm1, k1
+vcvtph2hf8 zmm1, xmm1, rax, xmm1
+vcvtph2hf8s k1, 1, zmm1
+vcvtph2hf8s rax, k1, dword ptr [rax]
+vcvtph2hf8s ymm1, rax, ymm1, k1
+vcvtph2hf8s zmm1, rax, eax, k1
+vcvtph2hf8s zmm1, tmm1, eax
+vcvtph2hf8sx eax, 1, dword ptr [rax]
+vcvtph2hf8sx xmm1, 1, rax, k1
+vcvtph2hf8sx xmm1, k1
+vcvtph2hf8sx xmm1, rax, 1
+vcvtph2hf8sy 1, 1, ymm1, 1
+vcvtph2hf8sy tmm1, zmm1, eax, 1
+vcvtph2hf8sy xmm1, ymm1, xmm1, 1
+vcvtph2hf8sy zmm1, tmm1, k1, 1
+vcvtph2hf8x rax, k1, rax, xmm1
+vcvtph2hf8x tmm1, rax, k1, 1
+vcvtph2hf8x ymm1, tmm1, rax, k1
+vcvtph2hf8y 1, k1, tmm1, 1
+vcvtph2hf8y k1, ymm1, ymm1, xmm1
+vcvtph2hf8y rax, rax, rax, xmm1
+vcvtph2hf8y tmm1, tmm1, 1
+vcvtph2hf8y ymmword ptr [rax], xmm1
+vcvtph2ibs tmm1, ymm1, rax, xmm1
+vcvtph2ibs xmm1, ymm1, k1
+vcvtph2ibs ymm1, ymm1, eax
+vcvtph2iubs xmm1, rax, xmm1, xmm1
+vcvtph2iubs xmmword ptr [rax], xmm1
+vcvtps2ibs k1, qword ptr [rax]
+vcvtps2ibs k1, ymm1, zmm1
+vcvtps2ibs qword ptr [rax], word ptr [rax]
+vcvtps2ibs tmm1, 1, 1, 1
+vcvtps2ibs xmm1, xmm1, xmm1, xmm1
+vcvtps2ibs zmm1, tmm1, zmm1, xmm1
+vcvtps2iubs 1, rax, ymm1, k1
+vcvtps2iubs rax, ymm1, eax, k1
+vcvtps2iubs st, eax
+vcvtps2iubs xmmword ptr [rax], byte ptr [rax]
+vcvtps2iubs ymm1, 1, k1, k1
+vcvttbf162ibs 1, tmm1, 1, k1
+vcvttbf162ibs 1, xmmword ptr [rax], k1
+vcvttbf162ibs [rax], zmm1
+vcvttbf162ibs eax, 1, ymm1, xmm1
+vcvttbf162ibs rax, eax, dword ptr [rax]
+vcvttbf162ibs xmm1, k1, ymm1, 1
+vcvttbf162iubs dword ptr [rax], eax, zmm1
+vcvttbf162iubs eax, xmm1, tmm1
+vcvttbf162iubs k1, xmm1, k1, xmm1
+vcvttbf162iubs ymm1, 1, zmm1
+vcvttbf162iubs ymm1, xmmword ptr [rax], dword ptr [rax]
+vcvttbf162iubs ymm1, zmm1, xmm1, k1
+vcvttpd2dqs rax, xmmword ptr [rax], ymm1
+vcvttpd2dqsx eax, rax, tmm1, 1
+vcvttpd2dqsx ymm1, xmm1, eax, k1
+vcvttpd2dqsx zmm1, xmmword ptr [rax], xmm1
+vcvttpd2dqsx zmm1, ymm1, rax, xmm1
+vcvttpd2dqsy zmm1, xmmword ptr [rax]
+vcvttpd2dqsy zmm1, zmm1, k1, xmm1
+vcvttpd2qqs k1, ymm1, 1, k1
+vcvttpd2qqs xmm1, rax, zmm1, 1
+vcvttpd2qqs ymm1, tmm1, ymm1, k1
+vcvttpd2qqs ymm1, ymm1, rax, 1
+vcvttpd2qqs zmm1, 1, tmm1, 1
+vcvttpd2udqs dword ptr [rax], ymm1, rax
+vcvttpd2udqs k1, 1, rax, xmm1
+vcvttpd2udqs k1, k1, eax, k1
+vcvttpd2udqs xmm1, tmm1, k1
+vcvttpd2udqs ymm1, ymm1, ymm1, k1
+vcvttpd2udqsx 1, rax, rax, k1
+vcvttpd2udqsx al, qword ptr [rax]
+vcvttpd2udqsx dword ptr [rax], ymmword ptr [rax]
+vcvttpd2udqsx st(1), zmm1
+vcvttpd2udqsx ymm1, xmm1, tmm1, k1
+vcvttpd2udqsy ax, [rax]
+vcvttpd2udqsy k1, xmm1, k1
+vcvttpd2udqsy rax, eax, xmm1
+vcvttpd2uqqs qword ptr [rax], byte ptr [rax]
+vcvttph2ibs [rax], ymm1
+vcvttph2ibs k1, 1
+vcvttph2ibs k1, tmm1, k1
+vcvttph2ibs qword ptr [rax], byte ptr [rax]
+vcvttph2ibs rax, tmm1, zmm1
+vcvttph2ibs rax, ymmword ptr [rax]
+vcvttph2ibs xmm1, rax, 1, k1
+vcvttph2ibs ymm1, rax, tmm1
+vcvttph2iubs rax, xmm1, eax, k1
+vcvttph2iubs ymm1, ymm1, zmm1, xmm1
+vcvttps2dqs k1, dword ptr [rax], 1
+vcvttps2dqs tmm1, 1, zmm1, 1
+vcvttps2dqs tmm1, xmm1, rax, k1
+vcvttps2dqs xmmword ptr [rax], zmmword ptr [rax]
+vcvttps2ibs rax, eax, ymm1
+vcvttps2iubs eax, xmm1, k1, k1
+vcvttps2iubs rax, xmm1, 1
+vcvttps2iubs rax, ymm1, eax, 1
+vcvttps2qqs tmm1, rax, rax
+vcvttps2qqs xmmword ptr [rax], k1, xmmword ptr [rax]
+vcvttps2udqs [rax], zmmword ptr [rax]
+vcvttps2udqs xmm1, eax, tmm1, 1
+vcvttps2uqqs k1, eax, tmm1
+vcvttps2uqqs k1, tmm1, xmm1, 1
+vcvttps2uqqs k1, ymm1, xmm1
+vcvttps2uqqs k1, zmm1, 1, 1
+vcvttps2uqqs ymm1, eax, zmm1, 1
+vcvttps2uqqs ymm1, xmm1, 1, 1
+vcvttsd2sis xmm1, k1, zmm1, xmm1
+vcvttsd2sis xmm1, rax, eax, 1
+vcvttsd2usis 1, k1, zmm1
+vcvttss2sis k1, rax, rax, k1
+vcvttss2sis xmm1, xmm1, 1, 1
+vcvttss2sis xmm1, ymm1, eax, 1
+vcvttss2sis xmmword ptr [rax], tmm1, dword ptr [rax]
+vcvttss2usis eax, xmm1, dword ptr [rax]
+vcvttss2usis k1, ymm1, rax, k1
+vcvttss2usis rax, k1, k1, k1
+vcvttss2usis xmm1, tmm1
+vcvttss2usis xmmword ptr [rax], zmm1, xmm1
+vcvttss2usis ymmword ptr [rax], ax
+vdivbf16 1, k1, ymm1
+vdivbf16 byte ptr [rax], eax
+vdivbf16 dword ptr [rax], xmmword ptr [rax]
+vdivbf16 xmm1, dword ptr [rax], xmm1
+vdivbf16 ymm1, eax, tmm1, xmm1
+vdivbf16 zmm1, 1, k1
+vdpphps eax, rax, zmm1
+vdpphps eax, tmm1, xmm1
+vdpphps k1, rax
+vdpphps k1, rax, eax
+vdpphps rax, dword ptr [rax], xmmword ptr [rax]
+vfpclassbf16 1, rax, zmm1
+vfpclassbf16 zmmword ptr [rax], st(1)
+vfpclassbf16x 1, rax, ymm1, xmm1
+vfpclassbf16y 1, ymm1, tmm1, 1
+vfpclassbf16y byte ptr [rax], dword ptr [rax]
+vfpclassbf16y dword ptr [rax], ymm1, tmm1
+vfpclassbf16y eax, eax
+vfpclassbf16y tmm1, st(1)
+vfpclassbf16y word ptr [rax], tmm1
+vfpclassbf16z k1, tmm1, 1, xmm1
+vfpclassbf16z rax, zmm1, tmm1, xmm1
+vfpclassbf16z tmm1, 1, ymm1, k1
+vfpclassbf16z xmmword ptr [rax], mm1
+vfpclassbf16z ymm1, st(1)
+vgetexpbf16 k1, ymm1, rax, k1
+vgetmantbf16 1, xmm1, tmm1
+vgetmantbf16 eax, rax, rax
+vgetmantbf16 eax, ymm1, 1
+vgetmantbf16 zmm1, tmm1, zmm1, k1
+vmaxbf16 1, xmm1, k1, 1
+vmaxbf16 dword ptr [rax], dword ptr [rax], eax
+vmaxbf16 eax, 1, zmm1, k1
+vmaxbf16 k1, zmm1, tmm1, xmm1
+vmaxbf16 xmm1, eax, zmm1
+vmaxbf16 ymm1, zmm1, k1, xmm1
+vmaxbf16 zmm1, xmmword ptr [rax], 1
+vmaxbf16 zmm1, zmm1, eax, k1
+vminbf16 1, tmm1, ymm1
+vminbf16 k1, ymm1, rax, k1
+vminmaxbf16 eax, eax, eax, k1
+vminmaxbf16 k1, k1, 1
+vminmaxbf16 k1, tmm1, ymm1, k1
+vminmaxbf16 rax, zmm1, rax, k1
+vminmaxpd rax, zmm1, eax, xmm1
+vminmaxpd tmm1, xmm1, xmm1, xmm1
+vminmaxpd xmmword ptr [rax], rax, 1
+vminmaxph rax, eax, eax
+vminmaxph rax, ymm1, rax, k1
+vminmaxps zmm1, k1, zmm1, k1
+vminmaxsd dword ptr [rax], dword ptr [rax], zmm1
+vminmaxsd eax, 1
+vminmaxsd eax, tmm1, 1
+vminmaxsd k1, tmm1, tmm1, xmm1
+vminmaxsd tmm1, xmm1
+vminmaxsh eax, ymm1, 1, xmm1
+vminmaxsh tmm1, zmm1, eax
+vminmaxss xmm1, xmm1, zmm1, xmm1
+vminmaxss zmm1, tmm1, xmm1
+vmovd dword ptr [rax], eax, ymm1
+vmovd xmm1, eax, 1, k1
+vmovrsb eax, ymm1, tmm1, 1
+vmovrsb tmm1, xmm1, k1, 1
+vmovrsb xmm1, dword ptr [rax]
+vmovrsb xmm1, dword ptr [rax], k1
+vmovrsb xmmword ptr [rax], tmm1, xmmword ptr [rax]
+vmovrsd 1, k1, eax, 1
+vmovrsd tmm1, rax, eax
+vmovrsd ymmword ptr [rax], eax
+vmovrsq 1, ymm1, tmm1, 1
+vmovrsq rax, xmm1, ymm1, xmm1
+vmovrsw tmm1, tmm1, zmm1, 1
+vmovw eax, k1, xmm1, k1
+vmovw rax, k1, eax
+vmovw rax, ymm1, dword ptr [rax]
+vmovw tmm1, k1, tmm1, 1
+vmovw tmm1, k1, zmm1
+vmpsadbw k1, xmm1, tmm1, xmm1
+vmpsadbw rax, xmm1, 1
+vmpsadbw st(1), word ptr [rax]
+vmpsadbw tmm1, ymm1, tmm1, 1
+vmpsadbw zmm1, rax, k1, k1
+vmulbf16 ax, zmmword ptr [rax]
+vmulbf16 eax, rax, eax, 1
+vmulbf16 zmm1, xmm1, rax, k1
+vpdpbssd byte ptr [rax], ymmword ptr [rax]
+vpdpbssd rax, 1, xmm1
+vpdpbssd rax, rax, rax, xmm1
+vpdpbssd xmmword ptr [rax], eax, xmm1
+vpdpbssd zmm1, xmmword ptr [rax], tmm1
+vpdpbssds 1, rax, 1, 1
+vpdpbssds eax, 1, rax, k1
+vpdpbssds k1, eax, ymm1
+vpdpbssds k1, k1, zmm1, k1
+vpdpbssds tmm1, 1, ymm1
+vpdpbsud eax, eax, k1, k1
+vpdpbsud eax, k1, zmm1, 1
+vpdpbsud rax, rax, rax, xmm1
+vpdpbsud zmm1, rax, tmm1, xmm1
+vpdpbsuds dword ptr [rax], qword ptr [rax]
+vpdpbsuds qword ptr [rax], ymmword ptr [rax]
+vpdpbsuds rax, eax, dword ptr [rax]
+vpdpbsuds xmm1, 1, zmm1
+vpdpbsuds xmm1, zmm1, k1, k1
+vpdpbsuds zmm1, tmm1, 1, xmm1
+vpdpbuud 1, tmm1, dword ptr [rax]
+vpdpbuud 1, zmm1, 1, 1
+vpdpbuud st, dword ptr [rax]
+vpdpbuud xmmword ptr [rax], xmm1, eax
+vpdpbuud zmm1, tmm1, ymm1, k1
+vpdpbuuds rax, ymm1, tmm1
+vpdpbuuds zmm1, 1, xmmword ptr [rax]
+vpdpwsud 1, ymm1, xmm1
+vpdpwsud eax, tmm1, zmm1
+vpdpwsud tmm1, zmm1, k1
+vpdpwsud xmm1, rax
+vpdpwsuds 1, xmm1, ymm1
+vpdpwsuds k1, xmm1
+vpdpwsuds tmm1, eax, 1, k1
+vpdpwsuds ymm1, xmmword ptr [rax], xmm1
+vpdpwsuds ymm1, zmm1, 1
+vpdpwsuds zmm1, zmm1, rax, xmm1
+vpdpwusd xmmword ptr [rax], k1
+vpdpwusds ymm1, zmm1
+vpdpwuud eax, eax, rax, k1
+vpdpwuud tmm1, k1, xmm1, 1
+vpdpwuud tmm1, rax, 1, xmm1
+vpdpwuud zmm1, eax, xmm1
+vpdpwuuds 1, xmmword ptr [rax], 1
+vpdpwuuds 1, ymm1, tmm1, k1
+vpdpwuuds rax, ymm1, zmm1
+vpdpwuuds tmm1, dword ptr [rax], dword ptr [rax]
+vpdpwuuds ymm1, rax, tmm1, xmm1
+vpdpwuuds zmmword ptr [rax], k1
+vrcpbf16 tmm1, dword ptr [rax], 1
+vrcpbf16 tmm1, k1, rax
+vrcpbf16 xmmword ptr [rax], xmm1
+vreducebf16 rax, ymm1, ymm1, k1
+vreducebf16 tmm1, ymm1, 1, xmm1
+vreducebf16 ymm1, 1, xmm1, 1
+vrndscalebf16 1, 1, 1, xmm1
+vrndscalebf16 al, zmm1
+vrndscalebf16 tmm1, rax, 1, k1
+vrndscalebf16 xmm1, k1, tmm1, 1
+vrndscalebf16 zmm1, eax, rax, xmm1
+vrndscalebf16 zmm1, tmm1, ymm1, 1
+vrsqrtbf16 1, xmm1, zmm1, 1
+vrsqrtbf16 eax, dword ptr [rax], ymm1
+vrsqrtbf16 eax, xmm1, xmm1, 1
+vscalefbf16 1, xmmword ptr [rax]
+vscalefbf16 dword ptr [rax], xmm1, rax
+vscalefbf16 tmm1, eax
+vscalefbf16 tmm1, ymm1, eax, xmm1
+vscalefbf16 ymm1, eax, eax, k1
+vscalefbf16 ymm1, ymm1, ymm1, k1
+vsm4key4 tmm1, ymm1, zmm1, 1
+vsm4rnds4 k1, rax, rax, xmm1
+vsm4rnds4 st, qword ptr [rax]
+vsm4rnds4 ymmword ptr [rax], ymmword ptr [rax]
+vsqrtbf16 k1, tmm1, k1
+vsqrtbf16 tmm1, eax, ymm1
+vsqrtbf16 xmmword ptr [rax], xmmword ptr [rax]
+vsqrtbf16 ymm1, ymm1, xmm1, xmm1
+vsubbf16 eax, xmm1, k1
+vsubbf16 xmmword ptr [rax], tmm1, 1
+vucomxsd dword ptr [rax], xmmword ptr [rax], xmm1
+vucomxsd xmmword ptr [rax], rax, ymm1
+vucomxsh k1, rax, xmm1, k1
+vucomxsh k1, tmm1, rax, k1
+vucomxsh k1, ymm1, tmm1, 1
+vucomxsh tmm1, ymm1, tmm1, xmm1
+vucomxsh zmm1, k1, xmm1
+vucomxss dword ptr [rax], zmm1, rax
+vucomxss eax, ymm1, eax, 1
+vucomxss k1, eax, eax, xmm1

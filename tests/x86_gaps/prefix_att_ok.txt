@@ -1,0 +1,2500 @@
+addr32 cs callq *%rax
+addr32 cs data16 fstsw (%r9)
+addr32 cs lock movl 1(%rax), %ecx
+addr32 cs movdqa (%r9), %xmm1
+addr32 cs movsb
+addr32 cs movsl %fs:(%esi), (%edi)
+addr32 cs notrack addl $1, %fs:128(%eax)
+addr32 cs rep addl $1, (%rax)
+addr32 cs repne addw $1,(%rax)
+addr32 cs rex64 addl $1, %fs:128(%eax)
+addr32 cs rex64 fclex
+addr32 cs rex64 movb %al, %sil
+addr32 cs xacquire movb %al, %sil
+addr32 cs xacquire movdqu %fs:(%eax), %xmm1
+addr32 cs xacquire movsl %fs:(%esi), (%edi)
+addr32 cs xrelease addl $1, %fs:128(%eax)
+addr32 cs xrelease xcryptcbc
+addr32 cs {disp8} movdqa (%r9), %xmm1
+addr32 cs {rex} movl 1(%rax), %ecx
+addr32 data16 cs addl $1, %fs:128(%eax)
+addr32 data16 cs addl $1, (%rax)
+addr32 data16 cs movl %fs:1(%eax), %ecx
+addr32 data16 lock callq *%rax
+addr32 data16 lock movsl %fs:(%esi), (%edi)
+addr32 data16 notrack addl $1, %fs:128(%eax)
+addr32 data16 notrack xcryptcbc
+addr32 data16 rep fstcw %fs:(%eax)
+addr32 data16 repne movdqu %fs:(%eax), %xmm1
+addr32 data16 repne movsl %fs:(%esi), (%edi)
+addr32 data16 rex64 callq *%rax
+addr32 data16 xrelease callq *%rax
+addr32 data16 xrelease movl 1(%rax), %ecx
+addr32 data16 {disp32} montmul
+addr32 data16 {disp32} movb %al, %sil
+addr32 data16 {disp8} movl 1(%rax), %ecx
+addr32 fs cs movdqa (%r9), %xmm1
+addr32 fs movdqu %fs:(%eax), %xmm1
+addr32 fs notrack movsl %fs:(%esi), (%edi)
+addr32 fs rep cmpxchg %eax,(%rax)
+addr32 fs repne addl $1, %fs:128(%eax)
+addr32 fs repne addw $1,(%rax)
+addr32 fs repne fclex
+addr32 fs {disp32} addw $1,(%rax)
+addr32 fs {disp32} pause
+addr32 fs {disp32} xsha1
+addr32 fs {disp8} fstcw %fs:(%eax)
+addr32 fs {disp8} vaddps 1(%rax),%xmm2,%xmm3
+addr32 fs {disp8} xsha1
+addr32 fs {rex2} movl 1(%rax), %ecx
+addr32 fs {rex} fstsw (%r9)
+addr32 fs {rex} movsb
+addr32 lock fstsw (%r9)
+addr32 lock notrack callq *%rax
+addr32 lock notrack montmul
+addr32 lock rep movdqa (%r9), %xmm1
+addr32 lock repne fstcw %fs:(%eax)
+addr32 notrack fstsw (%r9)
+addr32 notrack rep addl $1, (%rax)
+addr32 notrack rep movb %al, %sil
+addr32 notrack repne addw $1,(%rax)
+addr32 notrack vaddps %xmm17,%xmm2,%xmm3
+addr32 rep movl %eax, %ecx
+addr32 rep notrack addw $1,(%rax)
+addr32 rep notrack fstcw %fs:(%eax)
+addr32 rep notrack jmp *%fs:(%eax)
+addr32 rep notrack vaddps 1(%rax),%xmm2,%xmm3
+addr32 rep notrack xsha1
+addr32 rep repne addw $1,(%rax)
+addr32 rep repne callq *%rax
+addr32 repne lock addw $1,(%rax)
+addr32 repne notrack addl $1, (%rax)
+addr32 repne notrack callq *%rax
+addr32 repne notrack cmpxchg %eax,(%rax)
+addr32 repne rep fclex
+addr32 rex64 cmpxchg %eax,(%rax)
+addr32 rex64 data16 movl %eax, %ecx
+addr32 rex64 data16 xcryptcbc
+addr32 rex64 fs addw $1,(%rax)
+addr32 rex64 fs movdqa (%r9), %xmm1
+addr32 rex64 fs movsl %fs:(%esi), (%edi)
+addr32 rex64 lock addl $1, %fs:128(%eax)
+addr32 rex64 lock addw $1,(%rax)
+addr32 rex64 movdqa (%r9), %xmm1
+addr32 rex64 notrack movdqu %fs:(%eax), %xmm1
+addr32 rex64 rep movdqu %fs:(%eax), %xmm1
+addr32 rex64 rep movl 1(%rax), %ecx
+addr32 rex64 repne cmpxchg %eax,(%rax)
+addr32 rex64 xrelease callq *%rax
+addr32 rex64 {disp32} notrack jmp *%fs:(%eax)
+addr32 rex64 {disp8} fclex
+addr32 rex64 {disp8} movl 1(%rax), %ecx
+addr32 rex64 {rex2} fclex
+addr32 rex64 {rex} cmpxchg %eax,(%rax)
+addr32 rex64 {rex} movdqu %fs:(%eax), %xmm1
+addr32 rex64 {rex} xcryptcbc
+addr32 xacquire cs montmul
+addr32 xacquire data16 xsha1
+addr32 xacquire fs fclex
+addr32 xacquire fs movdqa (%r9), %xmm1
+addr32 xacquire fs movsb
+addr32 xacquire lock addl $1, (%rax)
+addr32 xacquire lock fclex
+addr32 xacquire lock movb %al, %sil
+addr32 xacquire lock movdqa (%r9), %xmm1
+addr32 xacquire lock movdqu %fs:(%eax), %xmm1
+addr32 xacquire notrack jmp *%fs:(%eax)
+addr32 xacquire notrack movsl %fs:(%esi), (%edi)
+addr32 xacquire rep movl %eax, %ecx
+addr32 xacquire rep movl %fs:1(%eax), %ecx
+addr32 xacquire rep xsha1
+addr32 xacquire rex64 fstsw (%r9)
+addr32 xacquire vaddps 1(%rax),%xmm2,%xmm3
+addr32 xacquire xrelease fstsw (%r9)
+addr32 xacquire {disp32} montmul
+addr32 xacquire {disp8} addl $1, (%rax)
+addr32 xacquire {disp8} xsha1
+addr32 xacquire {rex2} callq *%rax
+addr32 xacquire {rex} addl $1, %fs:128(%eax)
+addr32 xacquire {rex} fstsw (%r9)
+addr32 xacquire {rex} movb %al, %sil
+addr32 xacquire {rex} movl %fs:1(%eax), %ecx
+addr32 xrelease cs fclex
+addr32 xrelease fs fstcw %fs:(%eax)
+addr32 xrelease fs movdqa (%r9), %xmm1
+addr32 xrelease lock cmpxchg %eax,(%rax)
+addr32 xrelease lock movdqa (%r9), %xmm1
+addr32 xrelease lock vaddps %xmm17,%xmm2,%xmm3
+addr32 xrelease rep movsb
+addr32 xrelease repne movl %fs:1(%eax), %ecx
+addr32 xrelease rex64 addw $1,(%rax)
+addr32 xrelease {disp32} movsl %fs:(%esi), (%edi)
+addr32 xrelease {disp32} xsha1
+addr32 xrelease {disp8} fstcw %fs:(%eax)
+addr32 xrelease {disp8} pause
+addr32 xrelease {rex2} montmul
+addr32 xrelease {rex2} movb %al, %sil
+addr32 xrelease {rex2} notrack jmp *%fs:(%eax)
+addr32 xrelease {rex2} xcryptcbc
+addr32 xrelease {rex} addl $1, %fs:128(%eax)
+addr32 xrelease {rex} cmpxchg %eax,(%rax)
+addr32 xrelease {rex} movl %fs:1(%eax), %ecx
+addr32 xrelease {rex} xsha1
+addr32 {disp32} callq *%rax
+addr32 {disp32} cs addw $1,(%rax)
+addr32 {disp32} data16 movl 1(%rax), %ecx
+addr32 {disp32} data16 vaddps %xmm17,%xmm2,%xmm3
+addr32 {disp32} fclex
+addr32 {disp32} fs movdqa (%r9), %xmm1
+addr32 {disp32} montmul
+addr32 {disp32} movb %al, %sil
+addr32 {disp32} notrack movdqu %fs:(%eax), %xmm1
+addr32 {disp32} rep movdqu %fs:(%eax), %xmm1
+addr32 {disp32} rep movl %fs:1(%eax), %ecx
+addr32 {disp32} rep xcryptcbc
+addr32 {disp32} repne pause
+addr32 {disp32} rex64 pause
+addr32 {disp32} xacquire notrack jmp *%fs:(%eax)
+addr32 {disp32} {vex} vaddps 1(%rax),%xmm2,%xmm3
+addr32 {disp8} cs fclex
+addr32 {disp8} cs movl %eax, %ecx
+addr32 {disp8} data16 movb %al, %sil
+addr32 {disp8} data16 movl %eax, %ecx
+addr32 {disp8} fs addw $1,(%rax)
+addr32 {disp8} fs fstcw %fs:(%eax)
+addr32 {disp8} movb %al, %sil
+addr32 {disp8} notrack addw $1,(%rax)
+addr32 {disp8} rep fclex
+addr32 {disp8} repne notrack jmp *%fs:(%eax)
+addr32 {disp8} rex64 xcryptcbc
+addr32 {disp8} vaddps 1(%rax),%xmm2,%xmm3
+addr32 {disp8} xacquire vaddps 1(%rax),%xmm2,%xmm3
+addr32 {disp8} xrelease movb %al, %sil
+addr32 {disp8} xrelease xsha1
+addr32 {disp8} {disp32} fclex
+addr32 {disp8} {rex} notrack jmp *%fs:(%eax)
+addr32 {disp8} {vex3} vaddps 1(%rax),%xmm2,%xmm3
+addr32 {evex} rep vaddps 1(%rax),%xmm2,%xmm3
+addr32 {evex} {disp8} addw $1,(%rax)
+addr32 {evex} {rex2} movsb
+addr32 {evex} {rex2} movsl %fs:(%esi), (%edi)
+addr32 {evex} {rex} cmpxchg %eax,(%rax)
+addr32 {nf} {disp32} addl $1, %fs:128(%eax)
+addr32 {nf} {disp8} addl $1, %fs:128(%eax)
+addr32 {rex2} addw $1,(%rax)
+addr32 {rex2} cs addl $1, %fs:128(%eax)
+addr32 {rex2} cs cmpxchg %eax,(%rax)
+addr32 {rex2} cs vaddps 1(%rax),%xmm2,%xmm3
+addr32 {rex2} fs addw $1,(%rax)
+addr32 {rex2} fs fclex
+addr32 {rex2} fs movl 1(%rax), %ecx
+addr32 {rex2} lock movl %eax, %ecx
+addr32 {rex2} notrack movl %fs:1(%eax), %ecx
+addr32 {rex2} rep xcryptcbc
+addr32 {rex2} repne movsl %fs:(%esi), (%edi)
+addr32 {rex2} xacquire addl $1, (%rax)
+addr32 {rex2} xacquire xcryptcbc
+addr32 {rex2} xcryptcbc
+addr32 {rex2} xrelease montmul
+addr32 {rex2} xrelease movdqa (%r9), %xmm1
+addr32 {rex2} {disp32} pause
+addr32 {rex2} {disp8} movl 1(%rax), %ecx
+addr32 {rex2} {disp8} xcryptcbc
+addr32 {rex2} {rex} movdqu %fs:(%eax), %xmm1
+addr32 {rex2} {rex} movl 1(%rax), %ecx
+addr32 {rex2} {rex} pause
+addr32 {rex} cs addw $1,(%rax)
+addr32 {rex} data16 movb %al, %sil
+addr32 {rex} fs movl 1(%rax), %ecx
+addr32 {rex} fs notrack jmp *%fs:(%eax)
+addr32 {rex} fs xcryptcbc
+addr32 {rex} movb %al, %sil
+addr32 {rex} movl 1(%rax), %ecx
+addr32 {rex} notrack movl 1(%rax), %ecx
+addr32 {rex} notrack movsb
+addr32 {rex} notrack notrack jmp *%fs:(%eax)
+addr32 {rex} rep fstcw %fs:(%eax)
+addr32 {rex} rep montmul
+addr32 {rex} rep pause
+addr32 {rex} repne addw $1,(%rax)
+addr32 {rex} xacquire vaddps %xmm17,%xmm2,%xmm3
+addr32 {rex} xacquire xcryptcbc
+addr32 {rex} xrelease movsl %fs:(%esi), (%edi)
+addr32 {rex} {disp32} movl %fs:1(%eax), %ecx
+addr32 {rex} {disp8} addl $1, %fs:128(%eax)
+addr32 {rex} {rex2} fstcw %fs:(%eax)
+addr32 {vex3} {rex2} fstcw %fs:(%eax)
+addr32 {vex3} {rex} addl $1, (%rax)
+addr32 {vex} repne vaddps 1(%rax),%xmm2,%xmm3
+addr32 {vex} {rex2} notrack jmp *%fs:(%eax)
+addr32 {vex} {rex} fstcw %fs:(%eax)
+cs addr32 addw $1,(%rax)
+cs addr32 data16 cmpxchg %eax,(%rax)
+cs addr32 data16 movb %al, %sil
+cs addr32 data16 movl %eax, %ecx
+cs addr32 fs movdqa (%r9), %xmm1
+cs addr32 fs movdqu %fs:(%eax), %xmm1
+cs addr32 fs movl %eax, %ecx
+cs addr32 fs movsb
+cs addr32 fs vaddps %xmm17,%xmm2,%xmm3
+cs addr32 lock addl $1, %fs:128(%eax)
+cs addr32 lock pause
+cs addr32 lock vaddps 1(%rax),%xmm2,%xmm3
+cs addr32 rep movsl %fs:(%esi), (%edi)
+cs addr32 repne movdqa (%r9), %xmm1
+cs addr32 repne notrack jmp *%fs:(%eax)
+cs addr32 repne xsha1
+cs addr32 rex64 addl $1, %fs:128(%eax)
+cs addr32 xacquire pause
+cs addr32 xacquire xsha1
+cs addr32 xrelease montmul
+cs addr32 {disp32} pause
+cs addr32 {rex} addl $1, %fs:128(%eax)
+cs addr32 {rex} movsl %fs:(%esi), (%edi)
+cs addr32 {rex} xcryptcbc
+cs cmpxchg %eax,(%rax)
+cs data16 addr32 cmpxchg %eax,(%rax)
+cs data16 lock movdqu %fs:(%eax), %xmm1
+cs data16 notrack addl $1, (%rax)
+cs data16 notrack movl %eax, %ecx
+cs data16 rep addw $1,(%rax)
+cs data16 repne movsl %fs:(%esi), (%edi)
+cs data16 rex64 movl %eax, %ecx
+cs data16 rex64 movl 1(%rax), %ecx
+cs data16 xacquire addl $1, (%rax)
+cs data16 xacquire notrack jmp *%fs:(%eax)
+cs data16 xcryptcbc
+cs data16 xrelease movsb
+cs data16 xrelease movsl %fs:(%esi), (%edi)
+cs data16 xrelease notrack jmp *%fs:(%eax)
+cs data16 {disp32} addl $1, %fs:128(%eax)
+cs data16 {disp32} cmpxchg %eax,(%rax)
+cs data16 {disp8} montmul
+cs data16 {rex2} movdqu %fs:(%eax), %xmm1
+cs data16 {rex} movl %eax, %ecx
+cs data16 {rex} xsha1
+cs fs cmpxchg %eax,(%rax)
+cs fs data16 addl $1, %fs:128(%eax)
+cs fs data16 addl $1, (%rax)
+cs fs data16 fstcw %fs:(%eax)
+cs fs data16 movl 1(%rax), %ecx
+cs fs data16 xcryptcbc
+cs fs movl %eax, %ecx
+cs fs movl 1(%rax), %ecx
+cs fs rep movl %eax, %ecx
+cs fs repne montmul
+cs fs repne xsha1
+cs fs xacquire montmul
+cs fs xacquire pause
+cs fs xrelease cmpxchg %eax,(%rax)
+cs fs {disp32} addw $1,(%rax)
+cs fs {disp32} callq *%rax
+cs fs {disp32} notrack jmp *%fs:(%eax)
+cs fs {disp8} fstcw %fs:(%eax)
+cs fs {disp8} movl 1(%rax), %ecx
+cs fs {rex2} addw $1,(%rax)
+cs fs {rex2} movb %al, %sil
+cs fs {rex} movl %eax, %ecx
+cs lock notrack callq *%rax
+cs lock notrack movl %fs:1(%eax), %ecx
+cs lock notrack movsl %fs:(%esi), (%edi)
+cs lock rep fstsw (%r9)
+cs lock repne callq *%rax
+cs lock repne vaddps 1(%rax),%xmm2,%xmm3
+cs lock xsha1
+cs notrack lock movdqu %fs:(%eax), %xmm1
+cs notrack lock movsb
+cs notrack lock vaddps 1(%rax),%xmm2,%xmm3
+cs notrack rep movdqu %fs:(%eax), %xmm1
+cs notrack rep xsha1
+cs notrack repne cmpxchg %eax,(%rax)
+cs notrack repne montmul
+cs pause
+cs rep lock callq *%rax
+cs rep lock movdqu %fs:(%eax), %xmm1
+cs rep movb %al, %sil
+cs rep movsl %fs:(%esi), (%edi)
+cs rep repne fstcw %fs:(%eax)
+cs rep repne fstsw (%r9)
+cs rep repne vaddps %xmm17,%xmm2,%xmm3
+cs rep repne xcryptcbc
+cs repne lock addw $1,(%rax)
+cs repne rep movl 1(%rax), %ecx
+cs repne vaddps %xmm17,%xmm2,%xmm3
+cs rex64 addr32 movsb
+cs rex64 addr32 pause
+cs rex64 data16 notrack jmp *%fs:(%eax)
+cs rex64 fs fstcw %fs:(%eax)
+cs rex64 fs fstsw (%r9)
+cs rex64 lock addl $1, (%rax)
+cs rex64 movdqa (%r9), %xmm1
+cs rex64 notrack cmpxchg %eax,(%rax)
+cs rex64 notrack fclex
+cs rex64 notrack movdqa (%r9), %xmm1
+cs rex64 rep fclex
+cs rex64 rep vaddps 1(%rax),%xmm2,%xmm3
+cs rex64 repne addl $1, %fs:128(%eax)
+cs xacquire addr32 addl $1, %fs:128(%eax)
+cs xacquire data16 movl 1(%rax), %ecx
+cs xacquire data16 movsb
+cs xacquire fs movl %eax, %ecx
+cs xacquire fs xcryptcbc
+cs xacquire lock vaddps %xmm17,%xmm2,%xmm3
+cs xacquire lock xcryptcbc
+cs xacquire notrack movdqa (%r9), %xmm1
+cs xacquire rep addl $1, (%rax)
+cs xacquire rep movdqu %fs:(%eax), %xmm1
+cs xacquire rep movl %fs:1(%eax), %ecx
+cs xacquire repne addl $1, (%rax)
+cs xacquire repne callq *%rax
+cs xacquire repne xsha1
+cs xacquire xcryptcbc
+cs xacquire xrelease movb %al, %sil
+cs xacquire {disp8} addl $1, (%rax)
+cs xacquire {disp8} movl %fs:1(%eax), %ecx
+cs xacquire {disp8} vaddps %xmm17,%xmm2,%xmm3
+cs xacquire {disp8} xsha1
+cs xacquire {rex2} movsl %fs:(%esi), (%edi)
+cs xacquire {rex2} xcryptcbc
+cs xacquire {rex} movsb
+cs xrelease addl $1, (%rax)
+cs xrelease data16 addl $1, (%rax)
+cs xrelease data16 pause
+cs xrelease fs montmul
+cs xrelease fs movl %fs:1(%eax), %ecx
+cs xrelease notrack cmpxchg %eax,(%rax)
+cs xrelease rep movdqa (%r9), %xmm1
+cs xrelease repne vaddps %xmm17,%xmm2,%xmm3
+cs xrelease rex64 vaddps 1(%rax),%xmm2,%xmm3
+cs xrelease xacquire addl $1, %fs:128(%eax)
+cs xrelease xacquire addl $1, (%rax)
+cs xrelease xacquire xsha1
+cs xrelease {disp32} pause
+cs xrelease {disp8} movsb
+cs xrelease {disp8} notrack jmp *%fs:(%eax)
+cs xrelease {rex2} fstsw (%r9)
+cs xrelease {rex} addl $1, (%rax)
+cs xrelease {rex} fclex
+cs {disp32} addr32 addl $1, (%rax)
+cs {disp32} data16 addl $1, %fs:128(%eax)
+cs {disp32} data16 xcryptcbc
+cs {disp32} fs movl %fs:1(%eax), %ecx
+cs {disp32} lock movl %fs:1(%eax), %ecx
+cs {disp32} lock pause
+cs {disp32} montmul
+cs {disp32} movsl %fs:(%esi), (%edi)
+cs {disp32} notrack movl %eax, %ecx
+cs {disp32} rep addl $1, %fs:128(%eax)
+cs {disp32} repne fstcw %fs:(%eax)
+cs {disp32} repne movsl %fs:(%esi), (%edi)
+cs {disp32} rex64 movsl %fs:(%esi), (%edi)
+cs {disp32} xacquire fclex
+cs {disp32} xacquire fstcw %fs:(%eax)
+cs {disp32} xrelease movb %al, %sil
+cs {disp32} xrelease pause
+cs {disp32} xrelease vaddps %xmm17,%xmm2,%xmm3
+cs {disp32} {disp8} fstcw %fs:(%eax)
+cs {disp32} {nf} addl $1, (%rax)
+cs {disp32} {rex2} fstsw (%r9)
+cs {disp32} {rex2} movsb
+cs {disp32} {rex} addw $1,(%rax)
+cs {disp8} data16 fstsw (%r9)
+cs {disp8} lock cmpxchg %eax,(%rax)
+cs {disp8} notrack fclex
+cs {disp8} rep movl %eax, %ecx
+cs {disp8} rep movl %fs:1(%eax), %ecx
+cs {disp8} repne montmul
+cs {disp8} vaddps 1(%rax),%xmm2,%xmm3
+cs {disp8} xcryptcbc
+cs {disp8} xrelease addl $1, (%rax)
+cs {disp8} xrelease vaddps %xmm17,%xmm2,%xmm3
+cs {disp8} {rex} movl 1(%rax), %ecx
+cs {evex} notrack vaddps 1(%rax),%xmm2,%xmm3
+cs {evex} rep vaddps 1(%rax),%xmm2,%xmm3
+cs {evex} repne vaddps %xmm17,%xmm2,%xmm3
+cs {evex} {disp32} addl $1, %fs:128(%eax)
+cs {evex} {disp8} vaddps 1(%rax),%xmm2,%xmm3
+cs {evex} {rex2} xsha1
+cs {rex2} addr32 movl %eax, %ecx
+cs {rex2} addr32 notrack jmp *%fs:(%eax)
+cs {rex2} data16 fstcw %fs:(%eax)
+cs {rex2} data16 movsl %fs:(%esi), (%edi)
+cs {rex2} fs callq *%rax
+cs {rex2} lock xcryptcbc
+cs {rex2} movdqa (%r9), %xmm1
+cs {rex2} notrack xsha1
+cs {rex2} rex64 fstcw %fs:(%eax)
+cs {rex2} rex64 movl %fs:1(%eax), %ecx
+cs {rex2} rex64 movsb
+cs {rex2} xacquire movdqa (%r9), %xmm1
+cs {rex2} xacquire vaddps 1(%rax),%xmm2,%xmm3
+cs {rex2} xrelease cmpxchg %eax,(%rax)
+cs {rex2} xrelease notrack jmp *%fs:(%eax)
+cs {rex2} {disp32} addl $1, (%rax)
+cs {rex2} {disp8} cmpxchg %eax,(%rax)
+cs {rex2} {disp8} movl 1(%rax), %ecx
+cs {rex2} {disp8} xsha1
+cs {rex} addr32 xcryptcbc
+cs {rex} data16 addw $1,(%rax)
+cs {rex} data16 fclex
+cs {rex} data16 fstsw (%r9)
+cs {rex} data16 movb %al, %sil
+cs {rex} fs callq *%rax
+cs {rex} fs fclex
+cs {rex} fs movb %al, %sil
+cs {rex} lock movl %fs:1(%eax), %ecx
+cs {rex} lock notrack jmp *%fs:(%eax)
+cs {rex} movb %al, %sil
+cs {rex} rep addl $1, (%rax)
+cs {rex} rex64 addl $1, %fs:128(%eax)
+cs {rex} rex64 movsb
+cs {rex} xacquire addw $1,(%rax)
+cs {rex} xacquire movl 1(%rax), %ecx
+cs {rex} xacquire xsha1
+cs {rex} xrelease callq *%rax
+cs {rex} xrelease fstsw (%r9)
+cs {rex} xrelease montmul
+cs {rex} {disp32} movdqa (%r9), %xmm1
+cs {rex} {disp32} movdqu %fs:(%eax), %xmm1
+cs {rex} {disp32} movl %eax, %ecx
+cs {rex} {disp8} addw $1,(%rax)
+cs {rex} {disp8} montmul
+cs {rex} {disp8} movl %eax, %ecx
+cs {rex} {disp8} movsl %fs:(%esi), (%edi)
+cs {rex} {rex2} movl %fs:1(%eax), %ecx
+cs {vex3} {rex2} movl %fs:1(%eax), %ecx
+cs {vex3} {rex} addl $1, (%rax)
+cs {vex3} {rex} addw $1,(%rax)
+cs {vex} {rex2} addw $1,(%rax)
+cs {vex} {rex2} callq *%rax
+data16 addr32 fs cmpxchg %eax,(%rax)
+data16 addr32 lock callq *%rax
+data16 addr32 montmul
+data16 addr32 movsb
+data16 addr32 notrack xcryptcbc
+data16 addr32 rex64 addl $1, %fs:128(%eax)
+data16 addr32 xacquire movl 1(%rax), %ecx
+data16 addr32 xacquire pause
+data16 addr32 xrelease montmul
+data16 addr32 xrelease notrack jmp *%fs:(%eax)
+data16 addr32 {disp32} movb %al, %sil
+data16 addr32 {disp32} xcryptcbc
+data16 cs cmpxchg %eax,(%rax)
+data16 cs fs fclex
+data16 cs fs movl %fs:1(%eax), %ecx
+data16 cs fs movsb
+data16 cs lock xsha1
+data16 cs notrack callq *%rax
+data16 cs rep xcryptcbc
+data16 cs repne fstsw (%r9)
+data16 cs rex64 addl $1, (%rax)
+data16 cs rex64 fstsw (%r9)
+data16 cs xacquire callq *%rax
+data16 cs xacquire fstsw (%r9)
+data16 cs xcryptcbc
+data16 cs xrelease xcryptcbc
+data16 cs {disp32} addl $1, (%rax)
+data16 cs {disp8} xsha1
+data16 cs {evex} addl $1, %fs:128(%eax)
+data16 cs {rex2} movl 1(%rax), %ecx
+data16 cs {rex2} movsb
+data16 cs {rex2} pause
+data16 cs {rex} addw $1,(%rax)
+data16 fs addr32 montmul
+data16 fs addr32 movl %fs:1(%eax), %ecx
+data16 fs lock vaddps %xmm17,%xmm2,%xmm3
+data16 fs lock vaddps 1(%rax),%xmm2,%xmm3
+data16 fs lock xcryptcbc
+data16 fs notrack movdqu %fs:(%eax), %xmm1
+data16 fs repne fstcw %fs:(%eax)
+data16 fs repne movdqa (%r9), %xmm1
+data16 fs rex64 fclex
+data16 fs xacquire addl $1, (%rax)
+data16 fs xacquire movdqu %fs:(%eax), %xmm1
+data16 fs xacquire pause
+data16 fs xrelease cmpxchg %eax,(%rax)
+data16 fs xrelease xsha1
+data16 fs {disp32} fstsw (%r9)
+data16 fs {disp32} movl %eax, %ecx
+data16 fs {disp8} movdqu %fs:(%eax), %xmm1
+data16 fs {disp8} vaddps %xmm17,%xmm2,%xmm3
+data16 fs {nf} addl $1, (%rax)
+data16 fs {rex2} addl $1, %fs:128(%eax)
+data16 fs {rex2} movdqu %fs:(%eax), %xmm1
+data16 fs {rex} fstcw %fs:(%eax)
+data16 fs {rex} movsl %fs:(%esi), (%edi)
+data16 fs {rex} pause
+data16 fs {rex} xsha1
+data16 lock repne movsb
+data16 movl %fs:1(%eax), %ecx
+data16 notrack rep movdqu %fs:(%eax), %xmm1
+data16 notrack repne movb %al, %sil
+data16 rep lock movdqa (%r9), %xmm1
+data16 rep lock movl 1(%rax), %ecx
+data16 rep lock movsl %fs:(%esi), (%edi)
+data16 rep lock xcryptcbc
+data16 rep notrack movl %fs:1(%eax), %ecx
+data16 rep repne movb %al, %sil
+data16 repne lock callq *%rax
+data16 repne notrack movdqa (%r9), %xmm1
+data16 repne rep fstsw (%r9)
+data16 rex64 addr32 montmul
+data16 rex64 addr32 movl 1(%rax), %ecx
+data16 rex64 addr32 movsb
+data16 rex64 addw $1,(%rax)
+data16 rex64 fs callq *%rax
+data16 rex64 fs movl %fs:1(%eax), %ecx
+data16 rex64 fs movsb
+data16 rex64 movdqu %fs:(%eax), %xmm1
+data16 rex64 notrack fstcw %fs:(%eax)
+data16 rex64 notrack movl %eax, %ecx
+data16 rex64 pause
+data16 rex64 repne addw $1,(%rax)
+data16 rex64 xacquire callq *%rax
+data16 rex64 xrelease addw $1,(%rax)
+data16 rex64 xrelease cmpxchg %eax,(%rax)
+data16 rex64 xrelease pause
+data16 rex64 xsha1
+data16 rex64 {disp32} addl $1, %fs:128(%eax)
+data16 rex64 {disp8} addl $1, %fs:128(%eax)
+data16 rex64 {disp8} xcryptcbc
+data16 xacquire addr32 movdqu %fs:(%eax), %xmm1
+data16 xacquire addr32 vaddps %xmm17,%xmm2,%xmm3
+data16 xacquire cs addl $1, %fs:128(%eax)
+data16 xacquire cs callq *%rax
+data16 xacquire cs fclex
+data16 xacquire cs movdqu %fs:(%eax), %xmm1
+data16 xacquire fs cmpxchg %eax,(%rax)
+data16 xacquire fs montmul
+data16 xacquire fs movdqa (%r9), %xmm1
+data16 xacquire fs xsha1
+data16 xacquire lock addl $1, %fs:128(%eax)
+data16 xacquire lock vaddps 1(%rax),%xmm2,%xmm3
+data16 xacquire lock xcryptcbc
+data16 xacquire notrack movdqu %fs:(%eax), %xmm1
+data16 xacquire repne addl $1, %fs:128(%eax)
+data16 xacquire repne cmpxchg %eax,(%rax)
+data16 xacquire rex64 addl $1, %fs:128(%eax)
+data16 xacquire xrelease fstsw (%r9)
+data16 xacquire xrelease vaddps 1(%rax),%xmm2,%xmm3
+data16 xacquire {disp32} addw $1,(%rax)
+data16 xacquire {disp32} fstcw %fs:(%eax)
+data16 xacquire {disp8} xcryptcbc
+data16 xacquire {nf} addl $1, %fs:128(%eax)
+data16 xrelease addr32 movdqa (%r9), %xmm1
+data16 xrelease cs movdqu %fs:(%eax), %xmm1
+data16 xrelease lock notrack jmp *%fs:(%eax)
+data16 xrelease lock vaddps 1(%rax),%xmm2,%xmm3
+data16 xrelease notrack movl 1(%rax), %ecx
+data16 xrelease notrack xsha1
+data16 xrelease repne montmul
+data16 xrelease xcryptcbc
+data16 xrelease {disp8} vaddps 1(%rax),%xmm2,%xmm3
+data16 xrelease {rex2} addl $1, %fs:128(%eax)
+data16 xrelease {rex2} fstsw (%r9)
+data16 xrelease {rex} callq *%rax
+data16 xrelease {rex} movdqu %fs:(%eax), %xmm1
+data16 {disp32} cs movl 1(%rax), %ecx
+data16 {disp32} cs notrack jmp *%fs:(%eax)
+data16 {disp32} lock movsl %fs:(%esi), (%edi)
+data16 {disp32} lock notrack jmp *%fs:(%eax)
+data16 {disp32} lock pause
+data16 {disp32} movdqa (%r9), %xmm1
+data16 {disp32} notrack cmpxchg %eax,(%rax)
+data16 {disp32} notrack jmp *%fs:(%eax)
+data16 {disp32} rep movsb
+data16 {disp32} repne movsb
+data16 {disp32} repne xsha1
+data16 {disp32} rex64 addl $1, %fs:128(%eax)
+data16 {disp32} xacquire notrack jmp *%fs:(%eax)
+data16 {disp32} xrelease notrack jmp *%fs:(%eax)
+data16 {disp32} xrelease xsha1
+data16 {disp32} {rex2} movdqu %fs:(%eax), %xmm1
+data16 {disp32} {rex} addw $1,(%rax)
+data16 {disp32} {rex} xsha1
+data16 {disp8} addr32 movdqa (%r9), %xmm1
+data16 {disp8} fs fclex
+data16 {disp8} fs movl 1(%rax), %ecx
+data16 {disp8} lock fstcw %fs:(%eax)
+data16 {disp8} movsb
+data16 {disp8} notrack addw $1,(%rax)
+data16 {disp8} rep xcryptcbc
+data16 {disp8} rex64 movl 1(%rax), %ecx
+data16 {disp8} rex64 xcryptcbc
+data16 {disp8} xacquire callq *%rax
+data16 {disp8} {rex2} xcryptcbc
+data16 {disp8} {rex} pause
+data16 {nf} lock addl $1, (%rax)
+data16 {nf} {disp8} addw $1,(%rax)
+data16 {rex2} addr32 movdqu %fs:(%eax), %xmm1
+data16 {rex2} addr32 vaddps 1(%rax),%xmm2,%xmm3
+data16 {rex2} cs fclex
+data16 {rex2} cs vaddps %xmm17,%xmm2,%xmm3
+data16 {rex2} fs movl %fs:1(%eax), %ecx
+data16 {rex2} lock movsb
+data16 {rex2} rep movsb
+data16 {rex2} rep movsl %fs:(%esi), (%edi)
+data16 {rex2} rep pause
+data16 {rex2} repne movb %al, %sil
+data16 {rex2} repne movl %eax, %ecx
+data16 {rex2} rex64 addl $1, %fs:128(%eax)
+data16 {rex2} rex64 vaddps 1(%rax),%xmm2,%xmm3
+data16 {rex2} xacquire movl %eax, %ecx
+data16 {rex2} xacquire xcryptcbc
+data16 {rex2} xrelease fstsw (%r9)
+data16 {rex2} xrelease movl %fs:1(%eax), %ecx
+data16 {rex2} xrelease movsl %fs:(%esi), (%edi)
+data16 {rex2} {disp32} movl %fs:1(%eax), %ecx
+data16 {rex} addl $1, %fs:128(%eax)
+data16 {rex} addr32 movb %al, %sil
+data16 {rex} cs movl %fs:1(%eax), %ecx
+data16 {rex} fs montmul
+data16 {rex} fs notrack jmp *%fs:(%eax)
+data16 {rex} lock addl $1, (%rax)
+data16 {rex} lock callq *%rax
+data16 {rex} lock fclex
+data16 {rex} lock pause
+data16 {rex} notrack callq *%rax
+data16 {rex} rep callq *%rax
+data16 {rex} rep fstcw %fs:(%eax)
+data16 {rex} rep movl %fs:1(%eax), %ecx
+data16 {rex} repne movdqa (%r9), %xmm1
+data16 {rex} repne notrack jmp *%fs:(%eax)
+data16 {rex} repne pause
+data16 {rex} rex64 cmpxchg %eax,(%rax)
+data16 {rex} xacquire addl $1, %fs:128(%eax)
+data16 {rex} xacquire xsha1
+data16 {rex} xrelease fclex
+data16 {rex} xsha1
+data16 {rex} {rex2} addw $1,(%rax)
+data16 {vex3} {rex} movdqa (%r9), %xmm1
+data16 {vex3} {rex} movdqu %fs:(%eax), %xmm1
+data16 {vex} rep vaddps 1(%rax),%xmm2,%xmm3
+data16 {vex} {disp32} vaddps 1(%rax),%xmm2,%xmm3
+data16 {vex} {rex2} addl $1, %fs:128(%eax)
+data16 {vex} {rex2} addl $1, (%rax)
+data16 {vex} {rex2} callq *%rax
+data16 {vex} {rex2} cmpxchg %eax,(%rax)
+data16 {vex} {rex} callq *%rax
+data16 {vex} {rex} fstcw %fs:(%eax)
+data16 {vex} {rex} montmul
+data16 {vex} {rex} movsb
+fs addr32 cs movdqu %fs:(%eax), %xmm1
+fs addr32 cs movl %fs:1(%eax), %ecx
+fs addr32 cs vaddps 1(%rax),%xmm2,%xmm3
+fs addr32 data16 movl 1(%rax), %ecx
+fs addr32 lock fstsw (%r9)
+fs addr32 lock movb %al, %sil
+fs addr32 notrack vaddps 1(%rax),%xmm2,%xmm3
+fs addr32 rep addl $1, %fs:128(%eax)
+fs addr32 rep montmul
+fs addr32 repne fstcw %fs:(%eax)
+fs addr32 xacquire movl %fs:1(%eax), %ecx
+fs addr32 xrelease addw $1,(%rax)
+fs addr32 {disp32} fstsw (%r9)
+fs addr32 {nf} addl $1, (%rax)
+fs addr32 {rex2} addl $1, %fs:128(%eax)
+fs addr32 {rex} cmpxchg %eax,(%rax)
+fs addr32 {rex} movdqa (%r9), %xmm1
+fs addr32 {rex} movsb
+fs addr32 {rex} movsl %fs:(%esi), (%edi)
+fs cs addr32 xcryptcbc
+fs cs callq *%rax
+fs cs lock addl $1, (%rax)
+fs cs lock addw $1,(%rax)
+fs cs notrack movdqa (%r9), %xmm1
+fs cs rep addw $1,(%rax)
+fs cs repne cmpxchg %eax,(%rax)
+fs cs rex64 montmul
+fs cs rex64 movl %eax, %ecx
+fs cs vaddps %xmm17,%xmm2,%xmm3
+fs cs xacquire movdqa (%r9), %xmm1
+fs cs {disp32} addw $1,(%rax)
+fs cs {disp32} cmpxchg %eax,(%rax)
+fs cs {disp8} movsb
+fs cs {disp8} xcryptcbc
+fs cs {rex2} movsb
+fs data16 addr32 fstcw %fs:(%eax)
+fs data16 addr32 movl %fs:1(%eax), %ecx
+fs data16 addr32 movl 1(%rax), %ecx
+fs data16 callq *%rax
+fs data16 cs xcryptcbc
+fs data16 notrack movsl %fs:(%esi), (%edi)
+fs data16 rep xcryptcbc
+fs data16 repne vaddps %xmm17,%xmm2,%xmm3
+fs data16 xacquire cmpxchg %eax,(%rax)
+fs data16 xrelease movl %eax, %ecx
+fs data16 {disp32} fstsw (%r9)
+fs data16 {disp32} vaddps %xmm17,%xmm2,%xmm3
+fs data16 {disp8} movl %eax, %ecx
+fs data16 {evex} addl $1, (%rax)
+fs lock notrack callq *%rax
+fs lock rep movb %al, %sil
+fs lock rep movsl %fs:(%esi), (%edi)
+fs lock repne xsha1
+fs montmul
+fs movl 1(%rax), %ecx
+fs notrack addl $1, (%rax)
+fs notrack callq *%rax
+fs notrack lock fstcw %fs:(%eax)
+fs notrack repne fstsw (%r9)
+fs notrack repne vaddps 1(%rax),%xmm2,%xmm3
+fs rep lock callq *%rax
+fs rep lock fstsw (%r9)
+fs rep lock notrack jmp *%fs:(%eax)
+fs rep movdqu %fs:(%eax), %xmm1
+fs rep movl 1(%rax), %ecx
+fs rep movsb
+fs rep notrack movb %al, %sil
+fs rep repne addl $1, (%rax)
+fs rep repne fstcw %fs:(%eax)
+fs rep repne movdqa (%r9), %xmm1
+fs repne addl $1, (%rax)
+fs repne lock cmpxchg %eax,(%rax)
+fs repne movl 1(%rax), %ecx
+fs repne notrack movl %eax, %ecx
+fs repne notrack movl 1(%rax), %ecx
+fs repne notrack xcryptcbc
+fs repne xsha1
+fs rex64 lock movdqa (%r9), %xmm1
+fs rex64 lock movl 1(%rax), %ecx
+fs rex64 movsl %fs:(%esi), (%edi)
+fs rex64 notrack addl $1, (%rax)
+fs rex64 repne addl $1, %fs:128(%eax)
+fs rex64 repne fstcw %fs:(%eax)
+fs rex64 repne pause
+fs rex64 repne xcryptcbc
+fs rex64 xacquire movb %al, %sil
+fs rex64 xrelease fclex
+fs rex64 xrelease movdqa (%r9), %xmm1
+fs rex64 xrelease movl %fs:1(%eax), %ecx
+fs rex64 {disp32} cmpxchg %eax,(%rax)
+fs rex64 {disp32} montmul
+fs rex64 {disp8} movl %eax, %ecx
+fs rex64 {rex} montmul
+fs rex64 {rex} movdqa (%r9), %xmm1
+fs xacquire cmpxchg %eax,(%rax)
+fs xacquire data16 movdqu %fs:(%eax), %xmm1
+fs xacquire data16 movl %eax, %ecx
+fs xacquire data16 vaddps 1(%rax),%xmm2,%xmm3
+fs xacquire lock addl $1, %fs:128(%eax)
+fs xacquire rex64 fstsw (%r9)
+fs xacquire rex64 movl %fs:1(%eax), %ecx
+fs xacquire xrelease pause
+fs xacquire {disp32} movdqu %fs:(%eax), %xmm1
+fs xacquire {disp32} movl %eax, %ecx
+fs xacquire {disp32} movl 1(%rax), %ecx
+fs xacquire {disp8} fclex
+fs xacquire {disp8} movl %eax, %ecx
+fs xrelease addr32 addl $1, %fs:128(%eax)
+fs xrelease addr32 fclex
+fs xrelease cs pause
+fs xrelease cs xcryptcbc
+fs xrelease cs xsha1
+fs xrelease data16 cmpxchg %eax,(%rax)
+fs xrelease data16 movsb
+fs xrelease fclex
+fs xrelease lock movl %eax, %ecx
+fs xrelease lock movsb
+fs xrelease notrack addl $1, %fs:128(%eax)
+fs xrelease rep montmul
+fs xrelease {disp32} addl $1, (%rax)
+fs xrelease {disp32} vaddps 1(%rax),%xmm2,%xmm3
+fs xrelease {disp8} movdqa (%r9), %xmm1
+fs xrelease {disp8} xsha1
+fs xrelease {evex} addl $1, %fs:128(%eax)
+fs xrelease {evex} vaddps %xmm17,%xmm2,%xmm3
+fs xrelease {rex2} addl $1, (%rax)
+fs xrelease {rex2} fclex
+fs xrelease {rex2} fstsw (%r9)
+fs xrelease {rex2} movl %fs:1(%eax), %ecx
+fs xsha1
+fs {disp32} addr32 movdqa (%r9), %xmm1
+fs {disp32} addr32 vaddps 1(%rax),%xmm2,%xmm3
+fs {disp32} cs fstcw %fs:(%eax)
+fs {disp32} cs movl 1(%rax), %ecx
+fs {disp32} data16 fstcw %fs:(%eax)
+fs {disp32} lock cmpxchg %eax,(%rax)
+fs {disp32} lock movsb
+fs {disp32} lock notrack jmp *%fs:(%eax)
+fs {disp32} movb %al, %sil
+fs {disp32} notrack addw $1,(%rax)
+fs {disp32} rep movl %fs:1(%eax), %ecx
+fs {disp32} repne montmul
+fs {disp32} xacquire notrack jmp *%fs:(%eax)
+fs {disp32} {disp8} movb %al, %sil
+fs {disp32} {rex} cmpxchg %eax,(%rax)
+fs {disp32} {rex} notrack jmp *%fs:(%eax)
+fs {disp8} addr32 fclex
+fs {disp8} addr32 movl %fs:1(%eax), %ecx
+fs {disp8} addr32 movsb
+fs {disp8} cs fstsw (%r9)
+fs {disp8} cs movl %eax, %ecx
+fs {disp8} cs movl 1(%rax), %ecx
+fs {disp8} data16 montmul
+fs {disp8} data16 movl 1(%rax), %ecx
+fs {disp8} lock movsb
+fs {disp8} lock vaddps %xmm17,%xmm2,%xmm3
+fs {disp8} movdqu %fs:(%eax), %xmm1
+fs {disp8} notrack xcryptcbc
+fs {disp8} repne addl $1, %fs:128(%eax)
+fs {disp8} repne notrack jmp *%fs:(%eax)
+fs {disp8} rex64 movl %fs:1(%eax), %ecx
+fs {disp8} rex64 pause
+fs {disp8} xacquire movb %al, %sil
+fs {disp8} xacquire movl 1(%rax), %ecx
+fs {disp8} xrelease montmul
+fs {disp8} {rex2} pause
+fs {disp8} {rex} xsha1
+fs {evex} notrack addw $1,(%rax)
+fs {evex} rep addw $1,(%rax)
+fs {nf} rep addw $1,(%rax)
+fs {rex2} addr32 movsb
+fs {rex2} cs xcryptcbc
+fs {rex2} data16 fstcw %fs:(%eax)
+fs {rex2} data16 montmul
+fs {rex2} data16 movdqa (%r9), %xmm1
+fs {rex2} notrack xsha1
+fs {rex2} rep addw $1,(%rax)
+fs {rex2} rex64 movsl %fs:(%esi), (%edi)
+fs {rex2} rex64 notrack jmp *%fs:(%eax)
+fs {rex2} rex64 pause
+fs {rex2} xacquire addw $1,(%rax)
+fs {rex2} xacquire movb %al, %sil
+fs {rex2} xacquire xsha1
+fs {rex2} {disp32} callq *%rax
+fs {rex} addr32 addw $1,(%rax)
+fs {rex} addr32 movl %eax, %ecx
+fs {rex} data16 movdqu %fs:(%eax), %xmm1
+fs {rex} movl 1(%rax), %ecx
+fs {rex} notrack xcryptcbc
+fs {rex} rep fstcw %fs:(%eax)
+fs {rex} rep movl 1(%rax), %ecx
+fs {rex} repne addl $1, (%rax)
+fs {rex} repne xcryptcbc
+fs {rex} xacquire movsb
+fs {rex} xacquire notrack jmp *%fs:(%eax)
+fs {rex} xacquire pause
+fs {rex} {disp32} movsl %fs:(%esi), (%edi)
+fs {rex} {disp8} movb %al, %sil
+fs {vex3} {rex2} fstsw (%r9)
+fs {vex3} {rex} fclex
+fs {vex3} {rex} movdqa (%r9), %xmm1
+fs {vex3} {rex} xcryptcbc
+fs {vex} {evex} addw $1,(%rax)
+fs {vex} {rex2} fclex
+fs {vex} {rex2} montmul
+fstsw (%r9)
+lock notrack movl 1(%rax), %ecx
+lock rep notrack jmp *%fs:(%eax)
+lock rep repne callq *%rax
+lock rep repne movdqa (%r9), %xmm1
+lock rep repne movl %eax, %ecx
+lock rep vaddps 1(%rax),%xmm2,%xmm3
+lock repne movsl %fs:(%esi), (%edi)
+lock repne notrack vaddps 1(%rax),%xmm2,%xmm3
+lock repne xsha1
+montmul
+notrack fstsw (%r9)
+notrack lock addl $1, (%rax)
+notrack lock rep movdqa (%r9), %xmm1
+notrack lock repne movdqa (%r9), %xmm1
+notrack lock repne movsl %fs:(%esi), (%edi)
+notrack lock repne vaddps 1(%rax),%xmm2,%xmm3
+notrack lock vaddps %xmm17,%xmm2,%xmm3
+notrack movsb
+notrack rep cmpxchg %eax,(%rax)
+notrack rep lock fstsw (%r9)
+notrack rep repne movsb
+notrack repne lock movl 1(%rax), %ecx
+notrack repne rep movl 1(%rax), %ecx
+rep fstsw (%r9)
+rep lock addl $1, %fs:128(%eax)
+rep lock notrack movdqa (%r9), %xmm1
+rep lock notrack movsb
+rep lock xcryptcbc
+rep notrack lock callq *%rax
+rep notrack repne movl %eax, %ecx
+rep notrack repne movl %fs:1(%eax), %ecx
+rep notrack repne movsl %fs:(%esi), (%edi)
+rep repne addl $1, %fs:128(%eax)
+rep repne lock movl 1(%rax), %ecx
+rep repne lock vaddps %xmm17,%xmm2,%xmm3
+rep repne lock xcryptcbc
+rep repne notrack fstsw (%r9)
+rep xsha1
+repne lock movsl %fs:(%esi), (%edi)
+repne lock notrack movl %eax, %ecx
+repne lock notrack pause
+repne lock notrack vaddps 1(%rax),%xmm2,%xmm3
+repne movsb
+repne notrack addw $1,(%rax)
+repne notrack cmpxchg %eax,(%rax)
+repne notrack lock movsl %fs:(%esi), (%edi)
+repne notrack movl 1(%rax), %ecx
+repne notrack rep notrack jmp *%fs:(%eax)
+repne notrack vaddps 1(%rax),%xmm2,%xmm3
+repne rep lock movl %eax, %ecx
+rex64 addl $1, (%rax)
+rex64 addr32 cs movl %fs:1(%eax), %ecx
+rex64 addr32 data16 fclex
+rex64 addr32 fs montmul
+rex64 addr32 fs movl %fs:1(%eax), %ecx
+rex64 addr32 lock addl $1, (%rax)
+rex64 addr32 lock movdqa (%r9), %xmm1
+rex64 addr32 lock vaddps %xmm17,%xmm2,%xmm3
+rex64 addr32 movl %eax, %ecx
+rex64 addr32 movl 1(%rax), %ecx
+rex64 addr32 notrack montmul
+rex64 addr32 repne montmul
+rex64 addr32 repne movb %al, %sil
+rex64 addr32 xacquire movl 1(%rax), %ecx
+rex64 addr32 xacquire movsl %fs:(%esi), (%edi)
+rex64 addr32 xrelease vaddps %xmm17,%xmm2,%xmm3
+rex64 addr32 {disp32} montmul
+rex64 addr32 {disp8} movsb
+rex64 addr32 {rex2} addl $1, %fs:128(%eax)
+rex64 addr32 {rex2} addl $1, (%rax)
+rex64 addr32 {rex2} fstcw %fs:(%eax)
+rex64 addr32 {rex2} movdqu %fs:(%eax), %xmm1
+rex64 addr32 {rex} notrack jmp *%fs:(%eax)
+rex64 cs addr32 notrack jmp *%fs:(%eax)
+rex64 cs data16 movsl %fs:(%esi), (%edi)
+rex64 cs fs movl %fs:1(%eax), %ecx
+rex64 cs lock movsb
+rex64 cs lock pause
+rex64 cs rep fstsw (%r9)
+rex64 cs rep movdqa (%r9), %xmm1
+rex64 cs rep movsl %fs:(%esi), (%edi)
+rex64 cs repne addl $1, %fs:128(%eax)
+rex64 cs repne movl 1(%rax), %ecx
+rex64 cs {disp8} addw $1,(%rax)
+rex64 cs {evex} addl $1, %fs:128(%eax)
+rex64 cs {rex} callq *%rax
+rex64 cs {rex} fstsw (%r9)
+rex64 data16 cs addw $1,(%rax)
+rex64 data16 cs vaddps 1(%rax),%xmm2,%xmm3
+rex64 data16 fs fclex
+rex64 data16 movdqa (%r9), %xmm1
+rex64 data16 notrack fstsw (%r9)
+rex64 data16 rep addl $1, (%rax)
+rex64 data16 repne pause
+rex64 data16 {disp8} notrack jmp *%fs:(%eax)
+rex64 data16 {rex} movb %al, %sil
+rex64 data16 {vex} vaddps 1(%rax),%xmm2,%xmm3
+rex64 fs addr32 callq *%rax
+rex64 fs addr32 vaddps 1(%rax),%xmm2,%xmm3
+rex64 fs cs movsl %fs:(%esi), (%edi)
+rex64 fs cs xcryptcbc
+rex64 fs lock addl $1, %fs:128(%eax)
+rex64 fs lock fclex
+rex64 fs movsb
+rex64 fs notrack fstcw %fs:(%eax)
+rex64 fs notrack movsl %fs:(%esi), (%edi)
+rex64 fs repne montmul
+rex64 fs repne vaddps 1(%rax),%xmm2,%xmm3
+rex64 fs xrelease montmul
+rex64 fs {disp32} addl $1, (%rax)
+rex64 fs {disp32} fstsw (%r9)
+rex64 fs {disp8} movl %eax, %ecx
+rex64 fs {rex2} movb %al, %sil
+rex64 fs {rex2} pause
+rex64 fs {rex2} xsha1
+rex64 fs {rex} addl $1, (%rax)
+rex64 lock notrack callq *%rax
+rex64 lock notrack movsl %fs:(%esi), (%edi)
+rex64 lock rep movdqa (%r9), %xmm1
+rex64 lock repne movb %al, %sil
+rex64 lock repne vaddps 1(%rax),%xmm2,%xmm3
+rex64 movb %al, %sil
+rex64 movdqa (%r9), %xmm1
+rex64 notrack lock addw $1,(%rax)
+rex64 notrack lock fstsw (%r9)
+rex64 notrack lock movsb
+rex64 notrack lock xsha1
+rex64 notrack rep movdqu %fs:(%eax), %xmm1
+rex64 notrack repne movsl %fs:(%esi), (%edi)
+rex64 rep movdqa (%r9), %xmm1
+rex64 rep movl 1(%rax), %ecx
+rex64 rep notrack cmpxchg %eax,(%rax)
+rex64 rep notrack movb %al, %sil
+rex64 rep notrack movsb
+rex64 rep repne fclex
+rex64 rep repne movsb
+rex64 repne cmpxchg %eax,(%rax)
+rex64 repne lock movdqa (%r9), %xmm1
+rex64 repne lock pause
+rex64 repne notrack movl %fs:1(%eax), %ecx
+rex64 repne rep addw $1,(%rax)
+rex64 repne vaddps %xmm17,%xmm2,%xmm3
+rex64 vaddps 1(%rax),%xmm2,%xmm3
+rex64 xacquire cs callq *%rax
+rex64 xacquire cs montmul
+rex64 xacquire cs movl %eax, %ecx
+rex64 xacquire cs movsb
+rex64 xacquire cs notrack jmp *%fs:(%eax)
+rex64 xacquire data16 fstcw %fs:(%eax)
+rex64 xacquire lock xcryptcbc
+rex64 xacquire movl 1(%rax), %ecx
+rex64 xacquire notrack addl $1, %fs:128(%eax)
+rex64 xacquire notrack fstcw %fs:(%eax)
+rex64 xacquire notrack movb %al, %sil
+rex64 xacquire rep movl %fs:1(%eax), %ecx
+rex64 xacquire repne cmpxchg %eax,(%rax)
+rex64 xacquire repne movl 1(%rax), %ecx
+rex64 xacquire vaddps %xmm17,%xmm2,%xmm3
+rex64 xacquire xrelease movdqa (%r9), %xmm1
+rex64 xacquire xrelease movl %eax, %ecx
+rex64 xacquire xrelease vaddps 1(%rax),%xmm2,%xmm3
+rex64 xacquire {disp32} fstsw (%r9)
+rex64 xacquire {disp32} vaddps 1(%rax),%xmm2,%xmm3
+rex64 xacquire {disp8} movb %al, %sil
+rex64 xacquire {disp8} movl 1(%rax), %ecx
+rex64 xacquire {rex} movdqu %fs:(%eax), %xmm1
+rex64 xacquire {rex} xsha1
+rex64 xrelease addr32 callq *%rax
+rex64 xrelease addr32 pause
+rex64 xrelease cs movb %al, %sil
+rex64 xrelease cs movdqu %fs:(%eax), %xmm1
+rex64 xrelease cs xcryptcbc
+rex64 xrelease fs addl $1, (%rax)
+rex64 xrelease lock fstsw (%r9)
+rex64 xrelease lock movl 1(%rax), %ecx
+rex64 xrelease montmul
+rex64 xrelease movdqa (%r9), %xmm1
+rex64 xrelease notrack fstsw (%r9)
+rex64 xrelease notrack movb %al, %sil
+rex64 xrelease rep vaddps %xmm17,%xmm2,%xmm3
+rex64 xrelease repne pause
+rex64 xrelease repne xcryptcbc
+rex64 xrelease repne xsha1
+rex64 xrelease xacquire movsb
+rex64 xrelease {disp32} addw $1,(%rax)
+rex64 xrelease {disp8} montmul
+rex64 xrelease {disp8} xsha1
+rex64 xrelease {evex} addl $1, %fs:128(%eax)
+rex64 xrelease {evex} addl $1, (%rax)
+rex64 xrelease {rex2} movb %al, %sil
+rex64 xrelease {rex} movsb
+rex64 {disp32} addr32 callq *%rax
+rex64 {disp32} addr32 fclex
+rex64 {disp32} cs addw $1,(%rax)
+rex64 {disp32} data16 cmpxchg %eax,(%rax)
+rex64 {disp32} data16 movl %eax, %ecx
+rex64 {disp32} data16 movsl %fs:(%esi), (%edi)
+rex64 {disp32} fs notrack jmp *%fs:(%eax)
+rex64 {disp32} fstsw (%r9)
+rex64 {disp32} movsb
+rex64 {disp32} notrack cmpxchg %eax,(%rax)
+rex64 {disp32} vaddps 1(%rax),%xmm2,%xmm3
+rex64 {disp32} xacquire movdqu %fs:(%eax), %xmm1
+rex64 {disp32} xacquire vaddps 1(%rax),%xmm2,%xmm3
+rex64 {disp32} {disp8} cmpxchg %eax,(%rax)
+rex64 {disp32} {rex2} xcryptcbc
+rex64 {disp32} {rex} addl $1, (%rax)
+rex64 {disp32} {rex} movl 1(%rax), %ecx
+rex64 {disp8} addl $1, %fs:128(%eax)
+rex64 {disp8} cs movdqu %fs:(%eax), %xmm1
+rex64 {disp8} data16 addw $1,(%rax)
+rex64 {disp8} lock movl 1(%rax), %ecx
+rex64 {disp8} notrack addw $1,(%rax)
+rex64 {disp8} rep callq *%rax
+rex64 {disp8} rep fstcw %fs:(%eax)
+rex64 {disp8} xacquire movl 1(%rax), %ecx
+rex64 {disp8} xacquire movsl %fs:(%esi), (%edi)
+rex64 {disp8} xrelease addw $1,(%rax)
+rex64 {disp8} xrelease movl %fs:1(%eax), %ecx
+rex64 {disp8} xrelease vaddps %xmm17,%xmm2,%xmm3
+rex64 {disp8} xrelease vaddps 1(%rax),%xmm2,%xmm3
+rex64 {disp8} {disp32} fclex
+rex64 {disp8} {evex} addl $1, %fs:128(%eax)
+rex64 {disp8} {rex2} movl 1(%rax), %ecx
+rex64 {disp8} {rex} cmpxchg %eax,(%rax)
+rex64 {evex} notrack addl $1, (%rax)
+rex64 {evex} notrack vaddps %xmm17,%xmm2,%xmm3
+rex64 {evex} {rex2} addl $1, (%rax)
+rex64 {evex} {rex2} fclex
+rex64 {evex} {rex2} fstsw (%r9)
+rex64 {evex} {rex2} montmul
+rex64 {evex} {rex} montmul
+rex64 {evex} {rex} xsha1
+rex64 {rex2} addl $1, %fs:128(%eax)
+rex64 {rex2} addr32 movdqa (%r9), %xmm1
+rex64 {rex2} cs movl %eax, %ecx
+rex64 {rex2} cs vaddps %xmm17,%xmm2,%xmm3
+rex64 {rex2} fs addw $1,(%rax)
+rex64 {rex2} fs cmpxchg %eax,(%rax)
+rex64 {rex2} fs notrack jmp *%fs:(%eax)
+rex64 {rex2} lock fstsw (%r9)
+rex64 {rex2} lock movsb
+rex64 {rex2} rep movsb
+rex64 {rex2} repne fstsw (%r9)
+rex64 {rex2} repne movl %eax, %ecx
+rex64 {rex2} {disp8} movsb
+rex64 {rex2} {rex} movb %al, %sil
+rex64 {rex2} {rex} movl %eax, %ecx
+rex64 {rex} addr32 fclex
+rex64 {rex} cs addw $1,(%rax)
+rex64 {rex} fs movl %fs:1(%eax), %ecx
+rex64 {rex} lock movdqa (%r9), %xmm1
+rex64 {rex} lock movsb
+rex64 {rex} lock movsl %fs:(%esi), (%edi)
+rex64 {rex} notrack montmul
+rex64 {rex} notrack movsl %fs:(%esi), (%edi)
+rex64 {rex} pause
+rex64 {rex} rep xcryptcbc
+rex64 {rex} xrelease vaddps %xmm17,%xmm2,%xmm3
+rex64 {rex} xrelease xcryptcbc
+rex64 {rex} {disp32} montmul
+rex64 {rex} {disp32} movl %fs:1(%eax), %ecx
+rex64 {rex} {disp8} movl %fs:1(%eax), %ecx
+rex64 {rex} {disp8} movsb
+rex64 {vex3} {rex2} movl 1(%rax), %ecx
+rex64 {vex} {disp32} vaddps 1(%rax),%xmm2,%xmm3
+rex64 {vex} {rex} notrack jmp *%fs:(%eax)
+xacquire addr32 cs callq *%rax
+xacquire addr32 cs movdqa (%r9), %xmm1
+xacquire addr32 data16 vaddps %xmm17,%xmm2,%xmm3
+xacquire addr32 fclex
+xacquire addr32 fs addw $1,(%rax)
+xacquire addr32 fs xsha1
+xacquire addr32 lock fstcw %fs:(%eax)
+xacquire addr32 lock movsb
+xacquire addr32 movl %eax, %ecx
+xacquire addr32 rep movl %eax, %ecx
+xacquire addr32 rep pause
+xacquire addr32 repne cmpxchg %eax,(%rax)
+xacquire addr32 repne fclex
+xacquire addr32 rex64 addw $1,(%rax)
+xacquire addr32 rex64 vaddps 1(%rax),%xmm2,%xmm3
+xacquire addr32 xcryptcbc
+xacquire addr32 {disp8} addl $1, (%rax)
+xacquire addr32 {disp8} addw $1,(%rax)
+xacquire addr32 {disp8} vaddps 1(%rax),%xmm2,%xmm3
+xacquire addr32 {rex2} movl 1(%rax), %ecx
+xacquire addr32 {rex} xcryptcbc
+xacquire cmpxchg %eax,(%rax)
+xacquire cs data16 callq *%rax
+xacquire cs data16 fclex
+xacquire cs data16 movsl %fs:(%esi), (%edi)
+xacquire cs fs addl $1, (%rax)
+xacquire cs fs movl %fs:1(%eax), %ecx
+xacquire cs fs movsl %fs:(%esi), (%edi)
+xacquire cs lock movdqu %fs:(%eax), %xmm1
+xacquire cs lock vaddps %xmm17,%xmm2,%xmm3
+xacquire cs notrack pause
+xacquire cs xrelease movl 1(%rax), %ecx
+xacquire cs {disp32} movl 1(%rax), %ecx
+xacquire cs {disp8} xsha1
+xacquire cs {nf} addl $1, (%rax)
+xacquire cs {rex2} pause
+xacquire cs {rex} callq *%rax
+xacquire cs {rex} pause
+xacquire data16 fclex
+xacquire data16 fs callq *%rax
+xacquire data16 fs movl %fs:1(%eax), %ecx
+xacquire data16 fs pause
+xacquire data16 movl %eax, %ecx
+xacquire data16 movl 1(%rax), %ecx
+xacquire data16 rep fclex
+xacquire data16 repne addw $1,(%rax)
+xacquire data16 repne movl 1(%rax), %ecx
+xacquire data16 rex64 montmul
+xacquire data16 rex64 movsl %fs:(%esi), (%edi)
+xacquire data16 xrelease movb %al, %sil
+xacquire data16 xrelease movdqu %fs:(%eax), %xmm1
+xacquire data16 {rex2} notrack jmp *%fs:(%eax)
+xacquire data16 {rex} callq *%rax
+xacquire data16 {rex} fstsw (%r9)
+xacquire data16 {rex} montmul
+xacquire fs addr32 fstcw %fs:(%eax)
+xacquire fs data16 addl $1, %fs:128(%eax)
+xacquire fs data16 fstsw (%r9)
+xacquire fs data16 movl %eax, %ecx
+xacquire fs lock fclex
+xacquire fs lock movdqa (%r9), %xmm1
+xacquire fs lock movl 1(%rax), %ecx
+xacquire fs notrack movb %al, %sil
+xacquire fs notrack movdqa (%r9), %xmm1
+xacquire fs repne movsb
+xacquire fs repne xcryptcbc
+xacquire fs xrelease fstsw (%r9)
+xacquire fs {disp32} addw $1,(%rax)
+xacquire fs {disp32} fstsw (%r9)
+xacquire fs {disp8} addl $1, %fs:128(%eax)
+xacquire fs {disp8} addl $1, (%rax)
+xacquire fs {disp8} fclex
+xacquire fs {disp8} fstsw (%r9)
+xacquire fs {disp8} movl %fs:1(%eax), %ecx
+xacquire fs {rex2} xsha1
+xacquire fs {rex} addl $1, %fs:128(%eax)
+xacquire fs {rex} cmpxchg %eax,(%rax)
+xacquire lock notrack xcryptcbc
+xacquire lock repne movl 1(%rax), %ecx
+xacquire lock repne xcryptcbc
+xacquire notrack lock addl $1, %fs:128(%eax)
+xacquire notrack rep movb %al, %sil
+xacquire notrack rep notrack jmp *%fs:(%eax)
+xacquire notrack repne movl 1(%rax), %ecx
+xacquire rep lock addl $1, %fs:128(%eax)
+xacquire rep lock cmpxchg %eax,(%rax)
+xacquire rep lock movb %al, %sil
+xacquire rep lock movdqa (%r9), %xmm1
+xacquire rep lock xcryptcbc
+xacquire rep movb %al, %sil
+xacquire rep notrack xsha1
+xacquire rep repne movl 1(%rax), %ecx
+xacquire repne rep fclex
+xacquire repne rep movdqa (%r9), %xmm1
+xacquire rex64 addr32 pause
+xacquire rex64 data16 movsb
+xacquire rex64 fs callq *%rax
+xacquire rex64 fs fstsw (%r9)
+xacquire rex64 fstcw %fs:(%eax)
+xacquire rex64 notrack notrack jmp *%fs:(%eax)
+xacquire rex64 repne xcryptcbc
+xacquire rex64 vaddps %xmm17,%xmm2,%xmm3
+xacquire rex64 {disp32} movb %al, %sil
+xacquire rex64 {disp32} movsl %fs:(%esi), (%edi)
+xacquire rex64 {disp8} fstcw %fs:(%eax)
+xacquire rex64 {disp8} movl %eax, %ecx
+xacquire rex64 {nf} addl $1, %fs:128(%eax)
+xacquire rex64 {nf} addw $1,(%rax)
+xacquire xrelease addr32 movl %eax, %ecx
+xacquire xrelease addw $1,(%rax)
+xacquire xrelease callq *%rax
+xacquire xrelease cs vaddps 1(%rax),%xmm2,%xmm3
+xacquire xrelease data16 movsb
+xacquire xrelease fs pause
+xacquire xrelease lock fclex
+xacquire xrelease notrack movsl %fs:(%esi), (%edi)
+xacquire xrelease notrack xsha1
+xacquire xrelease pause
+xacquire xrelease rep xsha1
+xacquire xrelease rex64 fstcw %fs:(%eax)
+xacquire xrelease rex64 movdqu %fs:(%eax), %xmm1
+xacquire xrelease rex64 movl %fs:1(%eax), %ecx
+xacquire xrelease vaddps 1(%rax),%xmm2,%xmm3
+xacquire xrelease {disp32} movb %al, %sil
+xacquire xrelease {disp32} movl %eax, %ecx
+xacquire xrelease {disp32} movl %fs:1(%eax), %ecx
+xacquire xrelease {disp32} xcryptcbc
+xacquire xrelease {disp8} addl $1, (%rax)
+xacquire xrelease {evex} addl $1, %fs:128(%eax)
+xacquire xrelease {rex2} fstsw (%r9)
+xacquire xrelease {rex2} movl 1(%rax), %ecx
+xacquire xrelease {rex2} pause
+xacquire xsha1
+xacquire {disp32} addr32 addw $1,(%rax)
+xacquire {disp32} callq *%rax
+xacquire {disp32} data16 addl $1, %fs:128(%eax)
+xacquire {disp32} data16 addl $1, (%rax)
+xacquire {disp32} data16 movl %eax, %ecx
+xacquire {disp32} fs addl $1, %fs:128(%eax)
+xacquire {disp32} fs fstsw (%r9)
+xacquire {disp32} fs movsb
+xacquire {disp32} lock xsha1
+xacquire {disp32} movdqa (%r9), %xmm1
+xacquire {disp32} notrack addl $1, %fs:128(%eax)
+xacquire {disp32} notrack vaddps 1(%rax),%xmm2,%xmm3
+xacquire {disp32} rep cmpxchg %eax,(%rax)
+xacquire {disp32} rep fclex
+xacquire {disp32} rep fstcw %fs:(%eax)
+xacquire {disp32} rex64 fclex
+xacquire {disp32} xrelease fstsw (%r9)
+xacquire {disp32} xrelease movl %fs:1(%eax), %ecx
+xacquire {disp32} xrelease vaddps %xmm17,%xmm2,%xmm3
+xacquire {disp32} {disp8} movdqu %fs:(%eax), %xmm1
+xacquire {disp32} {disp8} movsb
+xacquire {disp32} {evex} addl $1, %fs:128(%eax)
+xacquire {disp32} {rex2} addl $1, (%rax)
+xacquire {disp32} {rex2} fclex
+xacquire {disp32} {rex2} pause
+xacquire {disp8} addr32 movl %fs:1(%eax), %ecx
+xacquire {disp8} cs movsb
+xacquire {disp8} data16 cmpxchg %eax,(%rax)
+xacquire {disp8} fs cmpxchg %eax,(%rax)
+xacquire {disp8} fs movl %fs:1(%eax), %ecx
+xacquire {disp8} lock fclex
+xacquire {disp8} movsl %fs:(%esi), (%edi)
+xacquire {disp8} notrack xsha1
+xacquire {disp8} repne fstsw (%r9)
+xacquire {disp8} repne movl %fs:1(%eax), %ecx
+xacquire {disp8} xrelease cmpxchg %eax,(%rax)
+xacquire {disp8} xrelease notrack jmp *%fs:(%eax)
+xacquire {disp8} {disp32} xcryptcbc
+xacquire {disp8} {rex2} addw $1,(%rax)
+xacquire {disp8} {rex} cmpxchg %eax,(%rax)
+xacquire {disp8} {rex} movl %fs:1(%eax), %ecx
+xacquire {evex} addw $1,(%rax)
+xacquire {evex} lock addl $1, %fs:128(%eax)
+xacquire {evex} rep vaddps %xmm17,%xmm2,%xmm3
+xacquire {evex} vaddps %xmm17,%xmm2,%xmm3
+xacquire {evex} {rex2} callq *%rax
+xacquire {evex} {rex2} fstsw (%r9)
+xacquire {evex} {rex2} movdqu %fs:(%eax), %xmm1
+xacquire {evex} {rex} movl 1(%rax), %ecx
+xacquire {nf} repne addw $1,(%rax)
+xacquire {rex2} addr32 xsha1
+xacquire {rex2} cs notrack jmp *%fs:(%eax)
+xacquire {rex2} cs pause
+xacquire {rex2} data16 movsl %fs:(%esi), (%edi)
+xacquire {rex2} fs callq *%rax
+xacquire {rex2} lock movdqu %fs:(%eax), %xmm1
+xacquire {rex2} notrack jmp *%fs:(%eax)
+xacquire {rex2} rep pause
+xacquire {rex2} xrelease movl %fs:1(%eax), %ecx
+xacquire {rex2} {disp32} cmpxchg %eax,(%rax)
+xacquire {rex2} {rex} callq *%rax
+xacquire {rex2} {rex} fstsw (%r9)
+xacquire {rex2} {vex3} vaddps 1(%rax),%xmm2,%xmm3
+xacquire {rex} addl $1, (%rax)
+xacquire {rex} addr32 movl 1(%rax), %ecx
+xacquire {rex} cs vaddps %xmm17,%xmm2,%xmm3
+xacquire {rex} cs vaddps 1(%rax),%xmm2,%xmm3
+xacquire {rex} data16 fstcw %fs:(%eax)
+xacquire {rex} fs addl $1, (%rax)
+xacquire {rex} lock xsha1
+xacquire {rex} movl %fs:1(%eax), %ecx
+xacquire {rex} notrack addl $1, %fs:128(%eax)
+xacquire {rex} notrack notrack jmp *%fs:(%eax)
+xacquire {rex} rep cmpxchg %eax,(%rax)
+xacquire {rex} rep movl %eax, %ecx
+xacquire {rex} repne addl $1, (%rax)
+xacquire {rex} repne montmul
+xacquire {rex} repne movl %fs:1(%eax), %ecx
+xacquire {rex} repne notrack jmp *%fs:(%eax)
+xacquire {rex} xcryptcbc
+xacquire {rex} xrelease movdqu %fs:(%eax), %xmm1
+xacquire {rex} xrelease vaddps 1(%rax),%xmm2,%xmm3
+xacquire {rex} {disp32} movsb
+xacquire {vex3} {rex2} movsb
+xacquire {vex3} {rex} callq *%rax
+xacquire {vex3} {rex} movdqa (%r9), %xmm1
+xacquire {vex} {rex} fclex
+xrelease addl $1, %fs:128(%eax)
+xrelease addr32 callq *%rax
+xrelease addr32 cmpxchg %eax,(%rax)
+xrelease addr32 cs addl $1, (%rax)
+xrelease addr32 cs movdqa (%r9), %xmm1
+xrelease addr32 cs movsb
+xrelease addr32 data16 movl %eax, %ecx
+xrelease addr32 data16 movsb
+xrelease addr32 data16 movsl %fs:(%esi), (%edi)
+xrelease addr32 fstcw %fs:(%eax)
+xrelease addr32 lock movdqa (%r9), %xmm1
+xrelease addr32 lock xcryptcbc
+xrelease addr32 movdqu %fs:(%eax), %xmm1
+xrelease addr32 notrack movl %eax, %ecx
+xrelease addr32 rep fstcw %fs:(%eax)
+xrelease addr32 repne montmul
+xrelease addr32 rex64 addl $1, %fs:128(%eax)
+xrelease addr32 rex64 movb %al, %sil
+xrelease addr32 rex64 movdqa (%r9), %xmm1
+xrelease addr32 {disp8} fstsw (%r9)
+xrelease addr32 {disp8} notrack jmp *%fs:(%eax)
+xrelease addr32 {rex2} cmpxchg %eax,(%rax)
+xrelease cs addl $1, (%rax)
+xrelease cs addr32 movl %eax, %ecx
+xrelease cs data16 movl %eax, %ecx
+xrelease cs fs movdqa (%r9), %xmm1
+xrelease cs notrack movb %al, %sil
+xrelease cs rep movsb
+xrelease cs rep notrack jmp *%fs:(%eax)
+xrelease cs rex64 addl $1, (%rax)
+xrelease cs xacquire cmpxchg %eax,(%rax)
+xrelease cs {disp32} movl %fs:1(%eax), %ecx
+xrelease cs {disp8} cmpxchg %eax,(%rax)
+xrelease cs {disp8} movdqu %fs:(%eax), %xmm1
+xrelease cs {disp8} movl 1(%rax), %ecx
+xrelease cs {rex} movdqa (%r9), %xmm1
+xrelease cs {vex} vaddps 1(%rax),%xmm2,%xmm3
+xrelease data16 addr32 pause
+xrelease data16 cs addl $1, %fs:128(%eax)
+xrelease data16 cs cmpxchg %eax,(%rax)
+xrelease data16 fs pause
+xrelease data16 lock movdqu %fs:(%eax), %xmm1
+xrelease data16 lock vaddps 1(%rax),%xmm2,%xmm3
+xrelease data16 movdqa (%r9), %xmm1
+xrelease data16 notrack fstsw (%r9)
+xrelease data16 notrack movsb
+xrelease data16 repne vaddps %xmm17,%xmm2,%xmm3
+xrelease data16 rex64 callq *%rax
+xrelease data16 xacquire movdqu %fs:(%eax), %xmm1
+xrelease data16 {disp32} fstsw (%r9)
+xrelease data16 {disp8} addl $1, (%rax)
+xrelease data16 {disp8} movl %fs:1(%eax), %ecx
+xrelease data16 {evex} addl $1, %fs:128(%eax)
+xrelease data16 {rex} addw $1,(%rax)
+xrelease data16 {rex} movl %eax, %ecx
+xrelease data16 {rex} movsl %fs:(%esi), (%edi)
+xrelease fs addr32 addl $1, (%rax)
+xrelease fs cs montmul
+xrelease fs data16 vaddps 1(%rax),%xmm2,%xmm3
+xrelease fs lock cmpxchg %eax,(%rax)
+xrelease fs lock fclex
+xrelease fs lock vaddps 1(%rax),%xmm2,%xmm3
+xrelease fs movsb
+xrelease fs notrack movl %eax, %ecx
+xrelease fs notrack xcryptcbc
+xrelease fs rep fclex
+xrelease fs rep vaddps 1(%rax),%xmm2,%xmm3
+xrelease fs vaddps 1(%rax),%xmm2,%xmm3
+xrelease fs xacquire movsl %fs:(%esi), (%edi)
+xrelease fs {disp32} fstsw (%r9)
+xrelease fs {disp32} movsb
+xrelease fs {disp32} pause
+xrelease fs {disp8} fstcw %fs:(%eax)
+xrelease fs {disp8} movdqu %fs:(%eax), %xmm1
+xrelease fs {disp8} notrack jmp *%fs:(%eax)
+xrelease fs {nf} addl $1, %fs:128(%eax)
+xrelease fs {rex} fstsw (%r9)
+xrelease fs {rex} movl %fs:1(%eax), %ecx
+xrelease lock addl $1, %fs:128(%eax)
+xrelease lock movl %eax, %ecx
+xrelease lock notrack movb %al, %sil
+xrelease lock notrack movl %fs:1(%eax), %ecx
+xrelease lock notrack notrack jmp *%fs:(%eax)
+xrelease lock rep movdqu %fs:(%eax), %xmm1
+xrelease lock repne montmul
+xrelease lock repne movdqa (%r9), %xmm1
+xrelease movsl %fs:(%esi), (%edi)
+xrelease notrack fstsw (%r9)
+xrelease notrack lock movl %eax, %ecx
+xrelease notrack notrack jmp *%fs:(%eax)
+xrelease notrack rep addl $1, (%rax)
+xrelease notrack repne xcryptcbc
+xrelease rep addl $1, (%rax)
+xrelease rep lock fstsw (%r9)
+xrelease rep notrack movb %al, %sil
+xrelease rep notrack notrack jmp *%fs:(%eax)
+xrelease rep repne addw $1,(%rax)
+xrelease repne lock fstsw (%r9)
+xrelease repne lock notrack jmp *%fs:(%eax)
+xrelease repne lock xsha1
+xrelease repne movdqa (%r9), %xmm1
+xrelease repne movdqu %fs:(%eax), %xmm1
+xrelease repne notrack montmul
+xrelease repne notrack movl %fs:1(%eax), %ecx
+xrelease repne rep addw $1,(%rax)
+xrelease repne rep movdqa (%r9), %xmm1
+xrelease rex64 addr32 addl $1, (%rax)
+xrelease rex64 addr32 movb %al, %sil
+xrelease rex64 addr32 movdqu %fs:(%eax), %xmm1
+xrelease rex64 addr32 movl 1(%rax), %ecx
+xrelease rex64 data16 addw $1,(%rax)
+xrelease rex64 data16 xsha1
+xrelease rex64 fs movl 1(%rax), %ecx
+xrelease rex64 lock fstcw %fs:(%eax)
+xrelease rex64 lock movdqu %fs:(%eax), %xmm1
+xrelease rex64 lock vaddps 1(%rax),%xmm2,%xmm3
+xrelease rex64 rep callq *%rax
+xrelease rex64 {evex} addl $1, (%rax)
+xrelease rex64 {nf} addl $1, (%rax)
+xrelease rex64 {rex2} cmpxchg %eax,(%rax)
+xrelease rex64 {rex} movdqu %fs:(%eax), %xmm1
+xrelease vaddps %xmm17,%xmm2,%xmm3
+xrelease xacquire addr32 addw $1,(%rax)
+xrelease xacquire data16 callq *%rax
+xrelease xacquire data16 cmpxchg %eax,(%rax)
+xrelease xacquire data16 vaddps 1(%rax),%xmm2,%xmm3
+xrelease xacquire movl %eax, %ecx
+xrelease xacquire notrack movsb
+xrelease xacquire notrack vaddps %xmm17,%xmm2,%xmm3
+xrelease xacquire rep fclex
+xrelease xacquire rep movb %al, %sil
+xrelease xacquire rex64 addl $1, (%rax)
+xrelease xacquire rex64 cmpxchg %eax,(%rax)
+xrelease xacquire rex64 fstsw (%r9)
+xrelease xacquire xsha1
+xrelease xacquire {disp32} addl $1, %fs:128(%eax)
+xrelease xacquire {disp32} movl 1(%rax), %ecx
+xrelease xacquire {disp32} vaddps 1(%rax),%xmm2,%xmm3
+xrelease xacquire {evex} vaddps 1(%rax),%xmm2,%xmm3
+xrelease xacquire {rex2} movdqu %fs:(%eax), %xmm1
+xrelease {disp32} data16 fclex
+xrelease {disp32} lock cmpxchg %eax,(%rax)
+xrelease {disp32} movsl %fs:(%esi), (%edi)
+xrelease {disp32} notrack addl $1, %fs:128(%eax)
+xrelease {disp32} notrack movsl %fs:(%esi), (%edi)
+xrelease {disp32} notrack vaddps %xmm17,%xmm2,%xmm3
+xrelease {disp32} notrack xsha1
+xrelease {disp32} pause
+xrelease {disp32} rep fclex
+xrelease {disp32} rep montmul
+xrelease {disp32} rep movl 1(%rax), %ecx
+xrelease {disp32} repne cmpxchg %eax,(%rax)
+xrelease {disp32} xacquire addl $1, %fs:128(%eax)
+xrelease {disp32} {rex2} xsha1
+xrelease {disp32} {rex} montmul
+xrelease {disp32} {rex} movl %eax, %ecx
+xrelease {disp32} {rex} xcryptcbc
+xrelease {disp8} addr32 xsha1
+xrelease {disp8} cmpxchg %eax,(%rax)
+xrelease {disp8} cs xcryptcbc
+xrelease {disp8} data16 movsl %fs:(%esi), (%edi)
+xrelease {disp8} fs addw $1,(%rax)
+xrelease {disp8} fs xsha1
+xrelease {disp8} movl %fs:1(%eax), %ecx
+xrelease {disp8} notrack fstsw (%r9)
+xrelease {disp8} notrack movsb
+xrelease {disp8} rep pause
+xrelease {disp8} repne movl 1(%rax), %ecx
+xrelease {disp8} xacquire vaddps %xmm17,%xmm2,%xmm3
+xrelease {disp8} {disp32} addl $1, (%rax)
+xrelease {disp8} {rex2} movdqa (%r9), %xmm1
+xrelease {disp8} {rex} movl 1(%rax), %ecx
+xrelease {evex} {disp32} vaddps 1(%rax),%xmm2,%xmm3
+xrelease {evex} {disp8} vaddps 1(%rax),%xmm2,%xmm3
+xrelease {evex} {rex2} movl %eax, %ecx
+xrelease {evex} {rex2} pause
+xrelease {nf} notrack addl $1, (%rax)
+xrelease {nf} repne addl $1, (%rax)
+xrelease {rex2} addr32 addl $1, (%rax)
+xrelease {rex2} addr32 fstcw %fs:(%eax)
+xrelease {rex2} addr32 vaddps %xmm17,%xmm2,%xmm3
+xrelease {rex2} data16 fstcw %fs:(%eax)
+xrelease {rex2} lock movdqa (%r9), %xmm1
+xrelease {rex2} notrack pause
+xrelease {rex2} rep callq *%rax
+xrelease {rex2} rep fstsw (%r9)
+xrelease {rex2} repne xsha1
+xrelease {rex2} rex64 callq *%rax
+xrelease {rex2} rex64 fstcw %fs:(%eax)
+xrelease {rex2} {disp32} cmpxchg %eax,(%rax)
+xrelease {rex2} {rex} pause
+xrelease {rex2} {rex} xcryptcbc
+xrelease {rex} addr32 fstsw (%r9)
+xrelease {rex} addr32 movsl %fs:(%esi), (%edi)
+xrelease {rex} cs callq *%rax
+xrelease {rex} cs pause
+xrelease {rex} data16 vaddps %xmm17,%xmm2,%xmm3
+xrelease {rex} fs movl %eax, %ecx
+xrelease {rex} fstsw (%r9)
+xrelease {rex} notrack addw $1,(%rax)
+xrelease {rex} rep movl %eax, %ecx
+xrelease {rex} rex64 fclex
+xrelease {rex} rex64 xcryptcbc
+xrelease {rex} xacquire movsb
+xrelease {rex} xacquire xsha1
+xrelease {rex} {disp32} fstsw (%r9)
+xrelease {rex} {rex2} callq *%rax
+xrelease {rex} {rex2} fclex
+xrelease {rex} {rex2} movl %fs:1(%eax), %ecx
+xrelease {vex3} {rex2} xsha1
+xrelease {vex3} {rex} movdqu %fs:(%eax), %xmm1
+xrelease {vex} {rex2} fclex
+xrelease {vex} {rex2} movl %eax, %ecx
+xrelease {vex} {rex2} movsl %fs:(%esi), (%edi)
+xrelease {vex} {rex} addl $1, %fs:128(%eax)
+{disp32} addr32 addl $1, %fs:128(%eax)
+{disp32} addr32 cs movb %al, %sil
+{disp32} addr32 cs xsha1
+{disp32} addr32 data16 movdqu %fs:(%eax), %xmm1
+{disp32} addr32 data16 movl %fs:1(%eax), %ecx
+{disp32} addr32 fs addl $1, (%rax)
+{disp32} addr32 fs fclex
+{disp32} addr32 lock xcryptcbc
+{disp32} addr32 movl 1(%rax), %ecx
+{disp32} addr32 notrack cmpxchg %eax,(%rax)
+{disp32} addr32 notrack movdqu %fs:(%eax), %xmm1
+{disp32} addr32 notrack pause
+{disp32} addr32 rep cmpxchg %eax,(%rax)
+{disp32} addr32 rep movl %eax, %ecx
+{disp32} addr32 rep vaddps 1(%rax),%xmm2,%xmm3
+{disp32} addr32 repne cmpxchg %eax,(%rax)
+{disp32} addr32 repne movsl %fs:(%esi), (%edi)
+{disp32} addr32 repne pause
+{disp32} addr32 repne xsha1
+{disp32} addr32 rex64 pause
+{disp32} addr32 xacquire movl 1(%rax), %ecx
+{disp32} addr32 {disp8} movdqa (%r9), %xmm1
+{disp32} addr32 {disp8} vaddps %xmm17,%xmm2,%xmm3
+{disp32} addr32 {disp8} xcryptcbc
+{disp32} addr32 {rex} addl $1, (%rax)
+{disp32} addr32 {rex} movb %al, %sil
+{disp32} cs addr32 movdqu %fs:(%eax), %xmm1
+{disp32} cs addr32 movl %eax, %ecx
+{disp32} cs addr32 movl 1(%rax), %ecx
+{disp32} cs addr32 notrack jmp *%fs:(%eax)
+{disp32} cs addw $1,(%rax)
+{disp32} cs fs movl %fs:1(%eax), %ecx
+{disp32} cs fs movl 1(%rax), %ecx
+{disp32} cs fstcw %fs:(%eax)
+{disp32} cs lock fstsw (%r9)
+{disp32} cs lock xsha1
+{disp32} cs notrack vaddps %xmm17,%xmm2,%xmm3
+{disp32} cs notrack xsha1
+{disp32} cs rep addw $1,(%rax)
+{disp32} cs rep fstcw %fs:(%eax)
+{disp32} cs rep movsb
+{disp32} cs rex64 addl $1, (%rax)
+{disp32} cs rex64 callq *%rax
+{disp32} cs rex64 cmpxchg %eax,(%rax)
+{disp32} cs rex64 montmul
+{disp32} cs rex64 vaddps 1(%rax),%xmm2,%xmm3
+{disp32} cs xacquire movl 1(%rax), %ecx
+{disp32} cs xacquire vaddps %xmm17,%xmm2,%xmm3
+{disp32} cs {disp8} addl $1, (%rax)
+{disp32} cs {disp8} movsb
+{disp32} cs {rex} movdqu %fs:(%eax), %xmm1
+{disp32} cs {rex} pause
+{disp32} cs {rex} xcryptcbc
+{disp32} data16 addr32 addw $1,(%rax)
+{disp32} data16 addr32 montmul
+{disp32} data16 addr32 movl %fs:1(%eax), %ecx
+{disp32} data16 fs movl %fs:1(%eax), %ecx
+{disp32} data16 fstsw (%r9)
+{disp32} data16 rep addw $1,(%rax)
+{disp32} data16 rep movsl %fs:(%esi), (%edi)
+{disp32} data16 repne movdqu %fs:(%eax), %xmm1
+{disp32} data16 rex64 addl $1, (%rax)
+{disp32} data16 rex64 addw $1,(%rax)
+{disp32} data16 xacquire movsl %fs:(%esi), (%edi)
+{disp32} data16 xcryptcbc
+{disp32} data16 xrelease vaddps %xmm17,%xmm2,%xmm3
+{disp32} data16 {disp8} xcryptcbc
+{disp32} data16 {rex2} addl $1, (%rax)
+{disp32} data16 {rex2} movdqu %fs:(%eax), %xmm1
+{disp32} data16 {rex2} movl %fs:1(%eax), %ecx
+{disp32} data16 {rex} pause
+{disp32} fclex
+{disp32} fs addr32 montmul
+{disp32} fs addr32 notrack jmp *%fs:(%eax)
+{disp32} fs cs cmpxchg %eax,(%rax)
+{disp32} fs data16 xcryptcbc
+{disp32} fs lock fstcw %fs:(%eax)
+{disp32} fs lock movb %al, %sil
+{disp32} fs lock notrack jmp *%fs:(%eax)
+{disp32} fs notrack vaddps 1(%rax),%xmm2,%xmm3
+{disp32} fs notrack xsha1
+{disp32} fs rep addl $1, %fs:128(%eax)
+{disp32} fs rep movdqa (%r9), %xmm1
+{disp32} fs xacquire addl $1, %fs:128(%eax)
+{disp32} fs xacquire addl $1, (%rax)
+{disp32} fs xacquire addw $1,(%rax)
+{disp32} fs xacquire montmul
+{disp32} fs xacquire movdqu %fs:(%eax), %xmm1
+{disp32} fs xrelease pause
+{disp32} fs xrelease vaddps %xmm17,%xmm2,%xmm3
+{disp32} fs xrelease xcryptcbc
+{disp32} fs {disp8} addl $1, %fs:128(%eax)
+{disp32} fs {disp8} addl $1, (%rax)
+{disp32} fs {disp8} montmul
+{disp32} fs {disp8} movsl %fs:(%esi), (%edi)
+{disp32} fs {rex2} movl %fs:1(%eax), %ecx
+{disp32} lock movl 1(%rax), %ecx
+{disp32} lock notrack addl $1, %fs:128(%eax)
+{disp32} lock notrack jmp *%fs:(%eax)
+{disp32} lock notrack movdqu %fs:(%eax), %xmm1
+{disp32} lock notrack movl %eax, %ecx
+{disp32} lock rep addl $1, (%rax)
+{disp32} lock rep xsha1
+{disp32} notrack lock movl %eax, %ecx
+{disp32} notrack lock movl %fs:1(%eax), %ecx
+{disp32} notrack lock pause
+{disp32} notrack movl 1(%rax), %ecx
+{disp32} notrack notrack jmp *%fs:(%eax)
+{disp32} notrack rep movdqu %fs:(%eax), %xmm1
+{disp32} notrack repne movl %fs:1(%eax), %ecx
+{disp32} rep fstsw (%r9)
+{disp32} rep lock movb %al, %sil
+{disp32} rep movdqa (%r9), %xmm1
+{disp32} rep notrack notrack jmp *%fs:(%eax)
+{disp32} rep repne addl $1, (%rax)
+{disp32} rep repne addw $1,(%rax)
+{disp32} rep repne callq *%rax
+{disp32} repne callq *%rax
+{disp32} repne lock fstsw (%r9)
+{disp32} repne lock movdqu %fs:(%eax), %xmm1
+{disp32} repne lock vaddps %xmm17,%xmm2,%xmm3
+{disp32} repne notrack jmp *%fs:(%eax)
+{disp32} repne rep addl $1, (%rax)
+{disp32} repne rep cmpxchg %eax,(%rax)
+{disp32} rex64 cs callq *%rax
+{disp32} rex64 cs movl %eax, %ecx
+{disp32} rex64 cs notrack jmp *%fs:(%eax)
+{disp32} rex64 data16 montmul
+{disp32} rex64 data16 movsb
+{disp32} rex64 lock movb %al, %sil
+{disp32} rex64 lock notrack jmp *%fs:(%eax)
+{disp32} rex64 montmul
+{disp32} rex64 notrack movdqa (%r9), %xmm1
+{disp32} rex64 notrack movdqu %fs:(%eax), %xmm1
+{disp32} rex64 notrack xcryptcbc
+{disp32} rex64 rep fclex
+{disp32} rex64 rep xsha1
+{disp32} rex64 repne fstcw %fs:(%eax)
+{disp32} rex64 vaddps %xmm17,%xmm2,%xmm3
+{disp32} rex64 xacquire movdqa (%r9), %xmm1
+{disp32} rex64 xrelease cmpxchg %eax,(%rax)
+{disp32} rex64 xrelease fstsw (%r9)
+{disp32} rex64 {rex2} addw $1,(%rax)
+{disp32} rex64 {rex2} xsha1
+{disp32} rex64 {rex} addl $1, (%rax)
+{disp32} rex64 {rex} movsb
+{disp32} xacquire callq *%rax
+{disp32} xacquire cs movb %al, %sil
+{disp32} xacquire fs addw $1,(%rax)
+{disp32} xacquire fs movdqu %fs:(%eax), %xmm1
+{disp32} xacquire fs pause
+{disp32} xacquire fs vaddps 1(%rax),%xmm2,%xmm3
+{disp32} xacquire fs xcryptcbc
+{disp32} xacquire lock fstcw %fs:(%eax)
+{disp32} xacquire movdqa (%r9), %xmm1
+{disp32} xacquire rep movl %fs:1(%eax), %ecx
+{disp32} xacquire repne movdqu %fs:(%eax), %xmm1
+{disp32} xacquire xrelease montmul
+{disp32} xacquire xrelease xcryptcbc
+{disp32} xacquire {disp8} movdqa (%r9), %xmm1
+{disp32} xacquire {disp8} pause
+{disp32} xacquire {disp8} vaddps %xmm17,%xmm2,%xmm3
+{disp32} xacquire {rex} movsb
+{disp32} xacquire {rex} xcryptcbc
+{disp32} xrelease addr32 addl $1, (%rax)
+{disp32} xrelease addr32 movb %al, %sil
+{disp32} xrelease addr32 xsha1
+{disp32} xrelease data16 fstcw %fs:(%eax)
+{disp32} xrelease data16 notrack jmp *%fs:(%eax)
+{disp32} xrelease fclex
+{disp32} xrelease lock callq *%rax
+{disp32} xrelease lock fclex
+{disp32} xrelease lock movl 1(%rax), %ecx
+{disp32} xrelease notrack addl $1, (%rax)
+{disp32} xrelease notrack fstsw (%r9)
+{disp32} xrelease notrack jmp *%fs:(%eax)
+{disp32} xrelease notrack vaddps 1(%rax),%xmm2,%xmm3
+{disp32} xrelease notrack xcryptcbc
+{disp32} xrelease rep vaddps 1(%rax),%xmm2,%xmm3
+{disp32} xrelease rex64 movb %al, %sil
+{disp32} xrelease xacquire addl $1, %fs:128(%eax)
+{disp32} xrelease xacquire movdqa (%r9), %xmm1
+{disp32} xrelease {disp8} fstsw (%r9)
+{disp32} xrelease {evex} addl $1, %fs:128(%eax)
+{disp32} xrelease {rex2} movsl %fs:(%esi), (%edi)
+{disp32} {disp8} addl $1, %fs:128(%eax)
+{disp32} {disp8} addl $1, (%rax)
+{disp32} {disp8} cmpxchg %eax,(%rax)
+{disp32} {disp8} cs movsl %fs:(%esi), (%edi)
+{disp32} {disp8} fs fstcw %fs:(%eax)
+{disp32} {disp8} fs pause
+{disp32} {disp8} fs xcryptcbc
+{disp32} {disp8} fstcw %fs:(%eax)
+{disp32} {disp8} lock movdqa (%r9), %xmm1
+{disp32} {disp8} lock vaddps 1(%rax),%xmm2,%xmm3
+{disp32} {disp8} notrack montmul
+{disp32} {disp8} rep addw $1,(%rax)
+{disp32} {disp8} rep notrack jmp *%fs:(%eax)
+{disp32} {disp8} repne fclex
+{disp32} {disp8} rex64 movsl %fs:(%esi), (%edi)
+{disp32} {disp8} xacquire cmpxchg %eax,(%rax)
+{disp32} {disp8} xrelease addl $1, (%rax)
+{disp32} {disp8} xrelease cmpxchg %eax,(%rax)
+{disp32} {disp8} xrelease montmul
+{disp32} {evex} rep vaddps %xmm17,%xmm2,%xmm3
+{disp32} {rex2} addr32 movsb
+{disp32} {rex2} data16 movl %fs:1(%eax), %ecx
+{disp32} {rex2} fs vaddps 1(%rax),%xmm2,%xmm3
+{disp32} {rex2} fs xsha1
+{disp32} {rex2} lock fstcw %fs:(%eax)
+{disp32} {rex2} movl %fs:1(%eax), %ecx
+{disp32} {rex2} notrack movl %eax, %ecx
+{disp32} {rex2} rep addw $1,(%rax)
+{disp32} {rex2} rep cmpxchg %eax,(%rax)
+{disp32} {rex2} rep movb %al, %sil
+{disp32} {rex2} rep movl 1(%rax), %ecx
+{disp32} {rex2} repne cmpxchg %eax,(%rax)
+{disp32} {rex2} xrelease addl $1, %fs:128(%eax)
+{disp32} {rex2} xrelease montmul
+{disp32} {rex2} xrelease xcryptcbc
+{disp32} {rex} addr32 montmul
+{disp32} {rex} callq *%rax
+{disp32} {rex} cs movl 1(%rax), %ecx
+{disp32} {rex} data16 fclex
+{disp32} {rex} data16 movl %eax, %ecx
+{disp32} {rex} lock xcryptcbc
+{disp32} {rex} notrack pause
+{disp32} {rex} rep fclex
+{disp32} {rex} rex64 movl %eax, %ecx
+{disp32} {rex} rex64 pause
+{disp32} {rex} rex64 vaddps 1(%rax),%xmm2,%xmm3
+{disp32} {rex} xacquire movsl %fs:(%esi), (%edi)
+{disp8} addr32 cs addw $1,(%rax)
+{disp8} addr32 cs cmpxchg %eax,(%rax)
+{disp8} addr32 cs notrack jmp *%fs:(%eax)
+{disp8} addr32 lock addw $1,(%rax)
+{disp8} addr32 repne movl %fs:1(%eax), %ecx
+{disp8} addr32 rex64 fstcw %fs:(%eax)
+{disp8} addr32 rex64 movl %eax, %ecx
+{disp8} addr32 rex64 movsl %fs:(%esi), (%edi)
+{disp8} addr32 rex64 xsha1
+{disp8} addr32 vaddps %xmm17,%xmm2,%xmm3
+{disp8} addr32 xacquire movl %eax, %ecx
+{disp8} addr32 xacquire notrack jmp *%fs:(%eax)
+{disp8} addr32 xacquire pause
+{disp8} addr32 {rex2} cmpxchg %eax,(%rax)
+{disp8} addr32 {rex2} fclex
+{disp8} addr32 {vex} vaddps 1(%rax),%xmm2,%xmm3
+{disp8} cs addr32 addw $1,(%rax)
+{disp8} cs addr32 movsl %fs:(%esi), (%edi)
+{disp8} cs data16 movl %fs:1(%eax), %ecx
+{disp8} cs movl %eax, %ecx
+{disp8} cs repne addw $1,(%rax)
+{disp8} cs repne fstsw (%r9)
+{disp8} cs repne vaddps %xmm17,%xmm2,%xmm3
+{disp8} cs xacquire callq *%rax
+{disp8} cs xrelease fstsw (%r9)
+{disp8} cs {rex2} fstsw (%r9)
+{disp8} cs {rex} fstcw %fs:(%eax)
+{disp8} data16 addl $1, (%rax)
+{disp8} data16 addr32 fstsw (%r9)
+{disp8} data16 addr32 movsl %fs:(%esi), (%edi)
+{disp8} data16 fs fclex
+{disp8} data16 fs notrack jmp *%fs:(%eax)
+{disp8} data16 lock addl $1, (%rax)
+{disp8} data16 lock fstsw (%r9)
+{disp8} data16 montmul
+{disp8} data16 notrack jmp *%fs:(%eax)
+{disp8} data16 rep movb %al, %sil
+{disp8} data16 rep movl %eax, %ecx
+{disp8} data16 repne movsb
+{disp8} data16 xacquire movsl %fs:(%esi), (%edi)
+{disp8} data16 {disp32} movdqa (%r9), %xmm1
+{disp8} data16 {disp32} movsb
+{disp8} fs addr32 callq *%rax
+{disp8} fs addr32 fstcw %fs:(%eax)
+{disp8} fs cs addl $1, (%rax)
+{disp8} fs data16 movsb
+{disp8} fs lock movdqa (%r9), %xmm1
+{disp8} fs movdqa (%r9), %xmm1
+{disp8} fs notrack fstsw (%r9)
+{disp8} fs notrack xsha1
+{disp8} fs xacquire fstsw (%r9)
+{disp8} fs xacquire movl %eax, %ecx
+{disp8} fs xrelease xsha1
+{disp8} fs xsha1
+{disp8} fs {disp32} fclex
+{disp8} fs {disp32} movl %fs:1(%eax), %ecx
+{disp8} fs {vex3} vaddps 1(%rax),%xmm2,%xmm3
+{disp8} lock callq *%rax
+{disp8} lock rep addl $1, (%rax)
+{disp8} lock rep movsb
+{disp8} lock rep vaddps 1(%rax),%xmm2,%xmm3
+{disp8} lock repne xsha1
+{disp8} notrack lock fclex
+{disp8} notrack lock movl 1(%rax), %ecx
+{disp8} notrack lock xsha1
+{disp8} notrack movl %eax, %ecx
+{disp8} notrack rep movsl %fs:(%esi), (%edi)
+{disp8} notrack repne movdqu %fs:(%eax), %xmm1
+{disp8} rep addl $1, %fs:128(%eax)
+{disp8} rep lock addl $1, (%rax)
+{disp8} rep notrack vaddps 1(%rax),%xmm2,%xmm3
+{disp8} rep pause
+{disp8} repne movdqu %fs:(%eax), %xmm1
+{disp8} repne rep vaddps %xmm17,%xmm2,%xmm3
+{disp8} rex64 addr32 cmpxchg %eax,(%rax)
+{disp8} rex64 addr32 montmul
+{disp8} rex64 addr32 movl %eax, %ecx
+{disp8} rex64 cs addl $1, (%rax)
+{disp8} rex64 cs fclex
+{disp8} rex64 cs notrack jmp *%fs:(%eax)
+{disp8} rex64 fs fclex
+{disp8} rex64 fs movl %fs:1(%eax), %ecx
+{disp8} rex64 lock addl $1, (%rax)
+{disp8} rex64 lock vaddps %xmm17,%xmm2,%xmm3
+{disp8} rex64 notrack addw $1,(%rax)
+{disp8} rex64 notrack movdqa (%r9), %xmm1
+{disp8} rex64 notrack movdqu %fs:(%eax), %xmm1
+{disp8} rex64 notrack movsl %fs:(%esi), (%edi)
+{disp8} rex64 pause
+{disp8} rex64 rep fstcw %fs:(%eax)
+{disp8} rex64 xacquire addl $1, %fs:128(%eax)
+{disp8} rex64 {disp32} addl $1, (%rax)
+{disp8} rex64 {disp32} movdqu %fs:(%eax), %xmm1
+{disp8} rex64 {disp32} movl 1(%rax), %ecx
+{disp8} rex64 {disp32} movsl %fs:(%esi), (%edi)
+{disp8} rex64 {nf} addl $1, (%rax)
+{disp8} rex64 {rex} movdqu %fs:(%eax), %xmm1
+{disp8} xacquire addr32 cmpxchg %eax,(%rax)
+{disp8} xacquire addr32 movl 1(%rax), %ecx
+{disp8} xacquire addr32 notrack jmp *%fs:(%eax)
+{disp8} xacquire cs fstcw %fs:(%eax)
+{disp8} xacquire data16 fclex
+{disp8} xacquire data16 movdqa (%r9), %xmm1
+{disp8} xacquire fs addl $1, %fs:128(%eax)
+{disp8} xacquire fs movl 1(%rax), %ecx
+{disp8} xacquire lock addl $1, (%rax)
+{disp8} xacquire lock montmul
+{disp8} xacquire lock vaddps %xmm17,%xmm2,%xmm3
+{disp8} xacquire repne addl $1, %fs:128(%eax)
+{disp8} xacquire repne cmpxchg %eax,(%rax)
+{disp8} xacquire repne fclex
+{disp8} xacquire rex64 fclex
+{disp8} xacquire xrelease vaddps 1(%rax),%xmm2,%xmm3
+{disp8} xacquire {disp32} fstsw (%r9)
+{disp8} xacquire {rex} cmpxchg %eax,(%rax)
+{disp8} xacquire {rex} montmul
+{disp8} xacquire {vex} vaddps 1(%rax),%xmm2,%xmm3
+{disp8} xrelease addl $1, %fs:128(%eax)
+{disp8} xrelease callq *%rax
+{disp8} xrelease cs fstcw %fs:(%eax)
+{disp8} xrelease fs cmpxchg %eax,(%rax)
+{disp8} xrelease fs movsl %fs:(%esi), (%edi)
+{disp8} xrelease lock fclex
+{disp8} xrelease movl %eax, %ecx
+{disp8} xrelease movsl %fs:(%esi), (%edi)
+{disp8} xrelease notrack addl $1, %fs:128(%eax)
+{disp8} xrelease notrack fstsw (%r9)
+{disp8} xrelease rep xsha1
+{disp8} xrelease xacquire fstcw %fs:(%eax)
+{disp8} xrelease {disp32} fstsw (%r9)
+{disp8} xrelease {disp32} movl %fs:1(%eax), %ecx
+{disp8} xrelease {disp32} movsl %fs:(%esi), (%edi)
+{disp8} xrelease {evex} vaddps 1(%rax),%xmm2,%xmm3
+{disp8} xrelease {rex} movdqu %fs:(%eax), %xmm1
+{disp8} {disp32} cs callq *%rax
+{disp8} {disp32} cs montmul
+{disp8} {disp32} cs movl 1(%rax), %ecx
+{disp8} {disp32} data16 addl $1, %fs:128(%eax)
+{disp8} {disp32} fs callq *%rax
+{disp8} {disp32} fs fstcw %fs:(%eax)
+{disp8} {disp32} fs movl %eax, %ecx
+{disp8} {disp32} movl %eax, %ecx
+{disp8} {disp32} movsb
+{disp8} {disp32} notrack movb %al, %sil
+{disp8} {disp32} notrack movsb
+{disp8} {disp32} notrack xsha1
+{disp8} {disp32} repne movl %eax, %ecx
+{disp8} {disp32} rex64 addl $1, (%rax)
+{disp8} {disp32} rex64 movl 1(%rax), %ecx
+{disp8} {disp32} vaddps 1(%rax),%xmm2,%xmm3
+{disp8} {disp32} xacquire movb %al, %sil
+{disp8} {disp32} xacquire movl %fs:1(%eax), %ecx
+{disp8} {evex} repne addl $1, (%rax)
+{disp8} {rex2} addr32 cmpxchg %eax,(%rax)
+{disp8} {rex2} addr32 movsb
+{disp8} {rex2} addw $1,(%rax)
+{disp8} {rex2} data16 fstcw %fs:(%eax)
+{disp8} {rex2} fs fclex
+{disp8} {rex2} fs movl %eax, %ecx
+{disp8} {rex2} lock cmpxchg %eax,(%rax)
+{disp8} {rex2} notrack pause
+{disp8} {rex2} repne xsha1
+{disp8} {rex2} rex64 addl $1, %fs:128(%eax)
+{disp8} {rex2} rex64 movl %fs:1(%eax), %ecx
+{disp8} {rex2} xacquire movb %al, %sil
+{disp8} {rex2} xcryptcbc
+{disp8} {rex2} xrelease movdqa (%r9), %xmm1
+{disp8} {rex} addr32 cmpxchg %eax,(%rax)
+{disp8} {rex} addr32 montmul
+{disp8} {rex} cs movdqu %fs:(%eax), %xmm1
+{disp8} {rex} data16 addl $1, (%rax)
+{disp8} {rex} data16 fstsw (%r9)
+{disp8} {rex} lock pause
+{disp8} {rex} movdqa (%r9), %xmm1
+{disp8} {rex} notrack fstsw (%r9)
+{disp8} {rex} notrack xcryptcbc
+{disp8} {rex} pause
+{disp8} {rex} rep movsl %fs:(%esi), (%edi)
+{disp8} {rex} rex64 montmul
+{disp8} {rex} xacquire cmpxchg %eax,(%rax)
+{disp8} {rex} xacquire fstsw (%r9)
+{disp8} {rex} xacquire notrack jmp *%fs:(%eax)
+{evex} addw $1,(%rax)
+{evex} notrack repne vaddps %xmm17,%xmm2,%xmm3
+{evex} repne vaddps %xmm17,%xmm2,%xmm3
+{evex} {rex2} cs fclex
+{evex} {rex2} data16 cmpxchg %eax,(%rax)
+{evex} {rex2} fs movsl %fs:(%esi), (%edi)
+{evex} {rex2} fstcw %fs:(%eax)
+{evex} {rex2} movl %eax, %ecx
+{evex} {rex2} rep callq *%rax
+{evex} {rex2} repne movsb
+{evex} {rex2} rex64 xsha1
+{evex} {rex2} xacquire movsb
+{evex} {rex2} xacquire notrack jmp *%fs:(%eax)
+{evex} {rex2} xrelease movl %eax, %ecx
+{evex} {rex2} xrelease notrack jmp *%fs:(%eax)
+{evex} {rex} addl $1, (%rax)
+{evex} {rex} addw $1,(%rax)
+{evex} {rex} cs movb %al, %sil
+{evex} {rex} cs movl %eax, %ecx
+{evex} {rex} data16 movl 1(%rax), %ecx
+{evex} {rex} data16 movsl %fs:(%esi), (%edi)
+{evex} {rex} data16 xcryptcbc
+{evex} {rex} fclex
+{evex} {rex} fs movdqu %fs:(%eax), %xmm1
+{evex} {rex} lock xcryptcbc
+{evex} {rex} rep cmpxchg %eax,(%rax)
+{evex} {rex} rep movl %fs:1(%eax), %ecx
+{evex} {rex} repne addl $1, (%rax)
+{evex} {rex} repne movb %al, %sil
+{evex} {rex} rex64 addl $1, %fs:128(%eax)
+{evex} {rex} rex64 addw $1,(%rax)
+{evex} {rex} xacquire movl %eax, %ecx
+{evex} {rex} xacquire movsb
+{evex} {rex} xrelease movdqu %fs:(%eax), %xmm1
+{evex} {rex} xrelease movl %fs:1(%eax), %ecx
+{evex} {vex} repne vaddps 1(%rax),%xmm2,%xmm3
+{nf} lock addw $1,(%rax)
+{nf} repne lock addl $1, (%rax)
+{nf} {disp32} rep addl $1, (%rax)
+{nf} {disp8} notrack addl $1, %fs:128(%eax)
+{rex2} addr32 cs montmul
+{rex2} addr32 cs movl %fs:1(%eax), %ecx
+{rex2} addr32 cs movsl %fs:(%esi), (%edi)
+{rex2} addr32 data16 cmpxchg %eax,(%rax)
+{rex2} addr32 data16 notrack jmp *%fs:(%eax)
+{rex2} addr32 data16 xsha1
+{rex2} addr32 fs addl $1, (%rax)
+{rex2} addr32 fs fstsw (%r9)
+{rex2} addr32 movb %al, %sil
+{rex2} addr32 notrack fclex
+{rex2} addr32 pause
+{rex2} addr32 rep fclex
+{rex2} addr32 rep movdqa (%r9), %xmm1
+{rex2} addr32 repne movdqa (%r9), %xmm1
+{rex2} addr32 repne vaddps 1(%rax),%xmm2,%xmm3
+{rex2} addr32 vaddps %xmm17,%xmm2,%xmm3
+{rex2} addr32 xacquire callq *%rax
+{rex2} addr32 xrelease addl $1, %fs:128(%eax)
+{rex2} addr32 xrelease fstcw %fs:(%eax)
+{rex2} addr32 xrelease movdqu %fs:(%eax), %xmm1
+{rex2} addr32 xrelease movl 1(%rax), %ecx
+{rex2} addr32 {disp32} pause
+{rex2} addr32 {disp8} fstsw (%r9)
+{rex2} addr32 {disp8} montmul
+{rex2} addr32 {disp8} vaddps %xmm17,%xmm2,%xmm3
+{rex2} addr32 {disp8} xcryptcbc
+{rex2} addr32 {rex} fstsw (%r9)
+{rex2} addr32 {vex3} vaddps 1(%rax),%xmm2,%xmm3
+{rex2} addr32 {vex} vaddps 1(%rax),%xmm2,%xmm3
+{rex2} cs addr32 movb %al, %sil
+{rex2} cs addr32 notrack jmp *%fs:(%eax)
+{rex2} cs data16 movb %al, %sil
+{rex2} cs fs fstcw %fs:(%eax)
+{rex2} cs notrack fstcw %fs:(%eax)
+{rex2} cs rep movsb
+{rex2} cs repne movsl %fs:(%esi), (%edi)
+{rex2} cs rex64 callq *%rax
+{rex2} cs xacquire movsl %fs:(%esi), (%edi)
+{rex2} cs xacquire xcryptcbc
+{rex2} cs xcryptcbc
+{rex2} cs xrelease cmpxchg %eax,(%rax)
+{rex2} cs {disp32} cmpxchg %eax,(%rax)
+{rex2} cs {disp32} xcryptcbc
+{rex2} cs {disp8} addw $1,(%rax)
+{rex2} cs {nf} addw $1,(%rax)
+{rex2} cs {rex} addw $1,(%rax)
+{rex2} cs {rex} movsb
+{rex2} data16 fs callq *%rax
+{rex2} data16 fs movb %al, %sil
+{rex2} data16 lock montmul
+{rex2} data16 lock movdqu %fs:(%eax), %xmm1
+{rex2} data16 notrack xsha1
+{rex2} data16 rep xcryptcbc
+{rex2} data16 repne montmul
+{rex2} data16 repne xsha1
+{rex2} data16 xacquire movdqu %fs:(%eax), %xmm1
+{rex2} data16 {disp32} fclex
+{rex2} data16 {disp8} callq *%rax
+{rex2} data16 {evex} addl $1, (%rax)
+{rex2} data16 {nf} addw $1,(%rax)
+{rex2} data16 {rex} movdqa (%r9), %xmm1
+{rex2} fs addr32 vaddps %xmm17,%xmm2,%xmm3
+{rex2} fs data16 vaddps 1(%rax),%xmm2,%xmm3
+{rex2} fs lock montmul
+{rex2} fs notrack fstsw (%r9)
+{rex2} fs rep montmul
+{rex2} fs rep movsb
+{rex2} fs rex64 addl $1, %fs:128(%eax)
+{rex2} fs rex64 movl %eax, %ecx
+{rex2} fs rex64 movl %fs:1(%eax), %ecx
+{rex2} fs rex64 pause
+{rex2} fs xcryptcbc
+{rex2} fs {disp32} fstcw %fs:(%eax)
+{rex2} fs {disp32} vaddps 1(%rax),%xmm2,%xmm3
+{rex2} fs {disp8} addl $1, %fs:128(%eax)
+{rex2} fs {disp8} movsl %fs:(%esi), (%edi)
+{rex2} fs {disp8} pause
+{rex2} fs {disp8} xsha1
+{rex2} fs {rex} addw $1,(%rax)
+{rex2} fs {rex} movl %eax, %ecx
+{rex2} lock addl $1, (%rax)
+{rex2} lock montmul
+{rex2} lock notrack callq *%rax
+{rex2} lock notrack movdqa (%r9), %xmm1
+{rex2} lock notrack pause
+{rex2} lock rep movl 1(%rax), %ecx
+{rex2} notrack lock movl %eax, %ecx
+{rex2} notrack rep addw $1,(%rax)
+{rex2} notrack xcryptcbc
+{rex2} pause
+{rex2} rep lock fstcw %fs:(%eax)
+{rex2} rep lock movdqu %fs:(%eax), %xmm1
+{rex2} rep movl %eax, %ecx
+{rex2} rep notrack fstsw (%r9)
+{rex2} rep notrack notrack jmp *%fs:(%eax)
+{rex2} rep repne notrack jmp *%fs:(%eax)
+{rex2} repne lock xcryptcbc
+{rex2} repne notrack cmpxchg %eax,(%rax)
+{rex2} repne rep fstsw (%r9)
+{rex2} rex64 addr32 callq *%rax
+{rex2} rex64 data16 movdqa (%r9), %xmm1
+{rex2} rex64 movdqa (%r9), %xmm1
+{rex2} rex64 notrack movl %fs:1(%eax), %ecx
+{rex2} rex64 rep callq *%rax
+{rex2} rex64 repne montmul
+{rex2} rex64 repne vaddps 1(%rax),%xmm2,%xmm3
+{rex2} rex64 xacquire fstsw (%r9)
+{rex2} rex64 xacquire movl %fs:1(%eax), %ecx
+{rex2} rex64 {disp32} addl $1, %fs:128(%eax)
+{rex2} rex64 {disp8} movl %fs:1(%eax), %ecx
+{rex2} rex64 {evex} vaddps %xmm17,%xmm2,%xmm3
+{rex2} rex64 {evex} vaddps 1(%rax),%xmm2,%xmm3
+{rex2} rex64 {rex} addl $1, (%rax)
+{rex2} rex64 {rex} xsha1
+{rex2} xacquire addl $1, (%rax)
+{rex2} xacquire cs addw $1,(%rax)
+{rex2} xacquire cs movb %al, %sil
+{rex2} xacquire cs movl %fs:1(%eax), %ecx
+{rex2} xacquire data16 addw $1,(%rax)
+{rex2} xacquire fs movdqu %fs:(%eax), %xmm1
+{rex2} xacquire lock addl $1, %fs:128(%eax)
+{rex2} xacquire movl %fs:1(%eax), %ecx
+{rex2} xacquire repne xcryptcbc
+{rex2} xacquire rex64 movsl %fs:(%esi), (%edi)
+{rex2} xacquire vaddps 1(%rax),%xmm2,%xmm3
+{rex2} xacquire xcryptcbc
+{rex2} xacquire xrelease addl $1, (%rax)
+{rex2} xacquire xrelease fstsw (%r9)
+{rex2} xacquire {disp8} movl 1(%rax), %ecx
+{rex2} xacquire {disp8} movsl %fs:(%esi), (%edi)
+{rex2} xrelease cs notrack jmp *%fs:(%eax)
+{rex2} xrelease fs fstsw (%r9)
+{rex2} xrelease fs notrack jmp *%fs:(%eax)
+{rex2} xrelease fs vaddps 1(%rax),%xmm2,%xmm3
+{rex2} xrelease lock montmul
+{rex2} xrelease lock movsb
+{rex2} xrelease notrack fstsw (%r9)
+{rex2} xrelease repne fstsw (%r9)
+{rex2} xrelease rex64 callq *%rax
+{rex2} xrelease rex64 fclex
+{rex2} xrelease rex64 movb %al, %sil
+{rex2} xrelease rex64 movl %fs:1(%eax), %ecx
+{rex2} xrelease {disp32} cmpxchg %eax,(%rax)
+{rex2} xrelease {disp8} montmul
+{rex2} xrelease {disp8} movsb
+{rex2} xrelease {disp8} pause
+{rex2} xrelease {nf} addl $1, %fs:128(%eax)
+{rex2} {disp32} addl $1, %fs:128(%eax)
+{rex2} {disp32} cs addl $1, %fs:128(%eax)
+{rex2} {disp32} data16 fclex
+{rex2} {disp32} fs movsl %fs:(%esi), (%edi)
+{rex2} {disp32} lock fclex
+{rex2} {disp32} movb %al, %sil
+{rex2} {disp32} notrack fstcw %fs:(%eax)
+{rex2} {disp32} notrack jmp *%fs:(%eax)
+{rex2} {disp32} notrack notrack jmp *%fs:(%eax)
+{rex2} {disp32} repne movsb
+{rex2} {disp32} rex64 fclex
+{rex2} {disp8} cs pause
+{rex2} {disp8} data16 pause
+{rex2} {disp8} lock addl $1, %fs:128(%eax)
+{rex2} {disp8} lock movsb
+{rex2} {disp8} movl 1(%rax), %ecx
+{rex2} {disp8} movsb
+{rex2} {disp8} notrack fstsw (%r9)
+{rex2} {disp8} notrack movl %fs:1(%eax), %ecx
+{rex2} {disp8} rex64 pause
+{rex2} {disp8} rex64 xsha1
+{rex2} {evex} rep addw $1,(%rax)
+{rex2} {rex} addr32 vaddps %xmm17,%xmm2,%xmm3
+{rex2} {rex} cs movb %al, %sil
+{rex2} {rex} cs movl %eax, %ecx
+{rex2} {rex} data16 cmpxchg %eax,(%rax)
+{rex2} {rex} data16 xsha1
+{rex2} {rex} lock xcryptcbc
+{rex2} {rex} rep movdqu %fs:(%eax), %xmm1
+{rex2} {rex} rex64 addl $1, %fs:128(%eax)
+{rex2} {rex} xacquire movdqa (%r9), %xmm1
+{rex2} {rex} xacquire notrack jmp *%fs:(%eax)
+{rex} addr32 cs montmul
+{rex} addr32 cs xcryptcbc
+{rex} addr32 fs movl 1(%rax), %ecx
+{rex} addr32 fs pause
+{rex} addr32 lock fclex
+{rex} addr32 lock fstsw (%r9)
+{rex} addr32 lock movsb
+{rex} addr32 notrack fclex
+{rex} addr32 pause
+{rex} addr32 rep vaddps %xmm17,%xmm2,%xmm3
+{rex} addr32 rex64 movsb
+{rex} addr32 xacquire addl $1, %fs:128(%eax)
+{rex} addr32 xrelease montmul
+{rex} addr32 xrelease movl %fs:1(%eax), %ecx
+{rex} addr32 xrelease xsha1
+{rex} addr32 {disp32} callq *%rax
+{rex} addr32 {disp8} fclex
+{rex} addr32 {rex2} xsha1
+{rex} cs addr32 addw $1,(%rax)
+{rex} cs addr32 fstsw (%r9)
+{rex} cs addr32 movdqu %fs:(%eax), %xmm1
+{rex} cs addr32 movsl %fs:(%esi), (%edi)
+{rex} cs addr32 vaddps 1(%rax),%xmm2,%xmm3
+{rex} cs fs montmul
+{rex} cs fs movl %eax, %ecx
+{rex} cs fs movl 1(%rax), %ecx
+{rex} cs fs vaddps %xmm17,%xmm2,%xmm3
+{rex} cs lock vaddps %xmm17,%xmm2,%xmm3
+{rex} cs notrack callq *%rax
+{rex} cs notrack movdqa (%r9), %xmm1
+{rex} cs notrack movsb
+{rex} cs notrack vaddps %xmm17,%xmm2,%xmm3
+{rex} cs repne movdqa (%r9), %xmm1
+{rex} cs rex64 fstcw %fs:(%eax)
+{rex} cs xrelease callq *%rax
+{rex} cs xrelease vaddps 1(%rax),%xmm2,%xmm3
+{rex} cs {disp32} xcryptcbc
+{rex} cs {disp8} addw $1,(%rax)
+{rex} data16 addr32 fstsw (%r9)
+{rex} data16 addr32 notrack jmp *%fs:(%eax)
+{rex} data16 addr32 xsha1
+{rex} data16 cs movl %fs:1(%eax), %ecx
+{rex} data16 cs movsb
+{rex} data16 fs pause
+{rex} data16 lock movdqa (%r9), %xmm1
+{rex} data16 lock notrack jmp *%fs:(%eax)
+{rex} data16 notrack addl $1, %fs:128(%eax)
+{rex} data16 pause
+{rex} data16 rep addl $1, %fs:128(%eax)
+{rex} data16 repne movb %al, %sil
+{rex} data16 repne movdqa (%r9), %xmm1
+{rex} data16 repne vaddps 1(%rax),%xmm2,%xmm3
+{rex} data16 rex64 movdqu %fs:(%eax), %xmm1
+{rex} data16 xacquire addl $1, (%rax)
+{rex} data16 xrelease cmpxchg %eax,(%rax)
+{rex} data16 {disp32} pause
+{rex} fs addr32 movsl %fs:(%esi), (%edi)
+{rex} fs addw $1,(%rax)
+{rex} fs cs movdqa (%r9), %xmm1
+{rex} fs data16 callq *%rax
+{rex} fs data16 movl 1(%rax), %ecx
+{rex} fs fstcw %fs:(%eax)
+{rex} fs movl 1(%rax), %ecx
+{rex} fs rex64 movb %al, %sil
+{rex} fs xacquire addw $1,(%rax)
+{rex} fs xrelease movb %al, %sil
+{rex} fs xrelease movsb
+{rex} fs xrelease xsha1
+{rex} fs {disp32} fclex
+{rex} fs {disp8} xcryptcbc
+{rex} fs {disp8} xsha1
+{rex} fs {evex} addl $1, %fs:128(%eax)
+{rex} fs {evex} vaddps %xmm17,%xmm2,%xmm3
+{rex} fs {rex2} movsb
+{rex} fs {rex2} movsl %fs:(%esi), (%edi)
+{rex} fs {vex3} vaddps 1(%rax),%xmm2,%xmm3
+{rex} lock movl 1(%rax), %ecx
+{rex} lock notrack fstcw %fs:(%eax)
+{rex} lock notrack movsb
+{rex} lock notrack movsl %fs:(%esi), (%edi)
+{rex} lock rep addl $1, (%rax)
+{rex} lock rep cmpxchg %eax,(%rax)
+{rex} lock rep movl %fs:1(%eax), %ecx
+{rex} lock repne montmul
+{rex} lock repne movdqa (%r9), %xmm1
+{rex} movdqa (%r9), %xmm1
+{rex} notrack addl $1, %fs:128(%eax)
+{rex} notrack fclex
+{rex} notrack jmp *%fs:(%eax)
+{rex} notrack lock movb %al, %sil
+{rex} notrack lock movl 1(%rax), %ecx
+{rex} notrack movl 1(%rax), %ecx
+{rex} notrack rep fstcw %fs:(%eax)
+{rex} rep lock addw $1,(%rax)
+{rex} rep lock montmul
+{rex} rep lock movl %fs:1(%eax), %ecx
+{rex} rep movl %eax, %ecx
+{rex} rep notrack movsl %fs:(%esi), (%edi)
+{rex} rep repne addl $1, %fs:128(%eax)
+{rex} repne lock addl $1, %fs:128(%eax)
+{rex} repne rep addw $1,(%rax)
+{rex} rex64 addr32 cmpxchg %eax,(%rax)
+{rex} rex64 addr32 fstsw (%r9)
+{rex} rex64 cs fclex
+{rex} rex64 cs fstcw %fs:(%eax)
+{rex} rex64 cs fstsw (%r9)
+{rex} rex64 cs movsl %fs:(%esi), (%edi)
+{rex} rex64 data16 cmpxchg %eax,(%rax)
+{rex} rex64 fstcw %fs:(%eax)
+{rex} rex64 lock movdqu %fs:(%eax), %xmm1
+{rex} rex64 notrack callq *%rax
+{rex} rex64 notrack movl %eax, %ecx
+{rex} rex64 notrack pause
+{rex} rex64 rep vaddps %xmm17,%xmm2,%xmm3
+{rex} rex64 repne movb %al, %sil
+{rex} rex64 {disp8} callq *%rax
+{rex} rex64 {evex} addw $1,(%rax)
+{rex} rex64 {nf} addw $1,(%rax)
+{rex} xacquire addl $1, %fs:128(%eax)
+{rex} xacquire addr32 montmul
+{rex} xacquire addr32 vaddps 1(%rax),%xmm2,%xmm3
+{rex} xacquire cs movl %fs:1(%eax), %ecx
+{rex} xacquire data16 movl 1(%rax), %ecx
+{rex} xacquire data16 xcryptcbc
+{rex} xacquire fs pause
+{rex} xacquire lock addw $1,(%rax)
+{rex} xacquire notrack movb %al, %sil
+{rex} xacquire notrack movdqa (%r9), %xmm1
+{rex} xacquire repne movsl %fs:(%esi), (%edi)
+{rex} xacquire repne xsha1
+{rex} xacquire rex64 movdqu %fs:(%eax), %xmm1
+{rex} xacquire {disp32} addl $1, (%rax)
+{rex} xacquire {disp32} movdqa (%r9), %xmm1
+{rex} xacquire {nf} addl $1, (%rax)
+{rex} xrelease addl $1, (%rax)
+{rex} xrelease cs movsb
+{rex} xrelease cs movsl %fs:(%esi), (%edi)
+{rex} xrelease data16 movsl %fs:(%esi), (%edi)
+{rex} xrelease fs xsha1
+{rex} xrelease lock movl %fs:1(%eax), %ecx
+{rex} xrelease lock notrack jmp *%fs:(%eax)
+{rex} xrelease notrack notrack jmp *%fs:(%eax)
+{rex} xrelease notrack pause
+{rex} xrelease notrack xcryptcbc
+{rex} xrelease rep addl $1, %fs:128(%eax)
+{rex} xrelease repne addl $1, (%rax)
+{rex} xrelease repne movdqu %fs:(%eax), %xmm1
+{rex} xrelease rex64 addl $1, %fs:128(%eax)
+{rex} xrelease rex64 addl $1, (%rax)
+{rex} xrelease rex64 cmpxchg %eax,(%rax)
+{rex} xrelease rex64 montmul
+{rex} xrelease vaddps %xmm17,%xmm2,%xmm3
+{rex} xrelease vaddps 1(%rax),%xmm2,%xmm3
+{rex} xrelease xacquire cmpxchg %eax,(%rax)
+{rex} xrelease xacquire vaddps 1(%rax),%xmm2,%xmm3
+{rex} xrelease {disp32} fstsw (%r9)
+{rex} xrelease {disp8} movb %al, %sil
+{rex} xrelease {disp8} vaddps 1(%rax),%xmm2,%xmm3
+{rex} {disp32} addr32 addl $1, %fs:128(%eax)
+{rex} {disp32} addr32 montmul
+{rex} {disp32} addr32 vaddps 1(%rax),%xmm2,%xmm3
+{rex} {disp32} cs addw $1,(%rax)
+{rex} {disp32} cs fclex
+{rex} {disp32} cs movdqu %fs:(%eax), %xmm1
+{rex} {disp32} data16 movdqa (%r9), %xmm1
+{rex} {disp32} fs addl $1, %fs:128(%eax)
+{rex} {disp32} lock xsha1
+{rex} {disp32} movdqu %fs:(%eax), %xmm1
+{rex} {disp32} movl 1(%rax), %ecx
+{rex} {disp32} notrack jmp *%fs:(%eax)
+{rex} {disp32} repne fclex
+{rex} {disp32} repne movl %fs:1(%eax), %ecx
+{rex} {disp32} xacquire fstcw %fs:(%eax)
+{rex} {disp32} xacquire movdqu %fs:(%eax), %xmm1
+{rex} {disp32} xacquire movl %eax, %ecx
+{rex} {disp32} xacquire vaddps %xmm17,%xmm2,%xmm3
+{rex} {disp32} xrelease movsl %fs:(%esi), (%edi)
+{rex} {disp32} xrelease vaddps 1(%rax),%xmm2,%xmm3
+{rex} {disp8} addr32 addl $1, (%rax)
+{rex} {disp8} cs movdqu %fs:(%eax), %xmm1
+{rex} {disp8} data16 movl %fs:1(%eax), %ecx
+{rex} {disp8} data16 vaddps %xmm17,%xmm2,%xmm3
+{rex} {disp8} fs addl $1, %fs:128(%eax)
+{rex} {disp8} fs movb %al, %sil
+{rex} {disp8} fs vaddps 1(%rax),%xmm2,%xmm3
+{rex} {disp8} fs xcryptcbc
+{rex} {disp8} lock addw $1,(%rax)
+{rex} {disp8} lock movsl %fs:(%esi), (%edi)
+{rex} {disp8} notrack jmp *%fs:(%eax)
+{rex} {disp8} notrack movdqu %fs:(%eax), %xmm1
+{rex} {disp8} notrack xsha1
+{rex} {disp8} rep fstsw (%r9)
+{rex} {disp8} rep xcryptcbc
+{rex} {disp8} repne callq *%rax
+{rex} {disp8} rex64 movsb
+{rex} {disp8} xacquire addw $1,(%rax)
+{rex} {disp8} xacquire movl %fs:1(%eax), %ecx
+{rex} {disp8} xrelease addl $1, %fs:128(%eax)
+{rex} {disp8} xrelease movsl %fs:(%esi), (%edi)
+{rex} {evex} notrack addl $1, %fs:128(%eax)
+{rex} {rex2} cs movsl %fs:(%esi), (%edi)
+{rex} {rex2} data16 movl %eax, %ecx
+{rex} {rex2} fs movdqu %fs:(%eax), %xmm1
+{rex} {rex2} lock movdqa (%r9), %xmm1
+{rex} {rex2} movdqa (%r9), %xmm1
+{rex} {rex2} notrack notrack jmp *%fs:(%eax)
+{rex} {rex2} rep movdqa (%r9), %xmm1
+{rex} {rex2} rep xsha1
+{rex} {rex2} repne montmul
+{rex} {rex2} repne xcryptcbc
+{rex} {rex2} rex64 addl $1, %fs:128(%eax)
+{rex} {rex2} xacquire movdqa (%r9), %xmm1
+{rex} {rex2} xrelease xcryptcbc
+{rex} {vex} lock vaddps 1(%rax),%xmm2,%xmm3
+{vex3} lock vaddps 1(%rax),%xmm2,%xmm3
+{vex3} repne rep vaddps 1(%rax),%xmm2,%xmm3
+{vex3} {evex} addl $1, %fs:128(%eax)
+{vex3} {rex2} addr32 cmpxchg %eax,(%rax)
+{vex3} {rex2} data16 movb %al, %sil
+{vex3} {rex2} data16 vaddps %xmm17,%xmm2,%xmm3
+{vex3} {rex2} lock callq *%rax
+{vex3} {rex2} lock pause
+{vex3} {rex2} repne movsl %fs:(%esi), (%edi)
+{vex3} {rex2} rex64 cmpxchg %eax,(%rax)
+{vex3} {rex2} rex64 movdqa (%r9), %xmm1
+{vex3} {rex2} xacquire callq *%rax
+{vex3} {rex2} xacquire movsl %fs:(%esi), (%edi)
+{vex3} {rex2} xrelease movb %al, %sil
+{vex3} {rex2} xrelease movl %eax, %ecx
+{vex3} {rex2} xrelease vaddps 1(%rax),%xmm2,%xmm3
+{vex3} {rex} addr32 movl %eax, %ecx
+{vex3} {rex} cmpxchg %eax,(%rax)
+{vex3} {rex} cs addl $1, (%rax)
+{vex3} {rex} fs pause
+{vex3} {rex} lock addl $1, %fs:128(%eax)
+{vex3} {rex} lock fstcw %fs:(%eax)
+{vex3} {rex} lock movl %fs:1(%eax), %ecx
+{vex3} {rex} repne montmul
+{vex3} {rex} rex64 vaddps %xmm17,%xmm2,%xmm3
+{vex3} {rex} xacquire movdqu %fs:(%eax), %xmm1
+{vex} notrack vaddps 1(%rax),%xmm2,%xmm3
+{vex} {disp8} vaddps 1(%rax),%xmm2,%xmm3
+{vex} {evex} addl $1, %fs:128(%eax)
+{vex} {evex} notrack vaddps %xmm17,%xmm2,%xmm3
+{vex} {evex} repne addl $1, (%rax)
+{vex} {rex2} addr32 addl $1, (%rax)
+{vex} {rex2} addr32 movl %fs:1(%eax), %ecx
+{vex} {rex2} fs addw $1,(%rax)
+{vex} {rex2} fs movsl %fs:(%esi), (%edi)
+{vex} {rex2} lock fclex
+{vex} {rex2} rep xcryptcbc
+{vex} {rex2} repne addw $1,(%rax)
+{vex} {rex2} repne fstsw (%r9)
+{vex} {rex2} repne montmul
+{vex} {rex2} xacquire addw $1,(%rax)
+{vex} {rex2} xacquire fclex
+{vex} {rex2} xacquire fstsw (%r9)
+{vex} {rex2} xacquire movdqa (%r9), %xmm1
+{vex} {rex2} xrelease callq *%rax
+{vex} {rex} addr32 addw $1,(%rax)
+{vex} {rex} addr32 callq *%rax
+{vex} {rex} addr32 movb %al, %sil
+{vex} {rex} addr32 movsb
+{vex} {rex} cs fstsw (%r9)
+{vex} {rex} cs movsl %fs:(%esi), (%edi)
+{vex} {rex} fs movdqa (%r9), %xmm1
+{vex} {rex} fs movl 1(%rax), %ecx
+{vex} {rex} lock addl $1, %fs:128(%eax)
+{vex} {rex} notrack movdqu %fs:(%eax), %xmm1
+{vex} {rex} notrack notrack jmp *%fs:(%eax)
+{vex} {rex} rep movl %eax, %ecx
+{vex} {rex} repne addw $1,(%rax)
+{vex} {rex} rex64 fclex
+{vex} {rex} rex64 fstcw %fs:(%eax)
+{vex} {rex} xacquire movb %al, %sil
+{vex} {rex} xacquire movdqa (%r9), %xmm1
+{vex} {rex} xacquire movl %fs:1(%eax), %ecx
+{vex} {rex} xacquire notrack jmp *%fs:(%eax)

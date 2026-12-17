@@ -295,7 +295,26 @@ movzb Gv,Eb : 0F B6
 movzw Gy,Ew : 0F B7
 movsb Gv,Eb : 0F BE
 movsw Gy,Ew : 0F BF
-movsxd Gy,Ed : 63
+movsxd Gq,Ed : w 63
+movsx Gq,Ed : w 63 attonly
+ud2b Gv,Ev : 0F B9
+retw Iw : o16 C2
+mov VX,M64 : pf3 0F 7E @sse2 attonly
+mov M64,VX : p66 0F D6 @sse2 attonly
+mov VQ,M64 : 0F 6F @mmx attonly
+mov M64,VQ : 0F 7F @mmx attonly
+lar Gw,Rd : o16 0F 02
+lar Gw,Rq : o16 0F 02
+lar Gd,Rq : 0F 02
+lar Gq,Rd : w 0F 02
+lsl Gw,Rd : o16 0F 03
+lsl Gw,Rq : o16 0F 03
+lsl Gd,Rq : 0F 03
+lsl Gq,Rd : w 0F 03
+div AL,Eb : F6 /6
+div eAX,Ev : F7 /6
+idiv AL,Eb : F6 /7
+idiv eAX,Ev : F7 /7
 bsf Gv,Ev : 0F BC
 bsr Gv,Ev : 0F BD
 tzcnt Gv,Ev : pf3 0F BC @bmi
@@ -390,7 +409,6 @@ wrmsr - : 0F 30
 rdpmc - : 0F 33
 ud2 - : 0F 0B
 ud1 Gv,Ev : 0F B9
-ud0 Gv,Ev : 0F FF
 emms - : 0F 77 @mmx
 lfence - : 0F AE E8
 mfence - : 0F AE F0

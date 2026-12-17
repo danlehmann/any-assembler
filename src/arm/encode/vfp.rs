@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use super::Equs;
+
 use crate::arm::ast::*;
 use crate::error::AsmError;
 
@@ -15,10 +17,22 @@ pub fn encode_vfp(
     isa: Isa,
     _offset: u32,
     _symbols: &HashMap<String, (usize, u32)>,
-    _equs: &HashMap<String, i64>,
+    _equs: &Equs,
     _local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     _section: usize,
 ) -> Result<EncodedInst, AsmError> {
+    // `vmov dD, dM` with no data type is the NEON `vorr dD, dM, dM`.
+    if let (Mnemonic::Vmov, None, [Operand::DReg(d), Operand::DReg(m)]) =
+        (inst.mnemonic, inst.fp_size, inst.operands.as_slice())
+    {
+        let mut word: u32 = 0xF220_0110 | (u32::from(*m & 0xF) << 16) | (u32::from(*m >> 4) << 7);
+        word = set_vd(word, *d, true);
+        word = set_vm(word, *m, true);
+        return Ok(match isa {
+            Isa::A32 => emit32(word),
+            Isa::Thumb => emit32_thumb(0xEF00 | ((word >> 16) & 0xFF) as u16, word as u16),
+        });
+    }
     let word = encode_vfp_a32(inst)?;
     match isa {
         Isa::A32 => Ok(emit32(word)),
@@ -40,6 +54,15 @@ pub fn is_vfp(m: Mnemonic) -> bool {
         Vadd | Vsub
             | Vmul
             | Vdiv
+            | Vmla
+            | Vmls
+            | Vnmla
+            | Vnmls
+            | Vnmul
+            | Vfma
+            | Vfms
+            | Vfnma
+            | Vfnms
             | Vsqrt
             | Vabs
             | Vneg
@@ -277,7 +300,8 @@ fn encode_vfp_a32(inst: &Instruction) -> Result<u32, AsmError> {
     use Mnemonic::*;
     let line = inst.line;
     match inst.mnemonic {
-        Vadd | Vsub | Vmul | Vdiv => encode_binary_dp(inst),
+        Vadd | Vsub | Vmul | Vdiv | Vmla | Vmls | Vnmla | Vnmls | Vnmul | Vfma | Vfms | Vfnma
+        | Vfnms => encode_binary_dp(inst),
         Vabs | Vneg | Vsqrt => encode_unary_dp(inst),
         Vmov => encode_vmov(inst),
         Vcmp | Vcmpe => encode_vcmp(inst),
@@ -289,7 +313,7 @@ fn encode_vfp_a32(inst: &Instruction) -> Result<u32, AsmError> {
         Vmsr => encode_vmsr(inst),
         _ => Err(AsmError::new(
             line,
-            format!("{:?} not a VFP instruction", inst.mnemonic),
+            format!("{} is not a VFP instruction", inst.mnemonic.name()),
         )),
     }
 }
@@ -313,6 +337,12 @@ fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
             let n = get_fp_reg(src1, double, line, "Vn")?;
             let m = get_fp_reg(src2, double, line, "Vm")?;
             (d, n, m)
+        }
+        // `vadd.f32 s0, s1` is `vadd.f32 s0, s0, s1` (for the plain arithmetic).
+        [dest, src] if matches!(inst.mnemonic, Vadd | Vsub | Vmul | Vdiv | Vnmul) => {
+            let d = get_fp_reg(dest, double, line, "Vd")?;
+            let m = get_fp_reg(src, double, line, "Vm")?;
+            (d, d, m)
         }
         _ => return Err(AsmError::new(line, "VFP binary op: need Vd, Vn, Vm")),
     };
@@ -344,6 +374,16 @@ fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
             // cond 1110 1D00 Vn Vd 101z N0M0 Vm
             word |= 1 << 23;
         }
+        // The multiply-accumulate family: (bit 23, bits 21:20, bit 6).
+        Vmla => {}
+        Vmls => word |= 1 << 6,
+        Vnmls => word |= 0b01 << 20,
+        Vnmla => word |= (0b01 << 20) | (1 << 6),
+        Vnmul => word |= (0b10 << 20) | (1 << 6),
+        Vfnms => word |= (1 << 23) | (0b01 << 20),
+        Vfnma => word |= (1 << 23) | (0b01 << 20) | (1 << 6),
+        Vfma => word |= (1 << 23) | (0b10 << 20),
+        Vfms => word |= (1 << 23) | (0b10 << 20) | (1 << 6),
         _ => unreachable!(),
     }
 
@@ -362,9 +402,18 @@ fn encode_binary_dp(inst: &Instruction) -> Result<u32, AsmError> {
 fn encode_unary_dp(inst: &Instruction) -> Result<u32, AsmError> {
     use Mnemonic::*;
     let line = inst.line;
-    let fp_size = inst
-        .fp_size
-        .ok_or_else(|| AsmError::new(line, "VFP unary op: need .F32 or .F64 suffix"))?;
+    // Only VSQRT takes its size from its registers when it has no suffix.
+    let fp_size = match (inst.fp_size, inst.mnemonic, inst.operands.first()) {
+        (Some(size), ..) => size,
+        (None, Vsqrt, Some(Operand::SReg(_))) => FpSize::F32,
+        (None, Vsqrt, Some(Operand::DReg(_))) => FpSize::F64,
+        _ => {
+            return Err(AsmError::new(
+                line,
+                "VFP unary op: need .F32 or .F64 suffix",
+            ));
+        }
+    };
     let double = fp_size == FpSize::F64;
 
     let (rd, rm) = match inst.operands.as_slice() {
@@ -442,7 +491,12 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         }
         // VMOV Sd, #imm  (FP immediate, single)
         [Operand::SReg(d), Operand::FpImm(val)] => {
-            let fp_size = inst.fp_size.unwrap_or(FpSize::F32);
+            let Some(fp_size) = inst.fp_size else {
+                return Err(AsmError::new(
+                    line,
+                    "VMOV: a floating-point immediate needs a data type",
+                ));
+            };
             let imm8 = encode_vfp_imm(*val, fp_size)
                 .ok_or_else(|| AsmError::new(line, "VMOV: float not representable as VFP imm8"))?;
             let imm4h = ((imm8 >> 4) & 0xF) as u32;
@@ -459,7 +513,12 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
         }
         // VMOV Dd, #imm  (FP immediate, double)
         [Operand::DReg(d), Operand::FpImm(val)] => {
-            let fp_size = inst.fp_size.unwrap_or(FpSize::F64);
+            let Some(fp_size) = inst.fp_size else {
+                return Err(AsmError::new(
+                    line,
+                    "VMOV: a floating-point immediate needs a data type",
+                ));
+            };
             let imm8 = encode_vfp_imm(*val, fp_size)
                 .ok_or_else(|| AsmError::new(line, "VMOV: float not representable as VFP imm8"))?;
             let imm4h = ((imm8 >> 4) & 0xF) as u32;
@@ -909,9 +968,10 @@ fn encode_vpush_vpop(inst: &Instruction) -> Result<u32, AsmError> {
 fn encode_vmrs(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
     // VMRS Rt, FPSCR  or  VMRS APSR_nzcv, FPSCR
-    let rt_val: u32 = match inst.operands.as_slice() {
-        [Operand::Reg(rt), Operand::Fpscr] => *rt as u32,
-        [Operand::ApsrNzcv, Operand::Fpscr] => 15,
+    let (rt_val, selector): (u32, u32) = match inst.operands.as_slice() {
+        [Operand::Reg(rt), Operand::Fpscr] => (*rt as u32, 1),
+        [Operand::ApsrNzcv, Operand::Fpscr] => (15, 1),
+        [Operand::Reg(rt), Operand::SysReg(selector)] => (*rt as u32, u32::from(*selector)),
         _ => {
             return Err(AsmError::new(
                 line,
@@ -922,7 +982,7 @@ fn encode_vmrs(inst: &Instruction) -> Result<u32, AsmError> {
     // cond 1110 1111 0001 Rt 1010 0001 0000
     let word: u32 = (cond_bits(inst) << 28)
         | (0b1_1101111 << 20)
-        | (0b0001 << 16)
+        | (selector << 16)
         | (rt_val << 12)
         | (0b1010 << 8)
         | (0b0001 << 4);
@@ -932,14 +992,18 @@ fn encode_vmrs(inst: &Instruction) -> Result<u32, AsmError> {
 fn encode_vmsr(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
     // VMSR FPSCR, Rt
-    let rt_val: u32 = match inst.operands.as_slice() {
-        [Operand::Fpscr, Operand::Reg(rt)] => *rt as u32,
+    let (rt_val, selector): (u32, u32) = match inst.operands.as_slice() {
+        [Operand::Fpscr, Operand::Reg(rt)] => (*rt as u32, 1),
+        // MVFR0 and MVFR1 are read-only.
+        [Operand::SysReg(selector @ (0 | 8..=10)), Operand::Reg(rt)] => {
+            (*rt as u32, u32::from(*selector))
+        }
         _ => return Err(AsmError::new(line, "VMSR: need FPSCR, Rt")),
     };
     // cond 1110 1110 0001 Rt 1010 0001 0000
     let word: u32 = (cond_bits(inst) << 28)
         | (0b1_1101110 << 20)
-        | (0b0001 << 16)
+        | (selector << 16)
         | (rt_val << 12)
         | (0b1010 << 8)
         | (0b0001 << 4);

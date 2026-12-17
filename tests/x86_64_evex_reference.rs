@@ -819,12 +819,24 @@ fn att_only_aliases_are_rejected_in_intel_syntax() {
     );
 }
 
+/// The AVX10.2 instructions (and the AVX10.2-only forms of `vmovd`/`vmovw`/`vmpsadbw`) are
+/// supported, gated by `avx10.2`; the exhaustive comparison is in `x86_64_gaps_reference.rs`.
 #[test]
-fn avx10_2_forms_are_clear_errors() {
-    unsupported("vmovd %xmm1,%xmm2\n", "AVX10.2");
-    unsupported("vmovw %xmm1,%xmm2\n", "AVX10.2");
-    unsupported("{evex} vmpsadbw $1,%xmm1,%xmm2,%xmm3\n", "AVX10.2");
-    unsupported("vminmaxps $1,%xmm1,%xmm2,%xmm3\n", "AVX10.2");
+fn avx10_2_forms_need_the_feature() {
+    for src in [
+        "vmovd %xmm1,%xmm2\n",
+        "vmovw %xmm1,%xmm2\n",
+        "{evex} vmpsadbw $1,%xmm1,%xmm2,%xmm3\n",
+        "vminmaxps $1,%xmm1,%xmm2,%xmm3\n",
+    ] {
+        assert!(llc_ok(src).is_some(), "llc rejects: {src}");
+        assert!(mine_with(src, Some("x86-64"), None).is_err(), "{src}");
+        assert!(
+            mine_with(src, Some("x86-64"), Some("+avx10.2")).is_ok(),
+            "{src}"
+        );
+        assert_eq!(mine(src).ok(), llc_ok(src), "{src}");
+    }
 }
 
 /// LLVM accepts these, we report a clear error for the unsupported family.

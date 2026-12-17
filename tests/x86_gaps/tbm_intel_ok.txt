@@ -1,0 +1,72 @@
+blcfill eax, eax
+blcfill eax, [rax]
+blcfill eax, dword ptr [rax]
+blcfill rax, rax
+blcfill rax, [rax]
+blcfill rax, qword ptr [rax]
+blci eax, eax
+blci eax, [rax]
+blci eax, dword ptr [rax]
+blci rax, rax
+blci rax, [rax]
+blci rax, qword ptr [rax]
+blcic eax, eax
+blcic eax, [rax]
+blcic eax, dword ptr [rax]
+blcic rax, rax
+blcic rax, [rax]
+blcic rax, qword ptr [rax]
+blcmsk eax, eax
+blcmsk eax, [rax]
+blcmsk eax, dword ptr [rax]
+blcmsk rax, rax
+blcmsk rax, [rax]
+blcmsk rax, qword ptr [rax]
+blcs eax, eax
+blcs eax, [rax]
+blcs eax, dword ptr [rax]
+blcs rax, rax
+blcs rax, [rax]
+blcs rax, qword ptr [rax]
+blsfill eax, eax
+blsfill eax, [rax]
+blsfill eax, dword ptr [rax]
+blsfill rax, rax
+blsfill rax, [rax]
+blsfill rax, qword ptr [rax]
+blsic eax, eax
+blsic eax, [rax]
+blsic eax, dword ptr [rax]
+blsic rax, rax
+blsic rax, [rax]
+blsic rax, qword ptr [rax]
+t1mskc eax, eax
+t1mskc eax, [rax]
+t1mskc eax, dword ptr [rax]
+t1mskc rax, rax
+t1mskc rax, [rax]
+t1mskc rax, qword ptr [rax]
+tzmsk eax, eax
+tzmsk eax, [rax]
+tzmsk eax, dword ptr [rax]
+tzmsk rax, rax
+tzmsk rax, [rax]
+tzmsk rax, qword ptr [rax]
+bextr eax, eax, eax
+bextr eax, eax, 1
+bextr eax, dword ptr [rax], eax
+bextr eax, dword ptr [rax], 1
+bextr rax, rax, rax
+bextr rax, rax, 1
+llwpcb eax
+llwpcb rax
+slwpcb eax
+slwpcb rax
+lwpins eax, eax, 1
+lwpins eax, dword ptr [rax], 1
+lwpins rax, eax, 1
+lwpins rax, dword ptr [rax], 1
+lwpval eax, eax, 1
+lwpval eax, dword ptr [rax], 1
+lwpval rax, eax, 1
+lwpval rax, dword ptr [rax], 1

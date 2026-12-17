@@ -323,7 +323,7 @@ impl<'a> Cur<'a> {
                 ("mod", BinOp::Mod, 6),
             ] {
                 if rest.len() >= kw.len()
-                    && rest[..kw.len()].eq_ignore_ascii_case(kw)
+                    && rest.as_bytes()[..kw.len()].eq_ignore_ascii_case(kw.as_bytes())
                     && !rest.as_bytes().get(kw.len()).is_some_and(|b| is_ident(*b))
                 {
                     return Some((op, prec, kw.len()));
@@ -457,24 +457,33 @@ impl<'a> Cur<'a> {
                 let Some(c) = self.peek() else {
                     return self.err("bad character literal");
                 };
+                if !c.is_ascii() {
+                    return self.err("single quote way too long");
+                }
                 self.pos += 1;
                 let mut v = c as i128;
                 if c == b'\\' {
                     let Some(e) = self.peek() else {
                         return self.err("bad character literal");
                     };
+                    if !e.is_ascii() {
+                        return self.err("single quote way too long");
+                    }
                     self.pos += 1;
                     v = match e {
                         b'n' => 10,
                         b't' => 9,
                         b'r' => 13,
+                        b'b' => 8,
+                        b'f' => 12,
                         b'0' => 0,
                         other => other as i128,
                     };
                 }
-                if self.peek() == Some(b'\'') {
-                    self.pos += 1;
+                if self.peek() != Some(b'\'') {
+                    return self.err("single quote way too long");
                 }
+                self.pos += 1;
                 Ok(Expr::Num(v))
             }
             Some(b) if b.is_ascii_digit() => self.number(),
@@ -978,6 +987,7 @@ fn prefix_of(name: &str) -> Option<Prefix> {
         "repne" | "repnz" => Prefix::Repne,
         "data16" => Prefix::Data16,
         "addr32" => Prefix::Addr32,
+        "rex64" => Prefix::Rex(0x48),
         "notrack" => Prefix::Notrack,
         "xacquire" => Prefix::Xacquire,
         "xrelease" => Prefix::Xrelease,
@@ -987,6 +997,22 @@ fn prefix_of(name: &str) -> Option<Prefix> {
         "ds" => Prefix::Seg(3),
         "fs" => Prefix::Seg(4),
         "gs" => Prefix::Seg(5),
+        _ => return None,
+    })
+}
+
+/// The byte of a prefix written on a line of its own.
+fn prefix_byte(p: Prefix) -> Option<u8> {
+    Some(match p {
+        Prefix::Lock => 0xf0,
+        Prefix::Rep => 0xf3,
+        Prefix::Repne => 0xf2,
+        Prefix::Data16 => 0x66,
+        Prefix::Addr32 => 0x67,
+        Prefix::Rex(b) => b,
+        Prefix::Xacquire => 0xf2,
+        Prefix::Xrelease => 0xf3,
+        Prefix::Seg(s) => [0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65][s as usize],
         _ => return None,
     })
 }
@@ -1099,7 +1125,11 @@ fn parse_statement(
         return cur.err(format!("unknown directive `{}`", text.trim()));
     }
     // Instruction.
-    let mut prefixes = Vec::new();
+    let mut prefixes: Vec<Prefix> = Vec::new();
+    let mut lead: Vec<u8> = Vec::new();
+    let mut pending: Vec<Pseudo> = Vec::new();
+    let mut flagged = false;
+    let mut seq: Vec<u8> = Vec::new();
     let mnemonic;
     loop {
         cur.ws();
@@ -1114,23 +1144,19 @@ fn parse_statement(
                 "vex2" => Pseudo::Vex2,
                 "vex3" => Pseudo::Vex3,
                 "evex" => Pseudo::Evex,
+                "rex" => Pseudo::Rex,
                 "rex2" => Pseudo::Rex2,
                 "nf" => Pseudo::Nf,
                 "disp8" => Pseudo::Disp8,
                 "disp32" => Pseudo::Disp32,
                 _ => return cur.err(format!("unknown pseudo prefix `{{{name}}}`")),
             };
-            if prefixes.iter().any(|q| {
-                matches!(
-                    q,
-                    Prefix::Lock | Prefix::Rep | Prefix::Repne | Prefix::Notrack
-                )
-            }) {
-                // LLVM rejects a pseudo prefix after `lock`, `rep*` and `notrack` (other prefixes are fine).
+            if flagged {
+                // LLVM rejects a pseudo prefix after `lock`, `rep*` and `notrack`.
                 return cur.err("unexpected token: a pseudo prefix must precede other prefixes");
             }
             cur.pos = s + len + 1;
-            prefixes.push(Prefix::Pseudo(p));
+            pending.push(p);
             continue;
         }
         let save = cur.pos;
@@ -1140,8 +1166,80 @@ fn parse_statement(
         let w = word.to_ascii_lowercase();
         if let Some(p) = prefix_of(&w) {
             let before_end = cur.pos;
-            if !cur.at_end() && !matches!(cur.peek(), Some(b':')) {
-                prefixes.push(p);
+            let standalone = !matches!(
+                p,
+                Prefix::Lock | Prefix::Rep | Prefix::Repne | Prefix::Notrack
+            );
+            // A standalone prefix is an instruction of its own: it takes the pseudo prefixes
+            // written before it ({rex} and {rex2} become its leading bytes, the encoding ones
+            // are errors, the displacement ones are dropped).
+            let own_bytes = |pending: &[Pseudo]| -> Option<Vec<u8>> {
+                let mut v = Vec::new();
+                if pending.contains(&Pseudo::Nf) {
+                    return None;
+                }
+                match pending
+                    .iter()
+                    .rev()
+                    .find(|q| !matches!(q, Pseudo::Disp8 | Pseudo::Disp32))
+                {
+                    None => {}
+                    Some(Pseudo::Rex) => v.push(0x40),
+                    Some(Pseudo::Rex2) => v.extend([0xd5, 0x00]),
+                    Some(_) => return None,
+                }
+                v.push(prefix_byte(p).unwrap_or(0));
+                Some(v)
+            };
+            // Prefixes alone on a line are emitted as their bytes in written order (LLVM does
+            // the same).
+            if cur.at_end() {
+                let mut bytes = seq.clone();
+                if p == Prefix::Notrack || (!seq.is_empty() && (flagged || !standalone)) {
+                    // LLVM's byte sequences for several prefixes with `lock`/`rep` flags among
+                    // them are not modelled.
+                    return cur.err("unsupported instruction");
+                }
+                if standalone {
+                    match own_bytes(&pending) {
+                        Some(b) => bytes.extend(b),
+                        None => return cur.err("unsupported instruction"),
+                    }
+                } else if pending.is_empty() {
+                    bytes.push(prefix_byte(p).unwrap_or(0));
+                } else {
+                    return cur.err("unsupported instruction");
+                }
+                out.push(Stmt {
+                    kind: StmtKind::Directive(Directive::Data {
+                        size: 1,
+                        values: bytes.iter().map(|b| Expr::Num(*b as i128)).collect(),
+                    }),
+                    line,
+                    column,
+                });
+                return Ok(());
+            }
+            if !matches!(cur.peek(), Some(b':')) {
+                if !standalone {
+                    if !flagged {
+                        // The pseudo prefixes written so far stay with the instruction.
+                        prefixes.extend(pending.drain(..).map(Prefix::Pseudo));
+                    }
+                    flagged = true;
+                    prefixes.push(p);
+                    seq.push(prefix_byte(p).unwrap_or(0));
+                } else {
+                    if flagged {
+                        return cur.err("unexpected token: this prefix must precede lock and rep");
+                    }
+                    let Some(b) = own_bytes(&pending) else {
+                        return cur.err("unsupported instruction");
+                    };
+                    pending.clear();
+                    lead.extend(&b);
+                    seq.extend(b);
+                }
                 continue;
             }
             cur.pos = before_end;
@@ -1150,6 +1248,7 @@ fn parse_statement(
         mnemonic = w;
         break;
     }
+    prefixes.extend(pending.drain(..).map(Prefix::Pseudo));
     // APX conditional compares take `{dfv=of,sf,zf,cf}` as their first operand.
     let mut dfv = None;
     cur.ws();
@@ -1205,6 +1304,7 @@ fn parse_statement(
     out.push(Stmt {
         kind: StmtKind::Instr(Instr {
             prefixes,
+            lead,
             mnemonic,
             ops,
             intel: state.intel,

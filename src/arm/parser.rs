@@ -15,6 +15,9 @@ pub fn parse(tokens: &[Token]) -> Result<Vec<Statement>, AsmError> {
         if_stack: Vec::new(),
         consts: HashMap::new(),
         ended: false,
+        coprocessor_option: false,
+        exclusive_double: false,
+        explicit_zero_offset: false,
     };
     parser.parse_program()
 }
@@ -30,6 +33,10 @@ struct Parser<'a> {
     consts: HashMap<String, i64>,
     /// Set by `.end`: the rest of the input is ignored.
     ended: bool,
+    /// Parsing the operands of LDC or STC, whose `[Rn], {option}` is an operand.
+    coprocessor_option: bool,
+    exclusive_double: bool,
+    explicit_zero_offset: bool,
 }
 
 /// State of a single `.if`/`.else`/`.endif` block.
@@ -76,7 +83,11 @@ impl<'a> Parser<'a> {
         } else {
             Err(AsmError::new(
                 self.line(),
-                format!("expected {:?}, got {:?}", kind, self.peek_kind()),
+                format!(
+                    "expected {}, got {}",
+                    kind.describe(),
+                    self.peek_kind().describe()
+                ),
             ))
         }
     }
@@ -214,7 +225,10 @@ impl<'a> Parser<'a> {
                 if !self.at_end_of_statement() {
                     return Err(AsmError::new(
                         self.line(),
-                        format!("unexpected {:?} at end of statement", self.peek_kind()),
+                        format!(
+                            "unexpected {} at end of statement",
+                            self.peek_kind().describe()
+                        ),
                     ));
                 }
             } else {
@@ -500,7 +514,7 @@ impl<'a> Parser<'a> {
                 other => {
                     return Err(AsmError::new(
                         self.line(),
-                        format!("unexpected {other:?} in section name"),
+                        format!("unexpected {} in section name", other.describe()),
                     ));
                 }
             }
@@ -544,7 +558,7 @@ impl<'a> Parser<'a> {
             _ => return Err(AsmError::new(line, "expected instruction mnemonic")),
         };
 
-        let (mnemonic, condition, set_flags, wide, fp_size, vcvt_kind) =
+        let (mnemonic, condition, mut set_flags, wide, fp_size, vcvt_kind) =
             parse_mnemonic(&raw, line)?;
         let narrow = raw.to_ascii_lowercase().ends_with(".n");
         if set_flags && !mnemonic.accepts_flag_suffix() {
@@ -577,12 +591,6 @@ impl<'a> Parser<'a> {
                 AsmError::new(line, format!("IT: unknown condition '{cond_str}'"))
             })?;
 
-            if cond == Condition::Al && it_pattern.contains('E') {
-                return Err(AsmError::new(
-                    line,
-                    "IT: unpredictable IT predicate sequence",
-                ));
-            }
             let firstcond = cond.bits();
             let n = it_pattern.len();
             let mut mask: u8 = 0;
@@ -609,6 +617,7 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size: None,
                 vcvt_kind: None,
+                explicit_zero_offset: false,
             });
         }
 
@@ -628,12 +637,18 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size,
                 vcvt_kind,
+                explicit_zero_offset: false,
             });
         }
         if mnemonic == Mnemonic::Msr {
             let sysm = self.parse_sysreg()?;
             self.expect(&TokenKind::Comma)?;
-            let rn = self.parse_reg()?;
+            // ARM state also writes a constant (`msr cpsr_c, #0x13`).
+            let source = if self.eat(&TokenKind::Hash) {
+                Operand::Imm(self.parse_number()?)
+            } else {
+                Operand::Reg(self.parse_reg()?)
+            };
             return Ok(Instruction {
                 mnemonic,
                 condition,
@@ -641,10 +656,11 @@ impl<'a> Parser<'a> {
                 wide,
                 narrow,
                 writeback: false,
-                operands: vec![Operand::SysReg(sysm), Operand::Reg(rn)],
+                operands: vec![Operand::SysReg(sysm), source],
                 line,
                 fp_size,
                 vcvt_kind,
+                explicit_zero_offset: false,
             });
         }
 
@@ -665,6 +681,7 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size,
                 vcvt_kind,
+                explicit_zero_offset: false,
             });
         }
         if mnemonic == Mnemonic::Vmsr {
@@ -683,12 +700,27 @@ impl<'a> Parser<'a> {
                 line,
                 fp_size,
                 vcvt_kind,
+                explicit_zero_offset: false,
             });
         }
 
         let mut operands = Vec::new();
         let mut writeback = false;
         let is_vfp = is_vfp_mnemonic(mnemonic);
+        let coprocessor = is_coprocessor_mnemonic(mnemonic);
+        self.coprocessor_option = matches!(
+            mnemonic,
+            Mnemonic::Ldc
+                | Mnemonic::Ldcl
+                | Mnemonic::Ldc2
+                | Mnemonic::Ldc2l
+                | Mnemonic::Stc
+                | Mnemonic::Stcl
+                | Mnemonic::Stc2
+                | Mnemonic::Stc2l
+        );
+        self.exclusive_double = matches!(mnemonic, Mnemonic::Ldrexd | Mnemonic::Strexd);
+        self.explicit_zero_offset = false;
         while !self.at_end_of_statement() {
             if !operands.is_empty() {
                 self.expect(&TokenKind::Comma)?;
@@ -698,12 +730,66 @@ impl<'a> Parser<'a> {
             } else {
                 self.parse_operand()?
             };
+            // Coprocessor and register names (`p15`, `c1`, `cr1`) are numbers.
+            let op = if coprocessor {
+                coprocessor_name(&op, mnemonic, operands.len(), line)?
+            } else {
+                op
+            };
             operands.push(op);
 
             // Check for ! (writeback) after a register operand (for LDM/STM)
             if let Some(&Operand::Reg(_)) = operands.last()
-                && self.eat(&TokenKind::Bang)
+                && matches!(self.peek_kind(), TokenKind::Bang)
             {
+                // Only the base register of a block transfer takes `!`.
+                if operands.len() != 1 || !accepts_base_writeback(mnemonic) {
+                    return Err(AsmError::new(
+                        line,
+                        format!("{}: unexpected `!` after a register", mnemonic.name()),
+                    ));
+                }
+                self.advance();
+                writeback = true;
+            }
+
+            // `ldm Rn, {list}^`: the user-mode registers or an exception
+            // return.  It travels in `set_flags`, which these never otherwise use.
+            if matches!(operands.last(), Some(Operand::RegList(_)))
+                && matches!(self.peek_kind(), TokenKind::Caret)
+                && accepts_base_writeback(mnemonic)
+                && !matches!(
+                    mnemonic,
+                    Mnemonic::Rfe
+                        | Mnemonic::Rfeia
+                        | Mnemonic::Rfeib
+                        | Mnemonic::Rfeda
+                        | Mnemonic::Rfedb
+                        | Mnemonic::Srs
+                        | Mnemonic::Srsia
+                        | Mnemonic::Srsib
+                        | Mnemonic::Srsda
+                        | Mnemonic::Srsdb
+                )
+            {
+                self.advance();
+                set_flags = true;
+            }
+
+            // `srs #mode!` writes back to the banked SP.
+            if matches!(self.peek_kind(), TokenKind::Bang)
+                && operands.len() == 1
+                && matches!(operands.last(), Some(Operand::Imm(_)))
+                && matches!(
+                    mnemonic,
+                    Mnemonic::Srs
+                        | Mnemonic::Srsia
+                        | Mnemonic::Srsib
+                        | Mnemonic::Srsda
+                        | Mnemonic::Srsdb
+                )
+            {
+                self.advance();
                 writeback = true;
             }
 
@@ -712,11 +798,13 @@ impl<'a> Parser<'a> {
                 && self.peek_is_comma_shift()
             {
                 self.advance(); // consume comma
-                let shifted = self.parse_shift(reg)?;
+                let shifted = self.parse_shift(reg, is_extend(mnemonic))?;
                 *operands.last_mut().unwrap() = shifted;
             }
         }
 
+        self.coprocessor_option = false;
+        self.exclusive_double = false;
         if let Some(max) = mnemonic.max_operands()
             && operands.len() > max
         {
@@ -724,6 +812,20 @@ impl<'a> Parser<'a> {
                 line,
                 format!("{}: too many operands", mnemonic.name()),
             ));
+        }
+        // `srs sp!, #mode` is `srs #mode!`; only SP can be named.
+        if matches!(
+            mnemonic,
+            Mnemonic::Srs | Mnemonic::Srsia | Mnemonic::Srsib | Mnemonic::Srsda | Mnemonic::Srsdb
+        ) && let [Operand::Reg(base), Operand::Imm(_)] = operands.as_slice()
+        {
+            if *base != 13 {
+                return Err(AsmError::new(
+                    line,
+                    format!("{}: the base must be SP", mnemonic.name()),
+                ));
+            }
+            operands.remove(0);
         }
         check_operand_forms(mnemonic, &operands, line)?;
 
@@ -748,6 +850,7 @@ impl<'a> Parser<'a> {
             line,
             fp_size,
             vcvt_kind,
+            explicit_zero_offset: self.explicit_zero_offset,
         })
     }
 
@@ -763,7 +866,7 @@ impl<'a> Parser<'a> {
         false
     }
 
-    fn parse_shift(&mut self, reg: Reg) -> Result<Operand, AsmError> {
+    fn parse_shift(&mut self, reg: Reg, keep_ror_zero: bool) -> Result<Operand, AsmError> {
         let shift_str = match self.advance().kind.clone() {
             TokenKind::Ident(s) => s,
             _ => return Err(AsmError::new(self.line(), "expected shift type")),
@@ -786,7 +889,17 @@ impl<'a> Parser<'a> {
         // Parse shift amount: #imm or register
         if self.eat(&TokenKind::Hash) {
             let line = self.line();
-            let (shift_type, amount) = check_shift(shift_type, self.parse_number()?, line)?;
+            let number = self.parse_number()?;
+            // The extend instructions take `ror #0` (no rotation) as it is;
+            // everywhere else it is a plain register.
+            if keep_ror_zero && shift_type == ShiftType::Ror && number == 0 {
+                return Ok(Operand::Shifted(
+                    reg,
+                    ShiftType::Ror,
+                    Box::new(Operand::Imm(0)),
+                ));
+            }
+            let (shift_type, amount) = check_shift(shift_type, number, line)?;
             Ok(Operand::Shifted(
                 reg,
                 shift_type,
@@ -833,8 +946,13 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Hash => {
                 self.advance();
+                let minus = *self.peek_kind() == TokenKind::Minus;
                 let val = self.parse_number()?;
-                Ok(Operand::Imm(val))
+                Ok(Operand::Imm(if minus && val == 0 {
+                    NEGATIVE_ZERO
+                } else {
+                    val
+                }))
             }
             TokenKind::Minus => {
                 self.advance();
@@ -878,7 +996,10 @@ impl<'a> Parser<'a> {
             }
             _ => Err(AsmError::new(
                 self.line(),
-                format!("unexpected token in operand: {:?}", self.peek_kind()),
+                format!(
+                    "unexpected token in operand: {}",
+                    self.peek_kind().describe()
+                ),
             )),
         }
     }
@@ -899,11 +1020,32 @@ impl<'a> Parser<'a> {
             }
             // Check for post-index: [Rn], #imm or [Rn], Rm{, shift #amt}
             if self.eat(&TokenKind::Comma) {
+                // `[Rn], {option}` of LDC and STC: an unindexed offset.
+                if self.coprocessor_option && self.eat(&TokenKind::LBrace) {
+                    let option = self.parse_number()?;
+                    self.expect(&TokenKind::RBrace)?;
+                    if !(0..=255).contains(&option) {
+                        return Err(AsmError::new(
+                            self.line(),
+                            "coprocessor option must be 0..255",
+                        ));
+                    }
+                    return Ok(Operand::Memory {
+                        base,
+                        offset: MemOffset::Imm(option as i32),
+                        pre_index: false,
+                        writeback: false,
+                    });
+                }
                 let offset = if self.eat(&TokenKind::Hash) {
                     let val = self.parse_offset()?;
                     MemOffset::Imm(val)
                 } else {
                     let neg = self.eat(&TokenKind::Minus);
+                    // `+rm` is `rm`.
+                    if !neg {
+                        self.eat(&TokenKind::Plus);
+                    }
                     let rm = self.parse_reg()?;
                     // Check for shift on register offset
                     if self.eat(&TokenKind::Comma) {
@@ -943,9 +1085,22 @@ impl<'a> Parser<'a> {
 
         let offset = if self.eat(&TokenKind::Hash) {
             let val = self.parse_offset()?;
+            if val == 0 {
+                self.explicit_zero_offset = true;
+            }
+            // LDREXD and STREXD take no offset at all, not even `#0`.
+            if self.exclusive_double && (val == 0 || val == i32::MIN) {
+                return Err(AsmError::new(
+                    self.line(),
+                    "exclusive loads and stores take no offset",
+                ));
+            }
             MemOffset::Imm(val)
         } else {
             let neg = self.eat(&TokenKind::Minus);
+            if !neg {
+                self.eat(&TokenKind::Plus);
+            }
             let rm = self.parse_reg()?;
             // Check for shift on register offset
             if self.eat(&TokenKind::Comma) {
@@ -1141,7 +1296,7 @@ impl<'a> Parser<'a> {
             }
             other => Err(AsmError::new(
                 self.line(),
-                format!("expected number or symbol, got {:?}", other),
+                format!("expected number or symbol, got {}", other.describe()),
             )),
         }
     }
@@ -1174,7 +1329,9 @@ impl<'a> Parser<'a> {
                             }
                         }
                         // Plain integer immediate
-                        let val = if neg {
+                        let val = if neg && int_part == 0 {
+                            NEGATIVE_ZERO
+                        } else if neg {
                             int_part.wrapping_neg()
                         } else {
                             int_part
@@ -1232,7 +1389,10 @@ impl<'a> Parser<'a> {
             }
             _ => Err(AsmError::new(
                 self.line(),
-                format!("unexpected token in VFP operand: {:?}", self.peek_kind()),
+                format!(
+                    "unexpected token in VFP operand: {}",
+                    self.peek_kind().describe()
+                ),
             )),
         }
     }
@@ -1250,6 +1410,18 @@ impl<'a> Parser<'a> {
                 } else if upper == "APSR_NZCV" {
                     self.advance();
                     Ok(Operand::ApsrNzcv)
+                } else if let Some(selector) = match upper.as_str() {
+                    "FPSID" => Some(0),
+                    "MVFR1" => Some(6),
+                    "MVFR0" => Some(7),
+                    "FPEXC" => Some(8),
+                    "FPINST" => Some(9),
+                    "FPINST2" => Some(10),
+                    _ => None,
+                } {
+                    // The other VFP system registers, by their selector.
+                    self.advance();
+                    Ok(Operand::SysReg(selector))
                 } else if let Some(reg) = parse_register(&s) {
                     self.advance();
                     Ok(Operand::Reg(reg))
@@ -1390,6 +1562,14 @@ impl<'a> Parser<'a> {
             return Ok(code);
         }
 
+        // The APSR spellings of CPSR_s and CPSR_fs (the DSP extension's
+        // GE flags, with and without the arithmetic flags).
+        match full.as_str() {
+            "APSR_G" => return Ok(0x84),
+            "APSR_NZCVQG" => return Ok(0x8C),
+            _ => {}
+        }
+
         // M-profile system registers
         let code = match full.as_str() {
             "APSR" | "APSR_NZCVQ" => 0,
@@ -1445,6 +1625,56 @@ fn parse_register(s: &str) -> Option<Reg> {
         "R15" | "PC" => Some(15),
         _ => None,
     }
+}
+
+/// The sign- and zero-extend instructions, whose rotation is `ror #n`.
+fn is_extend(mnemonic: Mnemonic) -> bool {
+    use Mnemonic::*;
+    matches!(
+        mnemonic,
+        Sxth | Sxtb
+            | Uxth
+            | Uxtb
+            | Sxtb16
+            | Uxtb16
+            | Sxtah
+            | Sxtab
+            | Uxtah
+            | Uxtab
+            | Sxtab16
+            | Uxtab16
+    )
+}
+
+/// Mnemonics whose first register operand can carry a `!` (write-back).
+fn accepts_base_writeback(mnemonic: Mnemonic) -> bool {
+    use Mnemonic::*;
+    matches!(
+        mnemonic,
+        Rfe | Rfeia
+            | Rfeib
+            | Rfeda
+            | Rfedb
+            | Srs
+            | Srsia
+            | Srsib
+            | Srsda
+            | Srsdb
+            | Ldm
+            | Ldmia
+            | Ldmfd
+            | Ldmib
+            | Ldmda
+            | Ldmdb
+            | Ldmea
+            | Stm
+            | Stmia
+            | Stmea
+            | Stmib
+            | Stmda
+            | Stmdb
+            | Stmfd
+    )
 }
 
 fn is_shift_type(s: &str) -> bool {
@@ -1670,6 +1900,106 @@ fn parse_cpsr_spsr(name: &str) -> Option<u8> {
     Some(base | mask)
 }
 
+/// Whether a mnemonic is a coprocessor instruction.
+fn is_coprocessor_mnemonic(m: Mnemonic) -> bool {
+    use Mnemonic::*;
+    matches!(
+        m,
+        Mcr | Mcr2
+            | Mrc
+            | Mrc2
+            | Mcrr
+            | Mcrr2
+            | Mrrc
+            | Mrrc2
+            | Cdp
+            | Cdp2
+            | Ldc
+            | Ldcl
+            | Ldc2
+            | Ldc2l
+            | Stc
+            | Stcl
+            | Stc2
+            | Stc2l
+    )
+}
+
+/// What a coprocessor instruction wants at an operand position.
+#[derive(PartialEq)]
+enum CoprocessorOperand {
+    /// A coprocessor name, `p0`-`p15`.
+    Coprocessor,
+    /// A coprocessor register name, `c0`-`c15` or `cr0`-`cr15`.
+    Register,
+    /// Anything else (an opcode, a core register, an address).
+    Other,
+}
+
+fn coprocessor_operand_kind(mnemonic: Mnemonic, index: usize) -> CoprocessorOperand {
+    use CoprocessorOperand::*;
+    use Mnemonic::*;
+    match (mnemonic, index) {
+        (_, 0) => Coprocessor,
+        (Mcr | Mcr2 | Mrc | Mrc2, 3 | 4) => Register,
+        (Mcrr | Mcrr2 | Mrrc | Mrrc2, 4) => Register,
+        (Cdp | Cdp2, 2..=4) => Register,
+        (Ldc | Ldcl | Ldc2 | Ldc2l | Stc | Stcl | Stc2 | Stc2l, 1) => Register,
+        _ => Other,
+    }
+}
+
+/// `p0`-`p15` and `c0`-`c15` (or `cr0`-`cr15`) as plain numbers, in the
+/// places that call for one.
+fn coprocessor_name(
+    operand: &Operand,
+    mnemonic: Mnemonic,
+    index: usize,
+    line: usize,
+) -> Result<Operand, AsmError> {
+    let kind = coprocessor_operand_kind(mnemonic, index);
+    let name = match operand {
+        Operand::Expr(Expr::Symbol(name)) => Some(name),
+        _ => None,
+    };
+    if kind == CoprocessorOperand::Other {
+        return match name {
+            Some(name) if parse_register(name).is_none() => Err(AsmError::new(
+                line,
+                format!("{}: unexpected name {name}", mnemonic.name()),
+            )),
+            _ => Ok(operand.clone()),
+        };
+    }
+    let Some(name) = name else {
+        return Err(AsmError::new(
+            line,
+            format!(
+                "{}: expected a {} name",
+                mnemonic.name(),
+                if kind == CoprocessorOperand::Coprocessor {
+                    "coprocessor (p0-p15)"
+                } else {
+                    "coprocessor register (c0-c15)"
+                }
+            ),
+        ));
+    };
+    let lower = name.to_ascii_lowercase();
+    let digits = if kind == CoprocessorOperand::Coprocessor {
+        lower.strip_prefix('p')
+    } else {
+        lower.strip_prefix("cr").or_else(|| lower.strip_prefix('c'))
+    };
+    match digits.and_then(|d| d.parse::<u8>().ok()) {
+        Some(number) if number <= 15 => Ok(Operand::Imm(i64::from(number))),
+        _ => Err(AsmError::new(
+            line,
+            format!("invalid coprocessor or register name: {name}"),
+        )),
+    }
+}
+
 /// Whether a mnemonic is a VFP instruction (uses FP register operands).
 fn is_vfp_mnemonic(m: Mnemonic) -> bool {
     matches!(
@@ -1678,6 +2008,15 @@ fn is_vfp_mnemonic(m: Mnemonic) -> bool {
             | Mnemonic::Vsub
             | Mnemonic::Vmul
             | Mnemonic::Vdiv
+            | Mnemonic::Vmla
+            | Mnemonic::Vmls
+            | Mnemonic::Vnmla
+            | Mnemonic::Vnmls
+            | Mnemonic::Vnmul
+            | Mnemonic::Vfma
+            | Mnemonic::Vfms
+            | Mnemonic::Vfnma
+            | Mnemonic::Vfnms
             | Mnemonic::Vsqrt
             | Mnemonic::Vabs
             | Mnemonic::Vneg

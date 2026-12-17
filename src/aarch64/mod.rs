@@ -54,13 +54,38 @@
 //! `add`/`sub`/`cmp` or load/store offsets either, but `mov` takes it.  `.equ`
 //! constants,
 //! `ldr x0, =lab`, `adr`/`adrp`, branches, `:lo12:`/`:abs_g*:` operands and data
-//! directives are unaffected.  Known differences from LLVM:
+//! directives are unaffected.
+//!
+//! Conditional assembly (`.if`, `.ifdef`, `.ifc`, ... `.else`, `.elseif`, `.endif`), `.macro`
+//! (defaults, `:req`, `:vararg`, `\@`, `\()`, `.exitm`, `.purgem`), `.irp`, `.irpc` and `.rept`
+//! are resolved by a text-level preprocessor (`pre.rs`) in source order, with the symbols
+//! assigned so far.  `.space`/`.skip`/`.zero` may use labels defined later (`.skip (e - s)`).
+//! The extensions added since Armv8.0 are implemented as LLVM 23 has them, including MOPS,
+//! WFxT, HBC, CPA, CSSC, BF16, I8MM, the `nXS` barriers, `rprfm` and `chkfeat`; the
+//! architecture levels `v8.1a`..`v9.7a` select the features LLVM implies.
+//!
+//! Known differences from LLVM:
 //! undefined (external) symbols are an error rather than a relocation;
-//! BF16, I8MM, CSSC and other Armv8.6+ additions are not implemented
-//! (except those that belong to SVE/SME);
-//! system registers that depend on unsupported features (BRBE, ...)
-//! are rejected; `.org` and macros (`.macro`, `.irp`) are not supported;
-//! `scvtf s0, w1, #0` (an LLVM quirk) is an error here; and an alignment
+//! system registers that depend on features this assembler does not model (BRBE, ...)
+//! are rejected, and `ttbr0_el2`/`vttbr_el2` are accepted under `+v8r` because `el2vmsa`
+//! is always on; `.org` is not supported; an `.if` condition that depends on an address
+//! (not on `.set` values) is an error, where LLVM folds some of those; a `.space`/`.skip`
+//! size that names a label defined later is accepted only when it is a plain distance: every
+//! statement between the labels (or between `.` and the label) must have a size that does not
+//! depend on its address, namely instructions, data directives, `.skip`/`.space`/`.zero`/`.fill`
+//! with absolute sizes, labels, or another such `.skip` that is itself resolvable (so
+//! `.skip (e - s)` with `s` and `e` after it, and chains of them, work).  Alignments, `.ltorg`,
+//! sizes computed from `.` or labels, a `.skip` inside its own span (`s: nop; .skip (e - s);
+//! e:`) and a span that crosses into another section are rejected, where LLVM evaluates
+//! them against stale offsets and emits whatever that gives; a label difference as the shift
+//! amount of `ext` or `scvtf` is rejected (LLVM encodes garbage); in macros, `.irp r, 1 2 3`
+//! (white-space separated values), `.macro m a="x y"` (a quoted default with a space),
+//! `.arch armv8-r`, a forward count in `.fill` and `sve-aes`/`sve-sha3`/`sve-sm4` implying
+//! the NEON crypto features are not handled; `generic` accepts `ttbr0_el2`/`vttbr_el2`
+//! without `+el2vmsa` (it is always on); some newer instructions
+//! are not implemented: FP8 and LUT NEON forms, FPRCVT, LSE128 (`swpp`, ...), RCPC3, LSUI,
+//! LSFE, THE (`rcw*`), D128 (`mrrs`, `msrr`, `sysp`), CMPBR, GCS, `tchange` and `hinte`;
+//! and an alignment
 //! (`.balignw`, `.balignl`, `.p2alignw`, `.p2alignl`, or any alignment with a
 //! fill value) whose padding is not a whole number of fill units is an error.
 //! LLVM lays such padding out in full but emits only the whole units, which
@@ -72,6 +97,7 @@ mod encode;
 mod features;
 mod lexer;
 mod parser;
+mod pre;
 mod sysregs;
 
 pub use features::Features;

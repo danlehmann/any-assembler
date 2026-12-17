@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """emit.py FORMS.json OUT.rs : write the EVEX table in the DSL of src/x86/table.rs."""
 import json
+import os
 import sys
 from collections import defaultdict
 
@@ -50,6 +51,10 @@ def extra_lines(out):
             extra.append("vmovd " + rest)
         if name == "vpextrb" and rest.startswith("Rd,"):
             extra.append(name + " Rq" + rest[2:])
+        if name == "vextractps" and rest.startswith("Ed,"):
+            extra.append(name + " Rq" + rest[2:])
+        if name in ("vpinsrb", "vpinsrw") and ",Rd,Ib" in rest:
+            extra.append(name + " " + rest.replace(",Rd,Ib", ",Rq,Ib"))
         if name == "vpextrw" and rest.startswith("Gd,"):
             extra.append(name + " Gq" + rest[2:])
     return out + extra
@@ -93,9 +98,7 @@ def line(f, mnem, ops, feats, imm=None, bn=None, noamb=False, attonly=False):
 
 
 def unsupported_rs():
-    from classify import AVX102, PHI
-    skip = {"vmpsadbw"}
-    avx10 = sorted(m for m in AVX102 if m not in skip and not m.startswith(("vpdp", "vsm4")))
+    from classify import PHI
     phi = sorted(set(PHI) | {"vgather%s%d%s" % (p, n, k) for p in ("pf",) for n in (0, 1)
                              for k in ("dps", "qps", "dpd", "qpd")}
                  | {"vscatter%s%d%s" % (p, n, k) for p in ("pf",) for n in (0, 1)
@@ -103,11 +106,10 @@ def unsupported_rs():
     q = lambda names: ",\n".join('    "%s"' % n for n in names)
     return ("/// Instruction families that exist in LLVM but are out of scope, for error messages.\n"
             "pub fn unsupported_family(mnem: &str) -> Option<&'static str> {\n"
-            "    const AVX10_2: &[&str] = &[\n%s,\n    ];\n"
             "    const PHI: &[&str] = &[\n%s,\n    ];\n"
-            "    if AVX10_2.contains(&mnem) {\n        Some(\"AVX10.2\")\n"
-            "    } else if PHI.contains(&mnem) {\n        Some(\"Xeon Phi (AVX512ER/PF/4FMAPS/4VNNIW)\")\n"
-            "    } else {\n        None\n    }\n}\n" % (q(avx10), q(phi)))
+            "    if PHI.contains(&mnem) {\n"
+            "        Some(\"Xeon Phi (AVX512ER/PF/4FMAPS/4VNNIW)\")\n"
+            "    } else {\n        None\n    }\n}\n" % q(phi))
 
 
 def main():
@@ -123,7 +125,7 @@ def main():
                                           f["digit"] or 0, f["ops"])):
         feats = features(f["mnem"], f["mp"])
         sib = groups[(f["mp"], f["pp"], f["w"], f["op"], f["digit"], f["mnem"])]
-        if f["ll"] < 2 and len(sib) > 1:
+        if f["ll"] < 2 and len(sib) > 1 and "avx10.2" not in feats:
             feats.append("avx512vl")
         if f["n"] < 0:
             raise SystemExit("no disp8 scale for %s" % f)
@@ -159,16 +161,43 @@ def main():
                 if len(acc) != 1:
                     raise SystemExit("ambiguous broadcast counts for %s: %s" % (att, acc))
                 bn = next(iter(acc))
-        out[pos] = line(g, att, ops, feats, None, bn,
-                        attonly=not att.startswith("vcvtneps2bf16"))
+        att_only = not att.startswith(("vcvtneps2bf16", "vcvtph2bf8", "vcvtph2hf8"))
+        out[pos] = line(g, att, ops, feats, None, bn, attonly=att_only)
+        if att.startswith(("vcvtph2bf8", "vcvtph2hf8")):
+            # Intel syntax takes no mask on the suffixed spellings; AT&T takes one on memory
+            out[pos] = out[pos].replace(" k z @", " @") + "\n" + line(
+                g, att, ops, feats, None, bn, attonly=True)
+        # ... and, with a register source of the suffix's width, the register form
+        regs = [("U" + {"128": "X", "256": "Y", "512": "Z"}[k[1:]]) if k.startswith("M") and k[1:].isdigit() else k
+                for k in ops]
+        if regs != ops:
+            reg_line = line(dict(g, bcst=0), att, regs, feats, None, None, attonly=att_only)
+            if att.startswith(("vcvtph2bf8", "vcvtph2hf8", "vcvtneps2bf16")):
+                # LLVM takes a mask on the suffixed spelling of these only with memory
+                reg_line = reg_line.replace(" k z ", " ").replace(" k ", " ")
+            out[pos] += "\n" + reg_line
+    if os.environ.get("EVEX_AVX102"):
+        # LLVM accepts `{sae}` on the 256-bit forms of these conversions (EVEX.b with L'L = 0)
+        sae256 = ("vcvttpd2dqs", "vcvttpd2udqs", "vcvttpd2qqs", "vcvttpd2uqqs", "vcvttps2qqs",
+                  "vcvttps2uqqs")
+        for i, ln in enumerate(out):
+            for part in ln.split("\n"):
+                name = part.split(" ", 1)[0]
+                if name.rstrip("y") in sae256 and " ev1 " in part and " M256 " not in part \
+                        and "VX,M256" not in part:
+                    new = part.replace(" @", " sae rcp=2 @", 1) if "attonly" not in part \
+                        else part.replace(" attonly @", " sae rcp=2 attonly @", 1)
+                    out[i] = out[i].replace(part, new)
     out = extra_lines(out)
     with open(sys.argv[2], "w") as fh:
-        fh.write("//! EVEX (AVX-512) instruction table.\n//!\n")
+        fh.write("//! EVEX (%s) instruction table.\n//!\n" % (
+            "AVX10.2" if os.environ.get("EVEX_AVX102") else "AVX-512"))
         fh.write("//! GENERATED by `tools/x86_evex` from LLVM's disassembler/assembler; do not edit.\n\n")
-        fh.write('pub const EVEX: &str = r#"\n')
+        fh.write('pub const %s: &str = r#"\n' % ("AVX10_2" if os.environ.get("EVEX_AVX102") else "EVEX"))
         fh.write("\n".join(out) + "\n")
         fh.write('"#;\n\n')
-        fh.write(unsupported_rs())
+        if not os.environ.get("EVEX_AVX102"):
+            fh.write(unsupported_rs())
     print(len(out), "lines")
 
 

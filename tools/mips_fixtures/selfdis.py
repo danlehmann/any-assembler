@@ -34,7 +34,7 @@ ALIAS = {
     'mfc0': {'mfc0'}, 'mtc0': {'mtc0'}, 'li': {'addiu', 'ori', 'lui', 'li'},
     'beq': {'beqz', 'beq', 'b', 'bc'}, 'bne': {'bnez', 'bne'}, 'jal': {'jalr', 'jal'},
     'sll': {'sllv'}, 'srl': {'srlv'}, 'sra': {'srav'}, 'dsll': {'dsllv'}, 'dsrl': {'dsrlv'},
-    'dsra': {'dsrav'}, 'rotr': {'rotrv'},
+    'dsra': {'dsrav'}, 'rotr': {'rotrv'}, 'cins': {'cins32'}, 'bbit0': {'bbit032'}, 'bbit1': {'bbit132'}, 'exts': {'exts32'},
     'jalrc': {'jalrc', 'jalr'}, 'lui': {'aui', 'lui'}, 'nal': {'bltzal', 'nal'}, 'beql': {'beqzl', 'beql'}, 'bnel': {'bnezl', 'bnel'}, 'j': {'jr', 'j', 'jalr'}, 'swsp': {'sw'}, 'jrc': {'jic', 'jrc'}, 'addiupc': {'lapc', 'addiupc'}, 'jalrc': {'jalrc', 'jalr'}, 'lwsp': {'lw'}, 'jal': {'jalr', 'jal', 'jalx', 'balc', 'jalrc'}, 'dextm': {'dext'}, 'dextu': {'dext'}, 'dinsm': {'dins'}, 'dinsu': {'dins'}, 'bal': {'bgezal', 'bal'}, 'jalx': {'jalx'},
 }
 NUMSKIP = ('b', 'j', 'lapc', 'addiupc', 'lwpc', 'ldpc', 'lwupc', 'aluipc', 'auipc', 'nal')
@@ -203,6 +203,16 @@ def _check(line, odis):
         return 'mnemonic %s decodes as %s' % (sm, odis[0])
     sr, sn, ssym = regs_nums(src)
     dr, dn, dsym = regs_nums(odis[0])
+    if sm in ('dmfc2', 'dmtc2') and dm == sm and len(sr) == 2 and len(dr) == 1 and dn:
+        # cnMIPS reads the 16-bit rd/sel field as one immediate: (rd << 11) | sel.
+        rd = int(sr[1][1:]) if re.fullmatch(r'\$\d+', sr[1]) else None
+        if rd is not None and dr[0] == sr[0] and dn[0] == (rd << 11) | (sn[0] if sn else 0):
+            return None
+        return 'dmfc2/dmtc2 immediate %s does not match %s' % (odis[0], src)
+    if sm in ('bbit0', 'bbit1') and dm == sm + '32' and dn:
+        dn = [dn[0] + 32] + dn[1:]
+    if sm in ('cins', 'exts') and dm == sm + '32' and dn:
+        dn = [dn[0] + 32] + dn[1:]   # a position of 32..63 selects the `32` opcode
 
     def strip(r):
         return [x for x in r if x not in ('$0', '$31')]

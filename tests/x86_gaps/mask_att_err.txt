@@ -1,0 +1,140 @@
+vcvtph2bf8x %xmm1, %xmm2 {%k1}
+vcvtph2bf8x %xmm1, %xmm2 {%k1}{z}
+vcvtph2bf8x %ymm1, %xmm2 
+vcvtph2bf8x %ymm1, %xmm2 {%k1}
+vcvtph2bf8x %ymm1, %xmm2 {%k1}{z}
+vcvtph2bf8x (%rax){1to4}, %xmm2 
+vcvtph2bf8x (%rax){1to4}, %xmm2 {%k1}
+vcvtph2bf8x (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtph2bf8x (%rax){1to8}, %xmm2 
+vcvtph2bf8x (%rax){1to8}, %xmm2 {%k1}
+vcvtph2bf8x (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtph2bf8y %xmm1, %xmm2 
+vcvtph2bf8y %xmm1, %xmm2 {%k1}
+vcvtph2bf8y %xmm1, %xmm2 {%k1}{z}
+vcvtph2bf8y %ymm1, %xmm2 {%k1}
+vcvtph2bf8y %ymm1, %xmm2 {%k1}{z}
+vcvtph2bf8y (%rax){1to4}, %xmm2 
+vcvtph2bf8y (%rax){1to4}, %xmm2 {%k1}
+vcvtph2bf8y (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtph2bf8y (%rax){1to8}, %xmm2 
+vcvtph2bf8y (%rax){1to8}, %xmm2 {%k1}
+vcvtph2bf8y (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtph2bf8 %xmm1, %ymm2 
+vcvtph2bf8 %xmm1, %ymm2 {%k1}
+vcvtph2bf8 %ymm1, %ymm2 
+vcvtph2bf8 %ymm1, %ymm2 {%k1}
+vcvtph2bf8 %zmm1, %xmm2 
+vcvtph2bf8 %zmm1, %xmm2 {%k1}
+vcvtph2bf8sx %xmm1, %xmm2 {%k1}
+vcvtph2bf8sx %xmm1, %xmm2 {%k1}{z}
+vcvtph2bf8sx %ymm1, %xmm2 
+vcvtph2bf8sx %ymm1, %xmm2 {%k1}
+vcvtph2bf8sx %ymm1, %xmm2 {%k1}{z}
+vcvtph2bf8sx (%rax){1to4}, %xmm2 
+vcvtph2bf8sx (%rax){1to4}, %xmm2 {%k1}
+vcvtph2bf8sx (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtph2bf8sx (%rax){1to8}, %xmm2 
+vcvtph2bf8sx (%rax){1to8}, %xmm2 {%k1}
+vcvtph2bf8sx (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtph2bf8sy %xmm1, %xmm2 
+vcvtph2bf8sy %xmm1, %xmm2 {%k1}
+vcvtph2bf8sy %xmm1, %xmm2 {%k1}{z}
+vcvtph2bf8sy %ymm1, %xmm2 {%k1}
+vcvtph2bf8sy %ymm1, %xmm2 {%k1}{z}
+vcvtph2bf8sy (%rax){1to4}, %xmm2 
+vcvtph2bf8sy (%rax){1to4}, %xmm2 {%k1}
+vcvtph2bf8sy (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtph2bf8sy (%rax){1to8}, %xmm2 
+vcvtph2bf8sy (%rax){1to8}, %xmm2 {%k1}
+vcvtph2bf8sy (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtph2bf8s %xmm1, %ymm2 
+vcvtph2bf8s %xmm1, %ymm2 {%k1}
+vcvtph2bf8s %ymm1, %ymm2 
+vcvtph2bf8s %ymm1, %ymm2 {%k1}
+vcvtph2bf8s %zmm1, %xmm2 
+vcvtph2bf8s %zmm1, %xmm2 {%k1}
+vcvtph2hf8x %xmm1, %xmm2 {%k1}
+vcvtph2hf8x %xmm1, %xmm2 {%k1}{z}
+vcvtph2hf8x %ymm1, %xmm2 
+vcvtph2hf8x %ymm1, %xmm2 {%k1}
+vcvtph2hf8x %ymm1, %xmm2 {%k1}{z}
+vcvtph2hf8x (%rax){1to4}, %xmm2 
+vcvtph2hf8x (%rax){1to4}, %xmm2 {%k1}
+vcvtph2hf8x (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtph2hf8x (%rax){1to8}, %xmm2 
+vcvtph2hf8x (%rax){1to8}, %xmm2 {%k1}
+vcvtph2hf8x (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtph2hf8y %xmm1, %xmm2 
+vcvtph2hf8y %xmm1, %xmm2 {%k1}
+vcvtph2hf8y %xmm1, %xmm2 {%k1}{z}
+vcvtph2hf8y %ymm1, %xmm2 {%k1}
+vcvtph2hf8y %ymm1, %xmm2 {%k1}{z}
+vcvtph2hf8y (%rax){1to4}, %xmm2 
+vcvtph2hf8y (%rax){1to4}, %xmm2 {%k1}
+vcvtph2hf8y (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtph2hf8y (%rax){1to8}, %xmm2 
+vcvtph2hf8y (%rax){1to8}, %xmm2 {%k1}
+vcvtph2hf8y (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtph2hf8 %xmm1, %ymm2 
+vcvtph2hf8 %xmm1, %ymm2 {%k1}
+vcvtph2hf8 %ymm1, %ymm2 
+vcvtph2hf8 %ymm1, %ymm2 {%k1}
+vcvtph2hf8 %zmm1, %xmm2 
+vcvtph2hf8 %zmm1, %xmm2 {%k1}
+vcvtph2hf8sx %xmm1, %xmm2 {%k1}
+vcvtph2hf8sx %xmm1, %xmm2 {%k1}{z}
+vcvtph2hf8sx %ymm1, %xmm2 
+vcvtph2hf8sx %ymm1, %xmm2 {%k1}
+vcvtph2hf8sx %ymm1, %xmm2 {%k1}{z}
+vcvtph2hf8sx (%rax){1to4}, %xmm2 
+vcvtph2hf8sx (%rax){1to4}, %xmm2 {%k1}
+vcvtph2hf8sx (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtph2hf8sx (%rax){1to8}, %xmm2 
+vcvtph2hf8sx (%rax){1to8}, %xmm2 {%k1}
+vcvtph2hf8sx (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtph2hf8sy %xmm1, %xmm2 
+vcvtph2hf8sy %xmm1, %xmm2 {%k1}
+vcvtph2hf8sy %xmm1, %xmm2 {%k1}{z}
+vcvtph2hf8sy %ymm1, %xmm2 {%k1}
+vcvtph2hf8sy %ymm1, %xmm2 {%k1}{z}
+vcvtph2hf8sy (%rax){1to4}, %xmm2 
+vcvtph2hf8sy (%rax){1to4}, %xmm2 {%k1}
+vcvtph2hf8sy (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtph2hf8sy (%rax){1to8}, %xmm2 
+vcvtph2hf8sy (%rax){1to8}, %xmm2 {%k1}
+vcvtph2hf8sy (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtph2hf8s %xmm1, %ymm2 
+vcvtph2hf8s %xmm1, %ymm2 {%k1}
+vcvtph2hf8s %ymm1, %ymm2 
+vcvtph2hf8s %ymm1, %ymm2 {%k1}
+vcvtph2hf8s %zmm1, %xmm2 
+vcvtph2hf8s %zmm1, %xmm2 {%k1}
+vcvtneps2bf16x %xmm1, %xmm2 {%k1}
+vcvtneps2bf16x %xmm1, %xmm2 {%k1}{z}
+vcvtneps2bf16x %ymm1, %xmm2 
+vcvtneps2bf16x %ymm1, %xmm2 {%k1}
+vcvtneps2bf16x %ymm1, %xmm2 {%k1}{z}
+vcvtneps2bf16x (%rax){1to4}, %xmm2 
+vcvtneps2bf16x (%rax){1to4}, %xmm2 {%k1}
+vcvtneps2bf16x (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtneps2bf16x (%rax){1to8}, %xmm2 
+vcvtneps2bf16x (%rax){1to8}, %xmm2 {%k1}
+vcvtneps2bf16x (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtneps2bf16y %xmm1, %xmm2 
+vcvtneps2bf16y %xmm1, %xmm2 {%k1}
+vcvtneps2bf16y %xmm1, %xmm2 {%k1}{z}
+vcvtneps2bf16y %ymm1, %xmm2 {%k1}
+vcvtneps2bf16y %ymm1, %xmm2 {%k1}{z}
+vcvtneps2bf16y (%rax){1to4}, %xmm2 
+vcvtneps2bf16y (%rax){1to4}, %xmm2 {%k1}
+vcvtneps2bf16y (%rax){1to4}, %xmm2 {%k1}{z}
+vcvtneps2bf16y (%rax){1to8}, %xmm2 
+vcvtneps2bf16y (%rax){1to8}, %xmm2 {%k1}
+vcvtneps2bf16y (%rax){1to8}, %xmm2 {%k1}{z}
+vcvtneps2bf16 %xmm1, %ymm2 
+vcvtneps2bf16 %xmm1, %ymm2 {%k1}
+vcvtneps2bf16 %ymm1, %ymm2 
+vcvtneps2bf16 %ymm1, %ymm2 {%k1}
+vcvtneps2bf16 %zmm1, %xmm2 
+vcvtneps2bf16 %zmm1, %xmm2 {%k1}

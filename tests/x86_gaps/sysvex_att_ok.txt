@@ -1,0 +1,241 @@
+aesdec128kl (%rax), %xmm1
+aesdec256kl (%rax), %xmm1
+aesdecwide128kl (%rax)
+aesdecwide256kl (%rax)
+aesenc128kl (%rax), %xmm1
+aesenc256kl (%rax), %xmm1
+aesencwide128kl (%rax)
+aesencwide256kl (%rax)
+clgi
+clrssbsy (%rax)
+clui
+clzero
+clzero %rax
+encls
+enclu
+enclv
+encodekey128 %eax, %eax
+encodekey256 %eax, %eax
+extrq %xmm1, %xmm1
+extrq $1, $1, %xmm1
+fcompi
+fcompi %st(1)
+fcompi %st
+fcompi %st(1), %st
+fcompi %st, %st
+femms
+fucompi
+fucompi %st(1)
+fucompi %st
+fucompi %st(1), %st
+fucompi %st, %st
+getsec
+hreset $1
+incsspd %eax
+incsspq %rax
+insertq %xmm1, %xmm1
+invlpga
+invlpgb
+lfs (%rax), %eax
+lfs (%rax), %rax
+lfs (%rax), %ax
+lfsl (%rax), %eax
+lgs (%rax), %eax
+lgs (%rax), %rax
+lgs (%rax), %ax
+lgsl (%rax), %eax
+lkgs %ax
+lkgs (%rax)
+loadiwkey %xmm1, %xmm1
+lss (%rax), %eax
+lss (%rax), %rax
+lss (%rax), %ax
+lssl (%rax), %eax
+monitorx
+montmul
+movntsd %xmm1, (%rax)
+movntss %xmm1, (%rax)
+movrs (%rax), %eax
+movrs (%rax), %rax
+movrs (%rax), %ax
+movrs (%rax), %al
+movrsl (%rax), %eax
+mwaitx
+pconfig
+prefetchit0 (%rax)
+prefetchit1 (%rax)
+prefetchrst2 (%rax)
+psmash
+psmash %rax
+ptwrite %eax
+ptwrite %rax
+ptwritel (%rax)
+ptwriteq (%rax)
+pvalidate
+rdpkru
+rdpru
+rdsspd %eax
+rdsspq %rax
+rmpadjust
+rmpquery
+rmpupdate
+rstorssp (%rax)
+saveprevssp
+seamcall
+seamret
+senduipi %rax
+setssbsy
+skinit
+skinit %eax
+stgi
+stui
+tdcall
+testui
+tlbsync
+tpause %eax
+tpause %rax
+uiret
+umonitor %eax
+umonitor %rax
+umwait %eax
+umwait %rax
+urdmsr %rax, %rax
+urdmsr $1, %rax
+uwrmsr %rax, %rax
+uwrmsr %rax, $1
+vmcall
+vmclear (%rax)
+vmfunc
+vmlaunch
+vmload
+vmload %rax
+vmmcall
+vmptrld (%rax)
+vmptrst (%rax)
+vmread %rax, %rax
+vmread %rax, (%rax)
+vmresume
+vmrun
+vmrun %rax
+vmsave
+vmsave %rax
+vmwrite %rax, %rax
+vmwrite (%rax), %rax
+vmxoff
+vmxon (%rax)
+wrmsrns
+wrmsrns %rax, $1
+wrpkru
+xcryptcbc
+xcryptcfb
+xcryptctr
+xcryptecb
+xcryptofb
+xresldtrk
+xsha1
+xsha256
+xstorerng
+xsusldtrk
+vpdpbssd %xmm1, %xmm1, %xmm1
+vpdpbssd %ymm1, %ymm1, %ymm1
+vpdpbssd %zmm1, %zmm1, %zmm1
+vpdpbssd (%rax), %xmm1, %xmm1
+vpdpbssd (%rax), %ymm1, %ymm1
+vpdpbssd (%rax), %zmm1, %zmm1
+vpdpbssds %xmm1, %xmm1, %xmm1
+vpdpbssds %ymm1, %ymm1, %ymm1
+vpdpbssds %zmm1, %zmm1, %zmm1
+vpdpbssds (%rax), %xmm1, %xmm1
+vpdpbssds (%rax), %ymm1, %ymm1
+vpdpbssds (%rax), %zmm1, %zmm1
+vpdpbsud %xmm1, %xmm1, %xmm1
+vpdpbsud %ymm1, %ymm1, %ymm1
+vpdpbsud %zmm1, %zmm1, %zmm1
+vpdpbsud (%rax), %xmm1, %xmm1
+vpdpbsud (%rax), %ymm1, %ymm1
+vpdpbsud (%rax), %zmm1, %zmm1
+vpdpbsuds %xmm1, %xmm1, %xmm1
+vpdpbsuds %ymm1, %ymm1, %ymm1
+vpdpbsuds %zmm1, %zmm1, %zmm1
+vpdpbsuds (%rax), %xmm1, %xmm1
+vpdpbsuds (%rax), %ymm1, %ymm1
+vpdpbsuds (%rax), %zmm1, %zmm1
+vpdpbuud %xmm1, %xmm1, %xmm1
+vpdpbuud %ymm1, %ymm1, %ymm1
+vpdpbuud %zmm1, %zmm1, %zmm1
+vpdpbuud (%rax), %xmm1, %xmm1
+vpdpbuud (%rax), %ymm1, %ymm1
+vpdpbuud (%rax), %zmm1, %zmm1
+vpdpbuuds %xmm1, %xmm1, %xmm1
+vpdpbuuds %ymm1, %ymm1, %ymm1
+vpdpbuuds %zmm1, %zmm1, %zmm1
+vpdpbuuds (%rax), %xmm1, %xmm1
+vpdpbuuds (%rax), %ymm1, %ymm1
+vpdpbuuds (%rax), %zmm1, %zmm1
+vpdpwsud %xmm1, %xmm1, %xmm1
+vpdpwsud %ymm1, %ymm1, %ymm1
+vpdpwsud %zmm1, %zmm1, %zmm1
+vpdpwsud (%rax), %xmm1, %xmm1
+vpdpwsud (%rax), %ymm1, %ymm1
+vpdpwsud (%rax), %zmm1, %zmm1
+vpdpwsuds %xmm1, %xmm1, %xmm1
+vpdpwsuds %ymm1, %ymm1, %ymm1
+vpdpwsuds %zmm1, %zmm1, %zmm1
+vpdpwsuds (%rax), %xmm1, %xmm1
+vpdpwsuds (%rax), %ymm1, %ymm1
+vpdpwsuds (%rax), %zmm1, %zmm1
+vpdpwusd %xmm1, %xmm1, %xmm1
+vpdpwusd %ymm1, %ymm1, %ymm1
+vpdpwusd %zmm1, %zmm1, %zmm1
+vpdpwusd (%rax), %xmm1, %xmm1
+vpdpwusd (%rax), %ymm1, %ymm1
+vpdpwusd (%rax), %zmm1, %zmm1
+vpdpwusds %xmm1, %xmm1, %xmm1
+vpdpwusds %ymm1, %ymm1, %ymm1
+vpdpwusds %zmm1, %zmm1, %zmm1
+vpdpwusds (%rax), %xmm1, %xmm1
+vpdpwusds (%rax), %ymm1, %ymm1
+vpdpwusds (%rax), %zmm1, %zmm1
+vpdpwuud %xmm1, %xmm1, %xmm1
+vpdpwuud %ymm1, %ymm1, %ymm1
+vpdpwuud %zmm1, %zmm1, %zmm1
+vpdpwuud (%rax), %xmm1, %xmm1
+vpdpwuud (%rax), %ymm1, %ymm1
+vpdpwuud (%rax), %zmm1, %zmm1
+vpdpwuuds %xmm1, %xmm1, %xmm1
+vpdpwuuds %ymm1, %ymm1, %ymm1
+vpdpwuuds %zmm1, %zmm1, %zmm1
+vpdpwuuds (%rax), %xmm1, %xmm1
+vpdpwuuds (%rax), %ymm1, %ymm1
+vpdpwuuds (%rax), %zmm1, %zmm1
+vbcstnebf162ps (%rax), %xmm1
+vbcstnebf162ps (%rax), %ymm1
+vbcstnesh2ps (%rax), %xmm1
+vbcstnesh2ps (%rax), %ymm1
+vcvtneebf162ps (%rax), %xmm1
+vcvtneebf162ps (%rax), %ymm1
+vcvtneeph2ps (%rax), %xmm1
+vcvtneeph2ps (%rax), %ymm1
+vcvtneobf162ps (%rax), %xmm1
+vcvtneobf162ps (%rax), %ymm1
+vcvtneoph2ps (%rax), %xmm1
+vcvtneoph2ps (%rax), %ymm1
+vsha512msg1 %xmm1, %ymm1
+vsha512msg2 %ymm1, %ymm1
+vsha512rnds2 %xmm1, %ymm1, %ymm1
+vsm3msg1 %xmm1, %xmm1, %xmm1
+vsm3msg1 (%rax), %xmm1, %xmm1
+vsm3msg2 %xmm1, %xmm1, %xmm1
+vsm3msg2 (%rax), %xmm1, %xmm1
+vsm4key4 %xmm1, %xmm1, %xmm1
+vsm4key4 %ymm1, %ymm1, %ymm1
+vsm4key4 %zmm1, %zmm1, %zmm1
+vsm4key4 (%rax), %xmm1, %xmm1
+vsm4key4 (%rax), %ymm1, %ymm1
+vsm4key4 (%rax), %zmm1, %zmm1
+vsm4rnds4 %xmm1, %xmm1, %xmm1
+vsm4rnds4 %ymm1, %ymm1, %ymm1
+vsm4rnds4 %zmm1, %zmm1, %zmm1
+vsm4rnds4 (%rax), %xmm1, %xmm1
+vsm4rnds4 (%rax), %ymm1, %ymm1
+vsm4rnds4 (%rax), %zmm1, %zmm1

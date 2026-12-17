@@ -12,6 +12,9 @@ use super::lexer::{Radix, Tok, Token};
 use super::parser::{Bin, Cursor, Expr, Gpr, Insn, Kind, Operand, Stmt, parse};
 use crate::{AsmConfig, AsmError, AsmOutput, MAX_SECTION_SIZE, Section, Symbol};
 
+/// Rounds of layout tried when a size depends on labels defined later.
+const MAX_LAYOUT_ROUNDS: usize = 16;
+
 const NOP: u32 = 0xd503_201f;
 /// Upper bound on statements after `.rept` expansion.
 const MAX_STATEMENTS: usize = 1 << 22;
@@ -94,6 +97,13 @@ struct Asm<'a> {
     /// `ldr =` statement index to (section, entry offset), after flushing.
     lit_off: HashMap<usize, (usize, u64)>,
     places: Vec<Place>,
+    /// Sizes assumed for `.space`/`.skip`/`.zero` operands that name labels defined later,
+    /// by statement index (from the previous layout round).
+    size_hints: HashMap<usize, u64>,
+    /// Statements whose size operand was not yet computable: index and expression.
+    deferred: Vec<(usize, Expr)>,
+    /// Statements laid out so far (in pass 1).
+    places_done: usize,
 }
 
 fn err(s: &Stmt, m: impl Into<String>) -> AsmError {
@@ -105,35 +115,109 @@ pub fn assemble(
     target: AArch64Target,
     config: &AsmConfig,
 ) -> Result<AsmOutput, AsmError> {
-    let stmts = flatten(parse(code)?)?;
-    let mut a = Asm {
-        config,
-        secs: Vec::new(),
-        cur: 0,
-        section_stack: Vec::new(),
-        prev: None,
-        labels: HashMap::new(),
-        label_frag: HashMap::new(),
-        frag: HashMap::new(),
-        local_frag: HashMap::new(),
-        label_order: Vec::new(),
-        equs: HashMap::new(),
-        active: std::cell::RefCell::new(Vec::new()),
-        hide_labels: std::cell::Cell::new(false),
-        shift: std::cell::Cell::new(0),
-        memo: std::cell::RefCell::new(HashMap::new()),
-        def_exprs: HashMap::new(),
-        folded: HashMap::new(),
-        globals: HashSet::new(),
-        locals: HashMap::new(),
-        pools: Vec::new(),
-        flushed: HashMap::new(),
-        lit_off: HashMap::new(),
-        places: vec![Place::default(); stmts.len()],
+    let (code, line_map) = match super::pre::expand(code)? {
+        Some((text, map)) => (std::borrow::Cow::Owned(text), Some(map)),
+        None => (std::borrow::Cow::Borrowed(code), None),
     };
-    a.new_section(".text", true, 0, 0)?;
-    a.pass1(&stmts)?;
-    a.pass2(&stmts, target.features)
+    let remap = |line: usize| {
+        line_map
+            .as_ref()
+            .and_then(|m| m.get(line.wrapping_sub(1)).copied())
+            .unwrap_or(line)
+    };
+    let mut stmts = parse(&code).map_err(|mut e| {
+        e.line = remap(e.line);
+        e
+    })?;
+    for s in &mut stmts {
+        s.line = remap(s.line);
+    }
+    let stmts = flatten(stmts)?;
+    // A size that depends on labels defined later is found by repeating the layout with the
+    // previous round's sizes until they no longer change. Such a size must not depend on
+    // itself (or on another such size): LLVM evaluates it against stale offsets and gives up
+    // after a few rounds, so only sizes that are the same whatever the others are are taken.
+    let layout = |hints: &HashMap<usize, u64>| -> Result<(Asm, HashMap<usize, u64>), AsmError> {
+        let mut a = Asm::new(config, stmts.len(), hints.clone());
+        a.new_section(".text", true, 0, 0)?;
+        a.pass1(&stmts)?;
+        let mut next = HashMap::new();
+        for (idx, e) in &a.deferred {
+            let p = a.places[*idx];
+            let dot = a.secs[p.sec].base.wrapping_add(p.off);
+            let st = &stmts[*idx];
+            let v = a
+                .eval_expr(e, *idx, dot)
+                .map_err(|m| err(st, format!("{m} (a value known at this point is required)")))?;
+            a.require_absolute(e, *idx).map_err(|m| err(st, m))?;
+            let v = u64::try_from(v).map_err(|_| err(st, "negative size"))?;
+            if v > MAX_SECTION_SIZE {
+                return Err(err(st, "size exceeds the maximum section size"));
+            }
+            next.insert(*idx, v);
+        }
+        Ok((a, next))
+    };
+    let first = stmts
+        .iter()
+        .position(|s| matches!(&s.kind, Kind::Directive(n, _) if matches!(n.as_str(), ".space" | ".skip" | ".zero")));
+    let circular = || {
+        AsmError::at(
+            first.map_or(1, |i| stmts[i].line),
+            0,
+            "the size of a .space/.skip depends on itself",
+        )
+    };
+    let (mut a, mut hints) = layout(&HashMap::new())?;
+    if a.deferred.is_empty() {
+        return a.pass2(&stmts, target.features);
+    }
+    for _ in 0..MAX_LAYOUT_ROUNDS {
+        let (mut a, next) = layout(&hints)?;
+        if next != hints {
+            hints = next;
+            continue;
+        }
+        // Stable: the sizes must be plain constants resolvable in dependency order.
+        if !a.sizes_resolvable(&stmts) {
+            return Err(circular());
+        }
+        return a.pass2(&stmts, target.features);
+    }
+    Err(circular())
+}
+
+impl<'a> Asm<'a> {
+    fn new(config: &'a AsmConfig, stmts: usize, size_hints: HashMap<usize, u64>) -> Self {
+        Asm {
+            config,
+            secs: Vec::new(),
+            cur: 0,
+            section_stack: Vec::new(),
+            prev: None,
+            labels: HashMap::new(),
+            label_frag: HashMap::new(),
+            frag: HashMap::new(),
+            local_frag: HashMap::new(),
+            label_order: Vec::new(),
+            equs: HashMap::new(),
+            active: std::cell::RefCell::new(Vec::new()),
+            hide_labels: std::cell::Cell::new(false),
+            shift: std::cell::Cell::new(0),
+            memo: std::cell::RefCell::new(HashMap::new()),
+            def_exprs: HashMap::new(),
+            folded: HashMap::new(),
+            globals: HashSet::new(),
+            locals: HashMap::new(),
+            pools: Vec::new(),
+            flushed: HashMap::new(),
+            lit_off: HashMap::new(),
+            places: vec![Place::default(); stmts],
+            size_hints,
+            deferred: Vec::new(),
+            places_done: 0,
+        }
+    }
 }
 
 /// Expand `.rept`/`.endr` blocks.
@@ -206,6 +290,12 @@ fn const_eval(e: &Expr) -> Option<i128> {
     }
     let none = |_: &str| None;
     eval_with(e, 0, &none, &|_, _| None, &|_| None, 0).ok()
+}
+
+/// Evaluate an expression whose symbols all have known constant values.
+pub(super) fn eval_env(e: &Expr, sym: &dyn Fn(&str) -> Option<i128>) -> Result<i128, String> {
+    let lookup = |n: &str| sym(n).map(Ok);
+    eval_with(e, 0, &lookup, &|_, _| None, &|_| None, 0)
 }
 
 type SymLookup<'a> = &'a dyn Fn(&str) -> Option<Result<i128, String>>;
@@ -579,6 +669,7 @@ impl Asm<'_> {
 
     fn const_arg(&self, cur: &mut Cursor, s: &Stmt, idx: usize) -> Result<i128, AsmError> {
         let e = cur.parse_expr()?;
+        self.require_absolute(&e, idx).map_err(|m| err(s, m))?;
         self.eval_expr(&e, idx, self.dot())
             .map_err(|m| err(s, format!("{m} (a value known at this point is required)")))
     }
@@ -634,6 +725,244 @@ impl Asm<'_> {
         }
     }
 
+    /// Statement indices of the labels (and `.`) that `e` refers to; false when one cannot be
+    /// placed.
+    fn label_stmts(
+        &self,
+        e: &Expr,
+        idx: usize,
+        stmts: &[Stmt],
+        out: &mut Vec<usize>,
+        depth: u32,
+    ) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        match e {
+            Expr::Const(_) | Expr::Lit(..) => true,
+            Expr::Dot => {
+                out.push(idx);
+                true
+            }
+            Expr::Symbol(n) => {
+                if let Some(defs) = self.equs.get(n) {
+                    let (di, eq) = defs
+                        .iter()
+                        .rev()
+                        .find(|(i, _)| *i < idx)
+                        .unwrap_or(&defs[0]);
+                    return self.label_stmts(eq, *di, stmts, out, depth + 1);
+                }
+                match stmts
+                    .iter()
+                    .position(|s| matches!(&s.kind, Kind::Label(l) if l == n))
+                {
+                    Some(i) => {
+                        out.push(i);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Expr::Local(n, fwd) => {
+                let Some(list) = self.locals.get(n) else {
+                    return false;
+                };
+                let hit = if *fwd {
+                    list.iter().find(|(i, _)| *i > idx)
+                } else {
+                    list.iter().rev().find(|(i, _)| *i < idx)
+                };
+                match hit {
+                    Some((i, _)) => {
+                        out.push(*i);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            Expr::Unary(_, x) => self.label_stmts(x, idx, stmts, out, depth + 1),
+            Expr::Binary(_, x, y) => {
+                self.label_stmts(x, idx, stmts, out, depth + 1)
+                    && self.label_stmts(y, idx, stmts, out, depth + 1)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether every `.space`/`.skip`/`.zero` that names a label defined later can be resolved
+    /// in dependency order. Such a size is the distance between labels (or `.`), so it is only
+    /// a plain constant when every statement between them has a size that does not depend on
+    /// its address: instructions, data, and `.skip`/`.space`/`.zero`/`.fill` with absolute
+    /// sizes; or another such `.skip` that is resolved first. Alignments, literal pool flushes,
+    /// sizes computed from `.` or labels, and anything in another section are not allowed
+    /// between the labels.
+    fn sizes_resolvable(&self, stmts: &[Stmt]) -> bool {
+        let n = self.deferred.len();
+        let mut spans = Vec::new();
+        for (idx, e) in &self.deferred {
+            let mut at = Vec::new();
+            if !self.label_stmts(e, *idx, stmts, &mut at, 0) || at.is_empty() {
+                return false;
+            }
+            spans.push((*at.iter().min().unwrap(), *at.iter().max().unwrap()));
+        }
+        let deferred_at: HashMap<usize, usize> = self
+            .deferred
+            .iter()
+            .enumerate()
+            .map(|(j, (i, _))| (*i, j))
+            .collect();
+        let absolute = |toks: &[Token], line: usize, idx: usize, count: usize| {
+            let mut cur = Cursor::new(toks, line);
+            for k in 0..count {
+                if k > 0 && !cur.eat(',') {
+                    break;
+                }
+                match cur.parse_expr() {
+                    Ok(e) if self.abs_value(&e, idx).is_some() => {}
+                    _ => return false,
+                }
+            }
+            true
+        };
+        let span_ok = |k: usize, resolved: &[bool]| {
+            let (lo, hi) = spans[k];
+            let sec = self.places[self.deferred[k].0].sec;
+            (lo..hi).all(|s| {
+                if self.places[s].sec != sec {
+                    return false;
+                }
+                if let Some(&j) = deferred_at.get(&s) {
+                    return j != k && resolved[j];
+                }
+                match &stmts[s].kind {
+                    Kind::Label(_) | Kind::LocalLabel(_) | Kind::Insn(_) => true,
+                    Kind::Directive(d, toks) => match d.as_str() {
+                        ".space" | ".skip" | ".zero" => absolute(toks, stmts[s].line, s, 1),
+                        ".fill" => absolute(toks, stmts[s].line, s, 2),
+                        ".byte" | ".2byte" | ".hword" | ".short" | ".half" | ".word" | ".4byte"
+                        | ".long" | ".int" | ".dword" | ".inst" | ".8byte" | ".quad" | ".xword"
+                        | ".ascii" | ".asciz" | ".string" | ".float" | ".single" | ".double"
+                        | ".global" | ".globl" | ".weak" | ".equ" | ".set" | ".arch"
+                        | ".arch_extension" | ".cpu" => true,
+                        _ => false,
+                    },
+                }
+            })
+        };
+        let mut resolved = vec![false; n];
+        loop {
+            let mut progress = false;
+            for k in 0..n {
+                if !resolved[k] && span_ok(k, &resolved) {
+                    resolved[k] = true;
+                    progress = true;
+                }
+            }
+            if !progress {
+                break;
+            }
+        }
+        resolved.iter().all(|r| *r)
+    }
+
+    /// The section-relative terms of `e`, as a coefficient per section; an empty result (after
+    /// cancelling) means `e` is absolute in LLVM's sense. `Err(true)` is a value that cannot
+    /// be absolute (a label under `&`, `*`, ... or a relocation); `Err(false)` a symbol that is
+    /// not defined yet.
+    fn rel_terms(&self, e: &Expr, idx: usize, depth: u32) -> Result<HashMap<usize, i128>, bool> {
+        fn merge(
+            mut a: HashMap<usize, i128>,
+            b: HashMap<usize, i128>,
+            sign: i128,
+        ) -> HashMap<usize, i128> {
+            for (k, v) in b {
+                *a.entry(k).or_insert(0) += sign * v;
+            }
+            a.retain(|_, v| *v != 0);
+            a
+        }
+        if depth > 64 {
+            return Err(true);
+        }
+        let one = |sec: usize| Ok(HashMap::from([(sec, 1)]));
+        match e {
+            Expr::Const(_) | Expr::Lit(..) => Ok(HashMap::new()),
+            Expr::Dot => one(self.places[idx].sec),
+            Expr::Symbol(n) => {
+                if let Some(defs) = self.equs.get(n) {
+                    let (di, eq) = defs
+                        .iter()
+                        .rev()
+                        .find(|(i, _)| *i < idx)
+                        .unwrap_or(&defs[0]);
+                    return self.rel_terms(eq, *di, depth + 1);
+                }
+                match self.labels.get(n) {
+                    Some((sec, _)) => one(*sec),
+                    None => Err(false),
+                }
+            }
+            Expr::Local(n, fwd) => {
+                let Some(list) = self.locals.get(n) else {
+                    return Err(false);
+                };
+                let hit = if *fwd {
+                    list.iter().find(|(i, _)| *i > idx)
+                } else {
+                    list.iter().rev().find(|(i, _)| *i < idx)
+                };
+                match hit {
+                    Some((i, _)) if *i < self.places.len() && self.placed(*i) => {
+                        one(self.places[*i].sec)
+                    }
+                    _ => Err(false),
+                }
+            }
+            Expr::Unary('-', x) => Ok(merge(
+                HashMap::new(),
+                self.rel_terms(x, idx, depth + 1)?,
+                -1,
+            )),
+            Expr::Unary('+', x) => self.rel_terms(x, idx, depth + 1),
+            Expr::Unary(_, x) => {
+                if self.rel_terms(x, idx, depth + 1)?.is_empty() {
+                    Ok(HashMap::new())
+                } else {
+                    Err(true)
+                }
+            }
+            Expr::Binary(op, x, y) => {
+                let (a, b) = (
+                    self.rel_terms(x, idx, depth + 1)?,
+                    self.rel_terms(y, idx, depth + 1)?,
+                );
+                match op {
+                    Bin::Add => Ok(merge(a, b, 1)),
+                    Bin::Sub => Ok(merge(a, b, -1)),
+                    _ if a.is_empty() && b.is_empty() => Ok(HashMap::new()),
+                    _ => Err(true),
+                }
+            }
+            _ => Err(true),
+        }
+    }
+
+    /// Whether the statement at `i` has been laid out (its place is meaningful).
+    fn placed(&self, i: usize) -> bool {
+        self.places_done > i
+    }
+
+    /// `e` must be absolute (a constant, or a difference of labels of one section).
+    fn require_absolute(&self, e: &Expr, idx: usize) -> Result<(), String> {
+        match self.rel_terms(e, idx, 0) {
+            Ok(t) if t.is_empty() => Ok(()),
+            Err(false) => Ok(()),
+            _ => Err("expected assembly-time absolute expression".into()),
+        }
+    }
+
     /// Like `const_arg`, but the value must not depend on label addresses (alignments).
     fn abs_arg(&self, cur: &mut Cursor, s: &Stmt, idx: usize) -> Result<i128, AsmError> {
         let e = cur.parse_expr()?;
@@ -659,6 +988,7 @@ impl Asm<'_> {
 
     fn pass1(&mut self, stmts: &[Stmt]) -> Result<(), AsmError> {
         for (idx, s) in stmts.iter().enumerate() {
+            self.places_done = idx + 1;
             self.places[idx] = Place {
                 sec: self.cur,
                 off: self.secs[self.cur].size,
@@ -1036,9 +1366,31 @@ impl Asm<'_> {
                 self.grow(size, s)?;
             }
             ".space" | ".skip" | ".zero" => {
-                let n = self.const_arg(&mut cur, s, idx)?;
+                let e = cur.parse_expr()?;
+                let n = match self.eval_expr(&e, idx, self.dot()) {
+                    Ok(n) => {
+                        self.require_absolute(&e, idx).map_err(|m| err(s, m))?;
+                        n
+                    }
+                    // A label defined later: assume the size of the previous layout round and
+                    // check it once every label is known.
+                    Err(m)
+                        if m.starts_with("undefined symbol")
+                            || m.starts_with("undefined local label") =>
+                    {
+                        self.deferred.push((idx, e));
+                        self.size_hints.get(&idx).map_or(0, |h| *h as i128)
+                    }
+                    Err(m) => {
+                        return Err(err(
+                            s,
+                            format!("{m} (a value known at this point is required)"),
+                        ));
+                    }
+                };
                 if cur.eat(',') {
-                    cur.parse_expr()?;
+                    let v = cur.parse_expr()?;
+                    self.require_absolute(&v, idx).map_err(|m| err(s, m))?;
                 }
                 cur.expect_end()?;
                 size = u64::try_from(n).map_err(|_| err(s, "negative size"))?;
@@ -1053,7 +1405,8 @@ impl Asm<'_> {
                 if cur.eat(',') {
                     unit = self.const_arg(&mut cur, s, idx)?;
                     if cur.eat(',') {
-                        cur.parse_expr()?;
+                        let v = cur.parse_expr()?;
+                        self.require_absolute(&v, idx).map_err(|m| err(s, m))?;
                     }
                 }
                 cur.expect_end()?;
@@ -1379,6 +1732,7 @@ impl Asm<'_> {
                 cur.parse_expr()?;
                 if cur.eat(',') {
                     let e = cur.parse_expr()?;
+                    self.require_absolute(&e, idx).map_err(|m| err(s, m))?;
                     let v = self.eval_expr(&e, idx, dot).map_err(|m| err(s, m))?;
                     for i in 0..p.size {
                         d[(p.off + i) as usize] = v as u8;
@@ -1394,6 +1748,7 @@ impl Asm<'_> {
                     unit = self.eval_expr(&e, idx, dot).map_err(|m| err(s, m))? as u64;
                     if cur.eat(',') {
                         let e = cur.parse_expr()?;
+                        self.require_absolute(&e, idx).map_err(|m| err(s, m))?;
                         value = self.eval_expr(&e, idx, dot).map_err(|m| err(s, m))?;
                     }
                 }

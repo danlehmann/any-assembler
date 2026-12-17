@@ -1,0 +1,400 @@
+addr32
+addr32 cs
+addr32 cs fs
+addr32 cs rex64
+addr32 cs xrelease
+addr32 data16
+addr32 data16 cs
+addr32 data16 rex64
+addr32 data16 xrelease
+addr32 fs cs
+addr32 fs data16
+addr32 fs xacquire
+addr32 fs xrelease
+addr32 rex64
+addr32 rex64 data16
+addr32 rex64 fs
+addr32 rex64 xacquire
+addr32 xacquire cs
+addr32 xacquire data16
+addr32 xacquire fs
+addr32 xacquire rex64
+addr32 xrelease
+addr32 xrelease fs
+addr32 xrelease rex64
+addr32 xrelease xacquire
+addr32 {disp8} cs
+addr32 {disp8} data16
+addr32 {disp8} fs
+addr32 {disp8} xrelease
+addr32 {rex2} cs
+addr32 {rex2} fs
+addr32 {rex2} rex64
+addr32 {rex2} xrelease
+addr32 {rex} data16
+addr32 {rex} fs
+addr32 {rex} xacquire
+addr32 {rex} xrelease
+cs
+cs addr32
+cs addr32 data16
+cs addr32 xacquire
+cs addr32 xrelease
+cs data16
+cs data16 fs
+cs data16 xacquire
+cs data16 xrelease
+cs fs
+cs fs addr32
+cs fs data16
+cs fs xacquire
+cs rex64
+cs rex64 xacquire
+cs xacquire
+cs xacquire addr32
+cs xacquire data16
+cs xacquire fs
+cs xacquire rex64
+cs xacquire xrelease
+cs xrelease data16
+cs xrelease fs
+cs xrelease rex64
+cs xrelease xacquire
+cs {disp8} addr32
+cs {disp8} fs
+cs {disp8} rex64
+cs {disp8} xacquire
+cs {disp8} xrelease
+cs {rex2} addr32
+cs {rex2} fs
+cs {rex2} rex64
+cs {rex2} xacquire
+cs {rex2} xrelease
+cs {rex} addr32
+cs {rex} data16
+cs {rex} rex64
+cs {rex} xacquire
+cs {rex} xrelease
+data16
+data16 addr32
+data16 addr32 cs
+data16 addr32 fs
+data16 addr32 rex64
+data16 addr32 xacquire
+data16 cs fs
+data16 cs rex64
+data16 cs xacquire
+data16 cs xrelease
+data16 fs
+data16 fs addr32
+data16 fs cs
+data16 fs xacquire
+data16 fs xrelease
+data16 rex64 addr32
+data16 rex64 fs
+data16 rex64 xacquire
+data16 rex64 xrelease
+data16 xacquire
+data16 xacquire addr32
+data16 xrelease cs
+data16 xrelease fs
+data16 xrelease rex64
+data16 {disp8} addr32
+data16 {rex2} fs
+data16 {rex2} rex64
+data16 {rex2} xacquire
+data16 {rex} fs
+data16 {rex} rex64
+fs
+fs addr32 cs
+fs addr32 data16
+fs addr32 rex64
+fs addr32 xacquire
+fs cs
+fs cs addr32
+fs cs data16
+fs cs xacquire
+fs data16
+fs data16 addr32
+fs data16 cs
+fs rex64
+fs rex64 addr32
+fs rex64 data16
+fs rex64 xacquire
+fs rex64 xrelease
+fs xacquire addr32
+fs xacquire cs
+fs xrelease
+fs xrelease rex64
+fs {disp8} addr32
+fs {disp8} cs
+fs {disp8} data16
+fs {disp8} xacquire
+fs {disp8} xrelease
+fs {rex2} addr32
+fs {rex2} cs
+fs {rex2} data16
+fs {rex2} xacquire
+fs {rex2} xrelease
+fs {rex} addr32
+fs {rex} data16
+fs {rex} rex64
+fs {rex} xrelease
+lock
+rep
+rex64 addr32
+rex64 addr32 data16
+rex64 addr32 fs
+rex64 addr32 xrelease
+rex64 cs
+rex64 cs addr32
+rex64 cs data16
+rex64 cs xacquire
+rex64 data16
+rex64 data16 addr32
+rex64 data16 cs
+rex64 data16 fs
+rex64 data16 xrelease
+rex64 fs addr32
+rex64 fs cs
+rex64 fs data16
+rex64 xacquire addr32
+rex64 xacquire cs
+rex64 xacquire data16
+rex64 xacquire fs
+rex64 xacquire xrelease
+rex64 xrelease
+rex64 xrelease addr32
+rex64 xrelease cs
+rex64 xrelease data16
+rex64 {disp8} addr32
+rex64 {disp8} cs
+rex64 {disp8} data16
+rex64 {disp8} fs
+rex64 {disp8} xacquire
+rex64 {disp8} xrelease
+rex64 {rex2} addr32
+rex64 {rex2} cs
+rex64 {rex2} xacquire
+rex64 {rex} addr32
+rex64 {rex} cs
+rex64 {rex} xacquire
+xacquire addr32
+xacquire addr32 cs
+xacquire addr32 data16
+xacquire addr32 fs
+xacquire addr32 rex64
+xacquire addr32 xrelease
+xacquire cs addr32
+xacquire cs fs
+xacquire cs xrelease
+xacquire data16
+xacquire data16 addr32
+xacquire data16 cs
+xacquire data16 fs
+xacquire data16 xrelease
+xacquire fs addr32
+xacquire fs cs
+xacquire fs data16
+xacquire fs xrelease
+xacquire rex64 cs
+xacquire rex64 data16
+xacquire rex64 fs
+xacquire xrelease
+xacquire xrelease addr32
+xacquire xrelease fs
+xacquire xrelease rex64
+xacquire {disp8} addr32
+xacquire {disp8} data16
+xacquire {disp8} fs
+xacquire {disp8} xrelease
+xacquire {rex2} cs
+xacquire {rex2} fs
+xacquire {rex2} rex64
+xacquire {rex2} xrelease
+xacquire {rex} addr32
+xacquire {rex} cs
+xacquire {rex} data16
+xacquire {rex} rex64
+xacquire {rex} xrelease
+xrelease
+xrelease addr32
+xrelease addr32 cs
+xrelease addr32 data16
+xrelease addr32 fs
+xrelease addr32 rex64
+xrelease cs addr32
+xrelease cs data16
+xrelease cs fs
+xrelease cs rex64
+xrelease cs xacquire
+xrelease data16
+xrelease data16 cs
+xrelease fs addr32
+xrelease fs cs
+xrelease fs xacquire
+xrelease rex64
+xrelease rex64 cs
+xrelease rex64 fs
+xrelease rex64 xacquire
+xrelease xacquire addr32
+xrelease xacquire cs
+xrelease xacquire fs
+xrelease xacquire rex64
+xrelease {disp8} data16
+xrelease {disp8} fs
+xrelease {disp8} rex64
+xrelease {disp8} xacquire
+xrelease {rex2} addr32
+xrelease {rex2} cs
+xrelease {rex2} xacquire
+xrelease {rex} addr32
+xrelease {rex} cs
+xrelease {rex} fs
+xrelease {rex} rex64
+xrelease {rex} xacquire
+{disp8} addr32
+{disp8} addr32 data16
+{disp8} addr32 rex64
+{disp8} addr32 xacquire
+{disp8} cs addr32
+{disp8} cs rex64
+{disp8} cs xacquire
+{disp8} data16
+{disp8} data16 addr32
+{disp8} data16 cs
+{disp8} data16 fs
+{disp8} data16 xacquire
+{disp8} data16 xrelease
+{disp8} fs
+{disp8} fs addr32
+{disp8} fs cs
+{disp8} fs data16
+{disp8} fs xrelease
+{disp8} rex64
+{disp8} rex64 cs
+{disp8} rex64 data16
+{disp8} rex64 fs
+{disp8} rex64 xacquire
+{disp8} xacquire addr32
+{disp8} xacquire cs
+{disp8} xacquire data16
+{disp8} xacquire fs
+{disp8} xacquire xrelease
+{disp8} xrelease
+{disp8} xrelease addr32
+{disp8} xrelease cs
+{disp8} xrelease rex64
+{disp8} xrelease xacquire
+{disp8} {rex2} addr32
+{disp8} {rex2} rex64
+{disp8} {rex2} xacquire
+{disp8} {rex} addr32
+{disp8} {rex} cs
+{disp8} {rex} data16
+{disp8} {rex} fs
+{disp8} {rex} rex64
+{disp8} {rex} xacquire
+{evex} {rex2} addr32
+{evex} {rex2} cs
+{evex} {rex2} data16
+{evex} {rex2} fs
+{evex} {rex2} rex64
+{evex} {rex2} xacquire
+{evex} {rex2} xrelease
+{evex} {rex} addr32
+{evex} {rex} cs
+{evex} {rex} fs
+{evex} {rex} xacquire
+{rex2} addr32 cs
+{rex2} addr32 fs
+{rex2} addr32 rex64
+{rex2} addr32 xacquire
+{rex2} addr32 xrelease
+{rex2} cs
+{rex2} cs data16
+{rex2} cs xacquire
+{rex2} data16 rex64
+{rex2} data16 xacquire
+{rex2} data16 xrelease
+{rex2} fs addr32
+{rex2} fs cs
+{rex2} fs data16
+{rex2} fs rex64
+{rex2} fs xacquire
+{rex2} rex64 addr32
+{rex2} rex64 cs
+{rex2} rex64 data16
+{rex2} rex64 fs
+{rex2} rex64 xrelease
+{rex2} xacquire
+{rex2} xacquire addr32
+{rex2} xacquire cs
+{rex2} xacquire fs
+{rex2} xacquire rex64
+{rex2} xrelease addr32
+{rex2} xrelease data16
+{rex2} xrelease fs
+{rex2} xrelease xacquire
+{rex2} {disp8} data16
+{rex2} {disp8} rex64
+{rex2} {disp8} xacquire
+{rex2} {disp8} xrelease
+{rex2} {rex} addr32
+{rex2} {rex} cs
+{rex2} {rex} fs
+{rex2} {rex} rex64
+{rex2} {rex} xacquire
+{rex} addr32
+{rex} addr32 cs
+{rex} addr32 fs
+{rex} addr32 xacquire
+{rex} addr32 xrelease
+{rex} cs
+{rex} cs addr32
+{rex} cs data16
+{rex} cs fs
+{rex} cs rex64
+{rex} cs xacquire
+{rex} cs xrelease
+{rex} data16 fs
+{rex} data16 rex64
+{rex} data16 xacquire
+{rex} fs
+{rex} fs cs
+{rex} fs data16
+{rex} fs rex64
+{rex} rex64
+{rex} rex64 addr32
+{rex} rex64 cs
+{rex} rex64 fs
+{rex} xacquire
+{rex} xacquire cs
+{rex} xacquire fs
+{rex} xacquire xrelease
+{rex} xrelease
+{rex} xrelease addr32
+{rex} xrelease data16
+{rex} xrelease fs
+{rex} xrelease rex64
+{rex} {disp8} addr32
+{rex} {disp8} data16
+{rex} {disp8} fs
+{rex} {disp8} rex64
+{rex} {disp8} xacquire
+{rex} {disp8} xrelease
+{rex} {rex2} cs
+{rex} {rex2} data16
+{rex} {rex2} fs
+{rex} {rex2} rex64
+{vex} {rex2} addr32
+{vex} {rex2} cs
+{vex} {rex2} data16
+{vex} {rex2} fs
+{vex} {rex2} rex64
+{vex} {rex2} xrelease
+{vex} {rex} addr32
+{vex} {rex} cs
+{vex} {rex} fs
+{vex} {rex} rex64
+{vex} {rex} xrelease

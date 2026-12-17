@@ -131,6 +131,31 @@ fn corpus(ok: &str, err: &str, mattr: Option<&'static str>) {
     assert_all_rejected(err, mattr);
 }
 
+/// A fixture made of sections, each introduced by a `//## <mattr>` line (`-` for no `-mattr`).
+fn sections(src: &str) -> Vec<(Option<&'static str>, String)> {
+    let mut out: Vec<(Option<&'static str>, String)> = Vec::new();
+    for line in src.lines() {
+        if let Some(m) = line.strip_prefix("//## ") {
+            let mattr = (m != "-").then(|| &*Box::leak(m.to_string().into_boxed_str()));
+            out.push((mattr, String::new()));
+        } else if let Some((_, body)) = out.last_mut() {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    out
+}
+
+/// `corpus` for fixtures with per-section `-mattr` (see `sections`).
+fn corpus_sections(ok: &str, err: &str) {
+    for (mattr, body) in sections(ok) {
+        check(&body, mattr);
+    }
+    for (mattr, body) in sections(err) {
+        assert_all_rejected(&body, mattr);
+    }
+}
+
 #[test]
 fn corpus_base() {
     corpus(
@@ -1380,4 +1405,291 @@ fn alignment_in_another_section() {
     let bad = "s: nop\n.balign 8\nnop\ne:\n.balign (e - s)\n";
     assert!(assemble(bad, &config(None, 0)).is_err());
     assert!(!llc_rejected_lines(bad, None).is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// Gap-filling round: features, system registers and operations, fixed-point quirk
+// ---------------------------------------------------------------------------
+
+#[test]
+fn corpus_system_registers_by_feature() {
+    corpus_sections(
+        include_str!("aarch64/gaps_sysreg.s"),
+        include_str!("aarch64/gaps_sysreg.err.s"),
+    );
+}
+
+#[test]
+fn corpus_system_operations_by_feature() {
+    corpus_sections(
+        include_str!("aarch64/gaps_sysop.s"),
+        include_str!("aarch64/gaps_sysop.err.s"),
+    );
+}
+
+#[test]
+fn fixed_point_conversions_are_not_range_checked_like_llvm() {
+    // LLVM wraps the scale field of `scvtf`/`ucvtf` (`#0` assembles as `#32` for a W source,
+    // `#33` as `#1`); the `fcvtz*` forms keep their range check.
+    let src = "scvtf s0, w1, #0\nscvtf s0, w1, #1\nscvtf s0, w1, #33\nscvtf s0, w1, #-3\n\
+               scvtf d0, w1, #0\nscvtf d0, x1, #0\nscvtf d0, x1, #65\nscvtf s0, x1, #1000\n\
+               ucvtf s0, w1, #0\nucvtf d0, x1, #0\nucvtf d0, w1, #64\nucvtf h0, w1, #0\n\
+               scvtf h0, x1, #0\nscvtf s0, w1, #4294967296\nucvtf d0, x1, #18446744073709551615\n";
+    check(src, Some("+fullfp16"));
+    let rejected = "fcvtzs w0, s1, #0\nfcvtzs x0, d1, #0\nfcvtzu w0, s1, #33\nscvtf s0, s1, #0\n\
+                    scvtf v0.4s, v1.4s, #0\nscvtf s0, w1, #18446744073709551616\n";
+    assert_all_rejected(rejected, Some("+fullfp16"));
+}
+
+#[test]
+fn extended_register_operands_of_w_registers() {
+    // `uxtx`/`sxtx` with W registers encode (option 3/7 with sf=0), as in LLVM.
+    let src = "add w0, w10, w1, sxtx #2\nadd w0, w1, w2, uxtx\nsub w21, w4, w15, sxtx\n\
+               adds w28, w0, w19, uxtx #1\ncmp w1, w2, sxtx\ncmn w1, w2, uxtx #4\n\
+               add wsp, w1, w2, uxtx #3\nsubs w0, wsp, w2, sxtx #4\n";
+    check(src, None);
+    let rejected = "add w0, w10, x1, sxtx #2\nadd w0, w1, x2, uxtx\nadd x0, x1, w2, sxtx\n\
+                    add w0, w1, w2, sxtx #5\n";
+    assert_all_rejected(rejected, None);
+}
+
+#[test]
+fn corpus_mops() {
+    corpus_sections(
+        include_str!("aarch64/gaps_mops.s"),
+        include_str!("aarch64/gaps_mops.err.s"),
+    );
+}
+
+#[test]
+fn corpus_wfxt_hbc_cpa_cssc_xs_and_hints() {
+    // wfet/wfit, bc.cond, addpt/subpt/maddpt/msubpt, abs/cnt/ctz/smax/smin/umax/umin,
+    // `dsb <x>nxs`, rprfm and chkfeat (the last two need no feature).
+    corpus_sections(
+        include_str!("aarch64/gaps_misc.s"),
+        include_str!("aarch64/gaps_misc.err.s"),
+    );
+}
+
+#[test]
+fn corpus_bf16_i8mm_and_frint3264_vectors() {
+    corpus_sections(
+        include_str!("aarch64/gaps_bf16_i8mm.s"),
+        include_str!("aarch64/gaps_bf16_i8mm.err.s"),
+    );
+}
+
+/// Whole programs (macros, conditional assembly, repetition), one per `//## <mattr>` section.
+/// A program that LLVM rejects must be rejected here too.
+fn corpus_programs(ok: &str, err: &str) {
+    for (mattr, body) in sections(ok) {
+        check(&body, mattr);
+    }
+    for (mattr, body) in sections(err) {
+        assert!(
+            !llc_rejected_lines(&body, mattr).is_empty(),
+            "LLVM accepts:\n{body}"
+        );
+        assert!(
+            assemble(&body, &config(mattr, 0)).is_err(),
+            "LLVM rejects but we accept:\n{body}"
+        );
+    }
+}
+
+#[test]
+fn corpus_macros_conditionals_and_repetition() {
+    corpus_programs(
+        include_str!("aarch64/gaps_directives.s"),
+        include_str!("aarch64/gaps_directives.err.s"),
+    );
+    corpus_programs(
+        include_str!("aarch64/gaps_directives2.s"),
+        include_str!("aarch64/gaps_directives2.err.s"),
+    );
+}
+
+#[test]
+fn space_sizes_may_use_labels_defined_later() {
+    // `.skip (e - s)` with `s` and `e` after it, and the absolute-expression requirement.
+    // Sizes that only converge by LLVM's bounded relaxation (`s: nop; .skip (e - s); e:`) are
+    // rejected here; see the module documentation.
+    corpus_programs(
+        include_str!("aarch64/gaps_skip.s"),
+        include_str!("aarch64/gaps_skip.err.s"),
+    );
+    corpus_programs(
+        include_str!("aarch64/gaps_skip2.s"),
+        include_str!("aarch64/gaps_skip2.err.s"),
+    );
+}
+
+#[test]
+fn macro_and_skip_corner_cases() {
+    corpus_programs(
+        include_str!("aarch64/gaps_directives3.s"),
+        include_str!("aarch64/gaps_directives3.err.s"),
+    );
+    corpus_programs(
+        include_str!("aarch64/gaps_skip3.s"),
+        include_str!("aarch64/gaps_skip3.err.s"),
+    );
+}
+
+/// Sizes that depend on themselves are rejected here, also through the alignment padding or
+/// literal pool between the labels (LLVM evaluates them against stale offsets and gives up
+/// after a few rounds, so its result is arbitrary or, for a few, only coincides with ours).
+#[test]
+fn self_referential_space_sizes_are_rejected() {
+    for src in [
+        "s: nop\n.skip (e - s)\ne: nop\n",
+        "a: nop\n.skip (c - a) & 4\nb: nop\nc: nop\n",
+        "start: nop\n.skip (16 - ((end - start) & 15)) & 15\nend: nop\n",
+        "start: .word 1\n.skip ((end-start) % 8)\nend: nop\n",
+        "a: .skip 4 - (b-a)\nb:\n",
+        "s: .skip (e - s)\ne: nop\n",
+        ".skip (e - s)\ns: .skip (e - s)\ne: nop\n",
+        "nop\n.skip 1f - .\n1: nop\n",
+        "s: nop\n.skip (e - s) / 2\ne: nop\n",
+        "nop\nL3:\n.skip ((L0 - L3) & 256)\nL0:\nnop\n",
+        ".skip c-b\nb: ldr x0, =0x1122334455\n.ltorg\nc: nop\n",
+        ".skip c-b\n.p2align 4,,4\nb: .byte 1\n.p2align 3\nc: nop\n",
+        ".skip c-b\nb: .fill 3,1,0xaa\n.p2align 2\nc: nop\n",
+        ".skip c-b\nb: nop\n.p2align 3\nc: nop\n.p2align 3\nd: nop\n",
+        ".skip c-b\nb: .hword 2\n.ltorg\nc: nop\n",
+        ".skip (e - s)\n.balign 16\ns: nop\n.balign 8\ne: nop\n",
+        ".skip d-c\nb: nop\n.p2align 3\nc: nop\n.p2align 3\nd: nop\n",
+        "X: nop\n.word 7\n.skip (c - b)&8\n.word 7\nb: nop\n.skip ((. - X)&8)\nc: nop\n",
+    ] {
+        let e = assemble(src, &config(None, 0)).unwrap_err();
+        assert!(e.message.contains("depends on itself"), "{src}: {e}");
+    }
+}
+
+/// Runaway expansions are clean errors (LLVM takes minutes or aborts on these).
+#[test]
+fn runaway_expansions_are_errors() {
+    for src in [
+        ".rept 100000000000\n.endr\n".to_string(),
+        // `.` has no value while macros are expanded (llc runs out of memory on this one).
+        ".rept .\nnop\n.endr\n".to_string(),
+        ".macro m a\nm \\a\\a\\a\\a\n.endm\nm x\n".to_string(),
+        ".rept 1\n".repeat(20000) + &".endr\n".repeat(20000),
+    ] {
+        assert!(assemble(&src, &config(None, 0)).is_err());
+    }
+}
+
+#[test]
+fn flag_setting_extended_register_with_w_index() {
+    // `adds x0, x1, w2, uxtx` and `cmp x1, w2, lsl #2` are accepted by LLVM only in the
+    // flag-setting forms (and `add x0, x1, w2, uxtx` is not).
+    corpus_sections(
+        include_str!("aarch64/gaps_ext_w.s"),
+        include_str!("aarch64/gaps_ext_w.err.s"),
+    );
+}
+
+#[test]
+fn chained_space_sizes() {
+    corpus_programs(
+        include_str!("aarch64/gaps_skip4.s"),
+        include_str!("aarch64/gaps_skip4.err.s"),
+    );
+}
+
+/// Run `f` on a thread with the default 2 MiB stack, so that native recursion that grows with
+/// the input shows up as a stack overflow.
+fn on_small_stack(f: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(f)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn deeply_nested_repetition_does_not_overflow_the_stack() {
+    on_small_stack(|| {
+        // LLVM accepts 300 levels; 1000 must work here too, and deeper nesting is an error.
+        let n = 1000;
+        let src = ".rept 1\n".repeat(n) + "nop\n" + &".endr\n".repeat(n);
+        assert_eq!(
+            assemble(&src, &config(None, 0)).unwrap().text_bytes(),
+            [0x1f, 0x20, 0x03, 0xd5]
+        );
+        let n = 3000;
+        let src = ".rept 1\n".repeat(n) + "nop\n" + &".endr\n".repeat(n);
+        assert!(assemble(&src, &config(None, 0)).is_err());
+    });
+}
+
+#[test]
+fn deep_macro_recursion_and_conditional_nesting_fit_a_small_stack() {
+    on_small_stack(|| {
+        // Recursive macros (LLVM allows 20 levels) and a long chain of nested `.if`s.
+        let src = ".macro m n\n.if \\n > 0\nm \"(\\n - 1)\"\n.endif\nnop\n.endm\nm 18\n";
+        assert_eq!(
+            assemble(src, &config(None, 0)).unwrap().text_bytes().len(),
+            19 * 4
+        );
+        let src = ".macro m\nm\n.endm\nm\n";
+        assert!(assemble(src, &config(None, 0)).is_err());
+        let n = 20000;
+        let src = ".if 1\n".repeat(n) + "nop\n" + &".endif\n".repeat(n);
+        assert_eq!(
+            assemble(&src, &config(None, 0)).unwrap().text_bytes().len(),
+            4
+        );
+    });
+}
+
+#[test]
+fn shifted_register_with_sp_only_takes_lsl() {
+    corpus_sections(
+        include_str!("aarch64/gaps_sp_shift.s"),
+        include_str!("aarch64/gaps_sp_shift.err.s"),
+    );
+    corpus_programs(
+        include_str!("aarch64/gaps_directives4.s"),
+        include_str!("aarch64/gaps_directives4.err.s"),
+    );
+}
+
+#[test]
+fn acyclic_space_sizes_match_llvm() {
+    corpus_programs(
+        include_str!("aarch64/gaps_skip5.s"),
+        include_str!("aarch64/gaps_skip5.err.s"),
+    );
+}
+
+#[test]
+fn add_sub_cmp_sp_zr_width_and_modifier_sweep() {
+    // Every add/adds/sub/subs/cmp/cmn with SP/WSP/ZR operands, X/W indexes and extends or shifts
+    // (all the accepted forms, and every sixth rejected one).
+    corpus_sections(
+        include_str!("aarch64/gaps_add_sweep.s"),
+        include_str!("aarch64/gaps_add_sweep.err.s"),
+    );
+}
+
+#[test]
+fn upper_case_block_terminators_end_the_instantiation() {
+    corpus_programs(
+        include_str!("aarch64/gaps_directives5.s"),
+        include_str!("aarch64/gaps_directives5.err.s"),
+    );
+}
+
+#[test]
+fn space_and_fill_operands_must_be_absolute() {
+    // A section-relative value (a label, `.`) through any operator but a difference of labels
+    // of one section is not absolute, whether the label comes before or after the directive.
+    // (`.rept`/`.if` with a label difference are folded by LLVM and are an error here.)
+    corpus_programs(
+        include_str!("aarch64/gaps_absolute.s"),
+        include_str!("aarch64/gaps_absolute.err.s"),
+    );
 }

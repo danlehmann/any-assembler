@@ -106,9 +106,10 @@ pub fn encode(m: &str, a: &Args) -> Option<R> {
         "cbnz" => cbz(a, 0x35000000),
         "tbz" => tbz(a, 0x36000000),
         "tbnz" => tbz(a, 0x37000000),
-        _ if m.starts_with("b.") => bcond(a, &m[2..]),
+        _ if m.starts_with("b.") => bcond(a, &m[2..], false),
+        _ if m.starts_with("bc.") => bcond(a, &m[3..], true),
         _ if m.len() == 3 && m.starts_with('b') && cond_code(&m[1..]).is_some() => {
-            bcond(a, &m[1..])
+            bcond(a, &m[1..], false)
         }
         _ => return None,
     })
@@ -250,19 +251,33 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
         None => None,
     };
     let is_ext = match &ext {
-        Some((k, _)) => k.is_extend() || (*k == ExtKind::Lsl && has_sp),
+        // LLVM reads `adds x0, x1, w2, lsl #n` as an extended register (`uxtw`).
+        Some((k, _)) => {
+            // With SP only `lsl` and the extends exist (a shift would encode register 31 as
+            // the zero register).
+            k.is_extend() || has_sp || (*k == ExtKind::Lsl && s && !rn_g.wide && rm_g.wide)
+        }
         None => has_sp,
     };
     if is_ext {
         if rn_g.zr || (rd_g.zr && !s) {
             return Err(ERR_OPS.into());
         }
+        let explicit = ext.is_some();
         let (kind, amt) = match ext {
             Some((k, amt)) => (k, amt),
             None => (ExtKind::Lsl, None),
         };
+        if kind == ExtKind::Lsl && amt.is_none() && explicit {
+            return Err("expected #imm after shift specifier".into());
+        }
         let opt = if kind == ExtKind::Lsl {
-            if rn_g.wide { 2 } else { 3 }
+            // `adds x0, x1, w2, lsl #n` is `uxtw` (an explicit `lsl` only).
+            if rn_g.wide || (explicit && s && rm_g.wide) {
+                2
+            } else {
+                3
+            }
         } else if matches!(
             kind,
             ExtKind::Lsr | ExtKind::Asr | ExtKind::Ror | ExtKind::Msl
@@ -283,15 +298,18 @@ fn addsub_core(a: &Args, mut sub: u32, s: bool, rd_g: Gpr, rn_g: Gpr, op2: usize
             }
             None => 0,
         };
+        // With a W destination the index is always a W register, also for the
+        // `uxtx`/`sxtx` extends (LLVM encodes those).
         let x_type = opt & 3 == 3;
-        if x_type && rm_g.wide {
+        if rn_g.wide {
+            if !rm_g.wide {
+                return Err("expected a 32-bit register for this extend".into());
+            }
+        } else if x_type && rm_g.wide && !(s && explicit) {
+            // The flag-setting forms take a W index with `uxtx`/`sxtx` too.
             return Err("expected a 64-bit register for this extend".into());
-        }
-        if !x_type && !rm_g.wide {
+        } else if !x_type && !rm_g.wide {
             return Err("expected a 32-bit register for this extend".into());
-        }
-        if rn_g.wide && x_type {
-            return Err("invalid extend for 32-bit registers".into());
         }
         return Ok(0x0b200000
             | sfb
@@ -1035,10 +1053,14 @@ fn uncond(a: &Args, base: u32) -> R {
     Ok(base | a.branch(0, 26)?)
 }
 
-fn bcond(a: &Args, cond: &str) -> R {
+/// `b.cond`, or `bc.cond` (FEAT_HBC, a branch the processor may treat as consistent).
+fn bcond(a: &Args, cond: &str, consistent: bool) -> R {
+    if consistent {
+        a.need_feat(Features::HBC)?;
+    }
     a.exact(1)?;
     let c = cond_code(cond).ok_or_else(|| format!("invalid condition code `{cond}`"))?;
-    Ok(0x54000000 | (a.branch(0, 19)? << 5) | c)
+    Ok(0x54000000 | (a.branch(0, 19)? << 5) | ((consistent as u32) << 4) | c)
 }
 
 fn cbz(a: &Args, base: u32) -> R {
