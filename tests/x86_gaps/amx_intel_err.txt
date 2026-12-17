@@ -1,0 +1,400 @@
+ldtilecfg 1, rax, ymm1
+ldtilecfg [rax], word ptr [rax]
+ldtilecfg dword ptr [rax], dword ptr [rax], k1
+ldtilecfg dword ptr [rax], st
+ldtilecfg eax, tmm1, tmm1, xmm1
+ldtilecfg eax, xmm1, xmm1, 1
+ldtilecfg k1, zmm1, xmm1, k1
+ldtilecfg tmm1, ymm1, tmm1
+ldtilecfg word ptr [rax], 1
+ldtilecfg xmm1, eax, k1, 1
+ldtilecfg xmm1, k1, xmm1
+ldtilecfg xmm1, tmm1, zmm1, 1
+ldtilecfg xmm1, xmm1, xmm1, 1
+ldtilecfg ymm1, rax, ymm1, 1
+ldtilecfg zmm1, zmm1, ymm1, 1
+sttilecfg 1, 1, ymm1, k1
+sttilecfg 1, eax, k1, k1
+sttilecfg 1, rax, tmm1
+sttilecfg 1, tmm1, k1
+sttilecfg 1, xmm1, k1, xmm1
+sttilecfg 1, xmmword ptr [rax], tmm1
+sttilecfg 1, ymm1, 1, 1
+sttilecfg 1, ymm1, ymm1
+sttilecfg dword ptr [rax], xmmword ptr [rax], tmm1
+sttilecfg eax, tmm1, xmm1, xmm1
+sttilecfg k1, 1, eax, xmm1
+sttilecfg k1, zmm1, xmm1, 1
+sttilecfg rax, xmm1, zmm1, xmm1
+sttilecfg tmm1, [rax]
+sttilecfg tmm1, zmm1, rax
+sttilecfg xmm1, xmm1, k1, xmm1
+sttilecfg ymm1, k1, 1, k1
+sttilecfg zmm1, ymm1, tmm1, k1
+tcmmimfp16ps eax, k1, k1, 1
+tcmmimfp16ps k1, eax, k1, xmm1
+tcmmimfp16ps mm1, ax
+tcmmimfp16ps rax, eax, ymm1, k1
+tcmmimfp16ps rax, k1, xmm1, xmm1
+tcmmimfp16ps rax, tmm1, eax, k1
+tcmmimfp16ps st(1), ax
+tcmmimfp16ps tmm1, tmm1, xmm1, 1
+tcmmimfp16ps word ptr [rax], st(1)
+tcmmimfp16ps xmm1, xmm1, zmm1, k1
+tcmmimfp16ps xmm1, xmmword ptr [rax], tmm1
+tcmmimfp16ps xmm1, zmm1, rax, xmm1
+tcmmimfp16ps ymm1, dword ptr [rax], dword ptr [rax]
+tcmmimfp16ps ymm1, rax, dword ptr [rax]
+tcmmimfp16ps zmm1, k1, 1, xmm1
+tcmmimfp16ps zmm1, k1, xmm1, k1
+tcmmimfp16ps zmm1, zmm1, rax, k1
+tcmmrlfp16ps ax
+tcmmrlfp16ps dword ptr [rax], xmm1, k1
+tcmmrlfp16ps eax, st
+tcmmrlfp16ps eax, st(1)
+tcmmrlfp16ps k1, zmm1, rax, k1
+tcmmrlfp16ps k1, zmm1, tmm1, 1
+tcmmrlfp16ps rax, k1, dword ptr [rax]
+tcmmrlfp16ps rax, rax, 1, k1
+tcmmrlfp16ps tmm1, eax, tmm1
+tcmmrlfp16ps tmm1, xmm1, ymm1, xmm1
+tcmmrlfp16ps tmm1, xmm1, zmm1, k1
+tcmmrlfp16ps xmm1, rax, rax, 1
+tcmmrlfp16ps xmm1, st
+tcmmrlfp16ps xmm1, tmm1, 1, 1
+tcmmrlfp16ps ymm1, tmm1, rax, k1
+tcmmrlfp16ps zmm1, k1, zmm1, k1
+tcmmrlfp16ps zmmword ptr [rax], tmm1
+tcvtrowd2ps 1, 1, eax, xmm1
+tcvtrowd2ps 1, dword ptr [rax], ymm1
+tcvtrowd2ps 1, k1, 1, 1
+tcvtrowd2ps 1, zmm1, rax, xmm1
+tcvtrowd2ps dword ptr [rax], eax, zmm1
+tcvtrowd2ps eax, k1, ymm1, xmm1
+tcvtrowd2ps k1, mm1
+tcvtrowd2ps k1, xmm1, tmm1, xmm1
+tcvtrowd2ps rax, tmm1, k1, 1
+tcvtrowd2ps tmm1, tmm1, 1
+tcvtrowd2ps xmmword ptr [rax], st
+tcvtrowd2ps xmmword ptr [rax], xmmword ptr [rax], zmm1
+tcvtrowd2ps zmm1, [rax]
+tcvtrowd2ps zmm1, xmm1, rax, k1
+tcvtrowps2bf16h 1, 1, 1, xmm1
+tcvtrowps2bf16h dword ptr [rax], eax, zmm1
+tcvtrowps2bf16h eax, ymm1, ymm1, k1
+tcvtrowps2bf16h mm1, zmmword ptr [rax]
+tcvtrowps2bf16h rax, eax, rax, 1
+tcvtrowps2bf16h rax, tmm1, dword ptr [rax]
+tcvtrowps2bf16h rax, zmm1
+tcvtrowps2bf16h xmm1, eax, 1, 1
+tcvtrowps2bf16h xmmword ptr [rax], ymmword ptr [rax]
+tcvtrowps2bf16h ymm1, k1, tmm1, k1
+tcvtrowps2bf16h ymm1, zmm1, xmm1, k1
+tcvtrowps2bf16h zmm1, eax, rax, 1
+tcvtrowps2bf16l 1, 1, eax, k1
+tcvtrowps2bf16l dword ptr [rax], ymmword ptr [rax]
+tcvtrowps2bf16l eax, zmm1, xmm1, xmm1
+tcvtrowps2bf16l k1, 1, rax, xmm1
+tcvtrowps2bf16l rax, dword ptr [rax], 1
+tcvtrowps2bf16l st(1), [rax]
+tcvtrowps2bf16l tmm1, dword ptr [rax], zmm1
+tcvtrowps2bf16l tmm1, rax, rax
+tcvtrowps2bf16l ymm1, xmmword ptr [rax], rax
+tcvtrowps2bf16l zmm1, k1, xmm1, xmm1
+tcvtrowps2phh 1, tmm1, tmm1, k1
+tcvtrowps2phh dword ptr [rax], 1, 1
+tcvtrowps2phh eax, k1, eax, xmm1
+tcvtrowps2phh eax, k1, rax
+tcvtrowps2phh k1, 1, rax, 1
+tcvtrowps2phh k1, eax, dword ptr [rax]
+tcvtrowps2phh k1, eax, zmm1
+tcvtrowps2phh k1, tmm1, 1, 1
+tcvtrowps2phh k1, ymm1, rax, xmm1
+tcvtrowps2phh rax, k1, eax
+tcvtrowps2phh rax, rax, xmm1
+tcvtrowps2phh st(1), ymm1
+tcvtrowps2phh tmm1, xmm1, tmm1
+tcvtrowps2phh tmm1, zmm1, ymm1, xmm1
+tcvtrowps2phh xmm1, 1, ymm1, xmm1
+tcvtrowps2phh xmm1, k1, ymm1, 1
+tcvtrowps2phh xmm1, xmm1, xmm1, xmm1
+tcvtrowps2phh ymm1, dword ptr [rax], eax
+tcvtrowps2phl 1, 1, k1, xmm1
+tcvtrowps2phl 1, xmm1, zmm1, xmm1
+tcvtrowps2phl eax, k1, eax, 1
+tcvtrowps2phl eax, k1, xmmword ptr [rax]
+tcvtrowps2phl eax, zmm1, k1, 1
+tcvtrowps2phl k1, dword ptr [rax]
+tcvtrowps2phl rax, 1
+tcvtrowps2phl rax, xmm1, ymm1, xmm1
+tcvtrowps2phl rax, zmm1, xmm1, k1
+tcvtrowps2phl xmm1, 1, k1, k1
+tcvtrowps2phl xmm1, eax, tmm1, 1
+tcvtrowps2phl xmm1, ymm1, rax, k1
+tcvtrowps2phl ymm1, 1, eax
+tcvtrowps2phl ymm1, tmm1, k1, xmm1
+tcvtrowps2phl zmm1, 1, tmm1, 1
+tdpbf16ps 1, eax, 1, 1
+tdpbf16ps al, [rax]
+tdpbf16ps eax, zmm1, tmm1, 1
+tdpbf16ps k1, tmm1
+tdpbf16ps qword ptr [rax], tmm1
+tdpbf16ps rax, eax, rax, 1
+tdpbf16ps rax, eax, xmm1, k1
+tdpbf16ps rax, ymm1, ymm1, xmm1
+tdpbf16ps tmm1, ymm1, 1, k1
+tdpbf16ps tmm1, ymm1, zmm1, xmm1
+tdpbf16ps xmm1, word ptr [rax]
+tdpbf16ps xmm1, xmm1, xmm1, k1
+tdpbf16ps xmm1, ymm1
+tdpbf16ps xmmword ptr [rax], eax
+tdpbf16ps ymm1, k1, 1, xmm1
+tdpbf16ps ymm1, tmm1, zmm1
+tdpbf16ps zmm1, dword ptr [rax], zmm1
+tdpbf8ps 1, k1, rax, 1
+tdpbf8ps dword ptr [rax], xmm1, k1
+tdpbf8ps dword ptr [rax], ymm1, tmm1
+tdpbf8ps eax, eax, zmm1, k1
+tdpbf8ps eax, tmm1, eax, 1
+tdpbf8ps k1, 1, 1
+tdpbf8ps k1, ymm1, rax, 1
+tdpbf8ps mm1, k1
+tdpbf8ps tmm1, eax, tmm1
+tdpbf8ps tmm1, k1, ymm1, xmm1
+tdpbf8ps xmm1, mm1
+tdpbf8ps xmm1, ymm1, k1, 1
+tdpbf8ps ymm1, eax, zmm1, xmm1
+tdpbf8ps zmm1, ymm1, zmm1, 1
+tdpbf8ps zmm1, zmm1, ymm1
+tdpbf8ps zmmword ptr [rax], st
+tdpbhf8ps 1, k1, zmm1
+tdpbhf8ps 1, tmm1, zmm1, 1
+tdpbhf8ps eax, rax, xmm1, xmm1
+tdpbhf8ps k1, st
+tdpbhf8ps rax, 1, k1
+tdpbhf8ps rax, tmm1, k1, 1
+tdpbhf8ps tmm1, ymm1, ymm1, k1
+tdpbhf8ps xmm1, 1, xmm1
+tdpbhf8ps xmm1, rax, rax, 1
+tdpbhf8ps xmm1, st
+tdpbhf8ps xmmword ptr [rax], k1, rax
+tdpbhf8ps ymm1, 1, zmm1
+tdpbhf8ps ymm1, k1, 1, k1
+tdpbhf8ps ymm1, tmm1, eax, k1
+tdpbhf8ps zmm1, 1, rax, xmm1
+tdpbhf8ps zmm1, ymm1, eax, k1
+tdpbhf8ps zmmword ptr [rax], ymmword ptr [rax]
+tdpbssd eax, zmm1, tmm1, 1
+tdpbssd k1, eax, k1, k1
+tdpbssd k1, eax, zmm1, xmm1
+tdpbssd k1, tmm1, xmm1, k1
+tdpbssd rax, st(1)
+tdpbssd tmm1, ymm1, tmm1, 1
+tdpbssd xmm1, dword ptr [rax], ymm1
+tdpbssd xmm1, xmm1, tmm1, 1
+tdpbssd xmmword ptr [rax], eax, rax
+tdpbssd ymm1, xmm1, ymm1, k1
+tdpbssd zmm1, eax, 1
+tdpbssd zmmword ptr [rax]
+tdpbssd zmmword ptr [rax], mm1
+tdpbsud 1, ymm1, 1, 1
+tdpbsud byte ptr [rax], k1
+tdpbsud dword ptr [rax], mm1
+tdpbsud eax, rax, rax
+tdpbsud eax, ymm1, xmm1
+tdpbsud k1, 1, 1, xmm1
+tdpbsud k1, 1, zmm1, k1
+tdpbsud tmm1, 1, zmm1, 1
+tdpbsud tmm1, 1, zmm1, k1
+tdpbsud tmm1, k1, tmm1, xmm1
+tdpbsud tmm1, ymm1, ymm1, xmm1
+tdpbsud tmm1, zmm1, rax
+tdpbsud xmm1, 1, 1
+tdpbsud xmm1, k1, xmm1, 1
+tdpbsud xmm1, zmm1, eax
+tdpbsud xmmword ptr [rax], tmm1, rax
+tdpbsud xmmword ptr [rax], xmm1
+tdpbsud xmmword ptr [rax], xmm1, xmm1
+tdpbsud xmmword ptr [rax], ymm1, rax
+tdpbsud ymm1, k1
+tdpbsud zmm1, 1, k1, xmm1
+tdpbsud zmm1, eax, xmm1, xmm1
+tdpbsud zmm1, rax, ymm1
+tdpbsud zmm1, tmm1, tmm1, 1
+tdpbusd 1, tmm1, tmm1
+tdpbusd 1, tmm1, zmm1, k1
+tdpbusd 1, xmm1, ymm1, xmm1
+tdpbusd 1, ymm1, eax, 1
+tdpbusd eax, 1, tmm1
+tdpbusd eax, ymm1, ymm1, 1
+tdpbusd k1, 1, eax, 1
+tdpbusd k1, k1, dword ptr [rax]
+tdpbusd k1, k1, k1, xmm1
+tdpbusd k1, rax, k1
+tdpbusd k1, zmmword ptr [rax]
+tdpbusd rax, tmm1, rax, xmm1
+tdpbusd rax, zmm1, zmm1, 1
+tdpbusd xmm1, ymm1, k1, xmm1
+tdpbusd ymm1, 1, zmm1, k1
+tdpbusd ymm1, rax, 1, xmm1
+tdpbusd ymm1, zmm1, xmm1
+tdpbusd zmm1, k1, eax
+tdpbusd zmm1, k1, xmm1, 1
+tdpbusd zmm1, tmm1, k1, 1
+tdpbusd zmm1, xmm1, 1, xmm1
+tdpbusd zmm1, ymm1, k1, 1
+tdpbuud eax, 1, xmm1, 1
+tdpbuud eax, 1, zmm1
+tdpbuud k1, 1, zmm1, k1
+tdpbuud k1, xmm1, zmm1, k1
+tdpbuud mm1, xmmword ptr [rax]
+tdpbuud rax, zmm1, zmm1, k1
+tdpbuud xmm1, k1, tmm1
+tdpbuud xmm1, tmm1, eax, 1
+tdpbuud xmmword ptr [rax], rax, xmm1
+tdpbuud ymm1, 1, xmm1, xmm1
+tdpbuud ymm1, xmm1, 1
+tdpbuud zmmword ptr [rax], ymm1
+tdpbuud zmmword ptr [rax], zmm1
+tdpfp16ps ax, eax
+tdpfp16ps dword ptr [rax], k1, zmm1
+tdpfp16ps eax, dword ptr [rax], tmm1
+tdpfp16ps k1, 1, rax
+tdpfp16ps k1, tmm1, rax
+tdpfp16ps rax, eax, tmm1, k1
+tdpfp16ps rax, k1, rax
+tdpfp16ps rax, rax, rax
+tdpfp16ps rax, tmm1, eax, 1
+tdpfp16ps tmm1, dword ptr [rax], k1
+tdpfp16ps tmm1, k1, tmm1
+tdpfp16ps xmm1, k1, ymm1
+tdpfp16ps xmm1, xmmword ptr [rax]
+tdpfp16ps xmmword ptr [rax], dword ptr [rax], k1
+tdpfp16ps ymm1, zmm1, tmm1, 1
+tdpfp16ps ymmword ptr [rax], qword ptr [rax]
+tdphbf8ps 1, dword ptr [rax], rax
+tdphbf8ps 1, ymm1
+tdphbf8ps 1, ymm1, dword ptr [rax]
+tdphbf8ps 1, ymm1, tmm1, 1
+tdphbf8ps dword ptr [rax], k1
+tdphbf8ps dword ptr [rax], k1, tmm1
+tdphbf8ps dword ptr [rax], zmm1, dword ptr [rax]
+tdphbf8ps eax, 1, xmm1, xmm1
+tdphbf8ps xmm1, 1, xmm1, k1
+tdphbf8ps xmmword ptr [rax], st(1)
+tdphbf8ps xmmword ptr [rax], tmm1, xmmword ptr [rax]
+tdphbf8ps ymm1, 1, k1, k1
+tdphbf8ps ymm1, 1, rax, xmm1
+tdphbf8ps ymm1, k1, rax, xmm1
+tdphbf8ps ymm1, rax, xmm1
+tdphbf8ps ymm1, zmm1, k1, 1
+tdphbf8ps ymmword ptr [rax], byte ptr [rax]
+tdphf8ps 1, ax
+tdphf8ps 1, rax, k1
+tdphf8ps 1, rax, xmm1, k1
+tdphf8ps 1, tmm1, tmm1, 1
+tdphf8ps dword ptr [rax], eax, dword ptr [rax]
+tdphf8ps dword ptr [rax], st
+tdphf8ps k1, tmm1, rax, 1
+tdphf8ps mm1, dword ptr [rax]
+tdphf8ps tmm1, xmm1, xmm1
+tdphf8ps xmm1, eax, eax, xmm1
+tdphf8ps xmm1, eax, k1, 1
+tdphf8ps ymm1, xmm1, k1, 1
+tdphf8ps ymm1, zmm1, 1, xmm1
+tdphf8ps zmm1, 1, rax, 1
+tdphf8ps zmm1, dword ptr [rax], xmm1
+tdphf8ps zmm1, tmm1, ymm1, xmm1
+tdphf8ps zmm1, zmm1, tmm1, k1
+tileloadd dword ptr [rax], ymm1, tmm1
+tileloadd eax, xmm1, ymm1
+tileloadd k1, 1, eax
+tileloadd k1, 1, xmm1
+tileloadd k1, xmm1, xmm1
+tileloadd mm1
+tileloadd mm1, rax
+tileloadd rax, k1, zmm1, k1
+tileloadd xmm1, dword ptr [rax], eax
+tileloadd xmm1, eax, k1, 1
+tileloadd xmm1, zmm1, eax
+tileloadd xmm1, zmm1, zmm1
+tileloadd ymm1, k1, k1, k1
+tileloaddt1 1, xmm1, k1, k1
+tileloaddt1 dword ptr [rax], xmmword ptr [rax], tmm1
+tileloaddt1 eax, xmm1, ymm1
+tileloaddt1 k1, rax, rax, k1
+tileloaddt1 k1, xmm1, ymm1, xmm1
+tileloaddt1 rax
+tileloaddt1 tmm1, rax, rax
+tileloaddt1 tmm1, xmmword ptr [rax], k1
+tileloaddt1 xmm1, rax, 1
+tileloaddt1 xmm1, xmm1, k1, 1
+tileloaddt1 xmmword ptr [rax], 1, tmm1
+tileloaddt1 ymm1, 1, k1, k1
+tileloaddt1 ymm1, xmm1, k1, k1
+tileloaddt1 ymm1, xmm1, tmm1, xmm1
+tileloaddt1 zmm1, zmm1, ymm1, xmm1
+tilemovrow 1, xmm1, ymm1, xmm1
+tilemovrow dword ptr [rax], dword ptr [rax]
+tilemovrow eax, xmm1, xmm1, xmm1
+tilemovrow eax, xmmword ptr [rax], xmmword ptr [rax]
+tilemovrow k1, dword ptr [rax], ymm1
+tilemovrow rax, 1, eax
+tilemovrow rax, eax, rax, k1
+tilemovrow st(1)
+tilemovrow tmm1, eax, xmm1
+tilemovrow tmm1, rax, zmm1, k1
+tilemovrow xmm1, tmm1, xmm1
+tilemovrow xmmword ptr [rax], 1, dword ptr [rax]
+tilemovrow xmmword ptr [rax], tmm1, xmm1
+tilemovrow ymm1, rax, xmm1, xmm1
+tilemovrow ymm1, xmm1, zmm1
+tilemovrow ymm1, ymm1, xmm1, 1
+tilerelease 1, k1, k1, k1
+tilerelease 1, tmm1, rax, k1
+tilerelease eax, xmm1, rax, k1
+tilerelease eax, ymm1, k1
+tilerelease k1, xmm1, 1, 1
+tilerelease k1, xmm1, dword ptr [rax]
+tilerelease k1, zmm1, 1, xmm1
+tilerelease qword ptr [rax]
+tilerelease rax, eax, rax, k1
+tilerelease rax, rax, 1, 1
+tilerelease tmm1, zmm1, tmm1, k1
+tilerelease xmm1, tmm1, tmm1, 1
+tilerelease xmmword ptr [rax], zmm1
+tilerelease zmm1, eax, k1, xmm1
+tilerelease zmm1, xmmword ptr [rax], dword ptr [rax]
+tilestored 1, eax, k1
+tilestored 1, k1, xmm1, k1
+tilestored 1, rax, zmm1, 1
+tilestored k1, xmm1, dword ptr [rax]
+tilestored qword ptr [rax], qword ptr [rax]
+tilestored rax, ymm1, k1, k1
+tilestored tmm1, 1, k1, k1
+tilestored tmm1, eax, xmm1, k1
+tilestored tmm1, eax, ymm1, 1
+tilestored tmm1, xmmword ptr [rax], zmm1
+tilestored xmmword ptr [rax], xmm1, k1
+tilestored ymm1, k1, eax, xmm1
+tilestored zmm1, eax, xmm1, 1
+tilestored zmm1, k1, tmm1, xmm1
+tilestored zmm1, mm1
+tilestored zmm1, rax, ymm1
+tilestored zmm1, tmm1
+tilezero 1, dword ptr [rax], ymm1
+tilezero dword ptr [rax], dword ptr [rax]
+tilezero dword ptr [rax], dword ptr [rax], ymm1
+tilezero dword ptr [rax], ymm1, eax
+tilezero eax, k1, ymm1, xmm1
+tilezero eax, rax, xmm1, 1
+tilezero k1, rax, k1, 1
+tilezero k1, xmm1, tmm1, xmm1
+tilezero tmm1, tmm1, ymm1, k1
+tilezero xmm1, 1, eax, xmm1
+tilezero xmm1, ymm1, eax
+tilezero xmm1, ymm1, k1
+tilezero xmm1, zmm1, tmm1, xmm1
+tilezero xmmword ptr [rax], 1, ymm1
+tilezero xmmword ptr [rax], tmm1, xmmword ptr [rax]
+tilezero ymm1, eax, ymm1, xmm1

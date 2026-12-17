@@ -5,6 +5,37 @@
 //! `tests/x86_64_sys_reference.rs`.  Instructions LLVM does not gate on a feature use `@base`.
 
 pub const SYS: &str = r#"
+tcvtrowd2ps VZ,UT,Bd : ev2 pf3 0F 38 4A @amx-avx512
+tcvtrowd2ps VZ,UT,Ib : ev2 pf3 0F 3A 07 @amx-avx512
+tcvtrowps2bf16h VZ,UT,Bd : ev2 pf2 0F 38 6D @amx-avx512
+tcvtrowps2bf16h VZ,UT,Ib : ev2 pf2 0F 3A 07 @amx-avx512
+tcvtrowps2bf16l VZ,UT,Bd : ev2 pf3 0F 38 6D @amx-avx512
+tcvtrowps2bf16l VZ,UT,Ib : ev2 pf3 0F 3A 77 @amx-avx512
+tcvtrowps2phh VZ,UT,Bd : ev2 0F 38 6D @amx-avx512
+tcvtrowps2phh VZ,UT,Ib : ev2 0F 3A 07 @amx-avx512
+tcvtrowps2phl VZ,UT,Bd : ev2 p66 0F 38 6D @amx-avx512
+tcvtrowps2phl VZ,UT,Ib : ev2 pf2 0F 3A 77 @amx-avx512
+tilemovrow VZ,UT,Bd : ev2 p66 0F 38 4A @amx-avx512
+tilemovrow VZ,UT,Ib : ev2 p66 0F 3A 07 @amx-avx512
+ldtilecfg M : v0 0F 38 49 /0 @amx-tile
+sttilecfg M : v0 p66 0F 38 49 /0 @amx-tile
+tilezero VT : v0 pf2 0F 38 49 /r @amx-tile
+tilerelease : v0 0F 38 49 C0 @amx-tile
+tileloadd VT,M : v0 pf2 0F 38 4B sib @amx-tile
+tileloaddt1 VT,M : v0 p66 0F 38 4B sib @amx-tile
+tilestored M,VT : v0 pf3 0F 38 4B sib @amx-tile
+tdpbssd VT,UT,HT : v0 pf2 0F 38 5E @amx-int8
+tdpbsud VT,UT,HT : v0 pf3 0F 38 5E @amx-int8
+tdpbusd VT,UT,HT : v0 p66 0F 38 5E @amx-int8
+tdpbuud VT,UT,HT : v0 0F 38 5E @amx-int8
+tdpbf16ps VT,UT,HT : v0 pf3 0F 38 5C @amx-bf16
+tdpfp16ps VT,UT,HT : v0 pf2 0F 38 5C @amx-fp16
+tcmmimfp16ps VT,UT,HT : v0 p66 0F 38 6C @amx-complex
+tcmmrlfp16ps VT,UT,HT : v0 0F 38 6C @amx-complex
+tdpbf8ps VT,UT,HT : v0 map5 FD @amx-fp8
+tdpbhf8ps VT,UT,HT : v0 pf2 map5 FD @amx-fp8
+tdphbf8ps VT,UT,HT : v0 pf3 map5 FD @amx-fp8
+tdphf8ps VT,UT,HT : v0 p66 map5 FD @amx-fp8
 blcfill By,Ey : v0 map9 01 /1 @tbm
 blci By,Ey : v0 map9 02 /6 @tbm
 blcic By,Ey : v0 map9 01 /5 @tbm

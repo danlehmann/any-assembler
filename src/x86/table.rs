@@ -41,6 +41,8 @@ pub enum Vc {
     Y,
     Z,
     Q,
+    /// AMX tile register.
+    T,
     /// AVX-512 mask register.
     K,
 }
@@ -227,6 +229,8 @@ pub struct Form {
     pub att_only: bool,
     /// Only spelled in Intel syntax (`movsxd`, `lodsd`, `retf`).
     pub intel_only: bool,
+    /// The memory operand always has a SIB byte (AMX tile loads and stores).
+    pub sib: bool,
     /// Always carries a REX2 prefix (`pushp`, `popp`, `jmpabs`).
     pub rex2: bool,
     pub feat: X86Features,
@@ -262,6 +266,7 @@ fn kind(tok: &str, osz: u16) -> Result<K, String> {
         'Y' => Some(Vc::Y),
         'Z' => Some(Vc::Z),
         'Q' => Some(Vc::Q),
+        'T' => Some(Vc::T),
         'K' => Some(Vc::K),
         _ => None,
     };
@@ -391,6 +396,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
         vexp: false,
         att_only: false,
         intel_only: false,
+        sib: false,
         rex2: false,
         feat: X86Features::NONE,
         comm: false,
@@ -465,6 +471,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
             "kpair" => ev.kpair = true,
             "vexp" => form.vexp = true,
             "attonly" => form.att_only = true,
+            "sib" => form.sib = true,
             "k" => ev.mask = true,
             "z" => ev.zero = true,
             "er" => ev.er = true,

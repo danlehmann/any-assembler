@@ -650,3 +650,22 @@ fn xop_and_fma4() {
         m,
     );
 }
+
+/// AMX: tile configuration, loads and stores (mandatory SIB byte), the int8/bf16/fp16/complex/fp8
+/// dot products and the AMX-AVX512 row moves.  The AT&T corpus also holds addressing-mode edge
+/// cases of `tileloadd`.
+#[test]
+fn amx() {
+    let m = Some(
+        "+amx-tile,+amx-int8,+amx-bf16,+amx-fp16,+amx-complex,+amx-fp8,+amx-avx512,+avx10.2-512",
+    );
+    check_corpus(include_str!("x86_gaps/amx_att_ok.txt"), false, "x86-64", m);
+    check_corpus(include_str!("x86_gaps/amx_intel_ok.txt"), true, "x86-64", m);
+    check_corpus_err(include_str!("x86_gaps/amx_att_err.txt"), false, "x86-64", m);
+    check_corpus_err(
+        include_str!("x86_gaps/amx_intel_err.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+}

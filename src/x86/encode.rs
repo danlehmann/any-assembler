@@ -115,6 +115,7 @@ fn vclass(c: Vc) -> RegClass {
         Vc::Y => RegClass::Ymm,
         Vc::Z => RegClass::Zmm,
         Vc::Q => RegClass::Mmx,
+        Vc::T => RegClass::Tmm,
         Vc::K => RegClass::K,
     }
 }
@@ -1011,6 +1012,21 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     if nf_pseudo && !ctx.features.contains(X86Features::NF) {
         return err("`{nf}` requires the `nf` feature");
     }
+    // AMX tile arithmetic needs three different tiles.
+    let tiles: Vec<u8> = opnds
+        .iter()
+        .filter_map(|o| {
+            reg_of(o)
+                .filter(|r| r.class == RegClass::Tmm)
+                .map(|r| r.num)
+        })
+        .collect();
+    if tiles.len() == 3
+        && !form.mnem.ends_with("f8ps")
+        && (tiles[0] == tiles[1] || tiles[0] == tiles[2] || tiles[1] == tiles[2])
+    {
+        return err("all tmm registers must be distinct");
+    }
     Emitter::new(form, instr, &opnds, ctx, force_vex3, rc).emit()
 }
 
@@ -1161,7 +1177,7 @@ impl<'a> Emitter<'a> {
             base = Some(i);
             index = Some(b);
         }
-        let mut force_sib = false;
+        let mut force_sib = self.form.sib;
         if let Some(i) = index
             && matches!(i.class, RegClass::Riz | RegClass::Eiz)
         {
@@ -1192,6 +1208,9 @@ impl<'a> Emitter<'a> {
         {
             if index.is_some() {
                 return err("rip-relative addressing cannot have an index register");
+            }
+            if self.form.sib {
+                return err("invalid operand for instruction");
             }
             e.modrm_mod = 0;
             e.modrm_rm = 5;

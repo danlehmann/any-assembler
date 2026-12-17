@@ -1,0 +1,71 @@
+tilezero %tmm1
+tilerelease
+ldtilecfg (%rax)
+sttilecfg (%rax)
+tileloadd (%rax), %tmm1
+tileloaddt1 (%rax), %tmm1
+tilestored %tmm1, (%rax)
+tdpbf8ps %tmm1, %tmm1, %tmm1
+tdpbhf8ps %tmm1, %tmm1, %tmm1
+tdphbf8ps %tmm1, %tmm1, %tmm1
+tdphf8ps %tmm1, %tmm1, %tmm1
+tcvtrowd2ps %eax, %tmm1, %zmm1
+tcvtrowd2ps $1, %tmm1, %zmm1
+tcvtrowps2bf16h %eax, %tmm1, %zmm1
+tcvtrowps2bf16h $1, %tmm1, %zmm1
+tcvtrowps2bf16l %eax, %tmm1, %zmm1
+tcvtrowps2bf16l $1, %tmm1, %zmm1
+tcvtrowps2phh %eax, %tmm1, %zmm1
+tcvtrowps2phh $1, %tmm1, %zmm1
+tcvtrowps2phl %eax, %tmm1, %zmm1
+tcvtrowps2phl $1, %tmm1, %zmm1
+tilemovrow %eax, %tmm1, %zmm1
+tilemovrow $1, %tmm1, %zmm1
+tileloadd (%rax), %tmm1
+tileloadd (%rsp), %tmm1
+tileloadd (%rbp), %tmm1
+tileloadd (%r13), %tmm1
+tileloadd (%r12), %tmm1
+tileloadd (%rax,%riz), %tmm1
+tileloadd (%rax,%r12), %tmm1
+tileloadd (%rax,%r9,8), %tmm1
+tileloadd 8(%rax,%rbx), %tmm1
+tileloadd -8(%rax,%rbx), %tmm1
+tileloadd 1024(%rax,%rbx), %tmm1
+tileloadd 0x100, %tmm1
+tileloadd (,%rbx,2), %tmm1
+tileloadd (%eax,%ebx), %tmm1
+tileloadd %fs:(%rax,%rbx), %tmm1
+tilestored %tmm7, 0x10(%r15,%r14,4)
+tileloadd (%rax,%rbx), %tmm1 {z}
+tdpbssd %tmm7, %tmm0, %tmm1
+tilezero %tmm0
+{vex} tilezero %tmm1
+{vex3} tilezero %tmm1
+{vex} tdpbssd %tmm1, %tmm2, %tmm3
+ldtilecfg 8(%rax)
+ldtilecfg (%rax,%rbx)
+tcvtrowd2ps %r9d, %tmm1, %zmm20
+tcvtrowd2ps %r15d, %tmm7, %zmm31
+tcvtrowd2ps $255, %tmm7, %zmm31
+tcvtrowd2ps $-1, %tmm7, %zmm17
+tcvtrowps2bf16h %r9d, %tmm1, %zmm20
+tcvtrowps2bf16h %r15d, %tmm7, %zmm31
+tcvtrowps2bf16h $255, %tmm7, %zmm31
+tcvtrowps2bf16h $-1, %tmm7, %zmm17
+tcvtrowps2bf16l %r9d, %tmm1, %zmm20
+tcvtrowps2bf16l %r15d, %tmm7, %zmm31
+tcvtrowps2bf16l $255, %tmm7, %zmm31
+tcvtrowps2bf16l $-1, %tmm7, %zmm17
+tcvtrowps2phh %r9d, %tmm1, %zmm20
+tcvtrowps2phh %r15d, %tmm7, %zmm31
+tcvtrowps2phh $255, %tmm7, %zmm31
+tcvtrowps2phh $-1, %tmm7, %zmm17
+tcvtrowps2phl %r9d, %tmm1, %zmm20
+tcvtrowps2phl %r15d, %tmm7, %zmm31
+tcvtrowps2phl $255, %tmm7, %zmm31
+tcvtrowps2phl $-1, %tmm7, %zmm17
+tilemovrow %r9d, %tmm1, %zmm20
+tilemovrow %r15d, %tmm7, %zmm31
+tilemovrow $255, %tmm7, %zmm31
+tilemovrow $-1, %tmm7, %zmm17
