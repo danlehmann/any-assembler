@@ -2142,7 +2142,9 @@ fn encode_add(
             Ok(emit16(hw.raw_value()))
         }
         // ADDS Rdn, Rm (low registers, Format 2 with Rn = Rd)
-        [Operand::Reg(rd), Operand::Reg(rm)] if inst.set_flags && *rd <= 7 && *rm <= 7 => {
+        [Operand::Reg(rd), Operand::Reg(rm)]
+            if inst.set_flags && inst.condition.is_none() && *rd <= 7 && *rm <= 7 =>
+        {
             let hw = AddSubRegImm3::ZERO
                 .with_prefix(0b11)
                 .with_rd(lo(*rd))

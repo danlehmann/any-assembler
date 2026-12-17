@@ -4908,3 +4908,50 @@ fn thumb_accepted_edge_forms_match_llvm() {
         }
     }
 }
+
+/// 16-bit data-processing encodings set the flags outside an IT block and
+/// not inside it, so `adds` in an IT block must be wide; and SP and PC
+/// operands that LLVM rejects must not assemble to some other instruction.
+#[test]
+fn thumb_flag_setting_and_sp_pc_operand_forms_match_llvm() {
+    let mut batch = Batch::new(Isa::Thumb);
+    for source in [
+        "it eq\naddeq r0, r1",
+        "it eq\naddseq r0, r1",
+        "it eq\naddseq r0, r0, r1",
+        "it eq\nsubseq r0, #1",
+        "adds r0, r1",
+        "add r0, r0, sp",
+        "add r0, sp",
+        "add r0, sp, r1",
+        "add sp, sp, r1",
+        "sub r0, sp, r1",
+        "cmn sp, #1",
+        "cmn sp, r0",
+    ] {
+        batch.add(source, Cpu::CortexA7);
+    }
+    batch.check();
+    for source in [
+        "adds r0, sp",
+        "adds r0, r1, sp",
+        "add r0, r1, sp",
+        "add r0, pc, r1",
+        "sub r0, sp",
+        "sub r0, r1, sp",
+        "mvn sp, r1",
+        "mvn r0, sp",
+        "neg sp, r1",
+        "rrx sp, r1",
+        "mul r0, sp, r1",
+        "cmn r0, sp",
+        "tst sp, r1",
+        "teq r0, sp",
+        "tst sp, #1",
+        "movs pc, r0",
+        "movs r0, sp",
+        "mvns r0, pc",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
+}

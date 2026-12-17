@@ -66,6 +66,39 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa) -> Result<(), AsmErr
         {
             return fail("SP and PC are not valid operands of this instruction");
         }
+        // These have no SP or PC form at all.
+        if matches!(inst.mnemonic, Mvn | Neg | Rrx | Mul | Tst | Teq)
+            && uses(&|r| r == 13 || r == 15)
+        {
+            return fail("SP and PC are not valid operands of this instruction");
+        }
+        let register_last = matches!(inst.operands.last(), Some(Operand::Reg(13 | 15)));
+        let register_form = inst.operands.len() >= 2
+            && !matches!(
+                inst.operands.last(),
+                Some(Operand::Imm(_) | Operand::Expr(_))
+            );
+        if register_form
+            && register_last
+            && match inst.mnemonic {
+                Cmn | Sub | Subw => true,
+                Add => {
+                    inst.set_flags
+                        || matches!(inst.operands.as_slice(), [rd, rn, _] if rd != rn && *rd != Operand::Reg(13))
+                }
+                _ => false,
+            }
+        {
+            return fail("SP and PC are not valid operands of this instruction");
+        }
+        if matches!(inst.mnemonic, Add | Sub)
+            && matches!(
+                inst.operands.as_slice(),
+                [Operand::Reg(_), Operand::Reg(15), Operand::Reg(_)]
+            )
+        {
+            return fail("PC is not a valid base of this instruction");
+        }
         // MOVS and MVNS with SP or PC would be other (unpredictable) forms.
         if matches!(inst.mnemonic, Mov | Mvn)
             && inst.set_flags
