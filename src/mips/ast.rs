@@ -144,6 +144,10 @@ pub enum SetOption {
     /// `.set at`/`.set noat`/`.set at=$reg`: the register macros may use.
     At(Option<u8>),
     Arch(MipsArch),
+    /// `.set arch=octeon` and `arch=octeon+`: MIPS64 release 2 with the Octeon instructions.
+    Octeon {
+        plus: bool,
+    },
     /// `.set mips0`: back to the architecture of the command line.
     ResetArch,
     /// `.set fp=32|64|xx` and `.module fp=...`.
@@ -203,6 +207,13 @@ pub enum Directive {
         count: Expr,
         size: Option<Expr>,
         value: Option<Expr>,
+    },
+    /// `.insn`: the labels before it are code labels.
+    Insn,
+    /// `.org offset[, fill]`: advance to `offset` from the start of the section.
+    Org {
+        offset: Expr,
+        fill: Option<Expr>,
     },
     Ascii(Vec<Vec<u8>>),
     Asciz(Vec<Vec<u8>>),

@@ -34,7 +34,8 @@ fn fits_u16(v: i128) -> bool {
 
 const MEM_OPS: &[&str] = &[
     "lb", "lbu", "lh", "lhu", "lw", "lwu", "ll", "lld", "ld", "sb", "sh", "sw", "sc", "scd", "sd",
-    "lwc1", "swc1", "ldc1", "sdc1", "lwc2", "swc2", "ldc2", "sdc2", "swl", "swr", "sdl", "sdr",
+    "lwc1", "swc1", "ldc1", "sdc1", "lwc2", "swc2", "ldc2", "sdc2", "lwc3", "swc3", "ldc3", "sdc3",
+    "swl", "swr", "sdl", "sdr",
 ];
 
 /// Mnemonics whose two-operand form means `op rd, rd, x`.
@@ -43,7 +44,7 @@ const TWO_OPERAND: &[&str] = &[
     "mulou", "rol", "ror", "dadd", "daddu", "dsub", "dsubu", "dsll", "dsrl", "dsra", "drol",
     "dror", "rem", "remu", "div", "divu", "ddiv", "ddivu", "drem", "dremu", "seq", "sne", "sge",
     "sgt", "sle", "sgeu", "sgtu", "sleu", "addi", "addiu", "andi", "ori", "xori", "daddi",
-    "daddiu", "dmul", "dmulo", "dmulou",
+    "daddiu", "dmul", "dmulo", "dmulou", "rotr", "drotr", "drotr32", "dsll32", "dsrl32", "dsra32",
 ];
 
 impl Asm<'_> {
@@ -111,7 +112,8 @@ impl Asm<'_> {
             }
             _ => false,
         };
-        if let ([Operand::Gpr(r)], "neg" | "negu" | "not" | "dneg" | "dnegu") = (ops.as_slice(), m)
+        if let ([Operand::Gpr(r)], "neg" | "negu" | "not" | "dneg" | "dnegu" | "seb" | "seh") =
+            (ops.as_slice(), m)
         {
             ops.push(Operand::Gpr(*r));
         }
@@ -216,6 +218,23 @@ impl Asm<'_> {
 
     fn macros(&mut self, m: &str, ops: &[Operand]) -> Result<bool, AsmError> {
         use Operand::*;
+        if self.opts.ext.contains(super::MipsExt::CNMIPS) {
+            match (m, ops) {
+                // The Octeon instructions take the place of the macros of the same name; the
+                // forms with a constant exist in neither.
+                ("seq" | "sne", [Gpr(_), Gpr(_), Gpr(_)]) | ("dmul", [Gpr(_), Gpr(_), Gpr(_)]) => {
+                    return Ok(false);
+                }
+                ("seq" | "sne", _) => return self.err("invalid operand for instruction"),
+                ("saa" | "saad", [Gpr(t), Mem { offset, base }]) => {
+                    return self.saa(m, *t, *base, offset);
+                }
+                ("saa" | "saad", [Gpr(t), Expr(e)]) => {
+                    return self.saa(m, *t, 0, e);
+                }
+                _ => {}
+            }
+        }
         if matches!(m, "ld" | "sd") && !self.is_64bit_gpr() {
             return self.pair_access(m, ops);
         }
@@ -371,6 +390,37 @@ impl Asm<'_> {
             }
             ("rol" | "ror" | "drol" | "dror", [Gpr(d), Gpr(s), rhs]) => {
                 self.rotate(m, *d, *s, rhs)?
+            }
+            ("trunc.w.s" | "trunc.w.d", [Fpr(fd), Fpr(fs), Gpr(t)])
+                if self.opts.arch == super::MipsArch::Mips1 =>
+            {
+                // MIPS I has no `trunc.w`: round toward zero through the FCSR.
+                let at = self.at()?;
+                if *t == 0 || *t == at {
+                    // The saved FCSR would be lost (or written back as zero).
+                    return self.err("the scratch register of trunc.w cannot be $zero or $at");
+                }
+                let fcsr = Operand::Gpr(31);
+                self.op("cfc1", vec![g(*t), fcsr.clone()])?;
+                self.op("cfc1", vec![g(*t), fcsr.clone()])?;
+                self.nop_filler()?;
+                self.op("ori", vec![g(at), g(*t), c(3)])?;
+                self.op("xori", vec![g(at), g(at), c(2)])?;
+                self.op("ctc1", vec![g(at), fcsr.clone()])?;
+                self.nop_filler()?;
+                let cvt = if m == "trunc.w.s" {
+                    "cvt.w.s"
+                } else {
+                    "cvt.w.d"
+                };
+                self.op(cvt, vec![Fpr(*fd), Fpr(*fs)])?;
+                self.op("ctc1", vec![g(*t), fcsr])?;
+                self.nop_filler()?;
+            }
+            ("dsubi", [Gpr(d), Expr(e)]) if self.opts.arch.is_64bit() => {
+                // `dsubi rd, imm` is `daddi rd, rd, -imm`.
+                let v = self.require_imm(e, "immediate")?;
+                self.op("daddi", vec![g(*d), g(*d), c(-v)])?
             }
             ("dmul", [Gpr(d), Gpr(s), Gpr(t)]) if !self.opts.arch.is_r6() => {
                 self.require_64()?;
@@ -842,6 +892,13 @@ impl Asm<'_> {
         if d == s { self.at() } else { Ok(d) }
     }
 
+    /// The temporary for a trapping `add`/`sub` family macro.  LLVM uses the destination even
+    /// when it is `$zero`, so the constant is lost and the overflow trap checks `rs + 0`;
+    /// `$at` is used here so the trap is kept.
+    fn tmp_for_trap(&self, d: u8, s: u8) -> Result<u8, AsmError> {
+        if d == s || d == 0 { self.at() } else { Ok(d) }
+    }
+
     fn add_imm(&mut self, m: &str, d: u8, s: u8, e: &Expr) -> Result<bool, AsmError> {
         let v = if matches!(m, "add" | "addu") {
             self.require_imm32(e, "immediate")?
@@ -875,7 +932,11 @@ impl Asm<'_> {
         if matches!(m, "dadd" | "daddu") {
             return self.err("immediate does not fit in 16 bits");
         }
-        let tmp = self.tmp_for(d, s)?;
+        let tmp = if matches!(m, "add" | "dadd") {
+            self.tmp_for_trap(d, s)?
+        } else {
+            self.tmp_for(d, s)?
+        };
         self.load_li32(tmp, v, None)?;
         if tmp == d {
             self.op(m, vec![g(d), g(tmp), g(s)])?;
@@ -893,6 +954,14 @@ impl Asm<'_> {
         {
             return self.err("expected 32-bit immediate");
         }
+        if m == "sub" && v == -(1i128 << 31) && !self.opts.arch.is_r6() {
+            // LLVM adds 0x80000000 instead, which tests the opposite overflow (and is not a
+            // sign-extended operand on 64-bit CPUs); subtract the constant itself.
+            let tmp = self.tmp_for_trap(d, s)?;
+            self.load_imm32(tmp, v, None)?;
+            self.op("sub", vec![g(d), g(s), g(tmp)])?;
+            return Ok(true);
+        }
         // LLVM negates the immediate and emits the matching add.
         let add = match m {
             "sub" => "add",
@@ -906,7 +975,11 @@ impl Asm<'_> {
             if self.opts.arch.is_r6() && m == "sub" {
                 return self.err("instruction requires a CPU feature not currently enabled");
             }
-            let tmp = self.tmp_for(d, s)?;
+            let tmp = if matches!(add, "add" | "dadd") {
+                self.tmp_for_trap(d, s)?
+            } else {
+                self.tmp_for(d, s)?
+            };
             self.load_imm32(tmp, -v, None)?;
             if tmp == d {
                 self.op(add, vec![g(d), g(tmp), g(s)])?;
@@ -922,7 +995,11 @@ impl Asm<'_> {
                 if self.opts.arch.is_r6() && m == "sub" {
                     return self.err("instruction requires a CPU feature not currently enabled");
                 }
-                let tmp = self.tmp_for(d, s)?;
+                let tmp = if matches!(add, "add" | "dadd") {
+                    self.tmp_for_trap(d, s)?
+                } else {
+                    self.tmp_for(d, s)?
+                };
                 self.load_li32(tmp, narrowed, None)?;
                 if tmp == d {
                     self.op(add, vec![g(d), g(tmp), g(s)])?;
@@ -1022,6 +1099,42 @@ impl Asm<'_> {
         Ok(())
     }
 
+    /// Octeon+ `saa`/`saad`: the address is `($base)` only; an offset is added to the base in
+    /// `$at` first, the way LLVM does.
+    fn saa(&mut self, m: &str, t: u8, base: u8, offset: &Expr) -> Result<bool, AsmError> {
+        if !self.opts.ext.contains(super::MipsExt::CNMIPSP) {
+            return self.err("instruction requires a CPU feature not currently enabled");
+        }
+        let word = if m == "saa" { 0x7000_0018 } else { 0x7000_0019 };
+        let Some(v) = self.const_value(offset)? else {
+            return self.err("saa needs a constant offset");
+        };
+        // With 32-bit registers an offset above 0x7fffffff wraps around.
+        let v = if self.target.xlen != Xlen::X64 && (0x8000_0000..=0xffff_ffff).contains(&v) {
+            v - (1 << 32)
+        } else {
+            v
+        };
+        let mut base = base;
+        if v != 0 {
+            let at = self.at()?;
+            if fits_i16(v) {
+                let add = if self.target.xlen == Xlen::X64 {
+                    "daddiu"
+                } else {
+                    "addiu"
+                };
+                self.op(add, vec![g(at), g(base), c(v)])?;
+            } else {
+                self.load_imm32(at, v, None)?;
+                self.op(self.ptr_addu(), vec![g(at), g(at), g(base)])?;
+            }
+            base = at;
+        }
+        self.emit(word | (u32::from(base) << 21) | (u32::from(t) << 16), None)?;
+        Ok(true)
+    }
+
     fn mulo(&mut self, m: &str, d: u8, s: u8, t: u8) -> Result<(), AsmError> {
         let at = self.at()?;
         let dword = m.starts_with('d');
@@ -1037,6 +1150,11 @@ impl Asm<'_> {
             (false, _) => 4,
         };
         let signed = m.ends_with("mulo");
+        if signed && d == 0 {
+            // LLVM compares the high word with the sign of `$zero`, which makes the overflow
+            // trap fire on the wrong products; there is no second temporary to do better.
+            return self.err("signed multiply with overflow check cannot write to $zero");
+        }
         if signed {
             self.op(mult, vec![g(s), g(t)])?;
             self.op("mflo", vec![g(d)])?;
@@ -1375,7 +1493,8 @@ impl Asm<'_> {
             (base, off, false)
         } else {
             let at = self.at()?;
-            let src = Some(base).filter(|b| *b != 0);
+            // LLVM adds the base even when it is `$zero` (or missing).
+            let src = Some(base);
             if self.is_64bit_gpr() {
                 self.load_imm(at, off as i64, false, true, src)?;
             } else {

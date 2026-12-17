@@ -196,6 +196,11 @@ impl Asm<'_> {
                         "odd-numbered FP register used for a double with 32-bit FPRs".into(),
                     ));
                 }
+                if let (b'F', Some(class)) = (kind, class)
+                    && self.odd_single_rejected(name, class, value)
+                {
+                    return Err(range("odd-numbered FP register with `nooddspreg`".into()));
+                }
                 *word |= u32::from(value) << nums[0];
             }
             b'U' | b'S' => {
@@ -227,6 +232,30 @@ impl Asm<'_> {
                     )));
                 }
                 *word |= ((v as u32) & ((1u32 << width) - 1)) << shift;
+            }
+            // `@x`: a general register that is accepted and not encoded.
+            b'x' => match op {
+                Operand::Gpr(_) => {}
+                _ => return Err(Mismatch::Shape),
+            },
+            // `@u<shift>`: a constant 32..63, stored minus 32 (the Octeon `bbit0` and `bbit1`
+            // choose their `32` opcodes by it).
+            b'u' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                match self.imm_of(expr) {
+                    Ok(Imm::Const(v)) if (32..64).contains(&v) => {
+                        *word |= ((v - 32) as u32) << nums[0];
+                    }
+                    Ok(Imm::Const(_)) => {
+                        return Err(range("expected 6-bit unsigned immediate".into()));
+                    }
+                    Ok(Imm::Fix(..)) => {
+                        return Err(range("expected 6-bit unsigned immediate".into()));
+                    }
+                    Err(message) => return Err(Mismatch::Range(message)),
+                }
             }
             b'M' => {
                 let (offset, base) = match op {
@@ -337,6 +366,17 @@ impl Asm<'_> {
                     Err(e) => return Err(Mismatch::Range(e.message)),
                 }
             }
+            // `@e`: a constant that must be zero and is not encoded (the `rdhwr` selector).
+            b'e' => {
+                let Operand::Expr(expr) = op else {
+                    return Err(Mismatch::Shape);
+                };
+                match self.imm_of(expr) {
+                    Ok(Imm::Const(0)) => {}
+                    Ok(_) => return Err(range("expected a zero selector".into())),
+                    Err(message) => return Err(Mismatch::Range(message)),
+                }
+            }
             // A register that must equal the one already placed at this position.
             b'E' => match op {
                 Operand::Gpr(r) if u32::from(*r) == (*word >> nums[0]) & 0x1f => {}
@@ -369,6 +409,8 @@ impl Asm<'_> {
             },
             b'D' => match op {
                 Operand::Fcc(n) => *word |= u32::from(*n) << nums[0],
+                // LLVM also takes a number below 8 written as a general register.
+                Operand::Gpr(n) if *n < 8 => *word |= u32::from(*n) << nums[0],
                 _ => return Err(Mismatch::Shape),
             },
             // 16-bit immediates at bit 0: like the base letters `i`, `j` and `u`.
@@ -614,6 +656,16 @@ impl Asm<'_> {
         Ok(())
     }
 
+    /// `.set nooddspreg`: a 32-bit FP operand in an odd-numbered register.
+    fn odd_single_rejected(&self, name: &str, letter: u8, register: u8) -> bool {
+        // LLVM treats the source of microMIPS `cvt.s.l` as a 32-bit operand (the other
+        // encodings and `cvt.d.l` accept odd registers).
+        let micro_cvt_s_l = self.is_micro() && name == "cvt.s.l" && letter == b'S';
+        register & 1 != 0
+            && self.opts.ext.contains(super::MipsExt::NOODDSPREG)
+            && (fpr_is_single(name, letter) || micro_cvt_s_l)
+    }
+
     fn place(
         &self,
         letter: u8,
@@ -643,6 +695,11 @@ impl Asm<'_> {
                 if self.opts.fp != super::FpMode::Fp64 && fpr_is_pair(name, letter) && r & 1 != 0 {
                     return Err(Mismatch::Range(
                         "odd-numbered FP register used for a double with 32-bit FPRs".to_string(),
+                    ));
+                }
+                if self.odd_single_rejected(name, letter, r) {
+                    return Err(Mismatch::Range(
+                        "odd-numbered FP register with `nooddspreg`".to_string(),
                     ));
                 }
                 *word |= u32::from(r) << shift;
@@ -838,7 +895,8 @@ impl Asm<'_> {
                 *word |= (v as u32) << shift;
             }
             b'f' | b'g' => match op {
-                Operand::Fcc(n) => {
+                // LLVM also takes a number below 8 written as a general register (`$4`).
+                Operand::Fcc(n) | Operand::Gpr(n) if matches!(op, Operand::Fcc(_)) || *n < 8 => {
                     *word |= u32::from(*n) << if letter == b'f' { 18 } else { 8 };
                 }
                 _ => return Err(Mismatch::Shape),
@@ -950,6 +1008,10 @@ pub fn has_delay_slot(name: &str) -> bool {
             | "bal"
             | "beq"
             | "bne"
+            | "bbit0"
+            | "bbit1"
+            | "bbit032"
+            | "bbit132"
             | "blez"
             | "bgtz"
             | "bltz"
@@ -989,6 +1051,28 @@ pub fn has_delay_slot(name: &str) -> bool {
             | "bc2nez"
             | "nal"
     )
+}
+
+/// Whether the FP operand `letter` of `name` is a 32-bit (single or word) value, which
+/// `.set nooddspreg` keeps out of odd registers.  Operands of 64-bit class (`dmtc1`,
+/// `cvt.l.*` results, the release 6 coprocessor condition branches) are not affected.
+fn fpr_is_single(name: &str, letter: u8) -> bool {
+    if matches!(
+        name,
+        "dmtc1" | "dmfc1" | "bc1eqz" | "bc1nez" | "bc1eqzc" | "bc1nezc"
+    ) || fpr_is_pair(name, letter)
+    {
+        return false;
+    }
+    let parts: Vec<&str> = name.split('.').collect();
+    let single = |fmt: &str| matches!(fmt, "s" | "w");
+    match parts.as_slice() {
+        [op, dst, src] if matches!(*op, "cvt" | "round" | "trunc" | "ceil" | "floor") => {
+            single(if letter == b'D' { dst } else { src })
+        }
+        [.., last] if parts.len() > 1 => single(last),
+        _ => true,
+    }
 }
 
 /// Whether the FP operand `letter` of `name` is a double-width value (held
