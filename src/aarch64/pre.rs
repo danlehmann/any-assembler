@@ -41,10 +41,42 @@ struct Cond {
     seen_else: bool,
 }
 
-#[derive(PartialEq)]
-enum Flow {
-    Normal,
-    ExitMacro,
+/// A block being executed: the statements and how far it has got. A `.rept`/`.irp`/`.irpc`
+/// block runs its body once per value; nesting costs heap (frames), not native stack.
+struct Frame {
+    stmts: Vec<Line>,
+    i: usize,
+    /// Open conditionals when the block started (closed again after each pass).
+    open: usize,
+    rep: Option<Rep>,
+}
+
+struct Rep {
+    body: Vec<Line>,
+    subs: Subs,
+    next: usize,
+    /// The value of `\@` in the body, if it has one.
+    count: Option<u64>,
+    line: usize,
+}
+
+enum Subs {
+    Count(i128),
+    List(String, Vec<String>),
+}
+
+impl Rep {
+    fn next_subs(&mut self) -> Option<Vec<(String, String)>> {
+        let k = self.next;
+        let r = match &self.subs {
+            Subs::Count(n) => ((k as i128) < *n).then(Vec::new),
+            Subs::List(sym, vals) => vals.get(k).map(|v| vec![(sym.clone(), v.clone())]),
+        };
+        if r.is_some() {
+            self.next += 1;
+        }
+        r
+    }
 }
 
 struct Pre {
@@ -56,8 +88,6 @@ struct Pre {
     instances: u64,
     /// Iterations and instantiations so far (bounds the total work).
     work: u64,
-    /// Nesting of repetition blocks being run.
-    nest: usize,
     /// Bytes emitted.
     bytes: usize,
 }
@@ -65,7 +95,6 @@ struct Pre {
 /// Bounds on the work and the output of the expansion.
 const MAX_WORK: u64 = 1 << 24;
 const MAX_NEST: usize = 1500;
-const STACK_BYTES: usize = 512 << 20;
 const MAX_BYTES: usize = 256 << 20;
 const MAX_STMT_LEN: usize = 1 << 20;
 
@@ -84,20 +113,6 @@ fn is_trigger(stmt: &str) -> bool {
 
 /// Expand the directives. Returns `None` when the source has none of them.
 pub fn expand(src: &str) -> Result<Option<(String, Vec<usize>)>, AsmError> {
-    // Nested blocks recurse; give deep nesting a large stack of its own.
-    let owned = src.to_string();
-    let spawned = std::thread::Builder::new()
-        .stack_size(STACK_BYTES)
-        .spawn(move || expand_inner(&owned));
-    match spawned {
-        Ok(h) => h
-            .join()
-            .unwrap_or_else(|_| Err(AsmError::new(1, "preprocessing failed"))),
-        Err(_) => expand_inner(src),
-    }
-}
-
-fn expand_inner(src: &str) -> Result<Option<(String, Vec<usize>)>, AsmError> {
     let mut lines = Vec::new();
     for (i, l) in src.lines().enumerate() {
         for s in split_statements(l) {
@@ -114,7 +129,6 @@ fn expand_inner(src: &str) -> Result<Option<(String, Vec<usize>)>, AsmError> {
         conds: Vec::new(),
         instances: 0,
         work: 0,
-        nest: 0,
         bytes: 0,
     };
     p.run(&lines, 0)?;
@@ -453,12 +467,42 @@ impl Pre {
         None
     }
 
-    fn run(&mut self, stmts: &[Line], depth: usize) -> Result<Flow, AsmError> {
-        let mut i = 0;
-        while i < stmts.len() {
-            let (text, line) = (&stmts[i].0, stmts[i].1);
-            i += 1;
-            let (labels, rest) = split_labels(text);
+    fn run(&mut self, stmts: &[Line], depth: usize) -> Result<(), AsmError> {
+        let mut frames = vec![Frame {
+            stmts: stmts.to_vec(),
+            i: 0,
+            open: self.conds.len(),
+            rep: None,
+        }];
+        while let Some(top) = frames.len().checked_sub(1) {
+            if frames[top].i >= frames[top].stmts.len() {
+                let fr = &mut frames[top];
+                let Some(rep) = fr.rep.as_mut() else {
+                    frames.pop();
+                    continue;
+                };
+                self.conds.truncate(fr.open);
+                match rep.next_subs() {
+                    Some(sub) => {
+                        self.work += 1;
+                        if self.work > MAX_WORK {
+                            return Err(err(rep.line, "expansion is too large"));
+                        }
+                        let names: Vec<(&str, &str)> =
+                            sub.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+                        fr.stmts = expand_body(&rep.body, &names, rep.count, rep.line)?;
+                        fr.i = 0;
+                    }
+                    None => {
+                        frames.pop();
+                    }
+                }
+                continue;
+            }
+            let (text, line) = frames[top].stmts[frames[top].i].clone();
+            frames[top].i += 1;
+            let i = frames[top].i;
+            let (labels, rest) = split_labels(&text);
             let (w, args) = first_word(rest);
             let lw = w.to_ascii_lowercase();
             // Conditional directives are processed whether or not the region is active.
@@ -475,12 +519,18 @@ impl Pre {
             if rest.is_empty() {
                 continue;
             }
+            let upper_endr = w != ".endr" && w.eq_ignore_ascii_case(".endr");
             match lw.as_str() {
                 ".macro" => {
-                    let end = Self::block_end(stmts, i - 1, &[".macro"], &[".endm", ".endmacro"])
-                        .ok_or_else(|| err(line, "no matching '.endmacro' in definition"))?;
-                    self.define_macro(args, &stmts[i..end], line)?;
-                    i = end + 1;
+                    let end = Self::block_end(
+                        &frames[top].stmts,
+                        i - 1,
+                        &[".macro"],
+                        &[".endm", ".endmacro"],
+                    )
+                    .ok_or_else(|| err(line, "no matching '.endmacro' in definition"))?;
+                    self.define_macro(args, &frames[top].stmts[i..end], line)?;
+                    frames[top].i = end + 1;
                 }
                 _ if w == ".endm" || w == ".endmacro" => {
                     return Err(err(
@@ -488,11 +538,25 @@ impl Pre {
                         "unexpected '.endm' in file, no current macro definition",
                     ));
                 }
-                ".exitm" => {
-                    if depth == 0 && self.nest == 0 {
-                        return Err(err(line, "unexpected '.exitm' outside of a macro"));
+                // `.exitm`, and an upper-case `.ENDR` (not a block terminator), end the
+                // innermost repetition, or else the macro they are in.
+                _ if lw == ".exitm" || upper_endr => {
+                    if let Some(p) = frames.iter().rposition(|f| f.rep.is_some()) {
+                        self.conds.truncate(frames[p].open);
+                        frames.truncate(p);
+                        continue;
                     }
-                    return Ok(Flow::ExitMacro);
+                    if depth == 0 {
+                        return Err(err(
+                            line,
+                            if upper_endr {
+                                "unmatched '.endr' directive"
+                            } else {
+                                "unexpected '.exitm' outside of a macro"
+                            },
+                        ));
+                    }
+                    return Ok(());
                 }
                 ".purgem" => {
                     let n = args.trim();
@@ -502,27 +566,26 @@ impl Pre {
                 }
                 ".rept" | ".rep" | ".irp" | ".irpc" => {
                     let end = Self::block_end(
-                        stmts,
+                        &frames[top].stmts,
                         i - 1,
                         &[".rept", ".rep", ".irp", ".irpc"],
                         &[".endr"],
                     )
                     .ok_or_else(|| err(line, format!("no matching '.endr' for {lw}")))?;
-                    let body = &stmts[i..end];
-                    i = end + 1;
-                    if self.repeat(&lw, args, body, line, depth)? == Flow::ExitMacro {
-                        return Ok(Flow::ExitMacro);
+                    let body = frames[top].stmts[i..end].to_vec();
+                    frames[top].i = end + 1;
+                    if frames.len() >= MAX_NEST {
+                        return Err(err(line, "repetition blocks are nested too deeply"));
                     }
+                    let rep = self.repeat_setup(&lw, args, body, line)?;
+                    frames.push(Frame {
+                        stmts: Vec::new(),
+                        i: 0,
+                        open: self.conds.len(),
+                        rep: Some(rep),
+                    });
                 }
                 _ if w == ".endr" => return Err(err(line, "unexpected '.endr' in file")),
-                // An upper-case `.ENDR` is not a block terminator, but when it is executed it
-                // ends the repetition (or macro) it is in, as in LLVM.
-                _ if w.eq_ignore_ascii_case(".endr") => {
-                    if depth == 0 && self.nest == 0 {
-                        return Err(err(line, "unmatched '.endr' directive"));
-                    }
-                    return Ok(Flow::ExitMacro);
-                }
                 ".set" | ".equ" | ".equiv" | ".eqv" => {
                     let parts = split_commas(args);
                     if parts.len() == 2 {
@@ -539,10 +602,7 @@ impl Pre {
                             .collect();
                         let body = m.body.clone();
                         let name = w.to_string();
-                        if self.invoke(&name, &params, &body, args, line, depth)? == Flow::ExitMacro
-                        {
-                            // `.exitm` ends only the macro it is in.
-                        }
+                        self.invoke(&name, &params, &body, args, line, depth)?;
                         continue;
                     }
                     // `name = expr`
@@ -559,7 +619,7 @@ impl Pre {
                 }
             }
         }
-        Ok(Flow::Normal)
+        Ok(())
     }
 
     /// Handle `.if*`/`.else*`/`.endif`. Returns `Some(())` when the statement was one.
@@ -759,7 +819,7 @@ impl Pre {
         args: &str,
         line: usize,
         depth: usize,
-    ) -> Result<Flow, AsmError> {
+    ) -> Result<(), AsmError> {
         if depth >= MAX_DEPTH {
             return Err(err(
                 line,
@@ -844,47 +904,25 @@ impl Pre {
         let open = self.conds.len();
         self.run(&expanded, depth + 1)?;
         self.conds.truncate(open);
-        Ok(Flow::Normal)
+        Ok(())
     }
 
-    fn repeat(
+    fn repeat_setup(
         &mut self,
         kind: &str,
         args: &str,
-        body: &[Line],
+        body: Vec<Line>,
         line: usize,
-        depth: usize,
-    ) -> Result<Flow, AsmError> {
-        if self.nest >= MAX_NEST {
-            return Err(err(line, "repetition blocks are nested too deeply"));
-        }
+    ) -> Result<Rep, AsmError> {
         // `\@` in `.irp`/`.irpc` is the current macro instantiation count; `.rept` has none.
         let count = (kind != ".rept" && kind != ".rep").then_some(self.instances);
-        let run_body = |me: &mut Self, sub: &[(&str, &str)]| -> Result<Flow, AsmError> {
-            me.work += 1;
-            if me.work > MAX_WORK {
-                return Err(err(line, "expansion is too large"));
-            }
-            let expanded = expand_body(body, sub, count, line)?;
-            // `.exitm` ends the whole repetition, not the enclosing macro.
-            let open = me.conds.len();
-            me.nest += 1;
-            let r = me.run(&expanded, depth);
-            me.nest -= 1;
-            me.conds.truncate(open);
-            r
-        };
-        match kind {
+        let subs = match kind {
             ".rept" | ".rep" => {
                 let n = self.eval(args, line)?;
                 if n < 0 {
                     return Err(err(line, "negative count for .rept"));
                 }
-                for _ in 0..n {
-                    if run_body(self, &[])? == Flow::ExitMacro {
-                        break;
-                    }
-                }
+                Subs::Count(n)
             }
             ".irp" => {
                 let parts = split_commas(args);
@@ -906,11 +944,7 @@ impl Pre {
                 while vals.last().is_some_and(String::is_empty) {
                     vals.pop();
                 }
-                for v in vals {
-                    if run_body(self, &[(sym.as_str(), v.as_str())])? == Flow::ExitMacro {
-                        break;
-                    }
-                }
+                Subs::List(sym.clone(), vals)
             }
             _ => {
                 let Some((sym, rest)) = args.split_once(',') else {
@@ -927,15 +961,19 @@ impl Pre {
                 if rest.is_empty() || (rest.contains(char::is_whitespace) && !args.contains('"')) {
                     return Err(err(line, "unexpected token in '.irpc' directive"));
                 }
-                let chars: Vec<String> = rest.chars().map(|c| c.to_string()).collect();
-                for c in chars {
-                    if run_body(self, &[(sym, c.as_str())])? == Flow::ExitMacro {
-                        break;
-                    }
-                }
+                Subs::List(
+                    sym.to_string(),
+                    rest.chars().map(|c| c.to_string()).collect(),
+                )
             }
-        }
-        Ok(Flow::Normal)
+        };
+        Ok(Rep {
+            body,
+            subs,
+            next: 0,
+            count,
+            line,
+        })
     }
 }
 

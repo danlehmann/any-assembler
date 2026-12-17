@@ -1595,18 +1595,51 @@ fn chained_space_sizes() {
     );
 }
 
+/// Run `f` on a thread with the default 2 MiB stack, so that native recursion that grows with
+/// the input shows up as a stack overflow.
+fn on_small_stack(f: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(f)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 #[test]
 fn deeply_nested_repetition_does_not_overflow_the_stack() {
-    // LLVM accepts 300 levels; 1000 must work here too, and far deeper nesting is an error.
-    let n = 1000;
-    let src = ".rept 1\n".repeat(n) + "nop\n" + &".endr\n".repeat(n);
-    assert_eq!(
-        assemble(&src, &config(None, 0)).unwrap().text_bytes(),
-        [0x1f, 0x20, 0x03, 0xd5]
-    );
-    let n = 3000;
-    let src = ".rept 1\n".repeat(n) + "nop\n" + &".endr\n".repeat(n);
-    assert!(assemble(&src, &config(None, 0)).is_err());
+    on_small_stack(|| {
+        // LLVM accepts 300 levels; 1000 must work here too, and deeper nesting is an error.
+        let n = 1000;
+        let src = ".rept 1\n".repeat(n) + "nop\n" + &".endr\n".repeat(n);
+        assert_eq!(
+            assemble(&src, &config(None, 0)).unwrap().text_bytes(),
+            [0x1f, 0x20, 0x03, 0xd5]
+        );
+        let n = 3000;
+        let src = ".rept 1\n".repeat(n) + "nop\n" + &".endr\n".repeat(n);
+        assert!(assemble(&src, &config(None, 0)).is_err());
+    });
+}
+
+#[test]
+fn deep_macro_recursion_and_conditional_nesting_fit_a_small_stack() {
+    on_small_stack(|| {
+        // Recursive macros (LLVM allows 20 levels) and a long chain of nested `.if`s.
+        let src = ".macro m n\n.if \\n > 0\nm \"(\\n - 1)\"\n.endif\nnop\n.endm\nm 18\n";
+        assert_eq!(
+            assemble(src, &config(None, 0)).unwrap().text_bytes().len(),
+            19 * 4
+        );
+        let src = ".macro m\nm\n.endm\nm\n";
+        assert!(assemble(src, &config(None, 0)).is_err());
+        let n = 20000;
+        let src = ".if 1\n".repeat(n) + "nop\n" + &".endif\n".repeat(n);
+        assert_eq!(
+            assemble(&src, &config(None, 0)).unwrap().text_bytes().len(),
+            4
+        );
+    });
 }
 
 #[test]
