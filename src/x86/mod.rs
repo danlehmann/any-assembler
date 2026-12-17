@@ -62,16 +62,16 @@
 //! * Symbols in other sections are resolved to absolute addresses from the
 //!   configured section bases instead of emitting relocations.
 //! * Some forms that LLVM rejects are accepted (an accepted superset; the
-//!   bytes are the natural encoding): `movsxd` and `ud0` with operands, AT&T
-//!   `insd`/`outsd`/`cmpsd` and `retf` spellings, Intel `xlat`/`lret`, Intel
-//!   `jmp near ptr`, AT&T-only spellings such as `movsbl`, `fadds` and
-//!   `cvtsi2sdl` in Intel syntax, `rep` after a segment prefix and `[2*rax*2]`.
+//!   bytes are the natural encoding): `rep` after a segment prefix and `[2*rax*2]`.
+//!   (AT&T-only spellings such as `movsbl`, `fadds` and `cvtsi2sdl` are rejected in Intel
+//!   syntax, and `movsxd`, `insd`, `retf` ... in AT&T syntax, as LLVM does.)
+//! * LLVM encodes `call`/`jmp` with a non-qword `ptr` size (`call byte ptr [rax]`) as the far
+//!   forms (`ff 18`); these are rejected here.
 //! * Some Intel operand forms that LLVM accepts are rejected: `fword ptr`
 //!   operands, adjacent brackets (`[rbx][rax*2]`) and bit operators inside
 //!   brackets (`[rax+3&1]`).
 //! * Accepted by LLVM but rejected here with a clear error: the AVX10.2 instructions and the
-//!   AVX10.2-only forms of `vmovd`/`vmovw` (register to register) and `vmpsadbw`, the
-//!   x/y/z-suffixed register conversions (`vcvtpd2psx %xmm1, ...`), `.s` mnemonics,
+//!   AVX10.2-only forms of `vmovd`/`vmovw` (register to register) and `vmpsadbw`, `.s` mnemonics,
 //!   `$imm` rounding operands, BMM, VNNI-INT8/INT16, SHA512/SM3/SM4 and XOP.  Of the VEX
 //!   AVX-NE-CONVERT instructions only `{vex} vcvtneps2bf16` is implemented.
 //! * AVX-VNNI and AVX-IFMA instructions (`vpdpbusd`, `vpmadd52luq`, ...) always select

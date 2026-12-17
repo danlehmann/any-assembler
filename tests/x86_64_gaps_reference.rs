@@ -1,0 +1,372 @@
+//! Differential tests for the bug-fix and gap-filling round of the x86-64 backend: Intel-syntax
+//! rejection of AT&T-only spellings, memory-operand size checks, and the newer instruction
+//! set extensions (AVX10.2, TBM, AMX, SHA512/SM3/SM4, VNNI-INT8/16, ...).  Every case is
+//! compared against `llc` with a pinned `-mcpu` and the `-mattr` the extension needs.
+
+mod common;
+
+use any_assembler::{AsmConfig, Target, X86Target, assemble};
+use common::{LlcTarget, llc_bytes};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+fn llc_target(cpu: &'static str, mattr: Option<&'static str>) -> LlcTarget {
+    LlcTarget {
+        triple: "x86_64-unknown-none-elf",
+        cpu: Some(cpu),
+        mattr,
+        emulation: "elf_x86_64",
+    }
+}
+
+fn mine(source: &str, cpu: &str, ext: Option<&str>) -> Result<Vec<u8>, String> {
+    let target = X86Target::from_cli("x86_64", None, Some(cpu), ext)?;
+    assemble(source, &AsmConfig::new(Target::X86_64(target)))
+        .map(|o| o.text_bytes().to_vec())
+        .map_err(|e| e.to_string())
+}
+
+/// The bytes of `source` from `llc`, or its error text.
+fn llc(source: &str, cpu: &'static str, mattr: Option<&'static str>) -> Result<Vec<u8>, String> {
+    catch_unwind(AssertUnwindSafe(|| {
+        llc_bytes(source, &llc_target(cpu, mattr), 0, &[])
+    }))
+    .map_err(|e| {
+        e.downcast_ref::<String>()
+            .cloned()
+            .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default()
+    })
+}
+
+/// Both assemblers produce the same bytes.  `ext` is passed as `--extensions` and `mattr` as
+/// llc's `-mattr` (the same feature list).
+fn check(source: &str, cpu: &'static str, mattr: Option<&'static str>) {
+    let expected = llc(source, cpu, mattr).unwrap_or_else(|e| panic!("llc failed: {e}\n{source}"));
+    let actual = mine(source, cpu, mattr).unwrap_or_else(|e| panic!("{e}\n{source}"));
+    assert_eq!(
+        actual, expected,
+        "mismatch for:\n{source}\nexpected: {expected:02x?}\nactual:   {actual:02x?}"
+    );
+}
+
+/// Both assemblers reject `source`; ours with `needle` in the message.
+fn check_rejects(source: &str, needle: &str, cpu: &'static str, mattr: Option<&'static str>) {
+    match mine(source, cpu, mattr) {
+        Ok(b) => panic!("accepted {source:?}: {b:02x?}"),
+        Err(e) => assert!(e.contains(needle), "{e:?} lacks {needle:?} for {source:?}"),
+    }
+    assert!(llc(source, cpu, mattr).is_err(), "llc accepts {source:?}");
+}
+
+const INTEL: &str = ".intel_syntax noprefix\n";
+
+/// Mnemonics only spelled in AT&T syntax: llc says "invalid instruction mnemonic" in Intel
+/// syntax, and this assembler must too (one batch per list; llc reports every line).
+#[test]
+fn intel_rejects_att_only_mnemonics() {
+    const NAMES: &str = "cbtw cltd cltq cmpsl cqto crc32b crc32l crc32q crc32w cvtsi2sdl cvtsi2sdq \
+        cvtsi2ssl cvtsi2ssq cwtd cwtl faddl fadds fcoml fcompl fcomps fcoms fdivl fdivrl fdivrs \
+        fdivs fiaddl fiadds ficoml ficompl ficomps ficoms fidivl fidivrl fidivrs fidivs fildl \
+        fildll fildq filds fimull fimuls fistl fistpl fistpll fistpq fistps fists fisttpl \
+        fisttpll fisttpq fisttps fisubl fisubrl fisubrs fisubs fldl flds fldt fmull fmuls fstl \
+        fstpl fstps fstpt fsts fsubl fsubrl fsubrs fsubs insl iretl iretw lcalll lcallq lcallw \
+        leaveq ljmpl ljmpq ljmpw lmsww lodsl lret lretl lretq lretw movsbl movsbq movsbw movsl \
+        movslq movswl movswq movzb movzbl movzbq movzbw movzw movzwl movzwq nopl nopq nopw outsl \
+        pcmpestril pcmpestrml retq retw scasl stosl sysexitl sysretl vcvtdq2phx vcvtdq2phy \
+        vcvtpd2dqx vcvtpd2dqy vcvtpd2phx vcvtpd2phy vcvtpd2phz vcvtpd2psx vcvtpd2psy vcvtpd2udqx \
+        vcvtpd2udqy vcvtps2phxx vcvtps2phxy vcvtqq2phx vcvtqq2phy vcvtqq2phz vcvtqq2psx \
+        vcvtqq2psy vcvtsd2usil vcvtsd2usiq vcvtsh2usil vcvtsh2usiq vcvtsi2sdl vcvtsi2sdq \
+        vcvtsi2shl vcvtsi2shq vcvtsi2ssl vcvtsi2ssq vcvtss2usil vcvtss2usiq vcvttpd2dqx \
+        vcvttpd2dqy vcvttpd2udqx vcvttpd2udqy vcvttsd2usil vcvttsd2usiq vcvttsh2usil \
+        vcvttsh2usiq vcvttss2usil vcvttss2usiq vcvtudq2phx vcvtudq2phy vcvtuqq2phx vcvtuqq2phy \
+        vcvtuqq2phz vcvtuqq2psx vcvtuqq2psy vcvtusi2sdl vcvtusi2sdq vcvtusi2shl vcvtusi2shq \
+        vcvtusi2ssl vcvtusi2ssq vfpclasspdx vfpclasspdy vfpclasspdz vfpclassphx vfpclassphy \
+        vfpclassphz vfpclasspsx vfpclasspsy vfpclasspsz vpcmpestril vpcmpestrml ud2b";
+    let names: Vec<&str> = NAMES.split_whitespace().collect();
+    assert_eq!(names.len(), 176);
+    let source = format!("{INTEL}{}\n", names.join("\n"));
+    let err = llc(&source, "x86-64", None).expect_err("llc accepts");
+    assert_eq!(
+        err.matches("invalid instruction mnemonic").count(),
+        names.len(),
+        "{err}"
+    );
+    for name in &names {
+        let e = mine(&format!("{INTEL}{name}\n"), "max", None).expect_err(name);
+        assert!(e.contains("invalid instruction mnemonic"), "{name}: {e}");
+    }
+}
+
+/// The AT&T spellings stay accepted, byte for byte.
+#[test]
+fn att_spellings_still_assemble() {
+    let src = "
+    vcvtpd2psx (%rax), %xmm1
+    vcvtpd2psy (%rax), %xmm1
+    vcvtpd2dqx (%rax), %xmm1
+    vcvtpd2dqy (%rax), %xmm1
+    vcvttpd2dqx (%rax), %xmm1
+    vcvttpd2dqy (%rax), %xmm1
+    vcvtsi2ssl %eax, %xmm2, %xmm1
+    vcvtsi2ssq %rax, %xmm2, %xmm1
+    vcvtsi2sdl %eax, %xmm2, %xmm1
+    vcvtsi2sdq %rax, %xmm2, %xmm1
+    cvtsi2ssl %eax, %xmm1
+    cvtsi2sdq (%rax), %xmm1
+    fadds (%rax)
+    fildll (%rax)
+    movsbl %al, %eax
+    movzwq %ax, %rax
+    movslq %eax, %rax
+    cltq
+    cqto
+    lodsl
+    retq
+    leaveq
+    lretq
+    nopw (%rax)
+    crc32b %al, %eax
+    movsl
+    xlat
+    lret
+";
+    check(src, "x86-64", Some("+avx,+sse4.2"));
+}
+
+/// Mnemonics only spelled in Intel syntax.
+#[test]
+fn att_rejects_intel_only_mnemonics() {
+    for name in [
+        "insd", "lodsd", "outsd", "retf", "scasd", "stosd", "movsxd", "movsd", "cmpsd",
+    ] {
+        let src = format!("{name}\n");
+        if llc(&src, "x86-64", None).is_ok() {
+            // `movsd` alone is not an error in LLVM's AT&T syntax; skip the shared spellings.
+            continue;
+        }
+        let e = mine(&src, "max", None).expect_err(name);
+        assert!(e.contains("invalid"), "{name}: {e}");
+    }
+    check_rejects("movsxd %eax, %rax\n", "invalid", "x86-64", None);
+    check_rejects("movsd (%rsi), (%rdi)\n", "invalid", "x86-64", None);
+    check_rejects("cmpsd (%rsi), (%rdi)\n", "invalid", "x86-64", None);
+    check_rejects("ud0 %eax, %eax\n", "invalid", "x86-64", None);
+    check_rejects("ud0l (%rax), %eax\n", "invalid", "x86-64", None);
+    check_rejects(
+        "movdiril %eax, (%rax)\n",
+        "invalid",
+        "x86-64",
+        Some("+movdiri"),
+    );
+    check_rejects("wrssdl %eax, (%rax)\n", "invalid", "x86-64", Some("+shstk"));
+    check_rejects(
+        "wrussdl %eax, (%rax)\n",
+        "invalid",
+        "x86-64",
+        Some("+shstk"),
+    );
+    // The Intel spellings of the string instructions stay.
+    check(
+        &format!(
+            "{INTEL}insd\noutsd\nlodsd\nscasd\nstosd\nmovsd dword ptr [rdi], dword ptr [rsi]\nretf\nretf 4\nmovsxd rax, eax\n"
+        ),
+        "x86-64",
+        None,
+    );
+}
+
+/// `cmp<cc>xadd` memory operands have the size of the register operands.
+#[test]
+fn cmpccxadd_memory_size() {
+    let mattr = Some("+cmpccxadd");
+    check(
+        &format!(
+            "{INTEL}cmpaxadd dword ptr [rax], ecx, edx\ncmpaxadd qword ptr [rax], rcx, rdx\ncmpaxadd [rax], rcx, rdx\n"
+        ),
+        "x86-64",
+        mattr,
+    );
+    for bad in [
+        "cmpaxadd qword ptr [rax], ecx, edx",
+        "cmpaxadd dword ptr [rax], rcx, rdx",
+        "cmpbexadd xmmword ptr [rax], ecx, edx",
+    ] {
+        check_rejects(
+            &format!("{INTEL}{bad}\n"),
+            "invalid operand",
+            "x86-64",
+            mattr,
+        );
+    }
+}
+
+/// Memory operands whose explicit `ptr` size must match what the instruction reads.
+#[test]
+fn memory_operand_sizes() {
+    let ok = "
+    movbe eax, dword ptr [rax]
+    movbe word ptr [rax], ax
+    movbe rax, qword ptr [rax]
+    movnti dword ptr [rax], eax
+    movnti qword ptr [rax], rax
+    movdiri qword ptr [rax], rax
+    invlpg byte ptr [rax]
+    invpcid rax, xmmword ptr [rax]
+    invept rax, xmmword ptr [rax]
+    movdir64b rax, zmmword ptr [rax]
+    enqcmd rax, zmmword ptr [rax]
+    punpcklbw mm1, dword ptr [rax]
+    xlatb
+    xlat byte ptr [rbx]
+";
+    check(
+        &format!("{INTEL}{ok}"),
+        "x86-64",
+        Some("+movbe,+movdiri,+invpcid,+movdir64b,+enqcmd,+mmx"),
+    );
+    let attr = Some("+movbe,+movdiri,+invpcid,+movdir64b,+enqcmd,+raoint,+shstk");
+    for bad in [
+        "movbe eax, byte ptr [rax]",
+        "movbe qword ptr [rax], eax",
+        "movnti byte ptr [rax], eax",
+        "movnti qword ptr [rax], eax",
+        "movdiri word ptr [rax], eax",
+        "aadd byte ptr [rax], eax",
+        "wrssd qword ptr [rax], eax",
+        "invlpg dword ptr [rax]",
+        "invpcid rax, qword ptr [rax]",
+        "invept rax, dword ptr [rax]",
+        "movdir64b rax, xmmword ptr [rax]",
+        "enqcmds rax, qword ptr [rax]",
+        "punpcklbw mm1, qword ptr [rax]",
+        "xlatb dword ptr [rbx]",
+        "movsb eax, al",
+        "movsw eax, ax",
+        "movsxd eax, eax",
+    ] {
+        check_rejects(&format!("{INTEL}{bad}\n"), "invalid", "max", attr);
+    }
+}
+
+/// AT&T aliases LLVM accepts that were rejected before.
+#[test]
+fn att_aliases() {
+    let src = "
+    div %ecx, %eax
+    div %cl, %al
+    div (%rax), %rax
+    divl (%rax), %eax
+    idivb (%rax), %al
+    idivw %cx, %ax
+    mov %xmm1, (%rax)
+    mov (%rax), %xmm1
+    mov %mm1, (%rax)
+    mov (%rax), %mm1
+    movsx %eax, %rax
+    retw $1
+    ud2b (%rax), %eax
+    ud2b %ax, %ax
+    lar %eax, %ax
+    lar %eax, %rax
+    lar %rax, %eax
+    lar %ax, %rax
+    lsl %eax, %rax
+    lsl %rax, %ax
+    pinsrb $1, %rax, %xmm1
+    pinsrw $1, %rax, %xmm1
+    pinsrw $1, %rax, %mm1
+";
+    check(src, "x86-64", Some("+sse4.1"));
+    for bad in [
+        "mul %ecx, %eax",
+        "div %ecx, %edx",
+        "mov %xmm1, %xmm2",
+        "movsx (%rax), %rax",
+    ] {
+        check_rejects(&format!("{bad}\n"), "", "x86-64", Some("+sse4.1"));
+    }
+    // Intel syntax has the two-operand `div` too, but neither the `mov` nor the `movsx` alias.
+    check(
+        &format!("{INTEL}div eax, ecx\ndiv eax, dword ptr [rax]\nidiv al, cl\nlar eax, eax\n"),
+        "x86-64",
+        None,
+    );
+    check_rejects(
+        &format!("{INTEL}mov xmm1, qword ptr [rax]\n"),
+        "invalid",
+        "x86-64",
+        None,
+    );
+    check_rejects(
+        &format!("{INTEL}movsx rax, eax\n"),
+        "invalid",
+        "x86-64",
+        None,
+    );
+}
+
+/// `x`/`y`/`z`-suffixed conversions take a register of that width as well as memory.
+#[test]
+fn suffixed_register_conversions() {
+    let src = "
+    vcvtpd2psx %xmm1, %xmm2
+    vcvtpd2psy %ymm1, %xmm2
+    vcvtpd2dqx %xmm1, %xmm2
+    vcvtpd2dqy %ymm1, %xmm2
+    vcvttpd2dqx %xmm1, %xmm2
+    vcvttpd2dqy %ymm1, %xmm2
+    vcvtpd2udqx %xmm1, %xmm2
+    vcvtpd2udqy %ymm1, %xmm2
+    vcvtpd2phx %xmm1, %xmm2
+    vcvtpd2phy %ymm1, %xmm2
+    vcvtpd2phz %zmm1, %xmm2
+    vcvtqq2psx %xmm1, %xmm2
+    vcvtqq2psy %ymm1, %xmm2
+    vcvtdq2phx %xmm1, %xmm2
+    vcvtdq2phy %ymm1, %xmm2
+    vcvtps2phxx %xmm1, %xmm2
+    vcvtps2phxy %ymm1, %xmm2
+    vcvtuqq2phz %zmm1, %xmm2
+    vcvtpd2psx %xmm1, %xmm2 {%k1}
+    vcvtpd2psx %xmm17, %xmm2
+    vcvtpd2psx %xmm1, %xmm20
+    vfpclasspdx $1, %xmm1, %k1
+    vfpclasspsy $1, %ymm1, %k1
+    vfpclassphz $1, %zmm1, %k1
+    vcvtneps2bf16x %xmm1, %xmm2
+    vcvtneps2bf16y %ymm1, %xmm2
+    {vex} vcvtneps2bf16x %xmm1, %xmm2
+";
+    let features = "+avx512f,+avx512vl,+avx512fp16,+avx512dq,+avx512bf16,+avxneconvert";
+    check(src, "x86-64", Some(features));
+    for bad in [
+        "vcvtpd2psx %ymm1, %xmm2",
+        "vcvtpd2psy %xmm1, %xmm2",
+        "vcvtpd2psz %zmm1, %ymm2",
+    ] {
+        check_rejects(&format!("{bad}\n"), "invalid", "x86-64", Some(features));
+    }
+    // The Intel syntax has no such spellings, with registers or memory.
+    check_rejects(
+        &format!("{INTEL}vcvtpd2psx xmm1, xmm2\n"),
+        "invalid instruction mnemonic",
+        "x86-64",
+        Some(features),
+    );
+    check(
+        &format!("{INTEL}vcvtneps2bf16x xmm1, xmm2\nvcvtneps2bf16y xmm1, ymm2\n"),
+        "x86-64",
+        Some(features),
+    );
+}
+
+/// LLVM maps `call`/`jmp` with a non-qword `ptr` size to the far forms (`call byte ptr [rax]`
+/// is `lcall`, FF /3); this assembler rejects such operands instead.
+#[test]
+fn indirect_branch_sizes_documented_difference() {
+    assert!(mine(&format!("{INTEL}call byte ptr [rax]\n"), "x86-64", None).is_err());
+    assert_eq!(
+        llc(&format!("{INTEL}call byte ptr [rax]\n"), "x86-64", None).unwrap(),
+        [0xff, 0x18]
+    );
+}

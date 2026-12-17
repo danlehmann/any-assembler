@@ -224,6 +224,8 @@ pub struct Form {
     pub vexp: bool,
     /// Only spelled in AT&T syntax (LLVM alias mnemonics such as `vcvtpd2psx`).
     pub att_only: bool,
+    /// Only spelled in Intel syntax (`movsxd`, `lodsd`, `retf`).
+    pub intel_only: bool,
     /// Always carries a REX2 prefix (`pushp`, `popp`, `jmpabs`).
     pub rex2: bool,
     pub feat: X86Features,
@@ -387,6 +389,7 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
         evex: None,
         vexp: false,
         att_only: false,
+        intel_only: false,
         rex2: false,
         feat: X86Features::NONE,
         comm: false,
@@ -610,6 +613,236 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
     Ok(())
 }
 
+/// Mnemonics that exist in the table only as AT&T spellings: LLVM's Intel syntax rejects them
+/// with "invalid instruction mnemonic" (size-suffixed `fadds`, `cvtsi2ssl`, `movsbl`, `retq`,
+/// the `cltq` family, `vcvtpd2psx` ...).  The EVEX ones carry `attonly` in the generated table.
+/// Verified against `llc` by `tests/x86_64_reference.rs`.
+pub const ATT_ONLY_MNEMONICS: &[&str] = &[
+    "cbtw",
+    "cltd",
+    "cltq",
+    "cmpsl",
+    "cqto",
+    "crc32b",
+    "crc32l",
+    "crc32q",
+    "crc32w",
+    "cvtsi2sdl",
+    "cvtsi2sdq",
+    "cvtsi2ssl",
+    "cvtsi2ssq",
+    "cwtd",
+    "cwtl",
+    "faddl",
+    "fadds",
+    "fcoml",
+    "fcompl",
+    "fcomps",
+    "fcoms",
+    "fdivl",
+    "fdivrl",
+    "fdivrs",
+    "fdivs",
+    "fiaddl",
+    "fiadds",
+    "ficoml",
+    "ficompl",
+    "ficomps",
+    "ficoms",
+    "fidivl",
+    "fidivrl",
+    "fidivrs",
+    "fidivs",
+    "fildl",
+    "fildll",
+    "fildq",
+    "filds",
+    "fimull",
+    "fimuls",
+    "fistl",
+    "fistpl",
+    "fistpll",
+    "fistpq",
+    "fistps",
+    "fists",
+    "fisttpl",
+    "fisttpll",
+    "fisttpq",
+    "fisttps",
+    "fisubl",
+    "fisubrl",
+    "fisubrs",
+    "fisubs",
+    "fldl",
+    "flds",
+    "fldt",
+    "fmull",
+    "fmuls",
+    "fstl",
+    "fstpl",
+    "fstps",
+    "fstpt",
+    "fsts",
+    "fsubl",
+    "fsubrl",
+    "fsubrs",
+    "fsubs",
+    "insl",
+    "iretl",
+    "iretw",
+    "lcalll",
+    "lcallq",
+    "lcallw",
+    "leaveq",
+    "ljmpl",
+    "ljmpq",
+    "ljmpw",
+    "lmsww",
+    "lodsl",
+    "lret",
+    "lretl",
+    "lretq",
+    "lretw",
+    "movsbl",
+    "movsbq",
+    "movsbw",
+    "movsl",
+    "movslq",
+    "movswl",
+    "movswq",
+    "movzb",
+    "movzbl",
+    "movzbq",
+    "movzbw",
+    "movzw",
+    "movzwl",
+    "movzwq",
+    "nopl",
+    "nopq",
+    "nopw",
+    "outsl",
+    "pcmpestril",
+    "pcmpestrml",
+    "retq",
+    "retw",
+    "scasl",
+    "stosl",
+    "sysexitl",
+    "sysretl",
+    "vcvtdq2phx",
+    "vcvtdq2phy",
+    "vcvtpd2dqx",
+    "vcvtpd2dqy",
+    "vcvtpd2phx",
+    "vcvtpd2phy",
+    "vcvtpd2phz",
+    "vcvtpd2psx",
+    "vcvtpd2psy",
+    "vcvtpd2udqx",
+    "vcvtpd2udqy",
+    "vcvtps2phxx",
+    "vcvtps2phxy",
+    "vcvtqq2phx",
+    "vcvtqq2phy",
+    "vcvtqq2phz",
+    "vcvtqq2psx",
+    "vcvtqq2psy",
+    "vcvtsd2usil",
+    "vcvtsd2usiq",
+    "vcvtsh2usil",
+    "vcvtsh2usiq",
+    "vcvtsi2sdl",
+    "vcvtsi2sdq",
+    "vcvtsi2shl",
+    "vcvtsi2shq",
+    "vcvtsi2ssl",
+    "vcvtsi2ssq",
+    "vcvtss2usil",
+    "vcvtss2usiq",
+    "vcvttpd2dqx",
+    "vcvttpd2dqy",
+    "vcvttpd2udqx",
+    "vcvttpd2udqy",
+    "vcvttsd2usil",
+    "vcvttsd2usiq",
+    "vcvttsh2usil",
+    "vcvttsh2usiq",
+    "vcvttss2usil",
+    "vcvttss2usiq",
+    "vcvtudq2phx",
+    "vcvtudq2phy",
+    "vcvtuqq2phx",
+    "vcvtuqq2phy",
+    "vcvtuqq2phz",
+    "vcvtuqq2psx",
+    "vcvtuqq2psy",
+    "vcvtusi2sdl",
+    "vcvtusi2sdq",
+    "vcvtusi2shl",
+    "vcvtusi2shq",
+    "vcvtusi2ssl",
+    "vcvtusi2ssq",
+    "vfpclasspdx",
+    "vfpclasspdy",
+    "vfpclasspdz",
+    "vfpclassphx",
+    "vfpclassphy",
+    "vfpclassphz",
+    "vfpclasspsx",
+    "vfpclasspsy",
+    "vfpclasspsz",
+    "vpcmpestril",
+    "vpcmpestrml",
+    "ud2b",
+];
+
+/// Mnemonics only spelled in Intel syntax: AT&T has `lodsl`, `retq`, `movslq` instead.
+pub const INTEL_ONLY_MNEMONICS: &[&str] =
+    &["insd", "lodsd", "outsd", "retf", "scasd", "stosd", "movsxd"];
+
+/// Gives the unsized memory operand of the instructions whose memory operand has one fixed size
+/// the size LLVM requires of an explicit `ptr` operand in Intel syntax (`movnti byte ptr [rax],
+/// eax` is an error).
+fn size_memory_operand(f: &mut Form) {
+    let m = f.mnem.as_str();
+    let bits = if matches!(
+        m,
+        "movbe"
+            | "movnti"
+            | "movdiri"
+            | "wrssd"
+            | "wrssq"
+            | "wrussd"
+            | "wrussq"
+            | "wrss"
+            | "aadd"
+            | "aand"
+            | "aor"
+            | "axor"
+    ) || m.starts_with("cfcmov")
+    {
+        f.ops.iter().find_map(|k| match k {
+            K::G(b) => Some(*b),
+            _ => None,
+        })
+    } else if matches!(m, "invept" | "invvpid" | "invpcid") {
+        Some(128)
+    } else if matches!(m, "movdir64b" | "enqcmd" | "enqcmds") {
+        Some(512)
+    } else if m == "invlpg" {
+        Some(8)
+    } else {
+        None
+    };
+    if let Some(bits) = bits {
+        for k in &mut f.ops {
+            if *k == K::M(0) {
+                *k = K::M(bits);
+            }
+        }
+    }
+}
+
 pub type Table = HashMap<String, Vec<Form>>;
 
 pub fn table() -> &'static Table {
@@ -652,6 +885,22 @@ pub fn table() -> &'static Table {
                     m if m.starts_with("cmp") && m.ends_with("xadd") => 1,
                     _ => 0,
                 };
+            }
+            size_memory_operand(&mut f);
+            // `movsb %al, %eax` is an AT&T alias of `movsbl`; Intel `movsb` is the string move.
+            if matches!(f.mnem.as_str(), "movsb" | "movsw")
+                && f.ops.iter().any(|k| matches!(k, K::G(_)))
+            {
+                f.att_only = true;
+            }
+            // The string forms of `movsd` and `cmpsd` clash with the SSE ones in AT&T syntax.
+            let string_sd = matches!(f.mnem.as_str(), "movsd" | "cmpsd")
+                && f.ops.iter().any(|k| matches!(k, K::Xs(_) | K::Yd(_)))
+                || f.mnem == "cmpsd" && f.ops.is_empty();
+            // Operand-less `xlat` is AT&T only (`xlat byte ptr [rbx]` is fine in Intel syntax).
+            if string_sd || f.mnem == "xlat" && f.ops.is_empty() {
+                f.intel_only = f.mnem != "xlat";
+                f.att_only = f.mnem == "xlat";
             }
             map.entry(f.mnem.clone()).or_default().push(f);
         }

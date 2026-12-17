@@ -80,3 +80,7 @@ required-features = ["x86"]
 [[test]]
 name = "x86_64_apx_reference"
 required-features = ["x86"]
+
+[[test]]
+name = "x86_64_gaps_reference"
+required-features = ["x86"]

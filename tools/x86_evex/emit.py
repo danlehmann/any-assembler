@@ -50,6 +50,8 @@ def extra_lines(out):
             extra.append("vmovd " + rest)
         if name == "vpextrb" and rest.startswith("Rd,"):
             extra.append(name + " Rq" + rest[2:])
+        if name in ("vpinsrb", "vpinsrw") and ",Rd,Ib" in rest:
+            extra.append(name + " " + rest.replace(",Rd,Ib", ",Rq,Ib"))
         if name == "vpextrw" and rest.startswith("Gd,"):
             extra.append(name + " Gq" + rest[2:])
     return out + extra
@@ -159,8 +161,13 @@ def main():
                 if len(acc) != 1:
                     raise SystemExit("ambiguous broadcast counts for %s: %s" % (att, acc))
                 bn = next(iter(acc))
-        out[pos] = line(g, att, ops, feats, None, bn,
-                        attonly=not att.startswith("vcvtneps2bf16"))
+        att_only = not att.startswith("vcvtneps2bf16")
+        out[pos] = line(g, att, ops, feats, None, bn, attonly=att_only)
+        # ... and, with a register source of the suffix's width, the register form
+        regs = [("U" + {"128": "X", "256": "Y", "512": "Z"}[k[1:]]) if k.startswith("M") and k[1:].isdigit() else k
+                for k in ops]
+        if regs != ops:
+            out[pos] += "\n" + line(dict(g, bcst=0), att, regs, feats, None, None, attonly=att_only)
     out = extra_lines(out)
     with open(sys.argv[2], "w") as fh:
         fh.write("//! EVEX (AVX-512) instruction table.\n//!\n")

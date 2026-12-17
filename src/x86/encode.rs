@@ -271,7 +271,7 @@ fn operand_matches(k: K, o: &Opnd, env: &dyn Env) -> bool {
                     )
                 })
         }),
-        K::Xl => mem.is_some(),
+        K::Xl => mem.is_some_and(|m| mem_size_ok(m, 8)),
         K::Mo(b) => mem.is_some_and(|m| is_absolute(m) && mem_size_ok(m, b)),
         K::Vsib(c) => mem.is_some_and(|m| m.index.is_some_and(|i| i.class == vclass(c))),
         K::One
@@ -408,7 +408,10 @@ fn suffix_fits(f: &Form, size: u16) -> bool {
 fn is_sized_alias(base: &str) -> bool {
     // Never suffixable (a suffix would double one already spelled, or the
     // mnemonic has no operand size).
-    if matches!(base, "cwd" | "cmpsd" | "invpcid" | "rdpid") {
+    if matches!(
+        base,
+        "cwd" | "cmpsd" | "invpcid" | "rdpid" | "movdiri" | "wrssd" | "wrussd"
+    ) {
         return true;
     }
     if let Some(stem) = base.strip_suffix(['b', 'w', 'l', 'q'])
@@ -436,7 +439,19 @@ fn is_sized_alias(base: &str) -> bool {
 fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
     let t = table();
     let mut v = Vec::new();
-    if t.contains_key(name) {
+    // A mnemonic spelled in the other syntax only is not a mnemonic at all.
+    let wrong_syntax = if intel {
+        super::table::ATT_ONLY_MNEMONICS.contains(&name)
+    } else {
+        super::table::INTEL_ONLY_MNEMONICS.contains(&name)
+    };
+    if !wrong_syntax
+        && t.get(name).is_some_and(|forms| {
+            forms
+                .iter()
+                .any(|f| !(f.att_only && intel) && !(f.intel_only && !intel))
+        })
+    {
         v.push((name.to_string(), None));
     }
     if !intel && name.len() > 1 {
@@ -452,6 +467,7 @@ fn candidates(name: &str, intel: bool) -> Vec<(String, Option<u16>)> {
             && !matches!(base, "movsxd" | "movzx" | "movsx" | "crc32")
             && !(base.starts_with("cmp") && base.ends_with("xadd"))
             && t.contains_key(base)
+            && !super::table::INTEL_ONLY_MNEMONICS.contains(&base)
             && !is_sized_alias(base)
         {
             v.push((base.to_string(), Some(size)));
@@ -762,7 +778,7 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
                 if f.ops.len() != opnds.len() {
                     continue;
                 }
-                if f.att_only && instr.intel {
+                if (f.att_only && instr.intel) || (f.intel_only && !instr.intel) {
                     continue;
                 }
                 // `{dfv=...}` belongs to conditional compares and to nothing else.
