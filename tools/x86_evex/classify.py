@@ -1,5 +1,6 @@
 """Feature classification of EVEX mnemonics (LLVM's disassembler and assembler do not gate on
 -mattr, so the ISA extension of each instruction comes from the Intel SDM)."""
+import os
 import re
 
 # Out of scope: APX (EVEX-promoted legacy / BMI / kmov), AMX, Xeon Phi, AVX-512 BMM.
@@ -24,13 +25,21 @@ vpdpwsud vpdpwsuds vpdpwusd vpdpwusds vpdpwuud vpdpwuuds vmpsadbw vsm4key4 vsm4r
 vcvttpd2dqs""".split())
 
 
+# With EVEX_AVX102=1 the classification is inverted: only the AVX10.2 additions are in scope
+# (see avx102.py), the rest of the EVEX table is generated without them.
+AVX102_RUN = bool(os.environ.get("EVEX_AVX102"))
+
+
 def is_form_out(f):
     """Forms of otherwise in-scope mnemonics that only exist in AVX10.2: the zero-extending
     register-to-register `vmovd`/`vmovw` (opcode 0F 7E / map5 6E with the F3 prefix)."""
-    return f["mnem"] in ("vmovd", "vmovw") and f["ops"] == ["VX", "UX"]
+    new = f["mnem"] in ("vmovd", "vmovw") and f["ops"] == ["VX", "UX"]
+    return not new if AVX102_RUN and f["mnem"] in ("vmovd", "vmovw") else new
 
 
 def is_out(m):
+    if AVX102_RUN:
+        return m not in AVX102 and m != "vmovd" and m != "vmovw"
     if m.startswith("cmp") and m.endswith("xadd"):
         return True
     return m in APX or m in PHI or m in AVX102 or m.endswith("bf16") and m not in (
@@ -71,6 +80,8 @@ VP2I = words("vp2intersectd vp2intersectq")
 
 def features(m, mp):
     """Feature names (without the AVX-512VL requirement) of an EVEX mnemonic."""
+    if AVX102_RUN:
+        return ["movrs", "avx10.2"] if m.startswith("vmovrs") else ["avx10.2"]
     if mp in (5, 6):
         return ["avx512fp16"]
     if m in DQ:

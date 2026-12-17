@@ -119,9 +119,11 @@ mod parser;
 mod regs;
 mod table;
 mod tableapx;
+mod tableavx102;
 mod tabledata;
 mod tableevex;
 mod tableevexhand;
+mod tablesys;
 mod tablevec;
 mod tablevex;
 

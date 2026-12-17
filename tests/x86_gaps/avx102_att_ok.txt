@@ -1,0 +1,455 @@
+vaddbf16 %xmm1, %xmm1, %xmm1
+vaddbf16 %ymm1, %ymm1, %ymm1
+vaddbf16 %zmm1, %zmm1, %zmm1
+vaddbf16 (%rax), %xmm1, %xmm1
+vaddbf16 (%rax), %ymm1, %ymm1
+vaddbf16 (%rax), %zmm1, %zmm1
+vcomisbf16 %xmm1, %xmm1
+vcomisbf16 (%rax), %xmm1
+vcomxsd %xmm1, %xmm1
+vcomxsd (%rax), %xmm1
+vcomxsh %xmm1, %xmm1
+vcomxsh (%rax), %xmm1
+vcomxss %xmm1, %xmm1
+vcomxss (%rax), %xmm1
+vcvt2ph2bf8 %xmm1, %xmm1, %xmm1
+vcvt2ph2bf8 %ymm1, %ymm1, %ymm1
+vcvt2ph2bf8 %zmm1, %zmm1, %zmm1
+vcvt2ph2bf8 (%rax), %xmm1, %xmm1
+vcvt2ph2bf8 (%rax), %ymm1, %ymm1
+vcvt2ph2bf8 (%rax), %zmm1, %zmm1
+vcvt2ph2bf8s %xmm1, %xmm1, %xmm1
+vcvt2ph2bf8s %ymm1, %ymm1, %ymm1
+vcvt2ph2bf8s %zmm1, %zmm1, %zmm1
+vcvt2ph2bf8s (%rax), %xmm1, %xmm1
+vcvt2ph2bf8s (%rax), %ymm1, %ymm1
+vcvt2ph2bf8s (%rax), %zmm1, %zmm1
+vcvt2ph2hf8 %xmm1, %xmm1, %xmm1
+vcvt2ph2hf8 %ymm1, %ymm1, %ymm1
+vcvt2ph2hf8 %zmm1, %zmm1, %zmm1
+vcvt2ph2hf8 (%rax), %xmm1, %xmm1
+vcvt2ph2hf8 (%rax), %ymm1, %ymm1
+vcvt2ph2hf8 (%rax), %zmm1, %zmm1
+vcvt2ph2hf8s %xmm1, %xmm1, %xmm1
+vcvt2ph2hf8s %ymm1, %ymm1, %ymm1
+vcvt2ph2hf8s %zmm1, %zmm1, %zmm1
+vcvt2ph2hf8s (%rax), %xmm1, %xmm1
+vcvt2ph2hf8s (%rax), %ymm1, %ymm1
+vcvt2ph2hf8s (%rax), %zmm1, %zmm1
+vcvt2ps2phx %xmm1, %xmm1, %xmm1
+vcvt2ps2phx %ymm1, %ymm1, %ymm1
+vcvt2ps2phx %zmm1, %zmm1, %zmm1
+vcvt2ps2phx (%rax), %xmm1, %xmm1
+vcvt2ps2phx (%rax), %ymm1, %ymm1
+vcvt2ps2phx (%rax), %zmm1, %zmm1
+vcvtbf162ibs %xmm1, %xmm1
+vcvtbf162ibs %ymm1, %ymm1
+vcvtbf162ibs %zmm1, %zmm1
+vcvtbf162ibs (%rax), %xmm1
+vcvtbf162ibs (%rax), %ymm1
+vcvtbf162ibs (%rax), %zmm1
+vcvtbf162iubs %xmm1, %xmm1
+vcvtbf162iubs %ymm1, %ymm1
+vcvtbf162iubs %zmm1, %zmm1
+vcvtbf162iubs (%rax), %xmm1
+vcvtbf162iubs (%rax), %ymm1
+vcvtbf162iubs (%rax), %zmm1
+vcvtbiasph2bf8 %xmm1, %xmm1, %xmm1
+vcvtbiasph2bf8 %ymm1, %ymm1, %xmm1
+vcvtbiasph2bf8 %zmm1, %zmm1, %ymm1
+vcvtbiasph2bf8 (%rax), %xmm1, %xmm1
+vcvtbiasph2bf8 (%rax), %ymm1, %xmm1
+vcvtbiasph2bf8 (%rax), %zmm1, %ymm1
+vcvtbiasph2bf8s %xmm1, %xmm1, %xmm1
+vcvtbiasph2bf8s %ymm1, %ymm1, %xmm1
+vcvtbiasph2bf8s %zmm1, %zmm1, %ymm1
+vcvtbiasph2bf8s (%rax), %xmm1, %xmm1
+vcvtbiasph2bf8s (%rax), %ymm1, %xmm1
+vcvtbiasph2bf8s (%rax), %zmm1, %ymm1
+vcvtbiasph2hf8 %xmm1, %xmm1, %xmm1
+vcvtbiasph2hf8 %ymm1, %ymm1, %xmm1
+vcvtbiasph2hf8 %zmm1, %zmm1, %ymm1
+vcvtbiasph2hf8 (%rax), %xmm1, %xmm1
+vcvtbiasph2hf8 (%rax), %ymm1, %xmm1
+vcvtbiasph2hf8 (%rax), %zmm1, %ymm1
+vcvtbiasph2hf8s %xmm1, %xmm1, %xmm1
+vcvtbiasph2hf8s %ymm1, %ymm1, %xmm1
+vcvtbiasph2hf8s %zmm1, %zmm1, %ymm1
+vcvtbiasph2hf8s (%rax), %xmm1, %xmm1
+vcvtbiasph2hf8s (%rax), %ymm1, %xmm1
+vcvtbiasph2hf8s (%rax), %zmm1, %ymm1
+vcvthf82ph %xmm1, %xmm1
+vcvthf82ph %xmm1, %ymm1
+vcvthf82ph %ymm1, %zmm1
+vcvthf82ph (%rax), %xmm1
+vcvthf82ph (%rax), %ymm1
+vcvthf82ph (%rax), %zmm1
+vcvtph2bf8 %xmm1, %xmm1
+vcvtph2bf8 %ymm1, %xmm1
+vcvtph2bf8 %zmm1, %ymm1
+vcvtph2bf8 (%rax), %ymm1
+vcvtph2bf8s %xmm1, %xmm1
+vcvtph2bf8s %ymm1, %xmm1
+vcvtph2bf8s %zmm1, %ymm1
+vcvtph2bf8s (%rax), %ymm1
+vcvtph2bf8sx %xmm1, %xmm1
+vcvtph2bf8sx (%rax), %xmm1
+vcvtph2bf8sy %ymm1, %xmm1
+vcvtph2bf8sy (%rax), %xmm1
+vcvtph2bf8x %xmm1, %xmm1
+vcvtph2bf8x (%rax), %xmm1
+vcvtph2bf8y %ymm1, %xmm1
+vcvtph2bf8y (%rax), %xmm1
+vcvtph2hf8 %xmm1, %xmm1
+vcvtph2hf8 %ymm1, %xmm1
+vcvtph2hf8 %zmm1, %ymm1
+vcvtph2hf8 (%rax), %ymm1
+vcvtph2hf8s %xmm1, %xmm1
+vcvtph2hf8s %ymm1, %xmm1
+vcvtph2hf8s %zmm1, %ymm1
+vcvtph2hf8s (%rax), %ymm1
+vcvtph2hf8sx %xmm1, %xmm1
+vcvtph2hf8sx (%rax), %xmm1
+vcvtph2hf8sy %ymm1, %xmm1
+vcvtph2hf8sy (%rax), %xmm1
+vcvtph2hf8x %xmm1, %xmm1
+vcvtph2hf8x (%rax), %xmm1
+vcvtph2hf8y %ymm1, %xmm1
+vcvtph2hf8y (%rax), %xmm1
+vcvtph2ibs %xmm1, %xmm1
+vcvtph2ibs %ymm1, %ymm1
+vcvtph2ibs %zmm1, %zmm1
+vcvtph2ibs (%rax), %xmm1
+vcvtph2ibs (%rax), %ymm1
+vcvtph2ibs (%rax), %zmm1
+vcvtph2iubs %xmm1, %xmm1
+vcvtph2iubs %ymm1, %ymm1
+vcvtph2iubs %zmm1, %zmm1
+vcvtph2iubs (%rax), %xmm1
+vcvtph2iubs (%rax), %ymm1
+vcvtph2iubs (%rax), %zmm1
+vcvtps2ibs %xmm1, %xmm1
+vcvtps2ibs %ymm1, %ymm1
+vcvtps2ibs %zmm1, %zmm1
+vcvtps2ibs (%rax), %xmm1
+vcvtps2ibs (%rax), %ymm1
+vcvtps2ibs (%rax), %zmm1
+vcvtps2iubs %xmm1, %xmm1
+vcvtps2iubs %ymm1, %ymm1
+vcvtps2iubs %zmm1, %zmm1
+vcvtps2iubs (%rax), %xmm1
+vcvtps2iubs (%rax), %ymm1
+vcvtps2iubs (%rax), %zmm1
+vcvttbf162ibs %xmm1, %xmm1
+vcvttbf162ibs %ymm1, %ymm1
+vcvttbf162ibs %zmm1, %zmm1
+vcvttbf162ibs (%rax), %xmm1
+vcvttbf162ibs (%rax), %ymm1
+vcvttbf162ibs (%rax), %zmm1
+vcvttbf162iubs %xmm1, %xmm1
+vcvttbf162iubs %ymm1, %ymm1
+vcvttbf162iubs %zmm1, %zmm1
+vcvttbf162iubs (%rax), %xmm1
+vcvttbf162iubs (%rax), %ymm1
+vcvttbf162iubs (%rax), %zmm1
+vcvttpd2dqs %xmm1, %xmm1
+vcvttpd2dqs %ymm1, %xmm1
+vcvttpd2dqs %zmm1, %ymm1
+vcvttpd2dqs (%rax), %ymm1
+vcvttpd2dqsx %xmm1, %xmm1
+vcvttpd2dqsx (%rax), %xmm1
+vcvttpd2dqsy %ymm1, %xmm1
+vcvttpd2dqsy (%rax), %xmm1
+vcvttpd2qqs %xmm1, %xmm1
+vcvttpd2qqs %ymm1, %ymm1
+vcvttpd2qqs %zmm1, %zmm1
+vcvttpd2qqs (%rax), %xmm1
+vcvttpd2qqs (%rax), %ymm1
+vcvttpd2qqs (%rax), %zmm1
+vcvttpd2udqs %xmm1, %xmm1
+vcvttpd2udqs %ymm1, %xmm1
+vcvttpd2udqs %zmm1, %ymm1
+vcvttpd2udqs (%rax), %ymm1
+vcvttpd2udqsx %xmm1, %xmm1
+vcvttpd2udqsx (%rax), %xmm1
+vcvttpd2udqsy %ymm1, %xmm1
+vcvttpd2udqsy (%rax), %xmm1
+vcvttpd2uqqs %xmm1, %xmm1
+vcvttpd2uqqs %ymm1, %ymm1
+vcvttpd2uqqs %zmm1, %zmm1
+vcvttpd2uqqs (%rax), %xmm1
+vcvttpd2uqqs (%rax), %ymm1
+vcvttpd2uqqs (%rax), %zmm1
+vcvttph2ibs %xmm1, %xmm1
+vcvttph2ibs %ymm1, %ymm1
+vcvttph2ibs %zmm1, %zmm1
+vcvttph2ibs (%rax), %xmm1
+vcvttph2ibs (%rax), %ymm1
+vcvttph2ibs (%rax), %zmm1
+vcvttph2iubs %xmm1, %xmm1
+vcvttph2iubs %ymm1, %ymm1
+vcvttph2iubs %zmm1, %zmm1
+vcvttph2iubs (%rax), %xmm1
+vcvttph2iubs (%rax), %ymm1
+vcvttph2iubs (%rax), %zmm1
+vcvttps2dqs %xmm1, %xmm1
+vcvttps2dqs %ymm1, %ymm1
+vcvttps2dqs %zmm1, %zmm1
+vcvttps2dqs (%rax), %xmm1
+vcvttps2dqs (%rax), %ymm1
+vcvttps2dqs (%rax), %zmm1
+vcvttps2ibs %xmm1, %xmm1
+vcvttps2ibs %ymm1, %ymm1
+vcvttps2ibs %zmm1, %zmm1
+vcvttps2ibs (%rax), %xmm1
+vcvttps2ibs (%rax), %ymm1
+vcvttps2ibs (%rax), %zmm1
+vcvttps2iubs %xmm1, %xmm1
+vcvttps2iubs %ymm1, %ymm1
+vcvttps2iubs %zmm1, %zmm1
+vcvttps2iubs (%rax), %xmm1
+vcvttps2iubs (%rax), %ymm1
+vcvttps2iubs (%rax), %zmm1
+vcvttps2qqs %xmm1, %xmm1
+vcvttps2qqs %xmm1, %ymm1
+vcvttps2qqs %ymm1, %zmm1
+vcvttps2qqs (%rax), %xmm1
+vcvttps2qqs (%rax), %ymm1
+vcvttps2qqs (%rax), %zmm1
+vcvttps2udqs %xmm1, %xmm1
+vcvttps2udqs %ymm1, %ymm1
+vcvttps2udqs %zmm1, %zmm1
+vcvttps2udqs (%rax), %xmm1
+vcvttps2udqs (%rax), %ymm1
+vcvttps2udqs (%rax), %zmm1
+vcvttps2uqqs %xmm1, %xmm1
+vcvttps2uqqs %xmm1, %ymm1
+vcvttps2uqqs %ymm1, %zmm1
+vcvttps2uqqs (%rax), %xmm1
+vcvttps2uqqs (%rax), %ymm1
+vcvttps2uqqs (%rax), %zmm1
+vcvttsd2sis %xmm1, %eax
+vcvttsd2sis %xmm1, %rax
+vcvttsd2sis (%rax), %eax
+vcvttsd2sis (%rax), %rax
+vcvttsd2usis %xmm1, %eax
+vcvttsd2usis %xmm1, %rax
+vcvttsd2usis (%rax), %eax
+vcvttsd2usis (%rax), %rax
+vcvttss2sis %xmm1, %eax
+vcvttss2sis %xmm1, %rax
+vcvttss2sis (%rax), %eax
+vcvttss2sis (%rax), %rax
+vcvttss2usis %xmm1, %eax
+vcvttss2usis %xmm1, %rax
+vcvttss2usis (%rax), %eax
+vcvttss2usis (%rax), %rax
+vdivbf16 %xmm1, %xmm1, %xmm1
+vdivbf16 %ymm1, %ymm1, %ymm1
+vdivbf16 %zmm1, %zmm1, %zmm1
+vdivbf16 (%rax), %xmm1, %xmm1
+vdivbf16 (%rax), %ymm1, %ymm1
+vdivbf16 (%rax), %zmm1, %zmm1
+vdpphps %xmm1, %xmm1, %xmm1
+vdpphps %ymm1, %ymm1, %ymm1
+vdpphps %zmm1, %zmm1, %zmm1
+vdpphps (%rax), %xmm1, %xmm1
+vdpphps (%rax), %ymm1, %ymm1
+vdpphps (%rax), %zmm1, %zmm1
+vfpclassbf16 $1, %xmm1, %k1
+vfpclassbf16 $1, %ymm1, %k1
+vfpclassbf16 $1, %zmm1, %k1
+vfpclassbf16x $1, %xmm1, %k1
+vfpclassbf16x $1, (%rax), %k1
+vfpclassbf16y $1, %ymm1, %k1
+vfpclassbf16y $1, (%rax), %k1
+vfpclassbf16z $1, %zmm1, %k1
+vfpclassbf16z $1, (%rax), %k1
+vgetexpbf16 %xmm1, %xmm1
+vgetexpbf16 %ymm1, %ymm1
+vgetexpbf16 %zmm1, %zmm1
+vgetexpbf16 (%rax), %xmm1
+vgetexpbf16 (%rax), %ymm1
+vgetexpbf16 (%rax), %zmm1
+vgetmantbf16 $1, %xmm1, %xmm1
+vgetmantbf16 $1, %ymm1, %ymm1
+vgetmantbf16 $1, %zmm1, %zmm1
+vgetmantbf16 $1, (%rax), %xmm1
+vgetmantbf16 $1, (%rax), %ymm1
+vgetmantbf16 $1, (%rax), %zmm1
+vmaxbf16 %xmm1, %xmm1, %xmm1
+vmaxbf16 %ymm1, %ymm1, %ymm1
+vmaxbf16 %zmm1, %zmm1, %zmm1
+vmaxbf16 (%rax), %xmm1, %xmm1
+vmaxbf16 (%rax), %ymm1, %ymm1
+vmaxbf16 (%rax), %zmm1, %zmm1
+vminbf16 %xmm1, %xmm1, %xmm1
+vminbf16 %ymm1, %ymm1, %ymm1
+vminbf16 %zmm1, %zmm1, %zmm1
+vminbf16 (%rax), %xmm1, %xmm1
+vminbf16 (%rax), %ymm1, %ymm1
+vminbf16 (%rax), %zmm1, %zmm1
+vmovd %eax, %xmm1
+vmovd %rax, %xmm1
+vmovd %xmm1, %eax
+vmovd %xmm1, %rax
+vmovd %xmm1, %xmm1
+vmovd %xmm1, (%rax)
+vmovd (%rax), %xmm1
+vmovrsb (%rax), %xmm1
+vmovrsb (%rax), %ymm1
+vmovrsb (%rax), %zmm1
+vmovrsd (%rax), %xmm1
+vmovrsd (%rax), %ymm1
+vmovrsd (%rax), %zmm1
+vmovrsq (%rax), %xmm1
+vmovrsq (%rax), %ymm1
+vmovrsq (%rax), %zmm1
+vmovrsw (%rax), %xmm1
+vmovrsw (%rax), %ymm1
+vmovrsw (%rax), %zmm1
+vmovw %eax, %xmm1
+vmovw %rax, %xmm1
+vmovw %xmm1, %eax
+vmovw %xmm1, %rax
+vmovw %xmm1, %xmm1
+vmovw %xmm1, (%rax)
+vmovw (%rax), %xmm1
+vmulbf16 %xmm1, %xmm1, %xmm1
+vmulbf16 %ymm1, %ymm1, %ymm1
+vmulbf16 %zmm1, %zmm1, %zmm1
+vmulbf16 (%rax), %xmm1, %xmm1
+vmulbf16 (%rax), %ymm1, %ymm1
+vmulbf16 (%rax), %zmm1, %zmm1
+vpdpbssd %xmm1, %xmm1, %xmm1
+vpdpbssd %ymm1, %ymm1, %ymm1
+vpdpbssd %zmm1, %zmm1, %zmm1
+vpdpbssd (%rax), %xmm1, %xmm1
+vpdpbssd (%rax), %ymm1, %ymm1
+vpdpbssd (%rax), %zmm1, %zmm1
+vpdpbssds %xmm1, %xmm1, %xmm1
+vpdpbssds %ymm1, %ymm1, %ymm1
+vpdpbssds %zmm1, %zmm1, %zmm1
+vpdpbssds (%rax), %xmm1, %xmm1
+vpdpbssds (%rax), %ymm1, %ymm1
+vpdpbssds (%rax), %zmm1, %zmm1
+vpdpbsud %xmm1, %xmm1, %xmm1
+vpdpbsud %ymm1, %ymm1, %ymm1
+vpdpbsud %zmm1, %zmm1, %zmm1
+vpdpbsud (%rax), %xmm1, %xmm1
+vpdpbsud (%rax), %ymm1, %ymm1
+vpdpbsud (%rax), %zmm1, %zmm1
+vpdpbsuds %xmm1, %xmm1, %xmm1
+vpdpbsuds %ymm1, %ymm1, %ymm1
+vpdpbsuds %zmm1, %zmm1, %zmm1
+vpdpbsuds (%rax), %xmm1, %xmm1
+vpdpbsuds (%rax), %ymm1, %ymm1
+vpdpbsuds (%rax), %zmm1, %zmm1
+vpdpbuud %xmm1, %xmm1, %xmm1
+vpdpbuud %ymm1, %ymm1, %ymm1
+vpdpbuud %zmm1, %zmm1, %zmm1
+vpdpbuud (%rax), %xmm1, %xmm1
+vpdpbuud (%rax), %ymm1, %ymm1
+vpdpbuud (%rax), %zmm1, %zmm1
+vpdpbuuds %xmm1, %xmm1, %xmm1
+vpdpbuuds %ymm1, %ymm1, %ymm1
+vpdpbuuds %zmm1, %zmm1, %zmm1
+vpdpbuuds (%rax), %xmm1, %xmm1
+vpdpbuuds (%rax), %ymm1, %ymm1
+vpdpbuuds (%rax), %zmm1, %zmm1
+vpdpwsud %xmm1, %xmm1, %xmm1
+vpdpwsud %ymm1, %ymm1, %ymm1
+vpdpwsud %zmm1, %zmm1, %zmm1
+vpdpwsud (%rax), %xmm1, %xmm1
+vpdpwsud (%rax), %ymm1, %ymm1
+vpdpwsud (%rax), %zmm1, %zmm1
+vpdpwsuds %xmm1, %xmm1, %xmm1
+vpdpwsuds %ymm1, %ymm1, %ymm1
+vpdpwsuds %zmm1, %zmm1, %zmm1
+vpdpwsuds (%rax), %xmm1, %xmm1
+vpdpwsuds (%rax), %ymm1, %ymm1
+vpdpwsuds (%rax), %zmm1, %zmm1
+vpdpwusd %xmm1, %xmm1, %xmm1
+vpdpwusd %ymm1, %ymm1, %ymm1
+vpdpwusd %zmm1, %zmm1, %zmm1
+vpdpwusd (%rax), %xmm1, %xmm1
+vpdpwusd (%rax), %ymm1, %ymm1
+vpdpwusd (%rax), %zmm1, %zmm1
+vpdpwusds %xmm1, %xmm1, %xmm1
+vpdpwusds %ymm1, %ymm1, %ymm1
+vpdpwusds %zmm1, %zmm1, %zmm1
+vpdpwusds (%rax), %xmm1, %xmm1
+vpdpwusds (%rax), %ymm1, %ymm1
+vpdpwusds (%rax), %zmm1, %zmm1
+vpdpwuud %xmm1, %xmm1, %xmm1
+vpdpwuud %ymm1, %ymm1, %ymm1
+vpdpwuud %zmm1, %zmm1, %zmm1
+vpdpwuud (%rax), %xmm1, %xmm1
+vpdpwuud (%rax), %ymm1, %ymm1
+vpdpwuud (%rax), %zmm1, %zmm1
+vpdpwuuds %xmm1, %xmm1, %xmm1
+vpdpwuuds %ymm1, %ymm1, %ymm1
+vpdpwuuds %zmm1, %zmm1, %zmm1
+vpdpwuuds (%rax), %xmm1, %xmm1
+vpdpwuuds (%rax), %ymm1, %ymm1
+vpdpwuuds (%rax), %zmm1, %zmm1
+vrcpbf16 %xmm1, %xmm1
+vrcpbf16 %ymm1, %ymm1
+vrcpbf16 %zmm1, %zmm1
+vrcpbf16 (%rax), %xmm1
+vrcpbf16 (%rax), %ymm1
+vrcpbf16 (%rax), %zmm1
+vreducebf16 $1, %xmm1, %xmm1
+vreducebf16 $1, %ymm1, %ymm1
+vreducebf16 $1, %zmm1, %zmm1
+vreducebf16 $1, (%rax), %xmm1
+vreducebf16 $1, (%rax), %ymm1
+vreducebf16 $1, (%rax), %zmm1
+vrndscalebf16 $1, %xmm1, %xmm1
+vrndscalebf16 $1, %ymm1, %ymm1
+vrndscalebf16 $1, %zmm1, %zmm1
+vrndscalebf16 $1, (%rax), %xmm1
+vrndscalebf16 $1, (%rax), %ymm1
+vrndscalebf16 $1, (%rax), %zmm1
+vrsqrtbf16 %xmm1, %xmm1
+vrsqrtbf16 %ymm1, %ymm1
+vrsqrtbf16 %zmm1, %zmm1
+vrsqrtbf16 (%rax), %xmm1
+vrsqrtbf16 (%rax), %ymm1
+vrsqrtbf16 (%rax), %zmm1
+vscalefbf16 %xmm1, %xmm1, %xmm1
+vscalefbf16 %ymm1, %ymm1, %ymm1
+vscalefbf16 %zmm1, %zmm1, %zmm1
+vscalefbf16 (%rax), %xmm1, %xmm1
+vscalefbf16 (%rax), %ymm1, %ymm1
+vscalefbf16 (%rax), %zmm1, %zmm1
+vsm4key4 %xmm1, %xmm1, %xmm1
+vsm4key4 %ymm1, %ymm1, %ymm1
+vsm4key4 %zmm1, %zmm1, %zmm1
+vsm4key4 (%rax), %xmm1, %xmm1
+vsm4key4 (%rax), %ymm1, %ymm1
+vsm4key4 (%rax), %zmm1, %zmm1
+vsm4rnds4 %xmm1, %xmm1, %xmm1
+vsm4rnds4 %ymm1, %ymm1, %ymm1
+vsm4rnds4 %zmm1, %zmm1, %zmm1
+vsm4rnds4 (%rax), %xmm1, %xmm1
+vsm4rnds4 (%rax), %ymm1, %ymm1
+vsm4rnds4 (%rax), %zmm1, %zmm1
+vsqrtbf16 %xmm1, %xmm1
+vsqrtbf16 %ymm1, %ymm1
+vsqrtbf16 %zmm1, %zmm1
+vsqrtbf16 (%rax), %xmm1
+vsqrtbf16 (%rax), %ymm1
+vsqrtbf16 (%rax), %zmm1
+vsubbf16 %xmm1, %xmm1, %xmm1
+vsubbf16 %ymm1, %ymm1, %ymm1
+vsubbf16 %zmm1, %zmm1, %zmm1
+vsubbf16 (%rax), %xmm1, %xmm1
+vsubbf16 (%rax), %ymm1, %ymm1
+vsubbf16 (%rax), %zmm1, %zmm1
+vucomxsd %xmm1, %xmm1
+vucomxsd (%rax), %xmm1
+vucomxsh %xmm1, %xmm1
+vucomxsh (%rax), %xmm1
+vucomxss %xmm1, %xmm1
+vucomxss (%rax), %xmm1

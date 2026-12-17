@@ -143,7 +143,8 @@ pub struct Vex {
     /// 0 = 128/scalar, 1 = 256.
     pub l: u8,
     pub w: bool,
-    /// Opcode map: 1 = 0F, 2 = 0F38, 3 = 0F3A.
+    /// Opcode map: 1 = 0F, 2 = 0F38, 3 = 0F3A, 7 = MSR immediates; 8-10 are the XOP maps
+    /// (prefix 0x8F instead of 0xC4).
     pub map: u8,
     /// APX promotion: 1 = the form has an EVEX encoding (L'L = 0) used with extended registers
     /// and `{evex}`, 2 = it also accepts `{nf}`.
@@ -483,6 +484,10 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
                 ev.scc = Some(t[4..].parse::<u8>().map_err(|e| e.to_string())?);
             }
             "map6" => ev_map = 6,
+            "map7" => ev_map = 7,
+            "map8" => ev_map = 8,
+            "map9" => ev_map = 9,
+            "mapa" => ev_map = 10,
             t if t.starts_with("n=") => {
                 ev.n = t[2..].parse::<u8>().map_err(|e| e.to_string())?;
             }
@@ -541,7 +546,9 @@ fn parse_line(line: &str, out: &mut Vec<Form>) -> Result<(), String> {
     };
     if is_vex {
         let mut map = 1u8;
-        if form.opcode.len() >= 2 && form.opcode[0] == 0x0f && form.opcode[1] == 0x38 {
+        if ev_map != 0 {
+            map = ev_map;
+        } else if form.opcode.len() >= 2 && form.opcode[0] == 0x0f && form.opcode[1] == 0x38 {
             map = 2;
             form.opcode.drain(..2);
         } else if form.opcode.len() >= 2 && form.opcode[0] == 0x0f && form.opcode[1] == 0x3a {
@@ -808,6 +815,7 @@ fn size_memory_operand(f: &mut Form) {
     let bits = if matches!(
         m,
         "movbe"
+            | "movrs"
             | "movnti"
             | "movdiri"
             | "wrssd"
@@ -855,8 +863,11 @@ pub fn table() -> &'static Table {
         let mut vec_text = String::new();
         super::tablevec::all(&mut vec_text);
         text.push_str(&super::tablevec::expand(&vec_text));
+        text.push_str(super::tablesys::SYS);
+        text.push_str(&super::tablevec::expand(super::tablesys::VEX_NEW));
         super::tableevexhand::append_vex(&mut text);
         text.push_str(super::tableevex::EVEX);
+        text.push_str(super::tableavx102::AVX10_2);
         text.push_str(super::tableapx::APX);
         super::tableevexhand::append(&mut text);
         for line in text.lines() {

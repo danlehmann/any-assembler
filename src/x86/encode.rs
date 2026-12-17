@@ -326,11 +326,6 @@ fn bcst_matches(ev: &Evex, k: K, o: &Opnd, env: &dyn Env) -> bool {
         && mem_encodable(m, env)
 }
 
-/// Whether all operands of `f` accept `opnds` (including embedded broadcast).
-fn is_vec_class(c: RegClass) -> bool {
-    matches!(c, RegClass::Xmm | RegClass::Ymm | RegClass::Zmm)
-}
-
 /// The element size in bits of a gather/scatter, from its mnemonic (`vgatherdps`, `vpscatterqq`).
 fn vsib_elem_bits(mnem: &str) -> u16 {
     if mnem.ends_with("ps") || mnem.ends_with("dd") || mnem.ends_with("qd") {
@@ -415,7 +410,18 @@ fn is_sized_alias(base: &str) -> bool {
     // mnemonic has no operand size).
     if matches!(
         base,
-        "cwd" | "cmpsd" | "invpcid" | "rdpid" | "movdiri" | "wrssd" | "wrussd"
+        "cwd"
+            | "cmpsd"
+            | "invpcid"
+            | "rdpid"
+            | "movdiri"
+            | "wrssd"
+            | "wrussd"
+            | "lkgs"
+            | "vcvttsd2sis"
+            | "vcvttss2sis"
+            | "vcvttsd2usis"
+            | "vcvttss2usis"
     ) {
         return true;
     }
@@ -977,17 +983,6 @@ fn encode_inner(instr: &Instr, ctx: &Ctx, relaxed: bool) -> R<Encoded> {
     let Some(form) = chosen else {
         if ambiguous {
             return err("ambiguous operand size for instruction");
-        }
-        if matches!(mnem, "vmovd" | "vmovw" | "vmpsadbw")
-            && opnds.iter().all(|o| {
-                matches!(o.op.kind, OpKind::Imm(_))
-                    || reg_of(o).is_some_and(|r| is_vec_class(r.class))
-            })
-        {
-            return err(format!(
-                "AVX10.2 instruction form of '{}' is not supported",
-                instr.mnemonic
-            ));
         }
         if force_evex
             && cands
@@ -1864,7 +1859,7 @@ impl<'a> Emitter<'a> {
             bytes.push(0xc5);
             bytes.push((r_inv << 7) | (v_inv << 3) | (l << 2) | pp);
         } else {
-            bytes.push(0xc4);
+            bytes.push(if vex.map >= 8 { 0x8f } else { 0xc4 });
             bytes.push((r_inv << 7) | (x_inv << 6) | (b_inv << 5) | vex.map);
             bytes.push(((w as u8) << 7) | (v_inv << 3) | (l << 2) | pp);
         }

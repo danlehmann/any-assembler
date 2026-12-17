@@ -60,6 +60,63 @@ fn check_rejects(source: &str, needle: &str, cpu: &'static str, mattr: Option<&'
 
 const INTEL: &str = ".intel_syntax noprefix\n";
 
+/// Lines per `llc` run of the corpora.
+const CHUNK: usize = 3000;
+
+fn corpus_source(lines: &[&str], intel: bool) -> String {
+    let mut s = String::new();
+    if intel {
+        s.push_str(INTEL);
+    }
+    for l in lines {
+        s.push_str(l);
+        s.push('\n');
+    }
+    s
+}
+
+/// Every line of `corpus` (instructions LLVM accepts) assembles to LLVM's bytes.  A failing
+/// batch is bisected down to the offending line.
+fn check_corpus(corpus: &str, intel: bool, cpu: &'static str, mattr: Option<&'static str>) {
+    let lines: Vec<&str> = corpus.lines().filter(|l| !l.trim().is_empty()).collect();
+    for chunk in lines.chunks(CHUNK) {
+        let src = corpus_source(chunk, intel);
+        let expected = llc(&src, cpu, mattr).unwrap_or_else(|e| panic!("llc failed: {e}"));
+        if mine(&src, cpu, mattr).ok().as_deref() == Some(expected.as_slice()) {
+            continue;
+        }
+        for line in chunk {
+            let one = corpus_source(&[line], intel);
+            let want = llc(&one, cpu, mattr).unwrap_or_else(|e| panic!("llc failed: {e}"));
+            let got = mine(&one, cpu, mattr);
+            assert_eq!(
+                got.as_ref().ok(),
+                Some(&want),
+                "{line}: ours {got:02x?}, llc {want:02x?}"
+            );
+        }
+        panic!("batch mismatch without a line mismatch");
+    }
+}
+
+/// Every line of `corpus` is rejected by LLVM (one error per line) and by this assembler.
+fn check_corpus_err(corpus: &str, intel: bool, cpu: &'static str, mattr: Option<&'static str>) {
+    let lines: Vec<&str> = corpus.lines().filter(|l| !l.trim().is_empty()).collect();
+    for chunk in lines.chunks(CHUNK) {
+        let err = llc(&corpus_source(chunk, intel), cpu, mattr).expect_err("llc accepts");
+        assert_eq!(
+            err.matches("error:").count(),
+            chunk.len(),
+            "llc accepts some of:\n{chunk:#?}"
+        );
+    }
+    for line in &lines {
+        if let Ok(b) = mine(&corpus_source(&[line], intel), cpu, mattr) {
+            panic!("{line}: accepted as {b:02x?}");
+        }
+    }
+}
+
 /// Mnemonics only spelled in AT&T syntax: llc says "invalid instruction mnemonic" in Intel
 /// syntax, and this assembler must too (one batch per list; llc reports every line).
 #[test]
@@ -493,4 +550,71 @@ fn prefix_only_lines() {
         None,
     );
     check_rejects("notrack\n", "", "x86-64", None);
+}
+
+const SYSVEX_MATTR: &str = "+sse4.1,+sse4a,+avx2,+ptwrite,+waitpkg,+shstk,+prefetchi,+hreset,+usermsr,+uintr,+kl,+widekl,+tsxldtrk,+sgx,+movrs,+clzero,+mwaitx,+rdpru,+pconfig,+pku,+avxvnniint8,+avxvnniint16,+avxneconvert,+sha512,+sm3,+sm4,+avx10.2-512";
+
+/// System, virtualisation and small-extension instructions plus the new VEX families
+/// (AVX-VNNI-INT8/INT16, AVX-NE-CONVERT, SHA512, SM3, SM4): operand-shape grids.
+#[test]
+fn system_and_new_vex_instructions() {
+    let m = Some(SYSVEX_MATTR);
+    check_corpus(
+        include_str!("x86_gaps/sysvex_att_ok.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+    check_corpus(
+        include_str!("x86_gaps/sysvex_intel_ok.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/sysvex_att_err.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/sysvex_intel_err.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+}
+
+const AVX102_MATTR: &str = "+avx10.2-512,+avx512fp16,+movrs,+avxvnniint8,+avxvnniint16,+sm4,+avx2";
+
+/// The AVX10.2 instructions (generated table `tableavx102.rs`): operand-shape grids.  LLVM also
+/// accepts a bare `$1` / trailing `1` as an embedded-rounding operand of a few conversions
+/// (`vcvtph2ibs $1, %zmm1, %zmm1`); those spellings are not supported and not in the corpora.
+#[test]
+fn avx10_2_instructions() {
+    let m = Some(AVX102_MATTR);
+    check_corpus(
+        include_str!("x86_gaps/avx102_att_ok.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+    check_corpus(
+        include_str!("x86_gaps/avx102_intel_ok.txt"),
+        true,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/avx102_att_err.txt"),
+        false,
+        "x86-64",
+        m,
+    );
+    check_corpus_err(
+        include_str!("x86_gaps/avx102_intel_err.txt"),
+        true,
+        "x86-64",
+        m,
+    );
 }
