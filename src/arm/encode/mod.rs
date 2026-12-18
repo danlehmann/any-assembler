@@ -836,7 +836,10 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             if isa == Isa::Thumb
                 && !inst.set_flags
                 && !inst.wide
-                && inst.condition.is_none()
+                // Inside an IT block the low-register form is the 16-bit
+                // ADDS-style Rd, Rn, Rm (which LLVM prefers); only the high
+                // registers need the hi-register form.
+                && (inst.condition.is_none() || [rd, rn, rm].iter().any(|r| **r > 7))
                 && (rd == rn || rd == rm) =>
         {
             let other = if rd == rn { rm } else { rn };
@@ -985,6 +988,9 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             matches!(inst.operands.as_slice(), [rd, rn, _] if reg_low(rd) && reg_low(rn));
         let two_low = matches!(inst.operands.as_slice(), [rd, _] if reg_low(rd));
         if !inst.wide
+            // (Inside an IT block the flag-setting form is 32-bit, which
+            // keeps an immediate that encodes as written, such as -1.)
+            && inst.condition.is_none()
             && ((three_low && (-7..=-1).contains(&signed))
                 || (two_low && inst.mnemonic == Sub && (-255..=-8).contains(&signed)))
         {

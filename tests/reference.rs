@@ -7446,3 +7446,56 @@ fn thumb_references_through_aliases_to_another_section_are_32_bit_like_llvm() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Fixes from the AArch32 specification sweep
+// ---------------------------------------------------------------------------
+
+#[test]
+fn it_block_add_registers_use_the_16_bit_form_like_llvm() {
+    let lines = [
+        "it eq\naddeq r1, r1, lr",
+        "it eq\naddeq.n r1, r1, lr",
+        "it eq\naddeq sp, sp, r0",
+        "it eq\naddeq r0, r0, r8",
+        "it eq\naddeq r0, r8, r0",
+        "it eq\naddeq pc, pc, r0",
+        "it eq\naddeq r0, sp, r0",
+        "it eq\naddeq sp, r1, sp",
+        "it eq\naddeq r1, r1, r2",
+        "it eq\naddeq r1, r2, r1",
+        "it eq\naddeq r1, r2, r3",
+        "it eq\naddeq.n r1, r2, lr",
+        "it eq\naddeq.w r1, r1, lr",
+        "it eq\naddseq r1, r1, r2",
+    ];
+    check_lines(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexM4, Cpu::CortexR5], &lines);
+}
+
+#[test]
+fn it_block_flag_setting_negative_immediates_match_llvm() {
+    let lines = [
+        "it eq\naddseq r7, r7, #-1",
+        "it eq\nsubseq r1, r4, #-1",
+        "it eq\naddseq r1, r4, #0xffffffff",
+        "it eq\naddseq r1, r1, #-1",
+        "it eq\naddseq r1, #-1",
+        "it eq\nsubseq r1, #-1",
+        "it eq\naddseq r1, r1, #-2",
+        "it eq\naddseq r1, r4, #-7",
+        "it eq\naddseq r1, r4, #-255",
+        "it eq\nsubseq r1, r1, #-255",
+        "it eq\nsubseq r1, r1, #-1",
+        "it eq\nsubseq r1, r1, #-3",
+        "it eq\naddeq r1, r4, #-1",
+        "it eq\nsubeq r1, r4, #-1",
+        "adds r1, r4, #-1",
+        "adds r1, r4, #-7",
+    ];
+    check_lines(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexM4], &lines);
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::CortexA7, Cpu::CortexM4],
+        &["it eq\nsubseq r1, #-8", "it eq\nsubseq r1, #-300"],
+    );
+}
