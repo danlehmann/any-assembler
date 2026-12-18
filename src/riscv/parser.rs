@@ -251,17 +251,14 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             }
 
             let digit_start = i;
+            // LLVM has no `_` digit separator: `1_0` is `1` followed by the
+            // identifier `_0`.
             while i < chars.len()
-                && (chars[i] == '_'
-                    || chars[i].is_ascii_digit()
-                    || (base == 16 && chars[i].is_ascii_hexdigit()))
+                && (chars[i].is_ascii_digit() || (base == 16 && chars[i].is_ascii_hexdigit()))
             {
                 i += 1;
             }
-            let digits: String = chars[digit_start..i]
-                .iter()
-                .filter(|c| **c != '_')
-                .collect();
+            let digits: String = chars[digit_start..i].iter().collect();
             if digits.is_empty() && base == 16 && chars.get(i) == Some(&'.') {
                 // `0x.8p0`: a hexadecimal real with no integer digits.
                 if let Some(end) = hex_real_end(&chars, i) {
@@ -291,6 +288,10 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                     ),
                 )
             })?;
+
+            // Like LLVM, integer literals are 64-bit patterns: anything above
+            // 2^64 - 1 is an error, and values above `i64::MAX` wrap.
+            let wrapped = u64::try_from(value).map(|bits| i128::from(bits as i64));
 
             // A decimal or hexadecimal real literal (`1.5`, `1e3`, `0x1p-4`).
             if let Some(end) = real_suffix_end(&chars, start, i, base) {
@@ -334,6 +335,9 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                 }
             }
 
+            let value = wrapped.map_err(|_| {
+                AsmError::at(line, column, "integer literal does not fit in 64 bits")
+            })?;
             tokens.push(Token {
                 kind: TokenKind::Number(value),
                 line,
@@ -1072,7 +1076,12 @@ impl Parser {
 
     fn parse_instruction(&mut self, mnemonic: String) -> Result<Instruction, AsmError> {
         self.advance();
-        let mnemonic = mnemonic.to_ascii_lowercase();
+        let mnemonic = match mnemonic.to_ascii_lowercase().as_str() {
+            // Legacy aliases of `ecall` and `ebreak`.
+            "scall" => "ecall".to_string(),
+            "sbreak" => "ebreak".to_string(),
+            _ => mnemonic.to_ascii_lowercase(),
+        };
         self.vector_operands = super::vector::is_vector_mnemonic(&mnemonic);
         self.fp_operands =
             self.vector_operands || mnemonic.starts_with('f') || mnemonic.starts_with("c.f");
@@ -1213,7 +1222,7 @@ impl Parser {
     /// A register in a `{...}` list, and whether it was spelled `xN`.
     fn parse_list_register(&mut self) -> Result<(Reg, bool), AsmError> {
         let numeric = matches!(&self.cur().kind, TokenKind::Ident(name)
-            if name.len() > 1 && name.starts_with(['x', 'X']) && name[1..].bytes().all(|b| b.is_ascii_digit()));
+            if name.len() > 1 && name.starts_with('x') && name[1..].bytes().all(|b| b.is_ascii_digit()));
         Ok((self.parse_register_operand()?, numeric))
     }
 
@@ -1527,18 +1536,22 @@ impl Parser {
     }
 }
 
-/// Map a register name to `x0`..`x31`.
+/// Map a register name to `x0`..`x31`.  As in LLVM, names are lowercase only
+/// and `x` numbers have no leading zeros.
 pub fn parse_register(name: &str) -> Option<u8> {
-    let lower = name.to_ascii_lowercase();
+    let lower = name;
     if let Some(number) = lower.strip_prefix('x') {
-        if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
+        if number.is_empty()
+            || !number.chars().all(|c| c.is_ascii_digit())
+            || (number.len() > 1 && number.starts_with('0'))
+        {
             return None;
         }
         let value: u32 = number.parse().ok()?;
         return u8::try_from(value).ok().filter(|v| *v < 32);
     }
 
-    let reg = match lower.as_str() {
+    let reg = match lower {
         "zero" => 0,
         "ra" => 1,
         "sp" => 2,
