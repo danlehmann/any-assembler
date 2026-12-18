@@ -822,6 +822,36 @@ impl<'a> Parser<'a> {
 
         self.coprocessor_option = false;
         self.exclusive_double = false;
+        // `mov r1, #imm8, #rot`: the two halves of a modified immediate.
+        if matches!(
+            mnemonic,
+            Mnemonic::Mov
+                | Mnemonic::Mvn
+                | Mnemonic::Add
+                | Mnemonic::Adc
+                | Mnemonic::Sub
+                | Mnemonic::Sbc
+                | Mnemonic::Rsb
+                | Mnemonic::Rsc
+                | Mnemonic::And
+                | Mnemonic::Orr
+                | Mnemonic::Eor
+                | Mnemonic::Bic
+                | Mnemonic::Cmp
+                | Mnemonic::Cmn
+                | Mnemonic::Tst
+                | Mnemonic::Teq
+        ) && let [
+            ..,
+            Operand::Imm(value @ 0..=255),
+            Operand::Imm(rotation @ 0..=30),
+        ] = operands.as_slice()
+            && rotation % 2 == 0
+        {
+            let rotated = Operand::RotImm(*value as u8, *rotation as u8);
+            operands.truncate(operands.len() - 2);
+            operands.push(rotated);
+        }
         if let Some(max) = mnemonic.max_operands()
             && operands.len() > max
         {

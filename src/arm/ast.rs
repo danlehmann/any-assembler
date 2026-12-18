@@ -399,6 +399,10 @@ pub enum Mnemonic {
     /// Permanently undefined instruction.
     Udf,
     Wfi,
+    /// `hint #n`.
+    Hint,
+    /// LLVM's `trap`.
+    Trap,
     Wfe,
     Sev,
     Dmb,
@@ -515,10 +519,10 @@ impl Mnemonic {
     pub fn max_operands(self) -> Option<usize> {
         use Mnemonic::*;
         Some(match self {
-            Nop | Yield | Wfe | Wfi | Sev | Clrex | Eret | Ssbb | Pssbb | Csdb => 0,
-            Bx | Blx | B | Bl | Svc | Bkpt | Udf | Dmb | Dsb | Isb | Dbg | Setend | Pld | Pldw
-            | Pli | Push | Pop | Tbb | Tbh | Vpush | Vpop | Cps | Rfe | Rfeia | Rfeib | Rfeda
-            | Rfedb | Hvc | Smc | Bxj => 1,
+            Nop | Yield | Wfe | Wfi | Sev | Clrex | Eret | Ssbb | Pssbb | Csdb | Trap => 0,
+            Bx | Blx | B | Bl | Svc | Bkpt | Hint | Udf | Dmb | Dsb | Isb | Dbg | Setend | Pld
+            | Pldw | Pli | Push | Pop | Tbb | Tbh | Vpush | Vpop | Cps | Rfe | Rfeia | Rfeib
+            | Rfeda | Rfedb | Hvc | Smc | Bxj => 1,
             Mov | Mvn | Cmp | Cmn | Tst | Teq | Rrx | Neg | Movw | Movt | Clz | Rbit | Rev
             | Rev16 | Revsh | Sxth | Sxtb | Uxth | Uxtb | Sxtb16 | Uxtb16 | Adr | Cbz | Cbnz
             | Cpsie | Cpsid | Srs | Srsia | Srsib | Srsda | Srsdb | Ldr | Ldrb | Ldrh | Ldrsb
@@ -801,6 +805,8 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("SWI", Mnemonic::Svc),
     ("NOP", Mnemonic::Nop),
     ("WFI", Mnemonic::Wfi),
+    ("HINT", Mnemonic::Hint),
+    ("TRAP", Mnemonic::Trap),
     ("WFE", Mnemonic::Wfe),
     ("SEV", Mnemonic::Sev),
     ("DMB", Mnemonic::Dmb),
@@ -1023,6 +1029,8 @@ pub const NEGATIVE_ZERO: i64 = -(1 << 40) + 0x8000_0000;
 pub enum Operand {
     Reg(Reg),
     Imm(i64),
+    /// `#imm8, #rot`: a modified immediate spelled as its two parts (ARM state).
+    RotImm(u8, u8),
     Expr(Expr),
     RegList(u16),
     Memory {

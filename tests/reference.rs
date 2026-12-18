@@ -8165,3 +8165,96 @@ fn literal_forms_of_vldr_pld_pli_and_ldrd_like_llvm() {
     }
     check_rejected_all(Isa::A32, &[Cpu::Arm7Tdmi], &["ldrd r0, r1, L\nL: nop"]);
 }
+
+#[test]
+fn armv4t_thumb_forms_and_hints_like_llvm() {
+    let t1 = [
+        "ands r0, r7, r0",
+        "eors r1, r2, r1",
+        "orrs r1, r2, r1",
+        "adcs r0, r6, r0",
+        "rsbs r0, r0, #0",
+        "rsbs r1, r2, #0",
+        "add sp, #-256",
+        "add sp, #-4",
+        "add sp, sp, #-508",
+        "lsrs r0, r0, r1",
+        "asrs r0, r0, r1",
+        "add pc, r1, pc",
+        "add pc, pc, r1",
+        "add r1, pc, r1",
+    ];
+    check_lines(Isa::Thumb, &THUMB_CPUS, &t1);
+    check_lines(
+        Isa::Thumb,
+        &[Cpu::CortexM4, Cpu::CortexA7, Cpu::CortexR5],
+        &[
+            "mvns r1, #-8",
+            "mvns r8, #-8",
+            "mvns r1, #-256",
+            "mvns r1, #-9",
+            "mvns.n r1, #-8",
+        ],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &[
+            "add sp, #-2",
+            "add sp, #-512",
+            "sub sp, #-8",
+            "add pc, r1, r2",
+            "add r1, pc, r2",
+        ],
+    );
+    let hints: Vec<String> = [0, 1, 4, 5, 7, 8, 15, 16, 127, 128, 200, 239]
+        .iter()
+        .map(|n| format!("hint #{n}"))
+        .collect();
+    let hints: Vec<&str> = hints.iter().map(String::as_str).collect();
+    check_lines_llc(Isa::Thumb, &[Cpu::CortexA7, Cpu::CortexM4], &hints);
+    check_lines_llc(Isa::A32, &[Cpu::CortexA7], &hints);
+    check_lines_llc(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &["hint.w #5", "hint.n #1", "hint.n #5", "trap", "trap.n"],
+    );
+    check_lines_llc(Isa::A32, &[Cpu::CortexA7], &["trap", "hinteq #5"]);
+    for isa in [Isa::A32, Isa::Thumb] {
+        check_rejected_all(
+            isa,
+            &[Cpu::CortexA7],
+            &["hint #240", "hint #255", "hint #256", "hint #-1", "trapeq"],
+        );
+    }
+    check_rejected_all(Isa::A32, &[Cpu::Arm7Tdmi], &["hint #1", "hinteq #5"]);
+}
+
+#[test]
+fn a32_immediates_spelled_as_value_and_rotation_like_llvm() {
+    check_lines_llc(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "mov r1, #0x81, #2",
+            "mov r1, #0xff, #8",
+            "mov r1, #1, #2",
+            "mov r1, #1, #30",
+            "add r1, r2, #0xff, #8",
+            "and r1, r2, #1, #30",
+            "cmp r1, #0xff, #24",
+            "mvn r1, #0x10, #4",
+            "tst r1, #3, #28",
+        ],
+    );
+    check_rejected_all(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &["mov r1, #256, #2", "mov r1, #1, #1", "mov r1, #1, #32"],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &THUMB_CPUS,
+        &["mov r1, #1, #2", "add r1, r2, #1, #2"],
+    );
+}

@@ -72,7 +72,7 @@ pub(super) fn not_predicable(inst: &Instruction, isa: Isa) -> bool {
     use Mnemonic::*;
     let thumb_too = matches!(
         inst.mnemonic,
-        Bkpt | Setend | Cps | Cpsie | Cpsid | Hvc | Ssbb | Pssbb | Csdb
+        Bkpt | Setend | Cps | Cpsie | Cpsid | Hvc | Ssbb | Pssbb | Csdb | Trap
     );
     thumb_too
         || (isa == Isa::A32
@@ -471,7 +471,7 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
                 Cmn | Sub | Subw => true,
                 Add => {
                     inst.set_flags
-                        || matches!(inst.operands.as_slice(), [rd, rn, _] if rd != rn && *rd != Operand::Reg(13) && *rn != Operand::Reg(13))
+                        || matches!(inst.operands.as_slice(), [rd, rn, rm] if rd != rn && rd != rm && *rd != Operand::Reg(13) && *rn != Operand::Reg(13))
                 }
                 _ => false,
             }
@@ -587,7 +587,7 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
             {
                 Some("ARMv6")
             }
-            Clrex | Sev | Wfe | Wfi | Yield => Some("ARMv6K"),
+            Clrex | Sev | Wfe | Wfi | Yield | Hint => Some("ARMv6K"),
             Movt | Movw | Bfc | Bfi | Sbfx | Ubfx | Rbit | Mls => Some("ARMv6T2"),
             Dmb | Dsb | Isb | Dbg | Pli => Some("ARMv7"),
             Sdiv | Udiv => Some("hardware integer division"),

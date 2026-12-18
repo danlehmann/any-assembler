@@ -797,6 +797,57 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
                 ..inst.clone()
             });
         }
+        // The 16-bit data-processing forms take Rd as their first source,
+        // for the commutative ones either of the two.
+        let low = |operand: &Operand| matches!(operand, Operand::Reg(r) if *r <= 7);
+        let flags_match = inst.set_flags && inst.condition.is_none() && !inst.wide;
+        if flags_match {
+            match (inst.mnemonic, inst.operands.as_slice()) {
+                (Lsl | Lsr | Asr | Ror | And | Orr | Eor | Adc, [rd, rn, rm])
+                    if low(rd) && low(rn) && low(rm) && rd == rn =>
+                {
+                    return Some(Instruction {
+                        operands: vec![rd.clone(), rm.clone()],
+                        ..inst.clone()
+                    });
+                }
+                (And | Orr | Eor | Adc, [rd, rn, rm])
+                    if low(rd) && low(rn) && low(rm) && rd == rm =>
+                {
+                    return Some(Instruction {
+                        operands: vec![rd.clone(), rn.clone()],
+                        ..inst.clone()
+                    });
+                }
+                // RSBS Rd, Rm, #0 is NEGS.
+                (Rsb, [rd, rm, Operand::Imm(0)]) if low(rd) && low(rm) => {
+                    return Some(Instruction {
+                        mnemonic: Neg,
+                        operands: vec![rd.clone(), rm.clone()],
+                        ..inst.clone()
+                    });
+                }
+                _ => {}
+            }
+        }
+        // ADD SP, #-imm is SUB SP, #imm.
+        if let (Add, [Operand::Reg(13), .., Operand::Imm(imm @ -508..=-1)]) =
+            (inst.mnemonic, inst.operands.as_slice())
+            && !inst.set_flags
+            && imm % 4 == 0
+            && matches!(
+                inst.operands.as_slice(),
+                [_, Operand::Imm(_)] | [_, Operand::Reg(13), _]
+            )
+        {
+            let mut operands = inst.operands.clone();
+            *operands.last_mut()? = Operand::Imm(-imm);
+            return Some(Instruction {
+                mnemonic: Sub,
+                operands,
+                ..inst.clone()
+            });
+        }
         // SUBS Rd, #-imm is the 16-bit ADDS.
         if let (Sub, [Operand::Reg(rd @ 0..=7), Operand::Imm(imm @ -255..=-1)]) =
             (inst.mnemonic, inst.operands.as_slice())
@@ -1052,8 +1103,10 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         Add | Sub | Cmp | Cmn if fits(negated) => with_imm(flip(inst.mnemonic), negated),
         Adc | Sbc | And | Bic if fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
         Orr | Orn if isa == Isa::Thumb && fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
-        // (Thumb has no flag-setting form of this alias.)
-        Mov | Mvn if (isa == Isa::A32 || !inst.set_flags) && fits(inverted) => {
+        // (Thumb has no flag-setting `mov` alias, but `mvns` does have one.)
+        Mov | Mvn
+            if (isa == Isa::A32 || !inst.set_flags || inst.mnemonic == Mvn) && fits(inverted) =>
+        {
             with_imm(flip(inst.mnemonic), inverted)
         }
         Mov if !inst.set_flags && has_v6t2(cpu) && (0..=0xFFFF).contains(value) => {

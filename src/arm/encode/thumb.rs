@@ -1667,6 +1667,11 @@ pub fn encode_thumb(
             .or_else(|_| encode_adr_wide(inst, offset, symbols, equs, local_labels, section)),
         Rev | Rev16 | Revsh | Sxth | Sxtb | Uxth | Uxtb => encode_misc_thumb(inst),
         Wfi => Ok(emit16(0xBF30)),
+        Hint => match inst.operands.as_slice() {
+            [Operand::Imm(n)] if (0..=15).contains(n) => Ok(emit16(0xBF00 | (*n as u16) << 4)),
+            _ => Err(AsmError::new(inst.line, "HINT: no 16-bit form")),
+        },
+        Trap => Ok(emit16(0xDEFE)),
         Yield => Ok(emit16(0xBF10)),
         Udf => match inst.operands.as_slice() {
             [Operand::Imm(imm)] if (0..=0xFF).contains(imm) => Ok(emit16(0xDE00 | *imm as u16)),
@@ -1694,7 +1699,9 @@ pub fn encode_thumb(
         Ok(bytes) => Ok(bytes),
         Err(e) => {
             // Instructions where narrow failure should not fall through to wide
-            if matches!(inst.mnemonic, Cbz | Cbnz | It | Bkpt) {
+            if matches!(inst.mnemonic, Cbz | Cbnz | It | Bkpt)
+                || (inst.mnemonic == Hint && inst.narrow)
+            {
                 return Err(e);
             }
             encode_thumb_wide(inst, offset, symbols, equs, local_labels, section)
@@ -1963,6 +1970,15 @@ fn encode_thumb_wide(
         Dsb => encode_barrier_thumb(inst, 0x4),
         Isb => encode_barrier_thumb(inst, 0x6),
         Dbg => encode_t2_dbg(inst),
+        Hint => match inst.operands.as_slice() {
+            [Operand::Imm(n)] if (0..=239).contains(n) && !inst.narrow => {
+                Ok(emit32_thumb(0xF3AF, 0x8000 | *n as u16))
+            }
+            _ => Err(AsmError::new(
+                inst.line,
+                "HINT: the immediate must be 0..239",
+            )),
+        },
         // Unprivileged load/store
         Ldrt | Ldrbt | Ldrht | Ldrsbt | Ldrsht | Strt | Strbt | Strht => {
             encode_t2_ldr_str_unpriv(inst)
