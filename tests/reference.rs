@@ -8187,6 +8187,21 @@ fn armv4t_thumb_forms_and_hints_like_llvm() {
     check_lines(Isa::Thumb, &THUMB_CPUS, &t1);
     check_lines(
         Isa::Thumb,
+        &THUMB_CPUS,
+        &["subs r1, r2", "adds r1, r2", "subs r1, #3"],
+    );
+    check_lines(
+        Isa::A32,
+        &A32_CPUS[..1],
+        &["mov sp, #65535", "mov sp, #510", "mov pc, #510"],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &["movs r2, r2, lsl r3", "movs r2, r2, ror r0"],
+    );
+    check_lines(
+        Isa::Thumb,
         &[Cpu::CortexM4, Cpu::CortexA7, Cpu::CortexR5],
         &[
             "mvns r1, #-8",

@@ -778,6 +778,11 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             operands: vec![Operand::Reg(*rd), Operand::Reg(*rm), Operand::Reg(*rs)],
             ..inst.clone()
         };
+        // (Before Thumb-2, `movs rd, rm, lsl rs` stays the three-register
+        // form, which has no 16-bit encoding; `lsls rd, rs` is the spelling.)
+        if isa == Isa::Thumb && !has_v6t2(cpu) {
+            return Some(shift);
+        }
         return llvm_alias(&shift, isa, cpu).or(Some(shift));
     }
     if isa == Isa::Thumb && !has_v6t2(cpu) {
@@ -816,6 +821,13 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
                 {
                     return Some(Instruction {
                         operands: vec![rd.clone(), rn.clone()],
+                        ..inst.clone()
+                    });
+                }
+                // SUBS Rdn, Rm is SUBS Rd, Rn, Rm with Rn = Rd.
+                (Sub, [rd, rm]) if low(rd) && low(rm) => {
+                    return Some(Instruction {
+                        operands: vec![rd.clone(), rd.clone(), rm.clone()],
                         ..inst.clone()
                     });
                 }
@@ -1089,8 +1101,13 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
     }
     // LLVM has no inverted or negated alias of these for SP or PC (`mov sp,
     // #-2`, `cmp pc, #-2`), which would be unpredictable instructions.
+    // (`mov sp, #imm16` is still MOVW.)
     if matches!(inst.mnemonic, Mov | Mvn | Cmp | Cmn)
         && matches!(inst.operands.first(), Some(Operand::Reg(13 | 15)))
+        && !(inst.mnemonic == Mov
+            && !inst.set_flags
+            && has_v6t2(cpu)
+            && (0..=0xFFFF).contains(value))
     {
         return None;
     }
