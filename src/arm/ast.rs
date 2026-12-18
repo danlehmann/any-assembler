@@ -440,6 +440,18 @@ pub enum Mnemonic {
     Vstr,
     Vpush,
     Vpop,
+    Vcvtb,
+    Vcvtt,
+    /// VLDM/VLDMIA, VLDMDB, VSTM/VSTMIA and VSTMDB.
+    Vldm,
+    Vldmdb,
+    Vstm,
+    Vstmdb,
+    /// The legacy FLDMIAX, FLDMDBX, FSTMIAX and FSTMDBX (the `X` formats).
+    Fldmiax,
+    Fldmdbx,
+    Fstmiax,
+    Fstmdbx,
     Vmrs,
     Vmsr,
 }
@@ -513,7 +525,8 @@ impl Mnemonic {
             | Ldrsh | Str | Strb | Strh | Ldm | Ldmia | Ldmfd | Ldmib | Ldmda | Ldmdb | Ldmea
             | Stm | Stmia | Stmea | Stmib | Stmda | Stmdb | Stmfd | Ldrex | Ldrexb | Ldrexh
             | Ldrt | Strt | Ldrbt | Strbt | Ldrht | Strht | Ldrsbt | Ldrsht | Vsqrt | Vabs
-            | Vneg | Vcmp | Vcmpe | Vcvtr | Vldr | Vstr => 2,
+            | Vneg | Vcmp | Vcmpe | Vcvtr | Vcvtb | Vcvtt | Vldr | Vstr | Vldm | Vldmdb | Vstm
+            | Vstmdb | Fldmiax | Fldmdbx | Fstmiax | Fstmdbx => 2,
             Add | Adc | Sub | Sbc | Rsb | Rsc | And | Orr | Orn | Eor | Bic | Lsl | Lsr | Asr
             | Ror | Addw | Subw | Mul | Sdiv | Udiv | Smulbb | Smulbt | Smultb | Smultt
             | Smulwb | Smulwt | Smuad | Smuadx | Smusd | Smusdx | Usad8 | Ldrd | Strd | Strex
@@ -813,6 +826,18 @@ pub const MNEMONICS: &[(&str, Mnemonic)] = &[
     ("VCMPE", Mnemonic::Vcmpe),
     ("VPUSH", Mnemonic::Vpush),
     ("VPOP", Mnemonic::Vpop),
+    ("VCVTB", Mnemonic::Vcvtb),
+    ("VCVTT", Mnemonic::Vcvtt),
+    ("VLDM", Mnemonic::Vldm),
+    ("VLDMIA", Mnemonic::Vldm),
+    ("VLDMDB", Mnemonic::Vldmdb),
+    ("VSTM", Mnemonic::Vstm),
+    ("VSTMIA", Mnemonic::Vstm),
+    ("VSTMDB", Mnemonic::Vstmdb),
+    ("FLDMIAX", Mnemonic::Fldmiax),
+    ("FLDMDBX", Mnemonic::Fldmdbx),
+    ("FSTMIAX", Mnemonic::Fstmiax),
+    ("FSTMDBX", Mnemonic::Fstmdbx),
     ("VSQRT", Mnemonic::Vsqrt),
     ("VCVTR", Mnemonic::Vcvtr),
     ("VCVT", Mnemonic::Vcvt),
@@ -951,6 +976,14 @@ pub enum FpSize {
     F64,
 }
 
+/// A data type suffix: `.32`, `.s16`, `.u8`, `.i32`, `.f32`, `.p8`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DataType {
+    /// The class letter (`'I'`, `'S'`, `'U'`, `'F'` or `'P'`), if any.
+    pub class: Option<char>,
+    pub bits: u8,
+}
+
 /// VCVT conversion kind, parsed from the double-suffix (e.g. .F32.S32).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VcvtKind {
@@ -964,6 +997,19 @@ pub enum VcvtKind {
     U32ToF32,
     S32ToF64,
     U32ToF64,
+    /// The 16-bit fixed-point conversions (which take a `#fbits` operand).
+    F32ToS16,
+    F32ToU16,
+    F64ToS16,
+    F64ToU16,
+    S16ToF32,
+    U16ToF32,
+    S16ToF64,
+    U16ToF64,
+    /// Half precision to single (`.f32.f16`) and back (`.f16.f32`), for
+    /// VCVTB and VCVTT.
+    F32ToF16,
+    F16ToF32,
 }
 
 /// The value of the immediate `#-0`.  LLVM reads it as `INT32_MIN` ("subtract
@@ -991,6 +1037,8 @@ pub enum Operand {
     SReg(u8),
     /// Double-precision FP register D0-D15 (D0-D31 for VFPv3-D32)
     DReg(u8),
+    /// A lane of a double-precision register: `d1[0]`.
+    DRegLane(u8, u8),
     /// FP register list for VPUSH/VPOP: {Sx-Sy} or {Dx-Dy}
     FpRegList {
         start: u8,
@@ -1022,6 +1070,8 @@ pub struct Instruction {
     pub fp_size: Option<FpSize>,
     /// VCVT conversion kind (e.g. .F32.S32).
     pub vcvt_kind: Option<VcvtKind>,
+    /// A data type suffix other than `.F32`/`.F64` (`.32`, `.s16`, `.i8`, ...).
+    pub data_type: Option<DataType>,
     /// A memory operand was written `[Rn, #0]` rather than `[Rn]`.
     pub explicit_zero_offset: bool,
 }

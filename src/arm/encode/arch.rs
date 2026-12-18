@@ -45,8 +45,16 @@
 //!   LLVM masks the mode to five bits.  `cpsie.w`/`cpsid.w` with a mode are
 //!   not accepted for the Cortex-M4 (LLVM emits an encoding ARMv7-M does not
 //!   have), and nor is `srs #mode` there (it is undefined in ARMv7-M).
-//! * `b`/`bl`/`blx` with an immediate (or with a register name, which LLVM
-//!   reads as a symbol) are not accepted.
+//! * `b`/`bl`/`blx` with an immediate are not accepted.
+//! * `vcvt` to or from fixed point with more fraction bits than the type has
+//!   (`vcvt.s16.f32 s0, s0, #17`, `vcvt.s32.f32 s0, s0, #33`) is an error;
+//!   LLVM wraps the count into the wrong field.  `fldmiax`/`fstmiax` of a list
+//!   starting at D16 or above is one too (LLVM drops the register's top bit),
+//!   and the `q` register lists of `vldm`/`vstm`, the NEON forms of `vcvt`
+//!   (`vcvt.f32.s32 d0, d0, #1`) and the `fldmeax` aliases are not accepted.
+//!   `vcmp.f32 s0, #0e0` is accepted (LLVM rejects that spelling of zero).
+//! * `pldw [pc, #n]` is an error in Thumb state; LLVM emits PLD's literal
+//!   encoding with its W bit set, which is unpredictable.
 //! * NEON is not covered (apart from `vmov dD, dM`, which is NEON's VORR).
 //! * The `label` form of `ldc` and `stc` is not accepted.
 //! * `mrs r0, apsr_nzcvq` is accepted (LLVM rejects it); `msr apsr_g, r0` and
@@ -308,12 +316,22 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
                     | Vstr
                     | Vpush
                     | Vpop
+                    | Vldm
+                    | Vldmdb
+                    | Vstm
+                    | Vstmdb
+                    | Fldmiax
+                    | Fldmdbx
+                    | Fstmiax
+                    | Fstmdbx
                     | Clrex
                     | Mrs
                     | Msr
                     | Tbb
                     | Tbh
                     | Bfc
+                    | Ldrd
+                    | Strd
             )
         {
             return fail("there is no .w spelling of this instruction");
@@ -364,6 +382,23 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
         {
             return fail("SP and PC are not valid table index registers");
         }
+        // SP as the table base is UNPREDICTABLE before Armv8, and LLVM
+        // rejects it on every CPU supported here.
+        if matches!(inst.mnemonic, Tbb | Tbh)
+            && inst
+                .operands
+                .iter()
+                .any(|operand| matches!(operand, Operand::Memory { base: 13, .. }))
+        {
+            return fail("SP is not a valid table base register");
+        }
+        // M-profile MRS never writes SP or PC.
+        if cpu == Cpu::CortexM4
+            && inst.mnemonic == Mrs
+            && matches!(inst.operands.first(), Some(Operand::Reg(13 | 15)))
+        {
+            return fail("SP and PC are not valid destinations of MRS");
+        }
         // A byte or halfword load into PC is a preload or undefined, and
         // LLVM accepts SP only in some spellings (the 16-bit forms cannot
         // hold it).  What it accepts is the wide form, the writeback and
@@ -378,6 +413,13 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
             );
             let accepted = if inst.wide {
                 rt == 13
+                    && !matches!(
+                        inst.operands.get(1),
+                        Some(Operand::Memory {
+                            offset: MemOffset::Reg(13 | 15, _) | MemOffset::RegShift(13 | 15, ..),
+                            ..
+                        })
+                    )
                     && !matches!(
                         inst.operands.get(1),
                         Some(Operand::Memory { base: 15, offset, .. })
@@ -558,7 +600,8 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
         },
         Cpu::CortexR5 => match inst.mnemonic {
             Pldw => Some("the multiprocessing extensions"),
-            Vmov if untyped_double_move(inst) => Some("NEON"),
+            Vmov if untyped_double_move(inst) || narrow_lane_move(inst) => Some("NEON"),
+            Vcvtb | Vcvtt => Some("half-precision floating-point conversions"),
             // The fused multiply-accumulates came with VFPv4.
             Vfma | Vfms | Vfnma | Vfnms => Some("VFPv4"),
             m if super::vfp::is_vfp(m) && uses_upper_double_registers(inst) => {
@@ -566,10 +609,14 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
             }
             _ => None,
         },
-        Cpu::CortexM4 => double_precision_requirement(inst).or_else(|| {
-            uses_upper_double_registers(inst)
-                .then_some("the 32 double-precision registers of VFPv3-D32")
-        }),
+        Cpu::CortexM4 => (inst.mnemonic == Mnemonic::Pldw)
+            .then_some("the multiprocessing extensions")
+            .or_else(|| double_precision_requirement(inst))
+            .or_else(|| narrow_lane_move(inst).then_some("NEON"))
+            .or_else(|| {
+                uses_upper_double_registers(inst)
+                    .then_some("the 32 double-precision registers of VFPv3-D32")
+            }),
         Cpu::CortexA7 => None,
     });
     match requirement {
@@ -632,7 +679,7 @@ fn system_requirement(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<&'static
 /// does not have.
 fn uses_upper_double_registers(inst: &Instruction) -> bool {
     inst.operands.iter().any(|operand| match operand {
-        Operand::DReg(register) => *register >= 16,
+        Operand::DReg(register) | Operand::DRegLane(register, _) => *register >= 16,
         Operand::FpRegList {
             start,
             count,
@@ -640,6 +687,17 @@ fn uses_upper_double_registers(inst: &Instruction) -> bool {
         } => u16::from(*start) + u16::from(*count) > 16,
         _ => false,
     })
+}
+
+/// `vmov.8 d0[1], r0`: moving a byte or halfword lane is an Advanced SIMD
+/// instruction (a 32-bit lane is plain VFP).
+fn narrow_lane_move(inst: &Instruction) -> bool {
+    inst.mnemonic == Mnemonic::Vmov
+        && inst.data_type.is_some_and(|data_type| data_type.bits < 32)
+        && inst
+            .operands
+            .iter()
+            .any(|operand| matches!(operand, Operand::DRegLane(..)))
 }
 
 /// `vmov d0, d1` with no data type is the NEON VORR alias.
@@ -1144,6 +1202,7 @@ mod tests {
                         fp_size: None,
                         vcvt_kind: None,
                         explicit_zero_offset: false,
+                        data_type: None,
                     };
                     assert_eq!(
                         form_signature(&inst).as_deref(),

@@ -935,6 +935,16 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         && (-4095..=-1).contains(&signed)
         && !(inst.mnemonic == Subw && inst.operands.len() == 2)
     {
+        // LLVM has the SUBW alias of `addw rd, rn, #-imm` only for a base
+        // that is neither SP nor PC (but `addw sp, sp, #-imm` exists).
+        if inst.mnemonic == Addw
+            && matches!(
+                inst.operands.as_slice(),
+                [rd, Operand::Reg(13 | 15), _] if *rd != Operand::Reg(13) || inst.operands[1] != Operand::Reg(13)
+            )
+        {
+            return None;
+        }
         let other = if inst.mnemonic == Addw { Subw } else { Addw };
         return with_imm(other, negated);
     }
@@ -975,7 +985,8 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             if encodes(&candidate, isa) {
                 return (mnemonic != inst.mnemonic).then_some(candidate);
             }
-            if imm <= 0xFFF {
+            // `.w` never falls back to the 12-bit immediate forms.
+            if imm <= 0xFFF && !inst.wide {
                 return with_imm(wide_form, imm);
             }
             if fits(imm.wrapping_neg()) {
@@ -1017,6 +1028,19 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         return with_imm(Movw, bits);
     }
     if fits(bits) {
+        return None;
+    }
+    // Of the aliases that change the operation, an explicit `.w` keeps only
+    // AND/BIC (LLVM rejects `mov.w r0, #-2`, `orr.w r0, r1, #-2`, `cmp.w r0,
+    // #-4096` and the like).
+    if isa == Isa::Thumb && inst.wide && !matches!(inst.mnemonic, And | Bic) {
+        return None;
+    }
+    // LLVM has no inverted or negated alias of these for SP or PC (`mov sp,
+    // #-2`, `cmp pc, #-2`), which would be unpredictable instructions.
+    if matches!(inst.mnemonic, Mov | Mvn | Cmp | Cmn)
+        && matches!(inst.operands.first(), Some(Operand::Reg(13 | 15)))
+    {
         return None;
     }
     match inst.mnemonic {
@@ -1547,6 +1571,8 @@ fn instruction_size(inst: &Instruction, isa: Isa) -> u32 {
                 | Mnemonic::Vcvt | Mnemonic::Vcvtr
                 | Mnemonic::Vldr | Mnemonic::Vstr
                 | Mnemonic::Vpush | Mnemonic::Vpop
+                | Mnemonic::Vldm | Mnemonic::Vldmdb | Mnemonic::Vstm | Mnemonic::Vstmdb
+                | Mnemonic::Fldmiax | Mnemonic::Fldmdbx | Mnemonic::Fstmiax | Mnemonic::Fstmdbx
                 | Mnemonic::Vmrs | Mnemonic::Vmsr
                 // DSP multiply (always 32-bit)
                 | Mnemonic::Smmul | Mnemonic::Smmulr

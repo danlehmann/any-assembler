@@ -558,8 +558,10 @@ impl<'a> Parser<'a> {
             _ => return Err(AsmError::new(line, "expected instruction mnemonic")),
         };
 
+        let (raw, data_type) = split_data_type(&raw);
         let (mnemonic, condition, mut set_flags, wide, fp_size, vcvt_kind) =
             parse_mnemonic(&raw, line)?;
+        check_data_type(mnemonic, fp_size, data_type, line)?;
         let narrow = raw.to_ascii_lowercase().ends_with(".n");
         if set_flags && !mnemonic.accepts_flag_suffix() {
             return Err(AsmError::new(
@@ -618,6 +620,7 @@ impl<'a> Parser<'a> {
                 fp_size: None,
                 vcvt_kind: None,
                 explicit_zero_offset: false,
+                data_type: None,
             });
         }
 
@@ -638,6 +641,7 @@ impl<'a> Parser<'a> {
                 fp_size,
                 vcvt_kind,
                 explicit_zero_offset: false,
+                data_type: None,
             });
         }
         if mnemonic == Mnemonic::Msr {
@@ -661,6 +665,7 @@ impl<'a> Parser<'a> {
                 fp_size,
                 vcvt_kind,
                 explicit_zero_offset: false,
+                data_type: None,
             });
         }
 
@@ -682,6 +687,7 @@ impl<'a> Parser<'a> {
                 fp_size,
                 vcvt_kind,
                 explicit_zero_offset: false,
+                data_type: None,
             });
         }
         if mnemonic == Mnemonic::Vmsr {
@@ -701,6 +707,7 @@ impl<'a> Parser<'a> {
                 fp_size,
                 vcvt_kind,
                 explicit_zero_offset: false,
+                data_type: None,
             });
         }
 
@@ -725,7 +732,13 @@ impl<'a> Parser<'a> {
             if !operands.is_empty() {
                 self.expect(&TokenKind::Comma)?;
             }
-            let op = if is_vfp {
+            // The target of B and BL is always a symbol, even one spelled like
+            // a register (`b sb`, `bl v1`).
+            let op = if matches!(mnemonic, Mnemonic::B | Mnemonic::Bl)
+                && matches!(self.peek_kind(), TokenKind::Ident(_))
+            {
+                Operand::Expr(self.parse_full_expr()?)
+            } else if is_vfp {
                 self.parse_vfp_operand()?
             } else {
                 self.parse_operand()?
@@ -798,7 +811,11 @@ impl<'a> Parser<'a> {
                 && self.peek_is_comma_shift()
             {
                 self.advance(); // consume comma
-                let shifted = self.parse_shift(reg, is_extend(mnemonic))?;
+                let shifted = self.parse_shift(
+                    reg,
+                    is_extend(mnemonic),
+                    matches!(mnemonic, Mnemonic::Ssat | Mnemonic::Usat),
+                )?;
                 *operands.last_mut().unwrap() = shifted;
             }
         }
@@ -851,6 +868,7 @@ impl<'a> Parser<'a> {
             fp_size,
             vcvt_kind,
             explicit_zero_offset: self.explicit_zero_offset,
+            data_type,
         })
     }
 
@@ -866,7 +884,12 @@ impl<'a> Parser<'a> {
         false
     }
 
-    fn parse_shift(&mut self, reg: Reg, keep_ror_zero: bool) -> Result<Operand, AsmError> {
+    fn parse_shift(
+        &mut self,
+        reg: Reg,
+        keep_ror_zero: bool,
+        no_asr_zero: bool,
+    ) -> Result<Operand, AsmError> {
         let shift_str = match self.advance().kind.clone() {
             TokenKind::Ident(s) => s,
             _ => return Err(AsmError::new(self.line(), "expected shift type")),
@@ -897,6 +920,13 @@ impl<'a> Parser<'a> {
                     reg,
                     ShiftType::Ror,
                     Box::new(Operand::Imm(0)),
+                ));
+            }
+            // SSAT and USAT have no `asr #0`: that field value means ASR #32.
+            if no_asr_zero && shift_type == ShiftType::Asr && number == 0 {
+                return Err(AsmError::new(
+                    line,
+                    "'asr' shift amount must be in range [1,32]",
                 ));
             }
             let (shift_type, amount) = check_shift(shift_type, number, line)?;
@@ -1049,19 +1079,7 @@ impl<'a> Parser<'a> {
                     let rm = self.parse_reg()?;
                     // Check for shift on register offset
                     if self.eat(&TokenKind::Comma) {
-                        let shift_str = self.parse_ident()?;
-                        let shift_type = match shift_str.to_ascii_uppercase().as_str() {
-                            "LSL" => ShiftType::Lsl,
-                            "LSR" => ShiftType::Lsr,
-                            "ASR" => ShiftType::Asr,
-                            "ROR" => ShiftType::Ror,
-                            _ => return Err(AsmError::new(self.line(), "expected shift type")),
-                        };
-                        self.eat(&TokenKind::Hash);
-                        let line = self.line();
-                        let (shift_type, amount) =
-                            check_shift(shift_type, self.parse_number()?, line)?;
-                        MemOffset::RegShift(rm, shift_type, amount, neg)
+                        self.parse_register_shift(rm, neg)?
                     } else {
                         MemOffset::Reg(rm, neg)
                     }
@@ -1104,18 +1122,7 @@ impl<'a> Parser<'a> {
             let rm = self.parse_reg()?;
             // Check for shift on register offset
             if self.eat(&TokenKind::Comma) {
-                let shift_str = self.parse_ident()?;
-                let shift_type = match shift_str.to_ascii_uppercase().as_str() {
-                    "LSL" => ShiftType::Lsl,
-                    "LSR" => ShiftType::Lsr,
-                    "ASR" => ShiftType::Asr,
-                    "ROR" => ShiftType::Ror,
-                    _ => return Err(AsmError::new(self.line(), "expected shift type")),
-                };
-                self.eat(&TokenKind::Hash);
-                let line = self.line();
-                let (shift_type, amount) = check_shift(shift_type, self.parse_number()?, line)?;
-                MemOffset::RegShift(rm, shift_type, amount, neg)
+                self.parse_register_shift(rm, neg)?
             } else {
                 MemOffset::Reg(rm, neg)
             }
@@ -1130,6 +1137,24 @@ impl<'a> Parser<'a> {
             pre_index: true,
             writeback,
         })
+    }
+
+    /// The `, <shift> #<amount>` after the index register of a load or store
+    /// (`RRX` takes no amount).
+    fn parse_register_shift(&mut self, rm: Reg, neg: bool) -> Result<MemOffset, AsmError> {
+        let shift_str = self.parse_ident()?;
+        let shift_type = match shift_str.to_ascii_uppercase().as_str() {
+            "LSL" => ShiftType::Lsl,
+            "LSR" => ShiftType::Lsr,
+            "ASR" => ShiftType::Asr,
+            "ROR" => ShiftType::Ror,
+            "RRX" => return Ok(MemOffset::RegShift(rm, ShiftType::Rrx, 0, neg)),
+            _ => return Err(AsmError::new(self.line(), "expected shift type")),
+        };
+        self.eat(&TokenKind::Hash);
+        let line = self.line();
+        let (shift_type, amount) = check_shift(shift_type, self.parse_number()?, line)?;
+        Ok(MemOffset::RegShift(rm, shift_type, amount, neg))
     }
 
     fn parse_reglist(&mut self) -> Result<Operand, AsmError> {
@@ -1314,6 +1339,10 @@ impl<'a> Parser<'a> {
                 // (because the lexer treats '.0' as an ident), or just a plain integer.
                 let neg = self.eat(&TokenKind::Minus);
                 match self.peek_kind().clone() {
+                    TokenKind::Float(value) => {
+                        self.advance();
+                        Ok(Operand::FpImm(if neg { -value } else { value }))
+                    }
                     TokenKind::Number(int_part) => {
                         self.advance();
                         // Check if next token is a dot-suffix like ".0", ".5", etc.
@@ -1355,6 +1384,17 @@ impl<'a> Parser<'a> {
                 }
                 if let Some(n) = parse_dreg(&upper) {
                     self.advance();
+                    // A lane: `d1[0]`.
+                    if self.eat(&TokenKind::LBracket) {
+                        let line = self.line();
+                        let lane = self.parse_number()?;
+                        self.expect(&TokenKind::RBracket)?;
+                        let lane = u8::try_from(lane)
+                            .ok()
+                            .filter(|lane| *lane < 8)
+                            .ok_or_else(|| AsmError::new(line, "lane index out of range"))?;
+                        return Ok(Operand::DRegLane(n, lane));
+                    }
                     return Ok(Operand::DReg(n));
                 }
                 // Special registers
@@ -1445,97 +1485,60 @@ impl<'a> Parser<'a> {
         self.expect(&TokenKind::LBrace)?;
         let line = self.line();
 
-        // Determine if this is an S or D register list from the first register
-        let (first_reg, is_double) = match self.peek_kind().clone() {
-            TokenKind::Ident(ref s) => {
-                let upper = s.to_ascii_uppercase();
-                if let Some(n) = parse_sreg(&upper) {
-                    self.advance();
-                    (n, false)
-                } else if let Some(n) = parse_dreg(&upper) {
-                    self.advance();
-                    (n, true)
-                } else {
+        // One register or a range, all of the S or all of the D kind; the
+        // items must be ascending and make up one contiguous run.
+        let fp_register =
+            |parser: &mut Self, double: Option<bool>| -> Result<(u8, bool), AsmError> {
+                let TokenKind::Ident(name) = parser.peek_kind().clone() else {
                     return Err(AsmError::new(line, "expected FP register in register list"));
-                }
-            }
-            _ => return Err(AsmError::new(line, "expected FP register in register list")),
-        };
-
-        // Check for range: {S0-S3}
-        if self.eat(&TokenKind::Minus) {
-            let end_reg = match self.peek_kind().clone() {
-                TokenKind::Ident(ref s) => {
-                    let upper = s.to_ascii_uppercase();
-                    let n = if is_double {
-                        parse_dreg(&upper)
-                    } else {
-                        parse_sreg(&upper)
-                    };
-                    match n {
-                        Some(r) => {
-                            self.advance();
-                            r
-                        }
-                        None => {
-                            return Err(AsmError::new(
-                                line,
-                                "expected matching FP register type in range",
-                            ));
-                        }
+                };
+                let upper = name.to_ascii_uppercase();
+                let found = match double {
+                    Some(true) => parse_dreg(&upper).map(|n| (n, true)),
+                    Some(false) => parse_sreg(&upper).map(|n| (n, false)),
+                    None => parse_sreg(&upper)
+                        .map(|n| (n, false))
+                        .or_else(|| parse_dreg(&upper).map(|n| (n, true))),
+                };
+                match found {
+                    Some(register) => {
+                        parser.advance();
+                        Ok(register)
                     }
-                }
-                _ => return Err(AsmError::new(line, "expected FP register after '-'")),
-            };
-            if end_reg < first_reg {
-                return Err(AsmError::new(line, "invalid FP register range"));
-            }
-            self.expect(&TokenKind::RBrace)?;
-            return Ok(Operand::FpRegList {
-                start: first_reg,
-                count: end_reg - first_reg + 1,
-                double: is_double,
-            });
-        }
-
-        // Comma-separated list: {S0, S1, S2} — must be contiguous
-        let mut count: u8 = 1;
-        let mut last_reg = first_reg;
-        while self.eat(&TokenKind::Comma) {
-            let next_reg = match self.peek_kind().clone() {
-                TokenKind::Ident(ref s) => {
-                    let upper = s.to_ascii_uppercase();
-                    let n = if is_double {
-                        parse_dreg(&upper)
-                    } else {
-                        parse_sreg(&upper)
-                    };
-                    match n {
-                        Some(r) => {
-                            self.advance();
-                            r
-                        }
-                        None => {
-                            return Err(AsmError::new(
-                                line,
-                                "expected matching FP register type in list",
-                            ));
-                        }
+                    None if double.is_some() => {
+                        Err(AsmError::new(line, "invalid register in register list"))
                     }
+                    None => Err(AsmError::new(line, "expected FP register in register list")),
                 }
-                _ => return Err(AsmError::new(line, "expected FP register after ','")),
             };
-            if next_reg != last_reg + 1 {
-                return Err(AsmError::new(line, "FP register list must be contiguous"));
+        let (first_reg, is_double) = fp_register(self, None)?;
+        let mut end = first_reg;
+        let mut item_start = first_reg;
+        loop {
+            if self.eat(&TokenKind::Minus) {
+                let (range_end, _) = fp_register(self, Some(is_double))?;
+                if range_end < item_start {
+                    return Err(AsmError::new(line, "bad range in register list"));
+                }
+                end = range_end;
             }
-            last_reg = next_reg;
-            count += 1;
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+            let (next, _) = fp_register(self, Some(is_double))?;
+            if next <= end {
+                return Err(AsmError::new(line, "register list not in ascending order"));
+            }
+            if next != end + 1 {
+                return Err(AsmError::new(line, "non-contiguous register range"));
+            }
+            item_start = next;
+            end = next;
         }
-
         self.expect(&TokenKind::RBrace)?;
         Ok(Operand::FpRegList {
             start: first_reg,
-            count,
+            count: end - first_reg + 1,
             double: is_double,
         })
     }
@@ -1607,18 +1610,20 @@ impl<'a> Parser<'a> {
 
 fn parse_register(s: &str) -> Option<Reg> {
     match s.to_ascii_uppercase().as_str() {
-        "R0" => Some(0),
-        "R1" => Some(1),
-        "R2" => Some(2),
-        "R3" => Some(3),
-        "R4" => Some(4),
-        "R5" => Some(5),
-        "R6" => Some(6),
-        "R7" => Some(7),
-        "R8" => Some(8),
-        "R9" => Some(9),
-        "R10" => Some(10),
-        "R11" | "FP" => Some(11),
+        // The AAPCS names: argument registers a1-a4, variable registers v1-v8,
+        // and the static base `sb` and stack limit `sl`.
+        "R0" | "A1" => Some(0),
+        "R1" | "A2" => Some(1),
+        "R2" | "A3" => Some(2),
+        "R3" | "A4" => Some(3),
+        "R4" | "V1" => Some(4),
+        "R5" | "V2" => Some(5),
+        "R6" | "V3" => Some(6),
+        "R7" | "V4" => Some(7),
+        "R8" | "V5" => Some(8),
+        "R9" | "V6" | "SB" => Some(9),
+        "R10" | "V7" | "SL" => Some(10),
+        "R11" | "V8" | "FP" => Some(11),
         "R12" | "IP" => Some(12),
         "R13" | "SP" => Some(13),
         "R14" | "LR" => Some(14),
@@ -1674,6 +1679,14 @@ fn accepts_base_writeback(mnemonic: Mnemonic) -> bool {
             | Stmda
             | Stmdb
             | Stmfd
+            | Vldm
+            | Vldmdb
+            | Vstm
+            | Vstmdb
+            | Fldmiax
+            | Fldmdbx
+            | Fstmiax
+            | Fstmdbx
     )
 }
 
@@ -1720,11 +1733,21 @@ fn parse_fp_suffix(tail: &str) -> Option<FpSuffix> {
                 ("U32", "F32") => VcvtKind::U32ToF32,
                 ("S32", "F64") => VcvtKind::S32ToF64,
                 ("U32", "F64") => VcvtKind::U32ToF64,
+                ("F32", "S16") => VcvtKind::F32ToS16,
+                ("F32", "U16") => VcvtKind::F32ToU16,
+                ("F64", "S16") => VcvtKind::F64ToS16,
+                ("F64", "U16") => VcvtKind::F64ToU16,
+                ("S16", "F32") => VcvtKind::S16ToF32,
+                ("U16", "F32") => VcvtKind::U16ToF32,
+                ("S16", "F64") => VcvtKind::S16ToF64,
+                ("U16", "F64") => VcvtKind::U16ToF64,
+                ("F32", "F16") => VcvtKind::F32ToF16,
+                ("F16", "F32") => VcvtKind::F16ToF32,
                 _ => return None,
             };
             // For double suffixes, fp_size is derived from the destination type (first suffix)
             let fp_size = match parts[0] {
-                "F32" | "S32" | "U32" => Some(FpSize::F32),
+                "F32" | "S32" | "U32" | "S16" | "U16" | "F16" => Some(FpSize::F32),
                 "F64" => Some(FpSize::F64),
                 _ => None,
             };
@@ -1734,6 +1757,71 @@ fn parse_fp_suffix(tail: &str) -> Option<FpSuffix> {
             })
         }
         _ => None,
+    }
+}
+
+/// Split a trailing data type (`.32`, `.s16`, `.u8`, `.i32`, ...) off a
+/// mnemonic.  `.f32` and `.f64` are not split off: they are the floating-point
+/// suffixes `parse_mnemonic` knows.
+fn split_data_type(raw: &str) -> (String, Option<DataType>) {
+    let Some(dot) = raw.find('.') else {
+        return (raw.to_string(), None);
+    };
+    let tail = raw[dot + 1..].to_ascii_uppercase();
+    if tail.contains('.') {
+        return (raw.to_string(), None);
+    }
+    let (class, digits) = match tail.chars().next() {
+        Some(c @ ('I' | 'S' | 'U' | 'F' | 'P')) => (Some(c), &tail[1..]),
+        _ => (None, tail.as_str()),
+    };
+    let bits = match digits {
+        "8" => 8,
+        "16" => 16,
+        "32" => 32,
+        "64" => 64,
+        _ => return (raw.to_string(), None),
+    };
+    if class == Some('F') && matches!(bits, 32 | 64) {
+        return (raw.to_string(), None);
+    }
+    (raw[..dot].to_string(), Some(DataType { class, bits }))
+}
+
+/// Where a data type suffix is allowed: the VFP loads and stores, whose size
+/// is part of the name, and VMOV between a core register and a D register
+/// lane.
+fn check_data_type(
+    mnemonic: Mnemonic,
+    fp_size: Option<FpSize>,
+    data_type: Option<DataType>,
+    line: usize,
+) -> Result<(), AsmError> {
+    use Mnemonic::*;
+    if matches!(mnemonic, Fldmiax | Fldmdbx | Fstmiax | Fstmdbx)
+        && (data_type.is_some() || fp_size.is_some())
+    {
+        return Err(AsmError::new(
+            line,
+            format!("{}: no data type suffix is allowed", mnemonic.name()),
+        ));
+    }
+    let Some(data_type) = data_type else {
+        return Ok(());
+    };
+    let allowed = match mnemonic {
+        Vldr | Vstr => matches!(data_type.bits, 32 | 64) && data_type.class != Some('P'),
+        Vldm | Vldmdb | Vstm | Vstmdb | Vpush | Vpop => data_type.class != Some('F'),
+        Vmov => true,
+        _ => false,
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(AsmError::new(
+            line,
+            format!("{}: invalid data type suffix", mnemonic.name()),
+        ))
     }
 }
 
@@ -2029,6 +2117,16 @@ fn is_vfp_mnemonic(m: Mnemonic) -> bool {
             | Mnemonic::Vstr
             | Mnemonic::Vpush
             | Mnemonic::Vpop
+            | Mnemonic::Vcvtb
+            | Mnemonic::Vcvtt
+            | Mnemonic::Vldm
+            | Mnemonic::Vldmdb
+            | Mnemonic::Vstm
+            | Mnemonic::Vstmdb
+            | Mnemonic::Fldmiax
+            | Mnemonic::Fldmdbx
+            | Mnemonic::Fstmiax
+            | Mnemonic::Fstmdbx
     )
 }
 

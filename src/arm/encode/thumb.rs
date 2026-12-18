@@ -1751,6 +1751,7 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Ldrsbt
             | Ldrsht
             | Pld
+            | Pldw
             | Pli
             | Smmul
             | Smmla
@@ -1850,6 +1851,8 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Vcvt | Vcvtr
             | Vldr | Vstr
             | Vpush | Vpop
+            | Vldm | Vldmdb | Vstm | Vstmdb
+            | Fldmiax | Fldmdbx | Fstmiax | Fstmdbx
             | Vmrs | Vmsr
             | Ldmdb
             | Dbg
@@ -1964,7 +1967,7 @@ fn encode_thumb_wide(
         Ldrt | Ldrbt | Ldrht | Ldrsbt | Ldrsht | Strt | Strbt | Strht => {
             encode_t2_ldr_str_unpriv(inst)
         }
-        Pld | Pli => encode_t2_preload(inst),
+        Pld | Pldw | Pli => encode_t2_preload(inst),
         Adr => encode_adr_wide(inst, offset, symbols, equs, local_labels, section),
         _ => Err(AsmError::new(
             inst.line,
@@ -4939,18 +4942,17 @@ fn encode_t2_preload(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         ] => (*base, *imm),
         _ => return Err(AsmError::new(line, "PLD/PLI: need [Rn, #imm]")),
     };
-    // PLD: prefix 0xF89 (positive) / 0xF81 (negative), PLI: 0xF99 / 0xF91
-    let pos_prefix: u16 = if inst.mnemonic == Mnemonic::Pld {
-        0xF89
-    } else {
-        0xF99
-    };
-    let neg_prefix: u16 = if inst.mnemonic == Mnemonic::Pld {
-        0xF81
-    } else {
-        0xF91
+    // PLD: prefix 0xF89 (positive) / 0xF81 (negative), PLI: 0xF99 / 0xF91,
+    // PLDW (the multiprocessing extensions): 0xF8B / 0xF83
+    let (pos_prefix, neg_prefix): (u16, u16) = match inst.mnemonic {
+        Mnemonic::Pld => (0xF89, 0xF81),
+        Mnemonic::Pldw => (0xF8B, 0xF83),
+        _ => (0xF99, 0xF91),
     };
     let (add, abs) = split_offset(imm);
+    if inst.mnemonic == Mnemonic::Pldw && rn == PC {
+        return Err(AsmError::new(line, "PLDW: PC is not a valid base register"));
+    }
     if rn == PC && abs <= 4095 {
         // The literal form has an add/subtract bit and imm12 whatever the sign.
         let prefix = neg_prefix | if add { 0x008 } else { 0 };

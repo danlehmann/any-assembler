@@ -4,6 +4,8 @@ use crate::error::AsmError;
 pub enum TokenKind {
     Ident(String),
     Number(i64),
+    /// A floating-point literal after `#`: `1.5`, `3.5e+0`, `.5`, `0x1p0`.
+    Float(f64),
     StringLit(Vec<u8>),
     Comma,
     LBracket,
@@ -45,6 +47,7 @@ impl TokenKind {
         match self {
             TokenKind::Ident(name) => format!("`{name}`"),
             TokenKind::Number(value) => format!("number {value}"),
+            TokenKind::Float(value) => format!("number {value}"),
             TokenKind::StringLit(_) => "a string".to_string(),
             TokenKind::Newline => "end of line".to_string(),
             TokenKind::Eof => "end of input".to_string(),
@@ -188,6 +191,19 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>, AsmError> {
             continue;
         }
 
+        // A floating-point literal after `#` (a sign may come between).
+        if (ch.is_ascii_digit() || ch == '.')
+            && follows_hash(&tokens)
+            && let Some((value, next)) = lex_float(&chars, i)
+        {
+            tokens.push(Token {
+                kind: TokenKind::Float(value),
+                line,
+            });
+            i = next;
+            continue;
+        }
+
         // Identifiers: [a-zA-Z_.$][a-zA-Z0-9_.$]*
         if ch.is_ascii_alphabetic() || ch == '_' || ch == '.' || ch == '$' {
             let start = i;
@@ -272,6 +288,113 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>, AsmError> {
     });
 
     Ok(tokens)
+}
+
+/// Whether the last tokens are `#` or `#` and a sign.
+fn follows_hash(tokens: &[Token]) -> bool {
+    let kind = |back: usize| {
+        tokens
+            .len()
+            .checked_sub(back)
+            .and_then(|index| tokens.get(index))
+            .map(|token| &token.kind)
+    };
+    match kind(1) {
+        Some(TokenKind::Hash) => true,
+        Some(TokenKind::Plus | TokenKind::Minus) => kind(2) == Some(&TokenKind::Hash),
+        _ => false,
+    }
+}
+
+/// A floating-point literal at `start`: decimal digits with a fraction or an
+/// exponent (`1.5`, `.5`, `1e0`, `3.5e+0`; LLVM also takes an exponent with no
+/// digits), or a hexadecimal one with a binary exponent (`0x1.8p1`).  `None`
+/// for anything else, including a number followed by letters (`1.0f`).
+fn lex_float(chars: &[char], start: usize) -> Option<(f64, usize)> {
+    let at = |i: usize| chars.get(i).copied().unwrap_or('\0');
+    let mut i = start;
+    if at(i) == '0' && matches!(at(i + 1), 'x' | 'X') {
+        i += 2;
+        let mut mantissa = 0.0f64;
+        let mut scale = 0i32;
+        let mut digits = 0;
+        let mut fraction = false;
+        loop {
+            match at(i) {
+                c if c.is_ascii_hexdigit() => {
+                    mantissa = mantissa * 16.0 + f64::from(c.to_digit(16)?);
+                    if fraction {
+                        scale -= 4;
+                    }
+                    digits += 1;
+                }
+                '.' if !fraction => fraction = true,
+                _ => break,
+            }
+            i += 1;
+        }
+        if digits == 0 || !matches!(at(i), 'p' | 'P') {
+            return None;
+        }
+        i += 1;
+        let negative = at(i) == '-';
+        if matches!(at(i), '+' | '-') {
+            i += 1;
+        }
+        let exponent_start = i;
+        let mut exponent = 0i32;
+        while at(i).is_ascii_digit() {
+            exponent = exponent
+                .saturating_mul(10)
+                .saturating_add(at(i).to_digit(10)? as i32);
+            i += 1;
+        }
+        if i == exponent_start || at(i).is_ascii_alphanumeric() || at(i) == '_' {
+            return None;
+        }
+        let exponent = if negative { -exponent } else { exponent };
+        return Some((mantissa * 2f64.powi(exponent.saturating_add(scale)), i));
+    }
+    let mut text = String::new();
+    let mut is_float = false;
+    while at(i).is_ascii_digit() {
+        text.push(at(i));
+        i += 1;
+    }
+    if at(i) == '.' {
+        is_float = true;
+        text.push('.');
+        i += 1;
+        while at(i).is_ascii_digit() {
+            text.push(at(i));
+            i += 1;
+        }
+    }
+    if text.is_empty() || text == "." {
+        return None;
+    }
+    if matches!(at(i), 'e' | 'E') {
+        is_float = true;
+        i += 1;
+        let mut exponent = String::from("e");
+        if matches!(at(i), '+' | '-') {
+            exponent.push(at(i));
+            i += 1;
+        }
+        let digits_start = i;
+        while at(i).is_ascii_digit() {
+            exponent.push(at(i));
+            i += 1;
+        }
+        // An exponent with no digits counts as none.
+        if i > digits_start {
+            text.push_str(&exponent);
+        }
+    }
+    if !is_float || at(i).is_ascii_alphanumeric() || at(i) == '_' || at(i) == '.' {
+        return None;
+    }
+    text.parse().ok().map(|value| (value, i))
 }
 
 /// Integer literal: decimal, `0x` hex, `0b` binary, or octal with a leading
