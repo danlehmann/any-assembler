@@ -656,6 +656,23 @@ impl Layout {
         Ok(())
     }
 
+    /// Code needs a 2-byte aligned section base (LLVM places no other
+    /// alignment requirement on instructions); data sections may start anywhere.
+    fn check_code_base(&self, line: usize, column: usize) -> Result<(), AsmError> {
+        let section = &self.sections[self.current_section];
+        if !section.base.is_multiple_of(2) {
+            return Err(AsmError::at(
+                line,
+                column,
+                format!(
+                    "section `{}` contains code but its base address {:#x} is not 2-byte aligned",
+                    section.name, section.base
+                ),
+            ));
+        }
+        Ok(())
+    }
+
     fn advance(&mut self, amount: u64, line: usize, column: usize) -> Result<(), AsmError> {
         self.sections[self.current_section]
             .size
@@ -721,15 +738,6 @@ impl Layout {
 }
 
 fn check_base(base: u64, xlen: Xlen, line: usize, column: usize) -> Result<(), AsmError> {
-    // Instructions are at least 2 bytes (and LLVM places no further
-    // alignment requirement on them).
-    if !base.is_multiple_of(2) {
-        return Err(AsmError::at(
-            line,
-            column,
-            format!("section base address {base:#x} is not 2-byte aligned"),
-        ));
-    }
     if xlen == Xlen::X32 && base > u32::MAX as u64 {
         return Err(AsmError::at(
             line,
@@ -764,6 +772,7 @@ fn layout_pass(
                 layout.add_label(label, index, statement.line, statement.column)?
             }
             StatementKind::Instruction(instruction) => {
+                layout.check_code_base(statement.line, statement.column)?;
                 let address = layout.address(statement.line, statement.column)?;
                 let size = instruction_size(
                     instruction,
@@ -831,6 +840,12 @@ fn apply_layout_directive(
                 let max_skip = eval_in_layout(layout, max_skip, order, line, column)?;
                 padding = apply_max_skip(padding, max_skip, line, column)?;
             }
+            if padding > 0
+                && fill.is_none()
+                && layout.sections[layout.current_section].name == ".text"
+            {
+                layout.check_code_base(line, column)?;
+            }
             layout.advance(padding, line, column)?;
         }
         Directive::Balign {
@@ -854,6 +869,12 @@ fn apply_layout_directive(
             if let Some(max_skip) = max_skip {
                 let max_skip = eval_in_layout(layout, max_skip, order, line, column)?;
                 padding = apply_max_skip(padding, max_skip, line, column)?;
+            }
+            if padding > 0
+                && fill.is_none()
+                && layout.sections[layout.current_section].name == ".text"
+            {
+                layout.check_code_base(line, column)?;
             }
             layout.advance(padding, line, column)?;
         }

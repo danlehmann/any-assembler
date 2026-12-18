@@ -2732,11 +2732,42 @@ fn error_messages_avoid_debug_output() {
 }
 
 #[test]
-fn odd_base_addresses_are_rejected() {
+fn odd_base_addresses_only_matter_for_code() {
     let error = assemble(".text\nnop\n", &config("rv64i", 1)).unwrap_err();
+    assert!(error.message.contains("2-byte aligned"), "{error}");
+    assert!(error.line > 0, "{error}");
+    let error = assemble(".text\n.byte 1\n.p2align 3\n", &config("rv64i", 1)).unwrap_err();
+    assert!(error.message.contains("2-byte aligned"), "{error}");
+    // An odd data section, or a data-only `.text`, is fine.
+    let cfg = config("rv64i", 0).with_section_base(".data", 0x1001);
+    let output = assemble(".text\nnop\n.data\n.byte 1, 2, 3\n", &cfg).unwrap();
+    assert_eq!(output.text_bytes(), [0x13, 0, 0, 0]);
+    let output = assemble(".byte 1\n", &config("rv64i", 0x1001)).unwrap();
+    assert_eq!(output.text_bytes(), [1]);
+    let error = assemble(
+        ".text\n.data\n.byte 1\n.text\nnop\n",
+        &config("rv64i", 0x1001).with_section_base(".data", 0x2000),
+    )
+    .unwrap_err();
     assert!(error.message.contains("2-byte aligned"), "{error}");
     check_raw(".text\nnop\nj .\n", "rv64i");
     check_linked(".text\nnop\nj .\n", "rv64i", 2, &[]);
+}
+
+#[test]
+fn max_skip_decides_branch_relaxation() {
+    for march in ["rv64i", "rv64gc"] {
+        for max_skip in ["1", "2", "8"] {
+            check_raw(
+                &format!(".text\nbeq a0, a1, L\n.space 4090\n.p2align 4, , {max_skip}\nL:\nnop\n"),
+                march,
+            );
+            check_raw(
+                &format!(".text\nL:\n.space 4090\n.p2align 4, 0, {max_skip}\nbeq a0, a1, L\n"),
+                march,
+            );
+        }
+    }
 }
 
 #[test]
