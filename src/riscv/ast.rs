@@ -152,11 +152,13 @@ pub enum Directive {
     Align {
         power: Expr,
         fill: Option<Expr>,
+        max_skip: Option<Expr>,
     },
     /// `.balign`: alignment is the expression's value in bytes.
     Balign {
         alignment: Expr,
         fill: Option<Expr>,
+        max_skip: Option<Expr>,
     },
     Byte(Vec<Expr>),
     Short(Vec<Expr>),

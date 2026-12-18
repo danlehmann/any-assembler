@@ -721,6 +721,15 @@ impl Layout {
 }
 
 fn check_base(base: u64, xlen: Xlen, line: usize, column: usize) -> Result<(), AsmError> {
+    // Instructions are at least 2 bytes (and LLVM places no further
+    // alignment requirement on them).
+    if !base.is_multiple_of(2) {
+        return Err(AsmError::at(
+            line,
+            column,
+            format!("section base address {base:#x} is not 2-byte aligned"),
+        ));
+    }
     if xlen == Xlen::X32 && base > u32::MAX as u64 {
         return Err(AsmError::at(
             line,
@@ -799,10 +808,17 @@ fn apply_layout_directive(
                 layout.globals.insert(name.clone());
             }
         }
-        Directive::Align { power, fill } => {
+        Directive::Align {
+            power,
+            fill,
+            max_skip,
+        } => {
             reject_current_location(power, line, column, ".align")?;
             if let Some(fill) = fill {
                 reject_current_location(fill, line, column, ".align fill")?;
+            }
+            if let Some(max_skip) = max_skip {
+                reject_current_location(max_skip, line, column, ".align maximum skip")?;
             }
             let power = eval_in_layout(layout, power, order, line, column)?;
             let power = u32::try_from(power)
@@ -810,20 +826,35 @@ fn apply_layout_directive(
                 .filter(|p| *p < 64)
                 .ok_or_else(|| AsmError::at(line, column, ".align power must be in 0..63"))?;
             let alignment = 1u64 << power;
-            let padding = padding_for(layout.current_offset(), alignment);
+            let mut padding = padding_for(layout.current_offset(), alignment);
+            if let Some(max_skip) = max_skip {
+                let max_skip = eval_in_layout(layout, max_skip, order, line, column)?;
+                padding = apply_max_skip(padding, max_skip, line, column)?;
+            }
             layout.advance(padding, line, column)?;
         }
-        Directive::Balign { alignment, fill } => {
+        Directive::Balign {
+            alignment,
+            fill,
+            max_skip,
+        } => {
             reject_current_location(alignment, line, column, ".balign")?;
             if let Some(fill) = fill {
                 reject_current_location(fill, line, column, ".balign fill")?;
+            }
+            if let Some(max_skip) = max_skip {
+                reject_current_location(max_skip, line, column, ".balign maximum skip")?;
             }
             let alignment = eval_in_layout(layout, alignment, order, line, column)?;
             let alignment = u64::try_from(alignment)
                 .ok()
                 .filter(|a| *a > 0)
                 .ok_or_else(|| AsmError::at(line, column, ".balign alignment must be positive"))?;
-            let padding = padding_for(layout.current_offset(), alignment);
+            let mut padding = padding_for(layout.current_offset(), alignment);
+            if let Some(max_skip) = max_skip {
+                let max_skip = eval_in_layout(layout, max_skip, order, line, column)?;
+                padding = apply_max_skip(padding, max_skip, line, column)?;
+            }
             layout.advance(padding, line, column)?;
         }
         Directive::Byte(values) => layout.advance(values.len() as u64, line, column)?,
@@ -920,6 +951,28 @@ fn apply_layout_directive(
         Directive::Ignored => {}
     }
     Ok(())
+}
+
+/// LLVM's maximum-skip rule: a limit below 1 is an error, and padding longer
+/// than the limit is not emitted at all.
+fn apply_max_skip(
+    padding: u64,
+    max_skip: i128,
+    line: usize,
+    column: usize,
+) -> Result<u64, AsmError> {
+    if max_skip < 1 {
+        return Err(AsmError::at(
+            line,
+            column,
+            "alignment directive can never be satisfied in this many bytes",
+        ));
+    }
+    Ok(if i128::from(padding) > max_skip {
+        0
+    } else {
+        padding
+    })
 }
 
 fn padding_for(offset: u64, alignment: u64) -> u64 {
@@ -1840,10 +1893,15 @@ fn emit_directive(
         | Directive::OptionArchSet { .. }
         | Directive::OptionPush
         | Directive::OptionPop => {}
-        Directive::Align { power, fill }
+        Directive::Align {
+            power,
+            fill,
+            max_skip,
+        }
         | Directive::Balign {
             alignment: power,
             fill,
+            max_skip,
         } => {
             let offset = sections[*current_section].data.len() as u64;
             let pc = sections[*current_section]
@@ -1877,7 +1935,11 @@ fn emit_directive(
                         AsmError::at(line, column, ".balign alignment must be positive")
                     })?
             };
-            let padding = padding_for(offset, alignment);
+            let mut padding = padding_for(offset, alignment);
+            if let Some(max_skip) = max_skip {
+                let max_skip = eval_expr(&ctx, max_skip, &mut Vec::new())?;
+                padding = apply_max_skip(padding, max_skip, line, column)?;
+            }
             let explicit_fill = if let Some(fill) = fill {
                 Some(eval_expr(&ctx, fill, &mut Vec::new())? as u8)
             } else {
@@ -2481,7 +2543,6 @@ impl Encoder<'_> {
                     | opcode)
             }
             "c.slli64" => {
-                self.require_rv64(mnemonic)?;
                 self.expect_operands(instruction, 1)?;
                 let rd = self.reg_operand(instruction, 0)?;
                 Ok(0x0002 | (rd as u16) << 7)
@@ -2577,7 +2638,6 @@ impl Encoder<'_> {
                 }
             }
             "c.srli64" | "c.srai64" => {
-                self.require_rv64(mnemonic)?;
                 self.expect_operands(instruction, 1)?;
                 let rs1 = self.compressed_reg_operand(instruction, 0)?;
                 let funct2 = if mnemonic == "c.srai64" { 0x0400 } else { 0 };
@@ -3953,9 +4013,9 @@ impl Encoder<'_> {
                 }
                 Ok(mask)
             }
+            // Only the literal `0` (not an expression that evaluates to 0).
             Operand::Expr(expr) => {
-                let value = self.eval(expr, self.pc)?;
-                if value == 0 {
+                if matches!(expr, Expr::Const(0)) {
                     Ok(0)
                 } else {
                     Err(self

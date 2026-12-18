@@ -939,7 +939,6 @@ fn compressed_instruction_errors() {
     check_error(".text\nc.j 1\n", "rv32ic", "2-byte aligned");
     check_error(".text\nc.ld a0, 8(a1)\n", "rv32ic", "RV64");
     check_error(".text\nc.addiw a0, 1\n", "rv32ic", "RV64");
-    check_error(".text\nc.slli64 a0\n", "rv32ic", "RV64");
     check_error(".text\nc.subw a0, a1\n", "rv32ic", "RV64");
     check_error(".text\nc.jal start\nstart:\n", "rv64ic", "RV32");
     check_error(".text\nc.lui a0, 0\n", "rv32ic", "out of range");
@@ -2642,4 +2641,109 @@ li a0, 0xffffffff
     ] {
         check_both_reject(source, "rv64gc");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Review follow-ups
+// ---------------------------------------------------------------------------
+
+#[test]
+fn fence_accepts_only_a_literal_zero() {
+    for source in [
+        "fence 1-1, rw",
+        "fence -0, rw",
+        "fence (0), rw",
+        "fence 0*5, rw",
+        "fence rw, 0+0",
+    ] {
+        check_both_reject(source, "rv64gc");
+    }
+}
+
+#[test]
+fn symbols_named_like_uppercase_registers_are_symbols() {
+    // On main these assembled `A0` as register a0: silent wrong bytes.
+    check_raw(".text\n.equ A0, 4\ncsrrwi a0, mstatus, A0\n", "rv64gc");
+    check_both_reject(
+        ".option arch, +v\n.equ A0, 4\nvadd.vx v1, v2, A0",
+        "rv64gcv",
+    );
+}
+
+#[test]
+fn alignment_after_misaligned_code_and_max_skip() {
+    for march in ["rv32i", "rv64i", "rv64gc"] {
+        check_raw(
+            ".text\n.byte 1\nnop\n.p2align 3\nnop\n.balign 8\nnop\n.byte 1\n.p2align 2\nnop\n",
+            march,
+        );
+        check_raw(
+            r#"
+.text
+.byte 1
+.p2align 2, 0, 3
+nop
+.byte 1
+.p2align 2, 0, 2
+nop
+.byte 1
+.balign 4, 7, 2
+nop
+.byte 1
+.balign 4, , 3
+nop
+.byte 1
+.p2align 2, , 2
+nop
+.p2align 4, 0, 4
+nop
+"#,
+            march,
+        );
+    }
+    for source in [
+        ".byte 1\n.p2align 2, 0, -1",
+        ".byte 1\n.p2align 2, 0, 0",
+        ".byte 1\n.p2align 2, 0, 0xffffffffffffffff",
+        ".byte 1\n.p2align 2, 0, 0x8000000000000000",
+        ".byte 1\n.balign 4, 0, -1",
+        ".byte 1\n.balign 4, 0, 0",
+        ".byte 1\n.p2align 2, , -1",
+    ] {
+        check_both_reject(source, "rv64i");
+    }
+}
+
+#[test]
+fn byte_directive_wrapped_boundaries() {
+    check_raw(
+        ".text\n.byte 0xffffffffffffff80\n.byte 0xffffffffffffffff\n.byte 255, -128\n",
+        "rv64i",
+    );
+    check_both_reject(".byte 0xffffffffffffff7f", "rv64i");
+    check_both_reject(".byte 0xffffffffffffff7f", "rv32i");
+}
+
+#[test]
+fn error_messages_avoid_debug_output() {
+    let error = assemble(".text\naddi a0, a1, 1_0\n", &config("rv64i", 0)).unwrap_err();
+    assert!(error.message.contains("`_0`"), "{error}");
+    assert!(!error.message.contains("Ident"), "{error}");
+}
+
+#[test]
+fn odd_base_addresses_are_rejected() {
+    let error = assemble(".text\nnop\n", &config("rv64i", 1)).unwrap_err();
+    assert!(error.message.contains("2-byte aligned"), "{error}");
+    check_raw(".text\nnop\nj .\n", "rv64i");
+    check_linked(".text\nnop\nj .\n", "rv64i", 2, &[]);
+}
+
+#[test]
+fn rv32_wide_shift_hints() {
+    check_raw(
+        ".text\nc.slli64 a0\nc.slli64 x0\nc.slli64 sp\nc.srli64 a5\nc.srai64 s0\n",
+        "rv32gc",
+    );
+    check_both_reject("c.srli64 t0", "rv32gc");
 }
