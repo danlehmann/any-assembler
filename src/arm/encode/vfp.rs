@@ -15,12 +15,53 @@ use super::bits::split_offset;
 pub fn encode_vfp(
     inst: &Instruction,
     isa: Isa,
-    _offset: u32,
-    _symbols: &HashMap<String, (usize, u32)>,
-    _equs: &Equs,
-    _local_labels: &HashMap<u32, Vec<(usize, u32)>>,
-    _section: usize,
+    offset: u32,
+    symbols: &HashMap<String, (usize, u32)>,
+    equs: &Equs,
+    local_labels: &HashMap<u32, Vec<(usize, u32)>>,
+    section: usize,
 ) -> Result<EncodedInst, AsmError> {
+    // `vldr Vd, label` is `vldr Vd, [pc, #offset]` (and so is `vstr`, which
+    // LLVM takes too).
+    if let (Mnemonic::Vldr | Mnemonic::Vstr, [reg, Operand::Expr(expr)]) =
+        (inst.mnemonic, inst.operands.as_slice())
+    {
+        let line = inst.line;
+        let target =
+            super::resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
+        let pc = match isa {
+            Isa::A32 => offset.wrapping_add(8),
+            Isa::Thumb => offset.wrapping_add(4) & !3,
+        };
+        let disp = i64::from(target.wrapping_sub(pc) as i32);
+        if disp % 4 != 0 || disp.abs() > 1020 {
+            return Err(AsmError::new(
+                line,
+                "VLDR/VSTR: literal offset out of range (word-aligned, within 1020 bytes)",
+            ));
+        }
+        let rewritten = Instruction {
+            operands: vec![
+                reg.clone(),
+                Operand::Memory {
+                    base: PC,
+                    offset: MemOffset::Imm(disp as i32),
+                    pre_index: true,
+                    writeback: false,
+                },
+            ],
+            ..inst.clone()
+        };
+        return encode_vfp(
+            &rewritten,
+            isa,
+            offset,
+            symbols,
+            equs,
+            local_labels,
+            section,
+        );
+    }
     // `vmov dD, dM` with no data type is the NEON `vorr dD, dM, dM`.
     if let (Mnemonic::Vmov, None, [Operand::DReg(d), Operand::DReg(m)]) =
         (inst.mnemonic, inst.fp_size, inst.operands.as_slice())

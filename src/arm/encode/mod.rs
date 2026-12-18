@@ -2054,6 +2054,44 @@ fn encode_instruction_inner(
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
+    // `pld label`, `pli label` and (in ARM state) `pldw label` and `ldrd rt, rt2, label` are
+    // the forms with PC as the base register.
+    if let Some((reach, label)) = match (inst.mnemonic, isa, inst.operands.as_slice()) {
+        (Mnemonic::Pld | Mnemonic::Pli, _, [Operand::Expr(label)])
+        | (Mnemonic::Pldw, Isa::A32, [Operand::Expr(label)]) => Some((4095, label)),
+        (Mnemonic::Ldrd, Isa::A32, [_, _, Operand::Expr(label)]) => Some((255, label)),
+        _ => None,
+    } {
+        let line = inst.line;
+        let target = resolve_expr_u32(label, symbols, equs, local_labels, section, offset, line)?;
+        let pc = match isa {
+            Isa::A32 => offset.wrapping_add(8),
+            Isa::Thumb => offset.wrapping_add(4) & !3,
+        };
+        let displacement = i64::from(target.wrapping_sub(pc) as i32);
+        if displacement.abs() > reach {
+            return Err(AsmError::new(
+                line,
+                format!("{}: literal offset out of range", inst.mnemonic.name()),
+            ));
+        }
+        let mut rewritten = inst.clone();
+        *rewritten.operands.last_mut().expect("a label operand") = Operand::Memory {
+            base: PC,
+            offset: MemOffset::Imm(displacement as i32),
+            pre_index: true,
+            writeback: false,
+        };
+        return encode_instruction_inner(
+            &rewritten,
+            isa,
+            offset,
+            symbols,
+            equs,
+            local_labels,
+            section,
+        );
+    }
     // VFP instructions share the same encoding for A32 and Thumb-2
     if coproc::is_coprocessor(inst.mnemonic) {
         return coproc::encode(inst, isa);

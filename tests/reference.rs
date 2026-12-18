@@ -8102,3 +8102,66 @@ fn thumb_pldw_like_llvm() {
         &["pldw [r2, #-256]", "pldw [r2, #4096]"],
     );
 }
+
+#[test]
+fn literal_forms_of_vldr_pld_pli_and_ldrd_like_llvm() {
+    // Forward and backward, at distances up to and past the reach of each
+    // form (a word-aligned gap; the misaligned ones LLVM encodes wrongly).
+    let gaps = [
+        0, 4, 8, 12, 252, 256, 1016, 1020, 1024, 4088, 4092, 4096, 4100,
+    ];
+    let a32 = [
+        "vldr s0, L",
+        "vldr d0, L",
+        "vldr.32 s1, L",
+        "vldr.64 d1, L",
+        "vstr s0, L",
+        "vldreq s0, L",
+        "vldr s0, L+4",
+        "pld L",
+        "pli L",
+        "pldw L",
+        "pld L+8",
+        "ldrd r0, r1, L",
+        "ldrd r2, r3, L-4",
+        "ldrdne r0, r1, L",
+    ];
+    for insn in a32 {
+        for gap in gaps {
+            let forward = format!("{insn}\n.space {gap}\nL: nop");
+            let backward = format!("L: nop\n.space {gap}\n{insn}");
+            for source in [forward, backward] {
+                if llvm_rejects(&source, Cpu::CortexA7, Isa::A32) {
+                    check_rejected_like_llvm(&source, Cpu::CortexA7, Isa::A32);
+                } else {
+                    check_a32(&source, Cpu::CortexA7);
+                }
+            }
+        }
+    }
+    let thumb = [
+        "vldr s0, L",
+        "vldr d0, L",
+        "vldr.32 s0, L",
+        "vstr d0, L",
+        "vldr s0, L+4",
+        "pld L",
+        "pli L",
+        "pld L+8",
+        "pli L-4",
+    ];
+    for insn in thumb {
+        for gap in gaps {
+            let forward = format!("{insn}\n.space {gap}\nL: nop");
+            let backward = format!("L: nop\n.space {gap}\n{insn}");
+            for source in [forward, backward] {
+                if llvm_rejects(&source, Cpu::CortexA7, Isa::Thumb) {
+                    check_rejected_like_llvm(&source, Cpu::CortexA7, Isa::Thumb);
+                } else {
+                    check_thumb(&source, Cpu::CortexA7);
+                }
+            }
+        }
+    }
+    check_rejected_all(Isa::A32, &[Cpu::Arm7Tdmi], &["ldrd r0, r1, L\nL: nop"]);
+}

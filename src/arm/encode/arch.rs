@@ -562,7 +562,7 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
                             writeback: false,
                             ..
                         }
-                    ]
+                    ] | [_, _, Operand::Expr(_)]
                 ) =>
             {
                 Some("ARMv5TE")
