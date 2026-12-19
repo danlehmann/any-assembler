@@ -345,6 +345,19 @@ fn effective_instruction(
     if widened.contains(&index) {
         inst.wide = true;
     }
+    // A constant defined after the load or `adr` is an address with a fixup
+    // to LLVM, which makes the instruction the 32-bit form.
+    if state.isa == Isa::Thumb
+        && has_v6t2(state.cpu)
+        && matches!(inst.mnemonic, Mnemonic::Ldr | Mnemonic::Adr)
+        && let Some(Operand::Expr(expr)) = inst.operands.last()
+        && expr_has_symbols(expr)
+        && expr_only_constants(expr, &state.symbols, &state.equs)
+        && label_degree(expr, &state.symbols, &state.equs, state.current_section)
+            .is_some_and(|degree| degree.is_empty())
+    {
+        inst.wide = true;
+    }
     // Inside an IT block the condition of a branch comes from the IT
     // instruction, so it uses the unconditional B encodings (T2/T4).
     if state.isa == Isa::A32 {
@@ -2138,8 +2151,21 @@ fn encode_instruction(
             | Mnemonic::Strd
     ) && let Some(Operand::Expr(expr)) = inst.operands.last()
         && label_degree(expr, symbols, equs, section).is_some_and(|degree| degree.is_empty())
+        // A constant that was known where the instruction stands; one defined
+        // later is an address to LLVM.
+        && (!expr_has_symbols(expr) || expr_mentions_label(expr, symbols))
     {
         let line = inst.line;
+        if expr_has_symbols(expr) {
+            // The difference of two labels: LLVM does something else with it.
+            return Err(AsmError::new(
+                line,
+                format!(
+                    "{}: a label difference is not a valid address",
+                    inst.mnemonic.name()
+                ),
+            ));
+        }
         let raw = resolve_expr(expr, symbols, equs, local_labels, section, offset, line)?;
         let mut rewritten = inst.clone();
         let last = rewritten.operands.len() - 1;
@@ -2170,9 +2196,13 @@ fn encode_instruction(
         }
         if adr {
             if isa == Isa::A32 {
-                rewritten.mnemonic = Mnemonic::Add;
+                rewritten.mnemonic = if raw < 0 {
+                    Mnemonic::Sub
+                } else {
+                    Mnemonic::Add
+                };
                 rewritten.operands[last] = Operand::Reg(15);
-                rewritten.operands.push(Operand::Imm(raw));
+                rewritten.operands.push(Operand::Imm(raw.abs()));
             } else {
                 rewritten.operands[last] = Operand::Imm(raw);
             }
@@ -2293,6 +2323,40 @@ pub fn resolve_label(
         Ok(*val as u32)
     } else {
         Err(AsmError::new(line, format!("undefined symbol: {name}")))
+    }
+}
+
+/// Whether an expression names any symbol (as opposed to being a number).
+fn expr_has_symbols(expr: &Expr) -> bool {
+    match expr {
+        Expr::Num(_) => false,
+        Expr::Symbol(_) | Expr::LocalLabel(..) => true,
+        Expr::Unary(_, value) => expr_has_symbols(value),
+        Expr::Binary(_, a, b) => expr_has_symbols(a) || expr_has_symbols(b),
+    }
+}
+
+/// Whether every symbol of an expression is a known `.equ` constant.
+fn expr_only_constants(expr: &Expr, symbols: &HashMap<String, (usize, u32)>, equs: &Equs) -> bool {
+    match expr {
+        Expr::Num(_) => true,
+        Expr::Symbol(name) => name != "." && !symbols.contains_key(name) && equs.contains_key(name),
+        Expr::LocalLabel(..) => false,
+        Expr::Unary(_, value) => expr_only_constants(value, symbols, equs),
+        Expr::Binary(_, a, b) => {
+            expr_only_constants(a, symbols, equs) && expr_only_constants(b, symbols, equs)
+        }
+    }
+}
+
+/// Whether an expression names a label (rather than only constants).
+fn expr_mentions_label(expr: &Expr, symbols: &HashMap<String, (usize, u32)>) -> bool {
+    match expr {
+        Expr::Num(_) => false,
+        Expr::Symbol(name) => name == "." || symbols.contains_key(name),
+        Expr::LocalLabel(..) => true,
+        Expr::Unary(_, value) => expr_mentions_label(value, symbols),
+        Expr::Binary(_, a, b) => expr_mentions_label(a, symbols) || expr_mentions_label(b, symbols),
     }
 }
 

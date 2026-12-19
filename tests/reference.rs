@@ -8377,7 +8377,11 @@ fn review_fixes_match_llvm() {
             ".equ K, -8\npld K",
         ],
     );
-    check_lines_llc(Isa::A32, &[Cpu::CortexA7], &[".equ K, 8\nadr r0, K"]);
+    check_lines_llc(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[".equ K, 8\nadr r0, K", ".equ J, -4\nadr r1, J"],
+    );
     for source in [
         ".equ K, 8\npld K",
         ".equ K, 8\npli K",
@@ -8390,5 +8394,56 @@ fn review_fixes_match_llvm() {
     }
     for source in [".equ K, 8\nvldr s0, K", ".equ K, 8\nldrd r0, r1, K"] {
         check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
+}
+
+#[test]
+fn constants_defined_after_their_use_are_addresses_like_llvm() {
+    // Bytes from llc (which leaves a fixup for the constant, so the objects
+    // cannot be linked and compared the usual way).
+    let a32: [(&str, [u8; 4]); 7] = [
+        ("pld K", [0x00, 0xf0, 0xdf, 0xf5]),
+        ("pli K", [0x00, 0xf0, 0xdf, 0xf4]),
+        ("ldr r0, K", [0x00, 0x00, 0x9f, 0xe5]),
+        ("ldr r8, K", [0x00, 0x80, 0x9f, 0xe5]),
+        ("ldrb r0, K", [0x00, 0x00, 0xdf, 0xe5]),
+        ("adr r0, K", [0x00, 0x00, 0x8f, 0xe2]),
+        ("adr r0, K\n.equ K, 400", [0x62, 0x0f, 0x8f, 0xe2]),
+    ];
+    for (insn, bytes) in a32 {
+        let source = if insn.contains(".equ") {
+            format!(".syntax unified\n.arm\n{insn}\n")
+        } else {
+            format!(".syntax unified\n.arm\n{insn}\n.equ K, 8\n")
+        };
+        let output = assemble(&source, &AsmConfig::arm(Cpu::CortexA7, Isa::A32)).unwrap();
+        assert_eq!(output.text_bytes(), bytes, "{insn}");
+    }
+    let thumb: [(&str, [u8; 4]); 7] = [
+        ("pld K", [0x9f, 0xf8, 0x04, 0xf0]),
+        ("pli K", [0x9f, 0xf9, 0x04, 0xf0]),
+        ("ldr r0, K", [0xdf, 0xf8, 0x04, 0x00]),
+        ("ldr r8, K", [0xdf, 0xf8, 0x04, 0x80]),
+        ("ldrb r0, K", [0x9f, 0xf8, 0x04, 0x00]),
+        ("adr r0, K", [0x0f, 0xf2, 0x04, 0x00]),
+        ("adr r0, K\n.equ K, 400", [0x0f, 0xf2, 0x8c, 0x10]),
+    ];
+    for cpu in [Cpu::CortexA7, Cpu::CortexM4] {
+        for (insn, bytes) in thumb {
+            let source = if insn.contains(".equ") {
+                format!(".syntax unified\n.thumb\n{insn}\n")
+            } else {
+                format!(".syntax unified\n.thumb\n{insn}\n.equ K, 8\n")
+            };
+            let output = assemble(&source, &AsmConfig::arm(cpu, Isa::Thumb)).unwrap();
+            assert_eq!(output.text_bytes(), bytes, "{insn} on {cpu:?}");
+        }
+    }
+    // Label differences are not offsets: rejected.
+    for isa in [Isa::A32, Isa::Thumb] {
+        for insn in ["ldr r0, L2 - L1", "pld L2 - L1", "adr r0, L2 - L1"] {
+            let source = format!("L1: nop\nL2: nop\n{insn}");
+            check_arm_error(&source, Cpu::CortexA7, isa, "label difference");
+        }
     }
 }

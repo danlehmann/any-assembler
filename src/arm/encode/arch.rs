@@ -24,9 +24,18 @@
 //!   rejects it.
 //! * `adr rd, #imm` with an offset outside the 32-bit range (`#-2147483648`,
 //!   `#4294967296`) is an error; LLVM truncates the offset.
-//! * `vmov.f32 qD, #imm` (NEON) is not accepted.  `cpsie none`, `smi #n`, and the register-offset forms of `pld`
-//!   and `pli` are not accepted; on ARMv4T `subs r1, r2` (the two-register
+//! * `vmov.f32 qD, #imm` (NEON) is not accepted.  `vmoveq.f32 d0, #1.0` is an
+//!   error here (and in GNU as); LLVM drops the condition and assembles the
+//!   unconditional NEON move.
+//! * `cpsie none`, `smi #n`, and the register-offset forms of `pld` and `pli`
+//!   are not accepted; on ARMv4T `subs r1, r2` (the two-register
 //!   flag-setting add) is not either.
+//! * A constant used as an address (`.equ K, 8` then `ldr r0, K`) is a raw
+//!   PC offset only where LLVM treats it as one: Thumb `ldr`, `pld`, `pli`
+//!   and `adr` and A32 `adr`, with the constant defined first.  A label
+//!   difference (`ldr r0, L2 - L1`) is an error.  Thumb `adr.w`, `adr r8, K`
+//!   and `adr` of a negative or large constant, and a bare `pld 8`, are
+//!   not accepted.
 //! * `ldrd r6, [r0], +r1` with a condition code (`ldrdeq`) is accepted by LLVM
 //!   where the unconditional form is not; this crate rejects both.
 //! * An `.equ`/`.set` symbol used as an immediate (`mov r0, #sym`) must be
