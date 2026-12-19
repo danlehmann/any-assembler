@@ -102,7 +102,11 @@ impl Encoder<'_> {
                 )));
             }
         };
-        let value = self.eval(expr, self.pc)?;
+        let value = self.eval_operand_checked(
+            expr,
+            &[],
+            "operand must be an integer constant",
+        )?;
         let value = if min < 0 {
             self.signed_imm(value)
         } else {
@@ -324,7 +328,11 @@ impl Encoder<'_> {
         }
         if instruction.operands.len() == index + 1
             && let Operand::Expr(expr) = &instruction.operands[index]
-            && let Ok(value) = self.eval(expr, self.pc)
+            && let Ok(value) = self.eval_operand_checked(
+                expr,
+                &[],
+                "operand must be an integer constant",
+            )
             && (0..=2047).contains(&value)
         {
             return Ok(value as u32);

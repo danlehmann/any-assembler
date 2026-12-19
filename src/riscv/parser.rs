@@ -25,7 +25,7 @@ enum TokenKind {
     Real(u64),
     StringLit(Vec<u8>),
     LocalRef {
-        number: u32,
+        number: u64,
         forward: bool,
     },
     Comma,
@@ -342,6 +342,15 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             // A decimal or hexadecimal real literal (`1.5`, `1e3`, `0x1p-4`).
             if let Some(end) = real_suffix_end(&chars, start, i, base) {
                 let text: String = chars[start..end].iter().collect();
+                // LLVM rejects a decimal real literal immediately followed
+                // by a sign (`1.5+2`); after an exponent the sign is fine.
+                if !text.chars().any(|c| c.eq_ignore_ascii_case(&'e'))
+                    && chars
+                        .get(end)
+                        .is_some_and(|c| matches!(c, '+' | '-'))
+                {
+                    return Err(AsmError::at(line, column, "invalid sign in float literal"));
+                }
                 let Some(bits) = parse_real_literal(&text) else {
                     return Err(AsmError::at(line, column, "invalid floating-point literal"));
                 };
@@ -365,7 +374,7 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                         || chars[i + 1] == '.'
                         || chars[i + 1] == '$');
                 if (suffix == 'f' || suffix == 'b') && !next_is_ident {
-                    let number = u32::try_from(value).map_err(|_| {
+                    let number = u64::try_from(value).map_err(|_| {
                         AsmError::at(line, column, "local label number is too large")
                     })?;
                     tokens.push(Token {
@@ -712,6 +721,57 @@ fn lex_escape(
 // Parser
 // ---------------------------------------------------------------------------
 
+/// Check an ISA string in `.option arch` before handing it to the target
+/// parser.  LLVM only accepts lowercase characters, and its experimental
+/// extensions must be explicitly versioned in a full ISA string.
+fn validate_option_isa(isa: &str) -> Result<(), String> {
+    if isa.is_empty() {
+        return Err("invalid `.option arch` value: empty ISA string".to_string());
+    }
+    if !isa
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        return Err(format!(
+            "invalid `.option arch` value `{isa}`: may only contain [a-z0-9_]"
+        ));
+    }
+    for experimental in ["zicfilp", "zicfiss"] {
+        let mut rest = isa;
+        while let Some(offset) = rest.find(experimental) {
+            let after = &rest[offset + experimental.len()..];
+            if !after.starts_with(|c: char| c.is_ascii_digit()) {
+                return Err(format!(
+                    "invalid `.option arch` value `{isa}`: experimental extension `{experimental}` requires an explicit version number"
+                ));
+            }
+            rest = after;
+        }
+    }
+    Ok(())
+}
+
+fn validate_option_extension(name: &str) -> Result<(), String> {
+    if name.is_empty() {
+        return Err("expected extension name".to_string());
+    }
+    if !name
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        return Err(format!(
+            "invalid `.option arch` extension name `{name}`: must be lowercase"
+        ));
+    }
+    if name == "g" {
+        return Err("unknown extension feature `g`".to_string());
+    }
+    if matches!(name, "zicfilp" | "zicfiss") {
+        return Err("unexpected experimental extensions".to_string());
+    }
+    Ok(())
+}
+
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
@@ -801,7 +861,7 @@ impl Parser {
                     (TokenKind::Number(number), Some(TokenKind::Colon)) => {
                         let line = self.line();
                         let column = self.column();
-                        let number = u32::try_from(*number).map_err(|_| {
+                        let number = u64::try_from(*number).map_err(|_| {
                             AsmError::at(line, column, "numeric local label must be non-negative")
                         })?;
                         self.advance();
@@ -865,16 +925,62 @@ impl Parser {
     fn parse_directive(&mut self, name: String) -> Result<Directive, AsmError> {
         // Caller only enters here when the name is an identifier.  Consume it.
         let directive = self.advance();
-        let name = name.to_ascii_lowercase();
-        match name.as_str() {
-            ".text" => Ok(Directive::Section(".text".into())),
-            ".data" => Ok(Directive::Section(".data".into())),
-            ".rodata" => Ok(Directive::Section(".rodata".into())),
-            ".bss" => Ok(Directive::Section(".bss".into())),
+        // LLVM's directive parsing is case-sensitive for some directives and
+        // case-insensitive for the traditional data/alignment/global ones.
+        let canonical = match name.as_str() {
+            ".GLOBAL" => ".global",
+            ".GLOBL" => ".globl",
+            ".ALIGN" => ".align",
+            ".P2ALIGN" => ".p2align",
+            ".BALIGN" => ".balign",
+            ".BYTE" => ".byte",
+            ".SHORT" => ".short",
+            ".HALF" => ".half",
+            ".HWORD" => ".hword",
+            ".2BYTE" => ".2byte",
+            ".WORD" => ".word",
+            ".LONG" => ".long",
+            ".4BYTE" => ".4byte",
+            ".DWORD" => ".dword",
+            ".QUAD" => ".quad",
+            ".8BYTE" => ".8byte",
+            ".SPACE" => ".space",
+            ".SKIP" => ".skip",
+            ".ZERO" => ".zero",
+            ".FILL" => ".fill",
+            ".ASCII" => ".ascii",
+            ".ASCIZ" => ".asciz",
+            ".STRING" => ".string",
+            ".EQU" => ".equ",
+            ".SET" => ".set",
+            ".FILE" => ".file",
+            ".END" => ".end",
+            ".EXTERN" => ".extern",
+            _ => name.as_str(),
+        };
+        match canonical {
+            ".text" => {
+                // LLVM accepts (and ignores) trailing section arguments.
+                self.skip_to_end_of_statement();
+                Ok(Directive::Section(".text".into()))
+            }
+            ".data" => {
+                self.skip_to_end_of_statement();
+                Ok(Directive::Section(".data".into()))
+            }
+            ".rodata" => {
+                self.skip_to_end_of_statement();
+                Ok(Directive::Section(".rodata".into()))
+            }
+            ".bss" => {
+                self.skip_to_end_of_statement();
+                Ok(Directive::Section(".bss".into()))
+            }
             ".section" => {
                 let token = self.advance();
                 let section = match token.kind {
                     TokenKind::Ident(name) => name,
+                    TokenKind::Number(value) => value.to_string(),
                     TokenKind::StringLit(name) => String::from_utf8(name).map_err(|_| {
                         AsmError::at(token.line, token.column, "section name must be UTF-8")
                     })?,
@@ -886,33 +992,98 @@ impl Parser {
                         ));
                     }
                 };
+                if self.eat_comma() {
+                    let flags_token = self.advance();
+                    let TokenKind::StringLit(flags) = flags_token.kind else {
+                        return Err(AsmError::at(
+                            flags_token.line,
+                            flags_token.column,
+                            format!(
+                                "expected section flags string, got {}",
+                                flags_token.kind
+                            ),
+                        ));
+                    };
+                    if flags
+                        .iter()
+                        .any(|byte| !matches!(byte, b'a' | b'w' | b'x' | b'e' | b'R' | b'S' | b'T' | b'?' | b'0'..=b'9'))
+                    {
+                        return Err(AsmError::at(
+                            flags_token.line,
+                            flags_token.column,
+                            "invalid section flags",
+                        ));
+                    }
+                    if self.eat_comma() {
+                        let sigil = self.advance();
+                        if !matches!(sigil.kind, TokenKind::At | TokenKind::Percent) {
+                            return Err(AsmError::at(
+                                sigil.line,
+                                sigil.column,
+                                "expected `@` or `%` before section type",
+                            ));
+                        }
+                        let ty = self.advance();
+                        let TokenKind::Ident(name) = ty.kind else {
+                            return Err(AsmError::at(
+                                ty.line,
+                                ty.column,
+                                format!("expected section type, got {}", ty.kind),
+                            ));
+                        };
+                        if !matches!(
+                            name.as_str(),
+                            "progbits" | "note" | "init_array" | "fini_array" | "preinit_array"
+                                | "unwind"
+                        ) {
+                            return Err(AsmError::at(
+                                ty.line,
+                                ty.column,
+                                format!("unknown section type `{name}`"),
+                            ));
+                        }
+                    }
+                }
+                if !self.at_end_of_statement() {
+                    return Err(AsmError::at(
+                        self.cur().line,
+                        self.cur().column,
+                        "unexpected token after section directive",
+                    ));
+                }
                 self.skip_to_end_of_statement();
                 Ok(Directive::Section(section))
             }
             ".global" | ".globl" | ".weak" => {
                 let mut names = Vec::new();
-                loop {
-                    let token = self.advance();
-                    match token.kind {
-                        TokenKind::Ident(name) => names.push(name),
-                        other => {
-                            return Err(AsmError::at(
-                                token.line,
-                                token.column,
-                                format!("expected symbol name, got {other}"),
-                            ));
+                if !self.at_end_of_statement() {
+                    loop {
+                        let token = self.advance();
+                        match token.kind {
+                            TokenKind::Ident(name) => names.push(name),
+                            other => {
+                                return Err(AsmError::at(
+                                    token.line,
+                                    token.column,
+                                    format!("expected symbol name, got {other}"),
+                                ));
+                            }
+                        }
+                        if !self.eat_comma() {
+                            break;
                         }
                     }
-                    if !self.eat_comma() {
-                        break;
-                    }
-                }
-                if names.is_empty() {
-                    return Err(self.error("expected symbol name"));
                 }
                 Ok(Directive::Global(names))
             }
             ".align" | ".p2align" => {
+                if self.at_end_of_statement() {
+                    return Ok(Directive::Align {
+                        power: Expr::Const(0),
+                        fill: None,
+                        max_skip: None,
+                    });
+                }
                 let power = self.parse_expr()?;
                 let (fill, max_skip) = self.parse_align_arguments()?;
                 Ok(Directive::Align {
@@ -930,11 +1101,6 @@ impl Parser {
                     max_skip,
                 })
             }
-            ".even" => Ok(Directive::Balign {
-                alignment: Expr::Const(2),
-                fill: None,
-                max_skip: None,
-            }),
             ".byte" => Ok(Directive::Byte(self.parse_expr_list()?)),
             ".short" | ".half" | ".hword" | ".2byte" => {
                 Ok(Directive::Short(self.parse_expr_list()?))
@@ -979,7 +1145,7 @@ impl Parser {
                     }
                 };
                 if !self.eat_comma() {
-                    let _ = self.eat_eq();
+                    return Err(self.error("expected comma"));
                 }
                 let value = self.parse_expr()?;
                 Ok(Directive::Equ {
@@ -988,90 +1154,221 @@ impl Parser {
                 })
             }
             ".option" => {
-                let mut words: Vec<(Option<char>, String)> = Vec::new();
-                while !self.at_end_of_statement() {
-                    let token = self.advance();
-                    match token.kind {
-                        TokenKind::Ident(word) => {
-                            words.push((None, word.to_ascii_lowercase()));
+                if self.at_end_of_statement() {
+                    return Err(self.error("unsupported `.option` form"));
+                }
+                let token = self.advance();
+                let word = match token.kind {
+                    TokenKind::Ident(word) => word,
+                    other => {
+                        return Err(AsmError::at(
+                            token.line,
+                            token.column,
+                            format!("expected `.option` name, got {other}"),
+                        ));
+                    }
+                };
+                match word.as_str() {
+                    "rvc" | "norvc" | "push" | "pop" | "relax" | "norelax" | "pic"
+                    | "nopic" | "exact" | "noexact" => {
+                        if !self.at_end_of_statement() {
+                            return Err(self.error("expected newline"));
                         }
-                        TokenKind::Plus | TokenKind::Minus => {
-                            let sign = if matches!(&token.kind, TokenKind::Plus) {
-                                '+'
-                            } else {
-                                '-'
-                            };
-                            let next = self.advance();
-                            match next.kind {
-                                TokenKind::Ident(word) => {
-                                    words.push((Some(sign), word.to_ascii_lowercase()));
+                        match word.as_str() {
+                            "rvc" => Ok(Directive::OptionRvc(true)),
+                            "norvc" => Ok(Directive::OptionRvc(false)),
+                            "push" => Ok(Directive::OptionPush),
+                            "pop" => Ok(Directive::OptionPop),
+                            _ => Ok(Directive::Ignored),
+                        }
+                    }
+                    "arch" => {
+                        if !self.eat_comma() {
+                            return Err(self.error("expected comma"));
+                        }
+                        if matches!(self.cur().kind, TokenKind::Plus | TokenKind::Minus) {
+                            let mut changes = Vec::new();
+                            loop {
+                                let token = self.advance();
+                                let sign = match token.kind {
+                                    TokenKind::Plus => true,
+                                    TokenKind::Minus => false,
+                                    other => {
+                                        return Err(AsmError::at(
+                                            token.line,
+                                            token.column,
+                                            format!("expected + or -, got {other}"),
+                                        ));
+                                    }
+                                };
+                                let next = self.advance();
+                                let name = match next.kind {
+                                    TokenKind::Ident(name) => name,
+                                    other => {
+                                        return Err(AsmError::at(
+                                            next.line,
+                                            next.column,
+                                            format!("expected extension name, got {other}"),
+                                        ));
+                                    }
+                                };
+                                validate_option_extension(&name).map_err(|message| {
+                                    AsmError::at(directive.line, directive.column, message)
+                                })?;
+                                let extension = Extensions::parse_one(&name).map_err(|message| {
+                                    AsmError::at(directive.line, directive.column, message)
+                                })?;
+                                changes.push((sign, extension));
+                                if self.at_end_of_statement() {
+                                    break;
                                 }
-                                other => {
-                                    return Err(AsmError::at(
-                                        next.line,
-                                        next.column,
-                                        format!("expected extension name, got {other}"),
-                                    ));
+                                if !self.eat_comma() {
+                                    return Err(self.error("expected comma"));
+                                }
+                                if self.at_end_of_statement() {
+                                    return Err(self.error("expected + or -"));
                                 }
                             }
+                            Ok(Directive::OptionArchModify(changes))
+                        } else {
+                            if self.at_end_of_statement() {
+                                return Err(self.error("expected ISA string"));
+                            }
+                            let token = self.advance();
+                            let isa = match token.kind {
+                                TokenKind::Ident(isa) => isa,
+                                other => {
+                                    return Err(AsmError::at(
+                                        token.line,
+                                        token.column,
+                                        format!("expected ISA string, got {other}"),
+                                    ));
+                                }
+                            };
+                            validate_option_isa(&isa).map_err(|message| {
+                                AsmError::at(directive.line, directive.column, message)
+                            })?;
+                            if !self.at_end_of_statement() {
+                                return Err(self.error("expected newline"));
+                            }
+                            let target = RiscVTarget::from_march(&isa).map_err(|message| {
+                                AsmError::at(
+                                    directive.line,
+                                    directive.column,
+                                    format!("invalid `.option arch` value: {message}"),
+                                )
+                            })?;
+                            Ok(Directive::OptionArchSet {
+                                xlen: target.xlen,
+                                extensions: target.extensions,
+                            })
                         }
-                        TokenKind::Comma => {}
-                        other => {
+                    }
+                    // LLVM warns about and ignores options it does not know.
+                    // Option names are case-sensitive (`RVC` is not `rvc`).
+                    _ => {
+                        self.skip_to_end_of_statement();
+                        Ok(Directive::Ignored)
+                    }
+                }
+            }
+            ".type" => {
+                let token = self.advance();
+                if !matches!(token.kind, TokenKind::Ident(_)) {
+                    return Err(AsmError::at(
+                        token.line,
+                        token.column,
+                        format!("expected identifier, got {}", token.kind),
+                    ));
+                }
+                if !self.eat_comma() {
+                    return Err(self.error("expected comma"));
+                }
+                if self.at_end_of_statement() {
+                    return Err(self.error("expected symbol type"));
+                }
+                self.skip_to_end_of_statement();
+                Ok(Directive::Ignored)
+            }
+            ".file" => {
+                let token = self.advance();
+                match token.kind {
+                    TokenKind::StringLit(_) => {}
+                    TokenKind::Number(_) => {
+                        let next = self.advance();
+                        if !matches!(next.kind, TokenKind::StringLit(_)) {
                             return Err(AsmError::at(
-                                token.line,
-                                token.column,
-                                format!("unsupported `.option` argument {other}"),
+                                next.line,
+                                next.column,
+                                format!("expected string, got {}", next.kind),
                             ));
                         }
                     }
+                    other => {
+                        return Err(AsmError::at(
+                            token.line,
+                            token.column,
+                            format!("expected string, got {other}"),
+                        ));
+                    }
                 }
-                match words.as_slice() {
-                    [(None, word)] if word == "rvc" => Ok(Directive::OptionRvc(true)),
-                    [(None, word)] if word == "norvc" => Ok(Directive::OptionRvc(false)),
-                    [(None, word)] if word == "push" => Ok(Directive::OptionPush),
-                    [(None, word)] if word == "pop" => Ok(Directive::OptionPop),
-                    [(None, word)]
-                        if matches!(word.as_str(), "relax" | "norelax" | "pic" | "nopic") =>
-                    {
-                        Ok(Directive::Ignored)
-                    }
-                    [(None, arch), (None, isa)] if arch == "arch" => {
-                        let target = RiscVTarget::from_march(isa).map_err(|message| {
-                            AsmError::at(
-                                directive.line,
-                                directive.column,
-                                format!("invalid `.option arch` value: {message}"),
-                            )
-                        })?;
-                        Ok(Directive::OptionArchSet {
-                            xlen: target.xlen,
-                            extensions: target.extensions,
-                        })
-                    }
-                    // Lists such as `arch, +m, -c` are applied in order.
-                    [(None, arch), rest @ ..]
-                        if arch == "arch"
-                            && !rest.is_empty()
-                            && rest.iter().all(|(sign, _)| sign.is_some()) =>
-                    {
-                        let mut changes = Vec::with_capacity(rest.len());
-                        for (sign, name) in rest {
-                            let extension = Extensions::parse_one(name).map_err(|message| {
-                                AsmError::at(directive.line, directive.column, message)
-                            })?;
-                            changes.push((*sign == Some('+'), extension));
-                        }
-                        Ok(Directive::OptionArchModify(changes))
-                    }
-                    _ => Err(AsmError::at(
-                        directive.line,
-                        directive.column,
-                        "unsupported `.option` form",
-                    )),
-                }
+                self.skip_to_end_of_statement();
+                Ok(Directive::Ignored)
             }
-            ".type" | ".syntax" | ".file" | ".ident" | ".attribute" | ".end" | ".extern"
-            | ".local" | ".hidden" | ".protected" => {
+            ".ident" => {
+                let token = self.advance();
+                if !matches!(token.kind, TokenKind::StringLit(_)) {
+                    return Err(AsmError::at(
+                        token.line,
+                        token.column,
+                        format!("expected string, got {}", token.kind),
+                    ));
+                }
+                self.skip_to_end_of_statement();
+                Ok(Directive::Ignored)
+            }
+            ".attribute" => {
+                let token = self.advance();
+                let attribute = match token.kind {
+                    TokenKind::Ident(name) => name,
+                    other => {
+                        return Err(AsmError::at(
+                            token.line,
+                            token.column,
+                            format!("expected identifier, got {other}"),
+                        ));
+                    }
+                };
+                if !matches!(
+                    attribute.as_str(),
+                    "arch" | "unaligned_access" | "stack_align"
+                ) {
+                    return Err(AsmError::at(
+                        token.line,
+                        token.column,
+                        format!("attribute name not recognised: {attribute}"),
+                    ));
+                }
+                if !self.eat_comma() {
+                    return Err(self.error("expected comma"));
+                }
+                if self.at_end_of_statement() {
+                    return Err(self.error("expected attribute value"));
+                }
+                if attribute == "arch" {
+                    let value = self.advance();
+                    if !matches!(value.kind, TokenKind::StringLit(_)) {
+                        return Err(AsmError::at(
+                            value.line,
+                            value.column,
+                            format!("expected string constant, got {}", value.kind),
+                        ));
+                    }
+                }
+                self.skip_to_end_of_statement();
+                Ok(Directive::Ignored)
+            }
+            ".syntax" | ".end" | ".extern" | ".local" | ".hidden" | ".protected" => {
                 self.skip_to_end_of_statement();
                 Ok(Directive::Ignored)
             }
@@ -1101,20 +1398,23 @@ impl Parser {
 
     fn parse_expr_list(&mut self) -> Result<Vec<Expr>, AsmError> {
         let mut values = Vec::new();
+        if self.at_end_of_statement() {
+            return Ok(values);
+        }
         loop {
             values.push(self.parse_expr()?);
             if !self.eat_comma() {
                 break;
             }
         }
-        if values.is_empty() {
-            return Err(self.error("expected expression"));
-        }
         Ok(values)
     }
 
     fn parse_string_list(&mut self) -> Result<Vec<Vec<u8>>, AsmError> {
         let mut values = Vec::new();
+        if self.at_end_of_statement() {
+            return Ok(values);
+        }
         loop {
             let token = self.advance();
             match token.kind {
@@ -1257,30 +1557,17 @@ impl Parser {
             return Ok(Operand::RegList { items, numeric });
         }
 
-        if self.eat_lbracket() {
-            // Accept `[base]`, `[base, offset]`, and `[offset, base]`.
-            if let TokenKind::Ident(name) = &self.cur().kind
-                && let Some(reg) = parse_register(name)
-            {
-                let base = Reg(reg);
-                self.advance();
-                let offset = if self.eat_comma() {
-                    self.parse_expr()?
-                } else {
-                    Expr::Const(0)
-                };
-                self.expect_rbracket()?;
-                return Ok(Operand::Mem { base, offset });
-            }
-            let offset = self.parse_expr()?;
-            self.expect_comma()?;
-            let base = self.parse_register_operand()?;
-            self.expect_rbracket()?;
-            return Ok(Operand::Mem { base, offset });
-        }
-
+        // Vector memory operands are either `(rs1)` or `0(rs1)`.  LLVM's
+        // vector parser does not accept a parenthesised address expression
+        // followed by a base register (`(0)(a0)`), even though the scalar
+        // instruction parser treats it as a zero offset.
+        let parenthesized_offset =
+            self.vector_operands && matches!(self.cur().kind, TokenKind::LParen);
         let offset = self.parse_expr()?;
         if self.eat_lparen() {
+            if parenthesized_offset {
+                return Err(self.error("expected register in vector memory operand"));
+            }
             let base = self.parse_register_operand()?;
             self.expect_rparen()?;
             Ok(Operand::Mem { base, offset })
@@ -1337,24 +1624,8 @@ impl Parser {
         self.expect_kind(&TokenKind::RParen)
     }
 
-    fn eat_lbracket(&mut self) -> bool {
-        self.eat_kind(&TokenKind::LBracket)
-    }
-
-    fn expect_rbracket(&mut self) -> Result<(), AsmError> {
-        self.expect_kind(&TokenKind::RBracket)
-    }
-
-    fn expect_comma(&mut self) -> Result<(), AsmError> {
-        self.expect_kind(&TokenKind::Comma)
-    }
-
     fn eat_comma(&mut self) -> bool {
         self.eat_kind(&TokenKind::Comma)
-    }
-
-    fn eat_eq(&mut self) -> bool {
-        self.eat_kind(&TokenKind::Eq)
     }
 
     fn eat_kind(&mut self, kind: &TokenKind) -> bool {
@@ -1551,6 +1822,9 @@ impl Parser {
         let token = self.advance();
         match token.kind {
             TokenKind::Number(value) => Ok(Expr::Const(value)),
+            // LLVM treats a floating-point literal in a data directive as
+            // its bit pattern (for example `.quad 1.5`).
+            TokenKind::Real(bits) => Ok(Expr::Const(i128::from(bits))),
             TokenKind::LocalRef { number, forward } => Ok(Expr::Local { number, forward }),
             TokenKind::Ident(name) if name == "." => Ok(Expr::CurrentLocation),
             TokenKind::Ident(name) => Ok(Expr::Symbol(name)),

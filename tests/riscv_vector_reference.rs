@@ -1390,6 +1390,14 @@ fn memory_offset_must_be_a_literal_zero() {
 }
 
 #[test]
+fn parenthesized_vector_offset_is_rejected() {
+    assert!(!check_acceptance(
+        &RV64_V,
+        "vle8.v v1,(0)(a0)"
+    ));
+}
+
+#[test]
 fn option_arch_cannot_disable_vector_dependencies() {
     let cfg = cfg(
         "rv64gv_zvfh_zvfbfwma_zvbb_zvbc_zvknhb",

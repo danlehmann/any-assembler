@@ -2778,3 +2778,100 @@ fn rv32_wide_shift_hints() {
     );
     check_both_reject("c.srli64 t0", "rv32gc");
 }
+
+#[test]
+fn review_rejects_address_expressions_in_immediates_and_branches() {
+    check_raw(
+        r#"
+.text
+.option norvc
+label:
+nop
+other:
+nop
+lui a0, %hi(label)+1
+auipc a0, %pcrel_hi(label)+4
+addi a0, a0, %lo(other)+4
+lw a0, %lo(other)+4(sp)
+li a0, other-label
+.equ d, other-label
+li a1, d
+"#,
+        "rv64i",
+    );
+
+    for source in [
+        "label:\nnop\naddi a0, a0, label",
+        "nop\naddi a0, a0, .",
+        "label:\nnop\naddi a0, a0, %hi(label)",
+        "label:\nnop\nlui a0, %lo(label)",
+        "label:\nnop\nauipc a0, %hi(label)",
+        "label:\nnop\nlw a0, label(sp)",
+        "label:\nnop\nslli a0, a0, label",
+        "label:\nnop\nli a0, label",
+        "lui a0, .",
+        "label:\nnop\ncsrr a0, label",
+    ] {
+        check_both_reject(source, "rv64i");
+    }
+}
+
+#[test]
+fn review_rejects_invalid_data_and_parser_expressions() {
+    check_raw(
+        r#"
+.text
+.option norvc
+nop
+label:
+.byte 4-label
+.short 4-label+1
+.word label-label
+.word %hi(0x12345678)
+.short %lo(0x12345678)
+.dword %lo(label)
+"#,
+        "rv64i",
+    );
+    check_raw(
+        r#"
+.text
+.byte
+.short
+.word
+.dword
+.ascii
+.asciz
+.string
+.align
+.p2align
+.balign 0
+.byte 1
+"#,
+        "rv64i",
+    );
+    check_raw(
+        ".text\n.quad 1.5\n.dword -1.5\n.quad 1e3\n.option foo\nnop\n",
+        "rv64i",
+    );
+    check_raw(
+        ".text\n.option norvc\n4294967296:\nnop\nj 4294967296b\n",
+        "rv64i",
+    );
+
+    for source in [
+        "label:\nnop\n.byte label",
+        "label:\nnop\n.short label",
+        "label:\nnop\n.word label*2",
+        ".space %hi(3)",
+        "label:\nnop\n.equ X, %lo(label)\n.word X",
+        ".fill 1, 1, label\nlabel:\nnop",
+        "label:\nnop\n.equ x 1",
+        ".quad 1.5+2",
+        ".section .foo, \"bad\"\nnop",
+        ".section .foo, \"ax\", @foo\nnop",
+    ] {
+        check_both_reject(source, "rv64i");
+    }
+    check_both_reject("amoadd.w.a a0, a1, (a2)", "rv64ia");
+}
