@@ -19,7 +19,7 @@ pub enum Expr {
     Symbol(String),
     /// Numeric local label reference, e.g. `1f` (`forward == true`) or `1b`.
     Local {
-        number: u32,
+        number: u64,
         forward: bool,
     },
     Unary {
@@ -121,7 +121,7 @@ pub struct Instruction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Label {
     Named(String),
-    Local(u32),
+    Local(u64),
 }
 
 /// A directive.  Directives that are accepted but do not affect this backend

@@ -252,17 +252,405 @@ fn expr_has_address_provenance(
     expr_location(expr, layout, order, resolving) != ExprLocation::Constant
 }
 
+/// Classification used by data directives.  LLVM's data parser accepts a
+/// constant expression or a linear relocatable expression (`symbol + addend`,
+/// `symbol - addend`, ...), but rejects non-linear uses of a relocatable
+/// symbol such as `symbol * 2`.  An address difference is an absolute
+/// constant and may be used in arbitrary constant arithmetic.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DataExprClass {
+    Absolute,
+    /// A linear expression whose address symbol has a positive coefficient.
+    PositiveAddress,
+    /// A linear expression whose address symbol has a negative coefficient,
+    /// such as `4 - label`.
+    NegativeAddress,
+    Invalid,
+}
+
+fn data_expr_class(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    resolving: &mut Vec<(String, usize)>,
+) -> DataExprClass {
+    match expr {
+        Expr::Const(_) => DataExprClass::Absolute,
+        Expr::CurrentLocation | Expr::Local { .. } => DataExprClass::PositiveAddress,
+        Expr::Symbol(name) => {
+            if layout.labels.contains_key(name) {
+                return DataExprClass::PositiveAddress;
+            }
+            let Some(def) = layout
+                .equs
+                .get(name)
+                .and_then(|defs| select_equ(defs, name, order, resolving))
+            else {
+                return DataExprClass::PositiveAddress;
+            };
+            if resolving
+                .iter()
+                .any(|(other, other_order)| other == name && *other_order == def.order)
+            {
+                return DataExprClass::Invalid;
+            }
+            resolving.push((name.clone(), def.order));
+            let class = data_expr_class(&def.original, layout, def.order, resolving);
+            resolving.pop();
+            class
+        }
+        Expr::Unary { op, value } => {
+            let value = data_expr_class(value, layout, order, resolving);
+            match (op, value) {
+                (UnaryOp::Plus, class) => class,
+                (_, DataExprClass::Absolute) => DataExprClass::Absolute,
+                _ => DataExprClass::Invalid,
+            }
+        }
+        Expr::Binary { op, lhs, rhs } => {
+            let lhs = data_expr_class(lhs, layout, order, resolving);
+            let rhs = data_expr_class(rhs, layout, order, resolving);
+            match op {
+                BinaryOp::Add => match (lhs, rhs) {
+                    (DataExprClass::Absolute, DataExprClass::Absolute) => {
+                        DataExprClass::Absolute
+                    }
+                    (DataExprClass::PositiveAddress, DataExprClass::Absolute)
+                    | (DataExprClass::Absolute, DataExprClass::PositiveAddress) => {
+                        DataExprClass::PositiveAddress
+                    }
+                    (DataExprClass::NegativeAddress, DataExprClass::Absolute)
+                    | (DataExprClass::Absolute, DataExprClass::NegativeAddress) => {
+                        DataExprClass::NegativeAddress
+                    }
+                    _ => DataExprClass::Invalid,
+                },
+                BinaryOp::Sub => match (lhs, rhs) {
+                    (DataExprClass::Absolute, DataExprClass::Absolute)
+                    | (
+                        DataExprClass::PositiveAddress,
+                        DataExprClass::PositiveAddress,
+                    ) => {
+                        DataExprClass::Absolute
+                    }
+                    (DataExprClass::PositiveAddress, DataExprClass::Absolute) => {
+                        DataExprClass::PositiveAddress
+                    }
+                    (DataExprClass::Absolute, DataExprClass::PositiveAddress) => {
+                        DataExprClass::NegativeAddress
+                    }
+                    (DataExprClass::NegativeAddress, DataExprClass::Absolute) => {
+                        DataExprClass::NegativeAddress
+                    }
+                    (DataExprClass::Absolute, DataExprClass::NegativeAddress) => {
+                        DataExprClass::PositiveAddress
+                    }
+                    _ => DataExprClass::Invalid,
+                },
+                _ => {
+                    if lhs == DataExprClass::Absolute && rhs == DataExprClass::Absolute {
+                        DataExprClass::Absolute
+                    } else {
+                        DataExprClass::Invalid
+                    }
+                }
+            }
+        }
+        // Data directives accept the relocation syntax but perform the
+        // operation on the enclosed expression; LLVM emits the raw value.
+        Expr::Reloc { value, .. } => data_expr_class(value, layout, order, resolving),
+    }
+}
+
+fn expr_contains_reloc(expr: &Expr) -> bool {
+    match expr {
+        Expr::Reloc { .. } => true,
+        Expr::Unary { value, .. } => expr_contains_reloc(value),
+        Expr::Binary { lhs, rhs, .. } => {
+            expr_contains_reloc(lhs) || expr_contains_reloc(rhs)
+        }
+        _ => false,
+    }
+}
+
+fn strip_reloc_modifiers(expr: &Expr) -> Expr {
+    match expr {
+        Expr::Reloc { value, .. } => strip_reloc_modifiers(value),
+        Expr::Unary { op, value } => Expr::Unary {
+            op: *op,
+            value: Box::new(strip_reloc_modifiers(value)),
+        },
+        Expr::Binary { op, lhs, rhs } => Expr::Binary {
+            op: *op,
+            lhs: Box::new(strip_reloc_modifiers(lhs)),
+            rhs: Box::new(strip_reloc_modifiers(rhs)),
+        },
+        other => other.clone(),
+    }
+}
+
+fn pure_constant_instruction_expr(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+) -> Option<i128> {
+    if contains_current_location(expr)
+        || expression_uses_current_location_equ(expr, layout, order)
+    {
+        return None;
+    }
+    let ctx = EvalContext {
+        layout,
+        section: layout.current_section,
+        pc: 0,
+        order,
+        line: 0,
+        column: 0,
+        allow_labels: false,
+        pcrel_records: None,
+        last_pcrel: None,
+    };
+    eval_expr(&ctx, expr, &mut Vec::new()).ok()
+}
+
+fn reloc_target_is_valid(expr: &Expr, layout: &Layout, order: usize) -> bool {
+    if expr_contains_reloc(expr) {
+        return false;
+    }
+    matches!(
+        data_expr_class(expr, layout, order, &mut Vec::new()),
+        DataExprClass::Absolute | DataExprClass::PositiveAddress
+    )
+}
+
+fn instruction_reloc_shape_is_valid(expr: &Expr, layout: &Layout, order: usize) -> bool {
+    match expr {
+        Expr::Reloc { value, .. } => reloc_target_is_valid(value, layout, order),
+        Expr::Binary {
+            op: BinaryOp::Add | BinaryOp::Sub,
+            lhs,
+            rhs,
+        } if expr_contains_reloc(expr) => {
+            instruction_reloc_shape_is_valid(lhs, layout, order)
+                && !expr_contains_reloc(rhs)
+                && pure_constant_instruction_expr(rhs, layout, order).is_some()
+        }
+        _ if expr_contains_reloc(expr) => false,
+        _ => true,
+    }
+}
+
+fn reloc_kinds_are_allowed(expr: &Expr, allowed: &[RelocKind]) -> bool {
+    match expr {
+        Expr::Reloc { kind, value } => {
+            allowed.contains(kind) && reloc_kinds_are_allowed(value, allowed)
+        }
+        Expr::Unary { value, .. } => reloc_kinds_are_allowed(value, allowed),
+        Expr::Binary { lhs, rhs, .. } => {
+            reloc_kinds_are_allowed(lhs, allowed) && reloc_kinds_are_allowed(rhs, allowed)
+        }
+        _ => true,
+    }
+}
+
+fn instruction_expr_is_valid(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    allowed_relocs: &[RelocKind],
+) -> bool {
+    if !expr_contains_reloc(expr) {
+        return pure_constant_instruction_expr(expr, layout, order).is_some();
+    }
+    instruction_reloc_shape_is_valid(expr, layout, order)
+        && reloc_kinds_are_allowed(expr, allowed_relocs)
+}
+
+/// LLVM folds a trailing constant of a relocation expression into the
+/// relocation target: `%hi(sym) + 4` is `%hi(sym + 4)`.
+fn fold_reloc_addends(expr: &Expr, layout: &Layout, order: usize) -> Expr {
+    match expr {
+        Expr::Binary { op, lhs, rhs }
+            if matches!(op, BinaryOp::Add | BinaryOp::Sub)
+                && expr_contains_reloc(lhs)
+                && !expr_contains_reloc(rhs) =>
+        {
+            let Some(value) = pure_constant_instruction_expr(rhs, layout, order) else {
+                return expr.clone();
+            };
+            let lhs = fold_reloc_addends(lhs, layout, order);
+            if let Expr::Reloc { kind, value: target } = lhs {
+                let target = Expr::Binary {
+                    op: *op,
+                    lhs: target,
+                    rhs: Box::new(Expr::Const(value)),
+                };
+                Expr::Reloc {
+                    kind,
+                    value: Box::new(target),
+                }
+            } else {
+                expr.clone()
+            }
+        }
+        _ => expr.clone(),
+    }
+}
+
+fn eval_li_expression(
+    layout: &Layout,
+    section: usize,
+    pc: u64,
+    order: usize,
+    line: usize,
+    column: usize,
+    expr: &Expr,
+) -> Result<i128, AsmError> {
+    let (allow_labels, expr) = if expr_contains_reloc(expr) {
+        if !instruction_expr_is_valid(expr, layout, order, &[RelocKind::Lo]) {
+            return Err(AsmError::at(
+                line,
+                column,
+                "`li` requires an absolute constant expression",
+            ));
+        }
+        (true, fold_reloc_addends(expr, layout, order))
+    } else if data_expr_class(expr, layout, order, &mut Vec::new())
+        == DataExprClass::Absolute
+    {
+        (true, expr.clone())
+    } else {
+        // Keep accepting `.` in `li` (a documented LLVM difference) while
+        // rejecting bare addresses and label arithmetic.
+        (false, expr.clone())
+    };
+    let ctx = EvalContext {
+        layout,
+        section,
+        pc,
+        order,
+        line,
+        column,
+        allow_labels,
+        pcrel_records: None,
+        last_pcrel: None,
+    };
+    eval_expr(&ctx, &expr, &mut Vec::new())
+}
+
 fn reject_current_location(
     expr: &Expr,
     line: usize,
     column: usize,
     directive: &str,
 ) -> Result<(), AsmError> {
+    if expr_contains_reloc(expr) {
+        return Err(AsmError::at(
+            line,
+            column,
+            format!("relocation operator is not valid in {directive}"),
+        ));
+    }
     if contains_current_location(expr) {
         return Err(AsmError::at(
             line,
             column,
             format!("`.` is not valid in a `{directive}` operand"),
+        ));
+    }
+    Ok(())
+}
+
+fn reject_address_expression(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    line: usize,
+    column: usize,
+    directive: &str,
+) -> Result<(), AsmError> {
+    if data_expr_class(expr, layout, order, &mut Vec::new()) != DataExprClass::Absolute {
+        return Err(AsmError::at(
+            line,
+            column,
+            format!("{directive} requires an absolute expression"),
+        ));
+    }
+    Ok(())
+}
+
+fn reject_reloc_expression(
+    expr: &Expr,
+    line: usize,
+    column: usize,
+    directive: &str,
+) -> Result<(), AsmError> {
+    if expr_contains_reloc(expr) {
+        return Err(AsmError::at(
+            line,
+            column,
+            format!("relocation operator is not valid in {directive}"),
+        ));
+    }
+    Ok(())
+}
+
+fn reject_invalid_data_expression(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    line: usize,
+    column: usize,
+    directive: &str,
+) -> Result<(), AsmError> {
+    if data_expr_class(expr, layout, order, &mut Vec::new()) == DataExprClass::Invalid {
+        return Err(AsmError::at(
+            line,
+            column,
+            format!("expected relocatable expression in {directive}"),
+        ));
+    }
+    Ok(())
+}
+
+fn reject_narrow_data_expression(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    line: usize,
+    column: usize,
+    directive: &str,
+) -> Result<(), AsmError> {
+    let class = data_expr_class(expr, layout, order, &mut Vec::new());
+    if !matches!(
+        class,
+        DataExprClass::Absolute | DataExprClass::NegativeAddress
+    ) {
+        return Err(AsmError::at(
+            line,
+            column,
+            format!("{directive} requires an absolute expression"),
+        ));
+    }
+    Ok(())
+}
+
+fn reject_equ_expression(
+    expr: &Expr,
+    layout: &Layout,
+    order: usize,
+    line: usize,
+    column: usize,
+) -> Result<(), AsmError> {
+    let class = data_expr_class(expr, layout, order, &mut Vec::new());
+    if matches!(
+        class,
+        DataExprClass::Invalid | DataExprClass::NegativeAddress
+    ) {
+        return Err(AsmError::at(
+            line,
+            column,
+            "invalid expression in `.equ`/`.set`",
         ));
     }
     Ok(())
@@ -417,7 +805,7 @@ struct Layout {
     text_base: u64,
     section_bases: HashMap<String, u64>,
     labels: HashMap<String, LabelInfo>,
-    local_labels: HashMap<u32, Vec<LabelInfo>>,
+    local_labels: HashMap<u64, Vec<LabelInfo>>,
     globals: HashSet<String>,
     equs: HashMap<String, Vec<EquDef>>,
     symbol_order: Vec<String>,
@@ -825,10 +1213,20 @@ fn apply_layout_directive(
             reject_current_location(power, line, column, ".align")?;
             if let Some(fill) = fill {
                 reject_current_location(fill, line, column, ".align fill")?;
+                reject_address_expression(fill, layout, order, line, column, ".align fill")?;
             }
             if let Some(max_skip) = max_skip {
                 reject_current_location(max_skip, line, column, ".align maximum skip")?;
+                reject_address_expression(
+                    max_skip,
+                    layout,
+                    order,
+                    line,
+                    column,
+                    ".align maximum skip",
+                )?;
             }
+            reject_address_expression(power, layout, order, line, column, ".align")?;
             let power = eval_in_layout(layout, power, order, line, column)?;
             let power = u32::try_from(power)
                 .ok()
@@ -854,18 +1252,29 @@ fn apply_layout_directive(
             max_skip,
         } => {
             reject_current_location(alignment, line, column, ".balign")?;
+            reject_address_expression(alignment, layout, order, line, column, ".balign")?;
             if let Some(fill) = fill {
                 reject_current_location(fill, line, column, ".balign fill")?;
+                reject_address_expression(fill, layout, order, line, column, ".balign fill")?;
             }
             if let Some(max_skip) = max_skip {
                 reject_current_location(max_skip, line, column, ".balign maximum skip")?;
+                reject_address_expression(
+                    max_skip,
+                    layout,
+                    order,
+                    line,
+                    column,
+                    ".balign maximum skip",
+                )?;
             }
             let alignment = eval_in_layout(layout, alignment, order, line, column)?;
-            let alignment = u64::try_from(alignment)
-                .ok()
-                .filter(|a| *a > 0)
-                .ok_or_else(|| AsmError::at(line, column, ".balign alignment must be positive"))?;
-            let mut padding = padding_for(layout.current_offset(), alignment);
+            let alignment = balign_alignment(alignment, line, column)?;
+            let mut padding = if alignment == 0 {
+                0
+            } else {
+                padding_for(layout.current_offset(), alignment)
+            };
             if let Some(max_skip) = max_skip {
                 let max_skip = eval_in_layout(layout, max_skip, order, line, column)?;
                 padding = apply_max_skip(padding, max_skip, line, column)?;
@@ -890,8 +1299,10 @@ fn apply_layout_directive(
         }
         Directive::Space { size, fill } => {
             reject_current_location(size, line, column, ".space")?;
+            reject_address_expression(size, layout, order, line, column, ".space")?;
             if let Some(fill) = fill {
                 reject_current_location(fill, line, column, ".space fill")?;
+                reject_address_expression(fill, layout, order, line, column, ".space fill")?;
             }
             let size = eval_in_layout(layout, size, order, line, column)?;
             let size = u64::try_from(size)
@@ -900,17 +1311,23 @@ fn apply_layout_directive(
         }
         Directive::Fill { count, size, value } => {
             reject_current_location(count, line, column, ".fill count")?;
+            reject_address_expression(count, layout, order, line, column, ".fill count")?;
             let count = eval_in_layout(layout, count, order, line, column)?;
             let count = u64::try_from(count)
                 .map_err(|_| AsmError::at(line, column, ".fill count must be non-negative"))?;
             let size = match size {
                 Some(size) => {
                     reject_current_location(size, line, column, ".fill size")?;
+                    reject_address_expression(size, layout, order, line, column, ".fill size")?;
                     let size = eval_in_layout(layout, size, order, line, column)?;
-                    u64::try_from(size)
+                    if size < 0 {
+                        0
+                    } else {
+                        u64::try_from(size)
                         .ok()
                         .filter(|size| *size > 0)
                         .ok_or_else(|| AsmError::at(line, column, ".fill size must be positive"))?
+                    }
                 }
                 None => 1,
             };
@@ -934,6 +1351,8 @@ fn apply_layout_directive(
             layout.advance(size, line, column)?;
         }
         Directive::Equ { name, value } => {
+            reject_reloc_expression(value, line, column, "`.equ`/`.set`")?;
+            reject_equ_expression(value, layout, order, line, column)?;
             if contains_pcrel_current_location(value) {
                 return Err(AsmError::at(
                     line,
@@ -998,6 +1417,16 @@ fn apply_max_skip(
 
 fn padding_for(offset: u64, alignment: u64) -> u64 {
     (alignment - (offset % alignment)) % alignment
+}
+
+fn balign_alignment(value: i128, line: usize, column: usize) -> Result<u64, AsmError> {
+    if value == 0 {
+        return Ok(0);
+    }
+    u64::try_from(value)
+        .ok()
+        .filter(|alignment| alignment.is_power_of_two())
+        .ok_or_else(|| AsmError::at(line, column, ".balign alignment must be a power of 2"))
 }
 
 fn is_compressed_mnemonic(mnemonic: &str) -> bool {
@@ -1265,7 +1694,7 @@ fn select_equ_any<'a>(
         })
 }
 
-fn resolve_local(ctx: &EvalContext<'_>, number: u32, forward: bool) -> Result<i128, AsmError> {
+fn resolve_local(ctx: &EvalContext<'_>, number: u64, forward: bool) -> Result<i128, AsmError> {
     if !ctx.allow_labels {
         return Err(AsmError::at(
             ctx.line,
@@ -1592,18 +2021,16 @@ fn raw_instruction_size(
                 return Err(AsmError::at(line, column, "`li` expects two operands"));
             }
             let expr = expect_expr(&instruction.operands[1], line, column)?;
-            let ctx = EvalContext {
+            let value = eval_li_expression(
                 layout,
                 section,
-                pc: address,
+                address,
                 order,
                 line,
                 column,
-                allow_labels: false,
-                pcrel_records: None,
-                last_pcrel: None,
-            };
-            let value = eval_expr(&ctx, expr, &mut Vec::new()).map_err(|_| {
+                expr,
+            )
+            .map_err(|_| {
                 AsmError::at(
                     line,
                     column,
@@ -1949,14 +2376,13 @@ fn emit_directive(
                     .ok_or_else(|| AsmError::at(line, column, ".align power must be in 0..63"))?;
                 1u64 << power
             } else {
-                u64::try_from(value)
-                    .ok()
-                    .filter(|a| *a > 0)
-                    .ok_or_else(|| {
-                        AsmError::at(line, column, ".balign alignment must be positive")
-                    })?
+                balign_alignment(value, line, column)?
             };
-            let mut padding = padding_for(offset, alignment);
+            let mut padding = if alignment == 0 {
+                0
+            } else {
+                padding_for(offset, alignment)
+            };
             if let Some(max_skip) = max_skip {
                 let max_skip = eval_expr(&ctx, max_skip, &mut Vec::new())?;
                 padding = apply_max_skip(padding, max_skip, line, column)?;
@@ -1981,16 +2407,26 @@ fn emit_directive(
         Directive::Byte(values) => {
             for value in values {
                 let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
-                let value = eval_expr(&ctx, value, &mut Vec::new())?;
-                check_data_range(value, 8, ".byte", line, column)?;
+                reject_narrow_data_expression(value, layout, order, line, column, ".byte")?;
+                let had_reloc = expr_contains_reloc(value);
+                let stripped = strip_reloc_modifiers(value);
+                let value = eval_expr(&ctx, &stripped, &mut Vec::new())?;
+                if !had_reloc {
+                    check_data_range(value, 8, ".byte", line, column)?;
+                }
                 sections[*current_section].data.push(value as u8);
             }
         }
         Directive::Short(values) => {
             for value in values {
                 let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
-                let value = eval_expr(&ctx, value, &mut Vec::new())?;
-                check_data_range(value, 16, ".half", line, column)?;
+                reject_narrow_data_expression(value, layout, order, line, column, ".half")?;
+                let had_reloc = expr_contains_reloc(value);
+                let stripped = strip_reloc_modifiers(value);
+                let value = eval_expr(&ctx, &stripped, &mut Vec::new())?;
+                if !had_reloc {
+                    check_data_range(value, 16, ".half", line, column)?;
+                }
                 sections[*current_section]
                     .data
                     .extend_from_slice(&(value as u16).to_le_bytes());
@@ -1999,7 +2435,16 @@ fn emit_directive(
         Directive::Word(values) => {
             for value in values {
                 let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
-                let value = eval_expr(&ctx, value, &mut Vec::new())?;
+                reject_invalid_data_expression(
+                    value,
+                    layout,
+                    order,
+                    line,
+                    column,
+                    ".word",
+                )?;
+                let stripped = strip_reloc_modifiers(value);
+                let value = eval_expr(&ctx, &stripped, &mut Vec::new())?;
                 check_data_range(value, 32, ".word", line, column)?;
                 sections[*current_section]
                     .data
@@ -2009,7 +2454,16 @@ fn emit_directive(
         Directive::Dword(values) => {
             for value in values {
                 let ctx = directive_ctx(layout, sections, *current_section, order, line, column)?;
-                let value = eval_expr(&ctx, value, &mut Vec::new())?;
+                reject_invalid_data_expression(
+                    value,
+                    layout,
+                    order,
+                    line,
+                    column,
+                    ".dword",
+                )?;
+                let stripped = strip_reloc_modifiers(value);
+                let value = eval_expr(&ctx, &stripped, &mut Vec::new())?;
                 check_data_range(value, 64, ".dword", line, column)?;
                 sections[*current_section]
                     .data
@@ -2036,22 +2490,34 @@ fn emit_directive(
             let count = usize::try_from(count)
                 .map_err(|_| AsmError::at(line, column, ".fill count must be non-negative"))?;
             let size = match size {
-                Some(size) => eval_expr(&ctx, size, &mut Vec::new())?,
+                Some(size) => {
+                    let value = eval_expr(&ctx, size, &mut Vec::new())?;
+                    if value < 0 {
+                        0
+                    } else {
+                        usize::try_from(value)
+                            .ok()
+                            .filter(|size| *size > 0)
+                            .ok_or_else(|| {
+                                AsmError::at(line, column, ".fill size must be positive")
+                            })?
+                            .min(8)
+                    }
+                }
                 None => 1,
             };
-            let size = usize::try_from(size)
-                .ok()
-                .filter(|size| *size > 0)
-                .ok_or_else(|| AsmError::at(line, column, ".fill size must be positive"))?
-                .min(8);
             let value = match value {
                 Some(value) => {
                     // The fill value must be absolute: constants and label
                     // differences are fine, a bare address is not.
                     let mut value_ctx =
                         directive_ctx(layout, sections, *current_section, order, line, column)?;
-                    value_ctx.allow_labels =
-                        !expr_is_address(value, layout, order, &mut Vec::new());
+                    value_ctx.allow_labels = data_expr_class(
+                        value,
+                        layout,
+                        order,
+                        &mut Vec::new(),
+                    ) == DataExprClass::Absolute;
                     eval_expr(&value_ctx, value, &mut Vec::new())? as u64
                 }
                 None => 0,
@@ -2190,6 +2656,19 @@ impl Encoder<'_> {
         eval_expr(&ctx, expr, &mut Vec::new())
     }
 
+    fn eval_operand_checked(
+        &self,
+        expr: &Expr,
+        allowed_relocs: &[RelocKind],
+        message: &str,
+    ) -> Result<i128, AsmError> {
+        if !instruction_expr_is_valid(expr, self.layout, self.order, allowed_relocs) {
+            return Err(self.err(message));
+        }
+        let expr = fold_reloc_addends(expr, self.layout, self.order);
+        self.eval(&expr, self.pc)
+    }
+
     fn record_pcrel(&mut self, pc: u64, target: i128) {
         let record = PcrelRecord { pc, target };
         self.records.insert((self.section, pc), record);
@@ -2255,6 +2734,7 @@ impl Encoder<'_> {
             return Ok(halfword.to_le_bytes().to_vec());
         }
         if instruction.mnemonic == "unimp" {
+            self.expect_operands(instruction, 0)?;
             if self.extensions.has_compressed() {
                 return Ok(0u16.to_le_bytes().to_vec());
             }
@@ -2610,7 +3090,11 @@ impl Encoder<'_> {
                     return Err(self.err("`c.lui` destination must not be `sp`"));
                 }
                 let expr = self.expr_operand(instruction, 1)?;
-                let value = self.eval(expr, self.pc)?;
+                let value = self.eval_operand_checked(
+                    expr,
+                    &[],
+                    "`c.lui` immediate must be an integer constant",
+                )?;
                 let in_range = (1..=31).contains(&value) || (0xfffe0..=0xfffff).contains(&value);
                 if !in_range {
                     return Err(self.err(format!(
@@ -2907,8 +3391,15 @@ impl Encoder<'_> {
         self.expect_operands(instruction, 2)?;
         let rd = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
-        let value = self
-            .eval_constant(expr)
+        let value = eval_li_expression(
+            self.layout,
+            self.section,
+            self.pc,
+            self.order,
+            self.line,
+            self.column,
+            expr,
+        )
             .map_err(|_| self.err("`li` requires an absolute constant expression"))?;
         check_li_range(value, self.target.xlen, self.line, self.column)?;
         let value = normalize_constant(value, self.target.xlen);
@@ -3476,7 +3967,11 @@ impl Encoder<'_> {
             _ => unreachable!(),
         };
         let shamt_expr = self.expr_operand(instruction, 2)?;
-        let shamt = self.eval(shamt_expr, self.pc)?;
+        let shamt = self.eval_operand_checked(
+            shamt_expr,
+            &[],
+            &format!("shift amount for `{mnemonic}` must be an integer constant"),
+        )?;
         let shamt = u32::try_from(shamt)
             .ok()
             .filter(|value| *value <= max_shamt)
@@ -3551,7 +4046,11 @@ impl Encoder<'_> {
         max: i128,
         step: u32,
     ) -> Result<i32, AsmError> {
-        let value = self.eval(expr, self.pc)?;
+        let value = self.eval_operand_checked(
+            expr,
+            &[],
+            &format!("{description} must be an integer constant"),
+        )?;
         let value = if min < 0 {
             self.signed_imm(value)
         } else {
@@ -3581,6 +4080,16 @@ impl Encoder<'_> {
         max: i128,
         mnemonic: &str,
     ) -> Result<i32, AsmError> {
+        if expr_contains_reloc(expr)
+            || matches!(
+                data_expr_class(expr, self.layout, self.order, &mut Vec::new()),
+                DataExprClass::Invalid | DataExprClass::NegativeAddress
+            )
+        {
+            return Err(self.err(format!(
+                "`{mnemonic}` target must be an address or integer offset"
+            )));
+        }
         let target = self.eval(expr, pc)?;
         let delta = if expr_is_address(expr, self.layout, self.order, &mut Vec::new()) {
             target - pc as i128
@@ -3603,7 +4112,13 @@ impl Encoder<'_> {
         self.expect_operands(instruction, 2)?;
         let rd = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
-        let field = match expr {
+        if !instruction_expr_is_valid(expr, self.layout, self.order, &[RelocKind::Hi]) {
+            return Err(self.err(
+                "`lui` immediate must be an integer or a `%hi` relocation expression",
+            ));
+        }
+        let expr = fold_reloc_addends(expr, self.layout, self.order);
+        let field = match &expr {
             Expr::Reloc {
                 kind: RelocKind::Hi,
                 value,
@@ -3612,16 +4127,7 @@ impl Encoder<'_> {
                 self.check_hi_rounding("%hi", target)?;
                 ((high_part(target) >> 12) & 0xfffff) as u32
             }
-            Expr::Reloc {
-                kind: RelocKind::PcrelHi,
-                value,
-            } => {
-                let target = self.eval(value, self.pc)?;
-                let delta = target - self.pc as i128;
-                self.check_hi_rounding("%pcrel_hi", delta)?;
-                ((high_part(delta) >> 12) & 0xfffff) as u32
-            }
-            _ => u32::try_from(self.eval(expr, self.pc)?)
+            _ => u32::try_from(self.eval(&expr, self.pc)?)
                 .ok()
                 .filter(|value| *value <= 0xfffff)
                 .ok_or_else(|| self.err("`lui` immediate must be in 0..=1048575"))?,
@@ -3633,7 +4139,13 @@ impl Encoder<'_> {
         self.expect_operands(instruction, 2)?;
         let rd = self.reg_operand(instruction, 0)?;
         let expr = self.expr_operand(instruction, 1)?;
-        match expr {
+        if !instruction_expr_is_valid(expr, self.layout, self.order, &[RelocKind::PcrelHi]) {
+            return Err(self.err(
+                "`auipc` immediate must be an integer or a `%pcrel_hi` relocation expression",
+            ));
+        }
+        let expr = fold_reloc_addends(expr, self.layout, self.order);
+        match &expr {
             Expr::Reloc {
                 kind: RelocKind::PcrelHi,
                 value,
@@ -3647,20 +4159,8 @@ impl Encoder<'_> {
                 self.record_pcrel(pc, target);
                 Ok(enc_u(0x17, rd, ((high >> 12) & 0xfffff) as u32))
             }
-            Expr::Reloc {
-                kind: RelocKind::Hi,
-                value,
-            } => {
-                let target = self.eval(value, pc)?;
-                self.check_hi_rounding("%hi", target)?;
-                Ok(enc_u(
-                    0x17,
-                    rd,
-                    ((high_part(target) >> 12) & 0xfffff) as u32,
-                ))
-            }
             _ => {
-                let value = self.eval(expr, pc)?;
+                let value = self.eval(&expr, pc)?;
                 let value = u32::try_from(value)
                     .ok()
                     .filter(|value| *value <= 0xfffff)
@@ -3800,6 +4300,14 @@ impl Encoder<'_> {
     }
 
     fn encode_jal(&mut self, rd: u8, target: &Expr, pc: u64) -> Result<u32, AsmError> {
+        if expr_contains_reloc(target)
+            || matches!(
+                data_expr_class(target, self.layout, self.order, &mut Vec::new()),
+                DataExprClass::Invalid | DataExprClass::NegativeAddress
+            )
+        {
+            return Err(self.err("`jal` target must be an address or integer offset"));
+        }
         let target_value = self.eval(target, pc)?;
         let target_is_address = expr_is_address(target, self.layout, self.order, &mut Vec::new());
         let delta = if target_is_address {
@@ -3913,6 +4421,14 @@ impl Encoder<'_> {
         target: &Expr,
         pc: u64,
     ) -> Result<u32, AsmError> {
+        if expr_contains_reloc(target)
+            || matches!(
+                data_expr_class(target, self.layout, self.order, &mut Vec::new()),
+                DataExprClass::Invalid | DataExprClass::NegativeAddress
+            )
+        {
+            return Err(self.err("branch target must be an address or integer offset"));
+        }
         let target_value = self.eval(target, pc)?;
         let target_is_address = expr_is_address(target, self.layout, self.order, &mut Vec::new());
         let delta = if target_is_address {
@@ -4211,7 +4727,11 @@ impl Encoder<'_> {
     }
 
     fn i12_value(&mut self, expr: &Expr) -> Result<i32, AsmError> {
-        let value = self.eval(expr, self.pc)?;
+        let value = self.eval_operand_checked(
+            expr,
+            &[RelocKind::Lo, RelocKind::PcrelLo],
+            "immediate operand must be an integer or a supported relocation expression",
+        )?;
         let value = self.signed_imm(value);
         if !(-2048..=2047).contains(&value) {
             return Err(self.err(format!(
@@ -4252,11 +4772,18 @@ impl Encoder<'_> {
                 }
                 number as i128
             } else {
-                self.eval(expr, self.pc)
-                    .map_err(|_| self.err(format!("unknown CSR `{name}`")))?
+                if !instruction_expr_is_valid(expr, self.layout, self.order, &[]) {
+                    return Err(self.err(format!("unknown CSR `{name}`")));
+                }
+                pure_constant_instruction_expr(expr, self.layout, self.order)
+                    .ok_or_else(|| self.err(format!("unknown CSR `{name}`")))?
             }
         } else {
-            self.eval(expr, self.pc)?
+            if !instruction_expr_is_valid(expr, self.layout, self.order, &[]) {
+                return Err(self.err("CSR number must be in 0..=4095"));
+            }
+            pure_constant_instruction_expr(expr, self.layout, self.order)
+                .ok_or_else(|| self.err("CSR number must be in 0..=4095"))?
         };
         i32::try_from(value)
             .ok()
@@ -4266,8 +4793,11 @@ impl Encoder<'_> {
 
     fn zimm_operand(&mut self, instruction: &Instruction, index: usize) -> Result<u8, AsmError> {
         let value = match instruction.operands.get(index) {
-            Some(Operand::Expr(expr)) => self.eval(expr, self.pc)?,
-            Some(Operand::Reg(reg)) => reg.0 as i128,
+            Some(Operand::Expr(expr)) => self.eval_operand_checked(
+                expr,
+                &[],
+                "CSR immediate must be an integer constant",
+            )?,
             Some(other) => {
                 return Err(self.err(format!(
                     "operand {} of `{}` must be a 5-bit immediate, got {other}",
@@ -4468,29 +4998,18 @@ fn parse_amo_mnemonic(mnemonic: &str) -> Option<AmoSpec> {
         return None;
     }
 
-    let mut width = AmoWidth::W;
-    let mut saw_width = false;
-    let mut aq = false;
-    let mut rl = false;
-    for part in parts {
-        match part {
-            "w" if !saw_width => {
-                width = AmoWidth::W;
-                saw_width = true;
-            }
-            "d" if !saw_width => {
-                width = AmoWidth::D;
-                saw_width = true;
-            }
-            "aq" => aq = true,
-            "rl" => rl = true,
-            "aqrl" => {
-                aq = true;
-                rl = true;
-            }
-            _ => return None,
-        }
-    }
+    let width = match parts.next()? {
+        "w" => AmoWidth::W,
+        "d" => AmoWidth::D,
+        _ => return None,
+    };
+    let (aq, rl) = match (parts.next(), parts.next()) {
+        (None, None) => (false, false),
+        (Some("aq"), None) => (true, false),
+        (Some("rl"), None) => (false, true),
+        (Some("aqrl"), None) => (true, true),
+        _ => return None,
+    };
 
     let op = match base {
         "lr" => AmoOp::Lr,

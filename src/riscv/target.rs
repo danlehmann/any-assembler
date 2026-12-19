@@ -653,33 +653,40 @@ impl Extensions {
 
         let mut extensions = Self::I;
         let (mut explicit_i, mut explicit_e) = (false, false);
+        let mut saw_extension = false;
         for part in s.split([',', '_']) {
             let part = part.trim();
             if part.is_empty() {
-                continue;
+                return Err(format!(
+                    "extension name missing after separator in `{s}`"
+                ));
             }
-            let lower = strip_versions(&part.to_ascii_lowercase());
-            // Multi-letter names start with `z`, `s` or `x`; anything else
-            // is a run of single-letter extensions such as `imac`.
-            if lower.len() > 1 && !lower.starts_with(['z', 's', 'x']) {
-                let mut buf = [0u8; 4];
-                for (index, c) in lower.char_indices() {
-                    // A `z`, `s` or `x` ends the run of single letters: the
-                    // rest is one multi-letter name (`izfinx`, `imaczicsr`).
-                    if matches!(c, 'z' | 's' | 'x') {
-                        extensions.insert(Self::parse_one(&lower[index..])?);
-                        break;
+            for (name, version) in parse_component(part)? {
+                if name == "g" {
+                    if saw_extension {
+                        return Err(format!(
+                            "invalid standard user-level extension `g` in `{s}`"
+                        ));
                     }
-                    let parsed = Self::parse_one(c.encode_utf8(&mut buf))?;
-                    explicit_i |= parsed == Self::I;
-                    explicit_e |= parsed == Self::E;
-                    extensions.insert(parsed);
+                    if version.is_some() {
+                        return Err(format!(
+                            "version not supported for extension `g` in `{s}`"
+                        ));
+                    }
                 }
-            } else {
-                let parsed = Self::parse_one(&lower)?;
+                if let Some((major, minor)) = version
+                    && let Some(expected) = expected_extension_version(&name)
+                    && (major, minor) != expected
+                {
+                    return Err(format!(
+                        "invalid arch name `{s}`: unsupported extension version `{major}p{minor}` for `{name}`"
+                    ));
+                }
+                let parsed = Self::parse_one(&name)?;
                 explicit_i |= parsed == Self::I;
                 explicit_e |= parsed == Self::E;
                 extensions.insert(parsed);
+                saw_extension = true;
             }
         }
         if explicit_e && explicit_i {
@@ -694,42 +701,137 @@ impl Extensions {
     }
 }
 
-/// Remove version numbers such as `2p1` from an ISA-string component, as in
-/// `rv32i2p1_m2p0` or `zicsr2p0`.
-fn strip_versions(part: &str) -> String {
-    let multi_letter = part.len() > 1 && part.starts_with(['z', 's', 'x']);
-    let mut out = String::new();
-    let mut chars = part.chars().peekable();
-    while let Some(c) = chars.next() {
-        out.push(c);
-        // A version follows a single-letter extension, or ends a
-        // multi-letter name: digits, optionally `p` and more digits.
-        if !multi_letter || chars.peek().is_some_and(|c| c.is_ascii_digit()) {
-            let rest: String = chars.clone().collect();
-            let version_len = rest
-                .find(|c: char| !c.is_ascii_digit())
-                .unwrap_or(rest.len());
-            if version_len == 0 {
-                continue;
+/// Split an ISA-string component into extension names and their optional
+/// version numbers.  Single-letter runs such as `i2p1m2p0` may give each
+/// letter its own version; a multi-letter name starts at `z`, `s` or `x` and
+/// takes the rest of the component.
+fn parse_component(part: &str) -> Result<Vec<(String, Option<(u32, u32)>)>, String> {
+    let lower = part.to_ascii_lowercase();
+    let chars: Vec<char> = lower.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if matches!(c, 'z' | 's' | 'x') {
+            let rest: String = chars[i..].iter().collect();
+            tokens.push(split_named_version(&rest)?);
+            break;
+        }
+        if !c.is_ascii_alphabetic() {
+            return Err(format!("invalid extension component `{part}`"));
+        }
+        i += 1;
+        let mut major = String::new();
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            major.push(chars[i]);
+            i += 1;
+        }
+        let version = if major.is_empty() {
+            None
+        } else {
+            let major = major
+                .parse::<u32>()
+                .map_err(|_| format!("invalid extension version in `{part}`"))?;
+            if i < chars.len() && chars[i] == 'p' {
+                i += 1;
+                let mut minor = String::new();
+                while i < chars.len() && chars[i].is_ascii_digit() {
+                    minor.push(chars[i]);
+                    i += 1;
+                }
+                if minor.is_empty() {
+                    return Err(format!("minor version number missing in `{part}`"));
+                }
+                let minor = minor
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid extension version in `{part}`"))?;
+                Some((major, minor))
+            } else {
+                Some((major, 0))
             }
-            let mut skip = version_len;
-            if rest[version_len..].starts_with('p')
-                && rest[version_len + 1..].starts_with(|c: char| c.is_ascii_digit())
-            {
-                skip += 1 + rest[version_len + 1..]
-                    .find(|c: char| !c.is_ascii_digit())
-                    .unwrap_or(rest.len() - version_len - 1);
-            }
-            if multi_letter && version_len + (skip - version_len) != rest.len() {
-                // Digits inside a multi-letter name (`zve32x`) are part of it.
-                continue;
-            }
-            for _ in 0..skip {
-                chars.next();
-            }
+        };
+        tokens.push((c.to_string(), version));
+    }
+    Ok(tokens)
+}
+
+fn split_named_version(rest: &str) -> Result<(String, Option<(u32, u32)>), String> {
+    let bytes = rest.as_bytes();
+    if !bytes.last().is_some_and(u8::is_ascii_digit) {
+        return Ok((rest.to_string(), None));
+    }
+    let mut start = bytes.len();
+    while start > 0 && bytes[start - 1].is_ascii_digit() {
+        start -= 1;
+    }
+    if start > 0
+        && bytes[start - 1] == b'p'
+        && start >= 2
+        && bytes[start - 2].is_ascii_digit()
+    {
+        start -= 2;
+        while start > 0 && bytes[start - 1].is_ascii_digit() {
+            start -= 1;
         }
     }
-    out
+    if start == 0 {
+        return Err(format!("invalid extension name `{rest}`"));
+    }
+    Ok((
+        rest[..start].to_string(),
+        parse_version_suffix(&rest[start..], rest)?,
+    ))
+}
+
+fn parse_version_suffix(
+    suffix: &str,
+    original: &str,
+) -> Result<Option<(u32, u32)>, String> {
+    if suffix.is_empty() {
+        return Ok(None);
+    }
+    let mut chars = suffix.chars().peekable();
+    let mut major = String::new();
+    while chars.peek().is_some_and(char::is_ascii_digit) {
+        major.push(chars.next().unwrap());
+    }
+    if major.is_empty() {
+        return Err(format!("invalid extension version in `{original}`"));
+    }
+    let major = major
+        .parse::<u32>()
+        .map_err(|_| format!("invalid extension version in `{original}`"))?;
+    if chars.peek().is_none() {
+        return Ok(Some((major, 0)));
+    }
+    if chars.next() != Some('p') {
+        return Err(format!("invalid extension version in `{original}`"));
+    }
+    let mut minor = String::new();
+    while chars.peek().is_some_and(char::is_ascii_digit) {
+        minor.push(chars.next().unwrap());
+    }
+    if minor.is_empty() {
+        return Err(format!("minor version number missing in `{original}`"));
+    }
+    if chars.next().is_some() {
+        return Err(format!("invalid extension version in `{original}`"));
+    }
+    let minor = minor
+        .parse::<u32>()
+        .map_err(|_| format!("invalid extension version in `{original}`"))?;
+    Ok(Some((major, minor)))
+}
+
+fn expected_extension_version(name: &str) -> Option<(u32, u32)> {
+    match name {
+        "i" | "a" => Some((2, 1)),
+        "e" | "m" | "c" | "zicsr" | "zifencei" | "zicntr" | "zihpm"
+        | "zihintpause" => Some((2, 0)),
+        "f" | "d" | "q" => Some((2, 2)),
+        "b" | "h" | "v" => Some((1, 0)),
+        _ => Some((1, 0)),
+    }
 }
 
 impl std::ops::BitOr for Extensions {
@@ -790,10 +892,11 @@ impl RiscVTarget {
                 return Err(format!("`e` and `i` are incompatible in `{march}`"));
             }
             let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == 'p');
-            let parsed = if rest.is_empty() {
+            let stripped = rest.trim_start_matches('_');
+            let parsed = if stripped.is_empty() {
                 Extensions::empty()
             } else {
-                Extensions::parse_list(rest.trim_start_matches('_'))?
+                Extensions::parse_list(stripped)?
             };
             parsed | Extensions::E | Extensions::I
         } else {
