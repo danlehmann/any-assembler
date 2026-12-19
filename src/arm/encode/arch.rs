@@ -33,9 +33,9 @@
 //! * A constant used as an address (`.equ K, 8` then `ldr r0, K`) is a raw
 //!   PC offset only where LLVM treats it as one: Thumb `ldr`, `pld`, `pli`
 //!   and `adr` and A32 `adr`, with the constant defined first.  A label
-//!   difference (`ldr r0, L2 - L1`) is an error.  Thumb `adr.w`, `adr r8, K`
-//!   and `adr` of a negative or large constant, and a bare `pld 8`, are
-//!   not accepted.
+//!   difference (`ldr r0, L2 - L1`, also through an `.equ`) is an error.
+//!   Thumb `adr r8, K` and `adr` of a negative or large constant, and a bare
+//!   `pld 8`, are not accepted.
 //! * `ldrd r6, [r0], +r1` with a condition code (`ldrdeq`) is accepted by LLVM
 //!   where the unconditional form is not; this crate rejects both.
 //! * An `.equ`/`.set` symbol used as an immediate (`mov r0, #sym`) must be

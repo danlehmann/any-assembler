@@ -57,6 +57,9 @@ struct AsmState {
     /// reference before any definition sees (`None` if it could not be
     /// evaluated in the first pass).
     first_equs: HashMap<String, Option<(i64, Degree)>>,
+    /// `.equ` symbols whose value is made of labels (a difference of two
+    /// labels is a plain number, but not a constant to LLVM).
+    label_equs: HashSet<String>,
     /// The value of each `ldr rt, =expr` where the load stands, which is where
     /// its `.set` symbols are read.
     pool_values: HashMap<(usize, u32), i64>,
@@ -177,6 +180,7 @@ pub fn assemble(
             globals: Vec::new(),
             equs: HashMap::new(),
             first_equs: HashMap::new(),
+            label_equs: HashSet::new(),
             pool_values: HashMap::new(),
             local_labels: HashMap::new(),
             pending_pool: Vec::new(),
@@ -218,6 +222,24 @@ pub fn assemble(
             .into_iter()
             .filter_map(|(name, value)| Some((name, value?)))
             .collect();
+
+        loop {
+            let before = state.label_equs.len();
+            for stmt in stmts {
+                if let Statement::Directive(Directive::Equ(name, val), _) = stmt
+                    && expr_symbol_any(val, &|symbol| {
+                        symbol == "."
+                            || state.symbols.contains_key(symbol)
+                            || state.label_equs.contains(symbol)
+                    })
+                {
+                    state.label_equs.insert(name.clone());
+                }
+            }
+            if state.label_equs.len() == before {
+                break;
+            }
+        }
 
         // Reset for pass 2, reserving each section's final size.
         for sec in &mut state.sections {
@@ -357,6 +379,32 @@ fn effective_instruction(
             .is_some_and(|degree| degree.is_empty())
     {
         inst.wide = true;
+    }
+    // A difference of labels where an address goes (also through an `.equ`)
+    // is something LLVM encodes by its own rules: not accepted.
+    if matches!(
+        inst.mnemonic,
+        Mnemonic::Ldr
+            | Mnemonic::Ldrb
+            | Mnemonic::Ldrh
+            | Mnemonic::Ldrsb
+            | Mnemonic::Ldrsh
+            | Mnemonic::Pld
+            | Mnemonic::Pli
+            | Mnemonic::Adr
+            | Mnemonic::Vldr
+            | Mnemonic::Vstr
+            | Mnemonic::Ldrd
+            | Mnemonic::Strd
+    ) && let Some(Operand::Expr(expr)) = inst.operands.last()
+        && expr_symbol_any(expr, &|symbol| {
+            symbol == "." || state.symbols.contains_key(symbol) || state.label_equs.contains(symbol)
+        })
+        && label_degree(expr, &state.symbols, &state.equs, state.current_section)
+            .is_some_and(|degree| degree.is_empty())
+    {
+        // (An operand no instruction takes, so that encoding fails.)
+        *inst.operands.last_mut().expect("an operand") = Operand::Reg(0);
     }
     // Inside an IT block the condition of a branch comes from the IT
     // instruction, so it uses the unconditional B encodings (T2/T4).
@@ -2333,6 +2381,18 @@ fn expr_has_symbols(expr: &Expr) -> bool {
         Expr::Symbol(_) | Expr::LocalLabel(..) => true,
         Expr::Unary(_, value) => expr_has_symbols(value),
         Expr::Binary(_, a, b) => expr_has_symbols(a) || expr_has_symbols(b),
+    }
+}
+
+/// Whether any symbol of an expression satisfies `wanted` (a numeric label
+/// reference always does).
+fn expr_symbol_any(expr: &Expr, wanted: &dyn Fn(&str) -> bool) -> bool {
+    match expr {
+        Expr::Num(_) => false,
+        Expr::Symbol(name) => wanted(name),
+        Expr::LocalLabel(..) => true,
+        Expr::Unary(_, value) => expr_symbol_any(value, wanted),
+        Expr::Binary(_, a, b) => expr_symbol_any(a, wanted) || expr_symbol_any(b, wanted),
     }
 }
 

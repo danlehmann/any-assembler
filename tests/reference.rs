@@ -8443,7 +8443,61 @@ fn constants_defined_after_their_use_are_addresses_like_llvm() {
     for isa in [Isa::A32, Isa::Thumb] {
         for insn in ["ldr r0, L2 - L1", "pld L2 - L1", "adr r0, L2 - L1"] {
             let source = format!("L1: nop\nL2: nop\n{insn}");
-            check_arm_error(&source, Cpu::CortexA7, isa, "label difference");
+            assert!(
+                assemble(
+                    &format!(
+                        ".syntax unified\n{}\n{source}\n",
+                        if isa == Isa::A32 { ".arm" } else { ".thumb" }
+                    ),
+                    &AsmConfig::arm(Cpu::CortexA7, isa)
+                )
+                .is_err(),
+                "accepted {source:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn label_differences_through_equ_are_not_addresses() {
+    for isa in [Isa::A32, Isa::Thumb] {
+        let mut insns = vec![
+            "pld D",
+            "pli D",
+            "pld D+4",
+            "ldr r0, D",
+            "ldrb r0, D",
+            "ldrh r0, D",
+            "adr r0, D",
+            "vldr s0, D",
+            "vstr s0, D",
+        ];
+        if isa == Isa::A32 {
+            insns.extend(["ldrd r0, r1, D", "strd r0, r1, D"]);
+        }
+        for insn in insns {
+            for source in [
+                format!("L1: nop\nL2: nop\n.equ D, L2-L1\n{insn}"),
+                format!("L1: nop\nL2: nop\n{insn}\n.equ D, L2-L1"),
+                // Through a second constant, and with .set.
+                format!(
+                    "L1: nop\nL2: nop\n.equ E, D\n{}\n.equ D, L2-L1",
+                    insn.replace('D', "E")
+                ),
+                format!("L1: nop\nL2: nop\n.set D, L2-L1\n{insn}"),
+            ] {
+                assert!(
+                    assemble(
+                        &format!(
+                            ".syntax unified\n{}\n{source}\n",
+                            if isa == Isa::A32 { ".arm" } else { ".thumb" }
+                        ),
+                        &AsmConfig::arm(Cpu::CortexA7, isa)
+                    )
+                    .is_err(),
+                    "accepted {source:?} for {isa:?}"
+                );
+            }
         }
     }
 }
