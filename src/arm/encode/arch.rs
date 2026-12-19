@@ -34,8 +34,8 @@
 //!   PC offset only where LLVM treats it as one: Thumb `ldr`, `pld`, `pli`
 //!   and `adr` and A32 `adr`, with the constant defined first.  A label
 //!   difference (`ldr r0, L2 - L1`, also through an `.equ`) is an error.
-//!   Thumb `adr r8, K` and `adr` of a negative or large constant, and a bare
-//!   `pld 8`, are not accepted.
+//!   Thumb `adr.w r0, K`, `adr r8, K`, and `adr` of a negative, large or
+//!   unaligned constant, and a bare `pld 8`, are not accepted.
 //! * `ldrd r6, [r0], +r1` with a condition code (`ldrdeq`) is accepted by LLVM
 //!   where the unconditional form is not; this crate rejects both.
 //! * An `.equ`/`.set` symbol used as an immediate (`mov r0, #sym`) must be
