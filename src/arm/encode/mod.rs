@@ -860,6 +860,28 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
                 ..inst.clone()
             });
         }
+        // ADDS/SUBS Rd, Rn, #-imm is the other one with #imm.
+        if let (
+            Add | Sub,
+            [
+                Operand::Reg(0..=7),
+                Operand::Reg(0..=7),
+                Operand::Imm(imm @ -7..=-1),
+            ],
+        ) = (inst.mnemonic, inst.operands.as_slice())
+            && inst.set_flags
+            && !inst.wide
+            && inst.condition.is_none()
+            && inst.operands[0] != inst.operands[1]
+        {
+            let mut operands = inst.operands.clone();
+            *operands.last_mut()? = Operand::Imm(-imm);
+            return Some(Instruction {
+                mnemonic: if inst.mnemonic == Add { Sub } else { Add },
+                operands,
+                ..inst.clone()
+            });
+        }
         // SUBS Rd, #-imm is the 16-bit ADDS.
         if let (Sub, [Operand::Reg(rd @ 0..=7), Operand::Imm(imm @ -255..=-1)]) =
             (inst.mnemonic, inst.operands.as_slice())
@@ -1044,7 +1066,14 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             if rn == 15 && mnemonic == Add && inst.mnemonic == Add {
                 return with_imm(wide_form, imm);
             }
-            let candidate = with_imm(mnemonic, imm)?;
+            let mut candidate = with_imm(mnemonic, imm)?;
+            // `sub rd, sp, #-imm` is the 32-bit ADD, not `add rd, sp, #imm`.
+            if inst.mnemonic == Sub
+                && mnemonic == Add
+                && matches!(inst.operands.as_slice(), [Operand::Reg(rd), Operand::Reg(13), _] if *rd != 13)
+            {
+                candidate.wide = true;
+            }
             if encodes(&candidate, isa) {
                 return (mnemonic != inst.mnemonic).then_some(candidate);
             }
@@ -2090,6 +2119,81 @@ fn encode_instruction(
     section: usize,
     pool_map: &HashMap<(usize, u32), u32>,
 ) -> Result<EncodedInst, AsmError> {
+    // A constant (`.equ K, 8`) where an address is expected: LLVM takes it as
+    // the raw offset from the PC in the Thumb loads, `pld`/`pli` and `adr`
+    // and in A32 `adr`, and rejects it in every other label form.
+    if matches!(
+        inst.mnemonic,
+        Mnemonic::Ldr
+            | Mnemonic::Ldrb
+            | Mnemonic::Ldrh
+            | Mnemonic::Ldrsb
+            | Mnemonic::Ldrsh
+            | Mnemonic::Pld
+            | Mnemonic::Pli
+            | Mnemonic::Adr
+            | Mnemonic::Vldr
+            | Mnemonic::Vstr
+            | Mnemonic::Ldrd
+            | Mnemonic::Strd
+    ) && let Some(Operand::Expr(expr)) = inst.operands.last()
+        && label_degree(expr, symbols, equs, section).is_some_and(|degree| degree.is_empty())
+    {
+        let line = inst.line;
+        let raw = resolve_expr(expr, symbols, equs, local_labels, section, offset, line)?;
+        let mut rewritten = inst.clone();
+        let last = rewritten.operands.len() - 1;
+        let adr = inst.mnemonic == Mnemonic::Adr;
+        let raw_ok = if adr {
+            true
+        } else {
+            isa == Isa::Thumb
+                && matches!(
+                    inst.mnemonic,
+                    Mnemonic::Ldr
+                        | Mnemonic::Ldrb
+                        | Mnemonic::Ldrh
+                        | Mnemonic::Ldrsb
+                        | Mnemonic::Ldrsh
+                        | Mnemonic::Pld
+                        | Mnemonic::Pli
+                )
+        };
+        if !raw_ok {
+            return Err(AsmError::new(
+                line,
+                format!(
+                    "{}: a constant is not a valid address",
+                    inst.mnemonic.name()
+                ),
+            ));
+        }
+        if adr {
+            if isa == Isa::A32 {
+                rewritten.mnemonic = Mnemonic::Add;
+                rewritten.operands[last] = Operand::Reg(15);
+                rewritten.operands.push(Operand::Imm(raw));
+            } else {
+                rewritten.operands[last] = Operand::Imm(raw);
+            }
+        } else {
+            rewritten.operands[last] = Operand::Memory {
+                base: PC,
+                offset: MemOffset::Imm(raw as i32),
+                pre_index: true,
+                writeback: false,
+            };
+        }
+        return encode_instruction_inner(
+            &rewritten,
+            isa,
+            offset,
+            symbols,
+            equs,
+            local_labels,
+            section,
+        );
+    }
     // Handle LDR =expr (literal pool pseudo-instruction)
     if let [Operand::Reg(rt), Operand::Pool(_)] = inst.operands.as_slice() {
         let pool_word_offset = *pool_map
@@ -2127,9 +2231,10 @@ fn encode_instruction_inner(
     // `pld label`, `pli label` and (in ARM state) `pldw label` and `ldrd rt, rt2, label` are
     // the forms with PC as the base register.
     if let Some((reach, label)) = match (inst.mnemonic, isa, inst.operands.as_slice()) {
-        (Mnemonic::Pld | Mnemonic::Pli, _, [Operand::Expr(label)])
-        | (Mnemonic::Pldw, Isa::A32, [Operand::Expr(label)]) => Some((4095, label)),
-        (Mnemonic::Ldrd, Isa::A32, [_, _, Operand::Expr(label)]) => Some((255, label)),
+        (Mnemonic::Pld | Mnemonic::Pli, _, [Operand::Expr(label)]) => Some((4095, label)),
+        (Mnemonic::Ldrd | Mnemonic::Strd, Isa::A32, [_, _, Operand::Expr(label)]) => {
+            Some((255, label))
+        }
         _ => None,
     } {
         let line = inst.line;

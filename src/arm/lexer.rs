@@ -373,6 +373,10 @@ fn lex_float(chars: &[char], start: usize) -> Option<(f64, usize)> {
     if text.is_empty() || text == "." {
         return None;
     }
+    // LLVM rejects a leading zero before more digits (`01.5`).
+    if text.len() > 1 && text.starts_with('0') && text.as_bytes()[1].is_ascii_digit() {
+        return None;
+    }
     if matches!(at(i), 'e' | 'E') {
         is_float = true;
         i += 1;

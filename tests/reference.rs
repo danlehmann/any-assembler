@@ -8120,7 +8120,6 @@ fn literal_forms_of_vldr_pld_pli_and_ldrd_like_llvm() {
         "vldr s0, L+4",
         "pld L",
         "pli L",
-        "pldw L",
         "pld L+8",
         "ldrd r0, r1, L",
         "ldrd r2, r3, L-4",
@@ -8272,4 +8271,124 @@ fn a32_immediates_spelled_as_value_and_rotation_like_llvm() {
         &THUMB_CPUS,
         &["mov r1, #1, #2", "add r1, r2, #1, #2"],
     );
+}
+
+#[test]
+fn review_fixes_match_llvm() {
+    // add rd, pc, #imm8, #rot is ADR and gets the canonical encoding.
+    check_lines_llc(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &[
+            "add r7, pc, #128, #12",
+            "add r8, pc, #0, #26",
+            "addeq r5, pc, #0, #28",
+            "add r7, pc, #1, #30",
+            "add pc, pc, #1, #30",
+            "adds r7, pc, #128, #12",
+            "sub r7, pc, #128, #12",
+            "sub r7, pc, #1, #2",
+            "adc r7, pc, #1, #30",
+            "and r7, pc, #1, #30",
+            "msr cpsr_c, #1, #2",
+            "msr cpsr, #0xff, #4",
+            "msr spsr_fc, #1, #2",
+            "vmov.32 r0, s1",
+            "vmov.32 s1, r0",
+            "vmov.u8 s1, r0",
+            "vmov.s16 r0, s1",
+            "vmov.p8 d1[0], r0",
+            "vmov.p16 d1[1], r0",
+            "vmov.f32 d2, #2.0",
+            "vmov.f32 d21, #2.0",
+            "vmov.f32 d31, #-1.0",
+            "vmov.f32 d8, #1.5",
+            "vmov.f32 d2, #0.0",
+            "vmov.f32 d2, #-0.0",
+            "sub r2, pc, #4",
+        ],
+    );
+    check_lines_llc(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            "vmov.f32 d2, #2.0",
+            "vmov.f32 d21, #-1.0",
+            "vmov.f32 d3, #0.0",
+            "vmov.f32 d3, #-0.0",
+        ],
+    );
+    check_lines_llc(
+        Isa::Thumb,
+        &[Cpu::CortexA7, Cpu::CortexM4],
+        &[
+            "sub r2, sp, #-4",
+            "sub r2, sp, #-8",
+            "sub r2, sp, #-256",
+            "sub r2, sp, #-1020",
+            "sub.n r2, sp, #-8",
+            "sub r8, sp, #-8",
+        ],
+    );
+    check_lines_llc(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &["adds r0, r1, #-1", "subs r0, r1, #-7", "adds r2, r3, #-4"],
+    );
+    check_rejected_all(
+        Isa::Thumb,
+        &[Cpu::Arm7Tdmi],
+        &["adds r0, r0, #-3", "subs r0, r1, #-8"],
+    );
+    // Rejected like LLVM.
+    for source in [
+        "vmov.f64 s2, #1.0",
+        "vmov.f32 s2, #00001.5",
+        "vmov.f32 s2, #01.5",
+        "vmov.64 r0, s1",
+        "vmov.p32 r0, s1",
+        "vmov.f16 r0, s1",
+        "vmov.p8 r0, d1[0]",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::A32);
+    }
+    check_rejected_all(Isa::A32, &[Cpu::CortexR5], &["vmov.f32 d2, #2.0"]);
+    check_rejected_all(Isa::Thumb, &[Cpu::CortexM4], &["vmov.f32 d2, #2.0"]);
+    // pldw with PC as the base is unpredictable (LLVM encodes it anyway).
+    for source in ["pldw [pc, #8]", "pldw L\nL: nop"] {
+        check_arm_error(source, Cpu::CortexA7, Isa::A32, "PLDW");
+    }
+    // strd label forms.
+    check_lines_llc(
+        Isa::A32,
+        &[Cpu::CortexA7],
+        &["M: nop\nstrd r0, r1, M", "strdeq r0, r1, N\nnop\nN: nop"],
+    );
+    // A constant where an address goes.
+    check_lines_llc(
+        Isa::Thumb,
+        &[Cpu::CortexA7],
+        &[
+            ".equ K, 8\npld K",
+            ".equ K, 8\npli K",
+            ".equ K, 8\nldr r0, K",
+            ".equ K, 8\nldrb r0, K",
+            ".equ K, 8\nadr r0, K",
+            ".equ K, -8\npld K",
+        ],
+    );
+    check_lines_llc(Isa::A32, &[Cpu::CortexA7], &[".equ K, 8\nadr r0, K"]);
+    for source in [
+        ".equ K, 8\npld K",
+        ".equ K, 8\npli K",
+        ".equ K, 8\nvldr s0, K",
+        ".equ K, 8\nldrd r0, r1, K",
+        ".equ K, 8\nldr r0, K",
+        ".equ K, 8\nldrb r0, K",
+    ] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::A32);
+    }
+    for source in [".equ K, 8\nvldr s0, K", ".equ K, 8\nldrd r0, r1, K"] {
+        check_rejected_like_llvm(source, Cpu::CortexA7, Isa::Thumb);
+    }
 }

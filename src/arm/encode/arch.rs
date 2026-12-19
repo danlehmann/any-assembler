@@ -24,10 +24,7 @@
 //!   rejects it.
 //! * `adr rd, #imm` with an offset outside the 32-bit range (`#-2147483648`,
 //!   `#4294967296`) is an error; LLVM truncates the offset.
-//! * The `.n` suffix is rejected on some instructions LLVM takes it on
-//!   (`vldm.n`, `cbz.n`, `pld.n`, `srsia.n`, `pldw.n`).
-//! * `vmov.f32 d0, #1.0` on the Cortex-A7 is the VFP encoding here; LLVM emits
-//!   NEON's.  `cpsie none`, `smi #n`, and the register-offset forms of `pld`
+//! * `vmov.f32 qD, #imm` (NEON) is not accepted.  `cpsie none`, `smi #n`, and the register-offset forms of `pld`
 //!   and `pli` are not accepted; on ARMv4T `subs r1, r2` (the two-register
 //!   flag-setting add) is not either.
 //! * `ldrd r6, [r0], +r1` with a condition code (`ldrdeq`) is accepted by LLVM
@@ -49,12 +46,16 @@
 //! * `vcvt` to or from fixed point with more fraction bits than the type has
 //!   (`vcvt.s16.f32 s0, s0, #17`, `vcvt.s32.f32 s0, s0, #33`) is an error;
 //!   LLVM wraps the count into the wrong field.  `fldmiax`/`fstmiax` of a list
-//!   starting at D16 or above is one too (LLVM drops the register's top bit),
+//!   starting at D16 or above is one too (LLVM drops the register's top bit);
+//!   a list that only extends past D15 (`{d15-d16}`) is unpredictable in the
+//!   manual but is encoded as LLVM does, like the other shared UNPREDICTABLE
+//!   forms,
 //!   and the `q` register lists of `vldm`/`vstm`, the NEON forms of `vcvt`
 //!   (`vcvt.f32.s32 d0, d0, #1`) and the `fldmeax` aliases are not accepted.
 //!   `vcmp.f32 s0, #0e0` is accepted (LLVM rejects that spelling of zero).
-//! * `pldw [pc, #n]` is an error in Thumb state; LLVM emits PLD's literal
-//!   encoding with its W bit set, which is unpredictable.
+//! * `pldw [pc, #n]` and `pldw label` are errors in both instruction sets;
+//!   LLVM emits PLD's literal encoding with its W bit cleared, which is
+//!   unpredictable.
 //! * NEON is not covered (apart from `vmov dD, dM`, which is NEON's VORR).
 //! * The `label` form of `ldc` and `stc` is not accepted.
 //! * `mrs r0, apsr_nzcvq` is accepted (LLVM rejects it); `msr apsr_g, r0` and
@@ -343,6 +344,9 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
         {
             return fail("immediate must be 0..255 without .w");
         }
+        if inst.mnemonic == Trap && inst.wide {
+            return fail("TRAP has no .w form");
+        }
         // The Thumb long multiplies and MLA cannot set the flags.
         if inst.set_flags && matches!(inst.mnemonic, Umull | Smull | Umlal | Smlal | Mla) {
             return fail("instruction cannot set flags, but an `s` suffix was specified");
@@ -600,7 +604,12 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
         },
         Cpu::CortexR5 => match inst.mnemonic {
             Pldw => Some("the multiprocessing extensions"),
-            Vmov if untyped_double_move(inst) || narrow_lane_move(inst) => Some("NEON"),
+            Vmov if untyped_double_move(inst)
+                || narrow_lane_move(inst)
+                || neon_immediate_move(inst) =>
+            {
+                Some("NEON")
+            }
             Vcvtb | Vcvtt => Some("half-precision floating-point conversions"),
             // The fused multiply-accumulates came with VFPv4.
             Vfma | Vfms | Vfnma | Vfnms => Some("VFPv4"),
@@ -701,6 +710,14 @@ fn narrow_lane_move(inst: &Instruction) -> bool {
 }
 
 /// `vmov d0, d1` with no data type is the NEON VORR alias.
+fn neon_immediate_move(inst: &Instruction) -> bool {
+    inst.fp_size == Some(FpSize::F32)
+        && matches!(
+            inst.operands.as_slice(),
+            [Operand::DReg(_), Operand::FpImm(_)]
+        )
+}
+
 fn untyped_double_move(inst: &Instruction) -> bool {
     inst.fp_size.is_none()
         && matches!(

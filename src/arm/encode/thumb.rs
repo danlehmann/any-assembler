@@ -3915,7 +3915,7 @@ fn encode_t2_ldrd_strd(
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         // LDRD Rt, Rt2, label (PC-relative)
-        [Operand::Reg(rt), Operand::Reg(rt2), Operand::Expr(expr)] if load => {
+        [Operand::Reg(rt), Operand::Reg(rt2), Operand::Expr(expr)] => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset.wrapping_add(4) & !3;
@@ -3928,13 +3928,14 @@ fn encode_t2_ldrd_strd(
             if abs_disp % 4 != 0 || abs_disp > 1020 {
                 return Err(AsmError::new(line, "LDRD literal: offset out of range"));
             }
-            // LDRD (literal): 1110100 PU1W1 1111
+            // LDRD (literal): 1110100 PU1W1 1111 (and the STRD that LLVM
+            // encodes the same way with PC as the base)
             let hw1 = T2LdrdStrdHw1::ZERO
                 .with_prefix(0b1110100)
                 .with_p(true)
                 .with_u(add)
                 .with_fixed(true)
-                .with_load(true)
+                .with_load(load)
                 .with_rn(PC);
             let hw2 = T2DualRegImm8::ZERO
                 .with_rt(*rt)

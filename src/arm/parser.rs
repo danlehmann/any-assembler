@@ -649,7 +649,22 @@ impl<'a> Parser<'a> {
             self.expect(&TokenKind::Comma)?;
             // ARM state also writes a constant (`msr cpsr_c, #0x13`).
             let source = if self.eat(&TokenKind::Hash) {
-                Operand::Imm(self.parse_number()?)
+                let value = self.parse_number()?;
+                // `msr cpsr_c, #imm8, #rot`
+                if self.peek_is_comma_hash() {
+                    self.advance();
+                    self.advance();
+                    let rotation = self.parse_number()?;
+                    if !(0..=255).contains(&value)
+                        || !(0..=30).contains(&rotation)
+                        || rotation % 2 != 0
+                    {
+                        return Err(AsmError::new(line, "MSR: bad immediate and rotation"));
+                    }
+                    Operand::RotImm(value as u8, rotation as u8)
+                } else {
+                    Operand::Imm(value)
+                }
             } else {
                 Operand::Reg(self.parse_reg()?)
             };
@@ -900,6 +915,14 @@ impl<'a> Parser<'a> {
             explicit_zero_offset: self.explicit_zero_offset,
             data_type,
         })
+    }
+
+    fn peek_is_comma_hash(&self) -> bool {
+        matches!(self.peek_kind(), TokenKind::Comma)
+            && self
+                .tokens
+                .get(self.pos + 1)
+                .is_some_and(|t| matches!(t.kind, TokenKind::Hash))
     }
 
     fn peek_is_comma_shift(&self) -> bool {
@@ -1375,18 +1398,6 @@ impl<'a> Parser<'a> {
                     }
                     TokenKind::Number(int_part) => {
                         self.advance();
-                        // Check if next token is a dot-suffix like ".0", ".5", etc.
-                        if let TokenKind::Ident(ref s) = self.peek_kind().clone()
-                            && s.starts_with('.')
-                        {
-                            // Try to parse as float: combine int_part + suffix
-                            let float_str = format!("{}{}", int_part, s);
-                            if let Ok(val) = float_str.parse::<f64>() {
-                                self.advance(); // consume the dot-suffix ident
-                                let val = if neg { -val } else { val };
-                                return Ok(Operand::FpImm(val));
-                            }
-                        }
                         // Plain integer immediate
                         let val = if neg && int_part == 0 {
                             NEGATIVE_ZERO

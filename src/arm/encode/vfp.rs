@@ -74,6 +74,47 @@ pub fn encode_vfp(
             Isa::Thumb => emit32_thumb(0xEF00 | ((word >> 16) & 0xFF) as u16, word as u16),
         });
     }
+    // `vmov.f32 dD, #imm` is the Advanced SIMD immediate move (it sets both
+    // lanes), where the VFP encoding only exists for a single register.
+    if let (Mnemonic::Vmov, Some(FpSize::F32), [Operand::DReg(d), Operand::FpImm(value)]) =
+        (inst.mnemonic, inst.fp_size, inst.operands.as_slice())
+    {
+        if inst.condition.is_some() {
+            return Err(AsmError::new(
+                inst.line,
+                "VMOV: Advanced SIMD instructions cannot be conditional",
+            ));
+        }
+        // (cmode, imm8) of the VMOV immediate; zero has no VFP imm8, and
+        // LLVM spells it as the integer move.
+        let (cmode, imm8) = if value.to_bits() == 0 {
+            (0b0000, 0)
+        } else if value.to_bits() == (-0.0f64).to_bits() {
+            (0b0110, 0x80)
+        } else {
+            let imm8 = encode_vfp_imm(*value, FpSize::F32).ok_or_else(|| {
+                AsmError::new(
+                    inst.line,
+                    "VMOV: float not representable as an 8-bit immediate",
+                )
+            })?;
+            (0b1111, imm8)
+        };
+        let imm8 = u32::from(imm8);
+        let mut word: u32 = 0xF280_0010
+            | ((imm8 >> 7) << 24)
+            | (((imm8 >> 4) & 7) << 16)
+            | (imm8 & 0xF)
+            | (cmode << 8);
+        word = set_vd(word, *d, true);
+        return Ok(match isa {
+            Isa::A32 => emit32(word),
+            Isa::Thumb => emit32_thumb(
+                0xEF00 | (((word >> 24) & 1) << 12) as u16 | ((word >> 16) & 0xFF) as u16,
+                word as u16,
+            ),
+        });
+    }
     let word = encode_vfp_a32(inst)?;
     match isa {
         Isa::A32 => Ok(emit32(word)),
@@ -511,7 +552,31 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
     let line = inst.line;
     let ops = &inst.operands;
     // Only the lane forms take an integer data type.
+    // (LLVM also takes a size or integer type, but not a 64-bit one, on a
+    // move between a core and a single register, where it means nothing.)
+    let core_single = matches!(
+        ops.as_slice(),
+        [Operand::Reg(_), Operand::SReg(_)] | [Operand::SReg(_), Operand::Reg(_)]
+    );
+    if let Some(data_type) = inst.data_type
+        && core_single
+        && (data_type.bits == 64
+            || data_type.class == Some('F')
+            || (data_type.bits == 32 && data_type.class == Some('P')))
+    {
+        return Err(AsmError::new(
+            line,
+            "VMOV: invalid data type for these operands",
+        ));
+    }
+    if core_single && inst.fp_size.is_some_and(|size| size != FpSize::F32) {
+        return Err(AsmError::new(
+            line,
+            "VMOV: invalid data type for these operands",
+        ));
+    }
     if inst.data_type.is_some()
+        && !core_single
         && !ops
             .iter()
             .any(|operand| matches!(operand, Operand::DRegLane(..)))
@@ -563,6 +628,9 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
                     "VMOV: a floating-point immediate needs a data type",
                 ));
             };
+            if fp_size != FpSize::F32 {
+                return Err(AsmError::new(line, "VMOV: a single register needs .f32"));
+            }
             let imm8 = encode_vfp_imm(*val, fp_size)
                 .ok_or_else(|| AsmError::new(line, "VMOV: float not representable as VFP imm8"))?;
             let imm4h = ((imm8 >> 4) & 0xF) as u32;
@@ -585,6 +653,9 @@ fn encode_vmov(inst: &Instruction) -> Result<u32, AsmError> {
                     "VMOV: a floating-point immediate needs a data type",
                 ));
             };
+            if fp_size != FpSize::F64 {
+                return Err(AsmError::new(line, "VMOV: a double register needs .f64"));
+            }
             let imm8 = encode_vfp_imm(*val, fp_size)
                 .ok_or_else(|| AsmError::new(line, "VMOV: float not representable as VFP imm8"))?;
             let imm4h = ((imm8 >> 4) & 0xF) as u32;
@@ -724,7 +795,8 @@ fn encode_vmov_lane(
     // Reading 8 and 16-bit lanes extends them, so it needs a signedness.
     let unsigned = class == Some('U') && bits < 32;
     if bits == 64
-        || class == Some('P')
+        || class == Some('F')
+        || (class == Some('P') && (to_core || bits == 32))
         || (to_core && bits < 32 && !matches!(class, Some('S' | 'U')))
     {
         return Err(AsmError::new(line, "VMOV: invalid data type for a lane"));
