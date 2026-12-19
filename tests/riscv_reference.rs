@@ -939,7 +939,6 @@ fn compressed_instruction_errors() {
     check_error(".text\nc.j 1\n", "rv32ic", "2-byte aligned");
     check_error(".text\nc.ld a0, 8(a1)\n", "rv32ic", "RV64");
     check_error(".text\nc.addiw a0, 1\n", "rv32ic", "RV64");
-    check_error(".text\nc.slli64 a0\n", "rv32ic", "RV64");
     check_error(".text\nc.subw a0, a1\n", "rv32ic", "RV64");
     check_error(".text\nc.jal start\nstart:\n", "rv64ic", "RV32");
     check_error(".text\nc.lui a0, 0\n", "rv32ic", "out of range");
@@ -1449,16 +1448,6 @@ fn immediate_range_and_alignment_errors() {
     check_error(".text\nslli a0, a1, 32\n", "rv32i", "shift amount");
     check_error(".text\nslli a0, a1, 64\n", "rv64i", "shift amount");
     check_error(".text\nlui a0, 0x100000\n", "rv32i", "1048575");
-    check_error(
-        ".text\n.byte 0\naddi a0, a1, 0\n",
-        "rv32i",
-        "not 4-byte aligned",
-    );
-    check_error(
-        ".text\nstart:\n  beq a0, a1, target\n  nop\n  .byte 0, 0\ntarget:\n",
-        "rv32i",
-        "not 4-byte aligned",
-    );
 }
 
 #[test]
@@ -2353,4 +2342,439 @@ fn review_findings_match_llvm() {
         check_raw(source, "rv32imac");
     }
     check_error(".text\nla a0, 0x123456789\n", "rv32i", "out of range");
+}
+
+// ---------------------------------------------------------------------------
+// Accept/reject edges found by the spec sweep
+// ---------------------------------------------------------------------------
+
+/// Assert this assembler and LLVM both reject `source`.
+fn check_both_reject(source: &str, march: &str) {
+    let full = format!(".text\n{source}\n");
+    assert!(
+        assemble(&full, &config(march, 0)).is_err(),
+        "{source:?} was accepted for {march}"
+    );
+    let c_enabled = target(march)
+        .extensions
+        .contains(any_assembler::Extensions::C);
+    let llvm_source = llvm_asm_source(&full, c_enabled);
+    let llvm_target = llvm_target(march);
+    let llvm_rejects =
+        std::panic::catch_unwind(move || llvm_bytes(&llvm_source, &llvm_target, 0, &[])).is_err();
+    assert!(llvm_rejects, "LLVM accepted {source:?} for {march}");
+}
+
+#[test]
+fn register_names_are_lowercase_without_padding() {
+    for source in [
+        "addi A0, a1, 1",
+        "addi a0, A1, 1",
+        "addi X10, x11, 1",
+        "addi x08, x9, 1",
+        "addi ZERO, sp, 1",
+        "addi s0, FP, 1",
+        "lw a0, 0(A1)",
+        ".option arch, +d\nfadd.s FA0, fa1, fa2",
+        ".option arch, +d\nfadd.s F10, f11, f12",
+    ] {
+        check_both_reject(source, "rv64gc");
+    }
+    check_both_reject(".option arch, +v\nvle8.v v1, (A0)", "rv64gcv");
+    check_both_reject(".option arch, +v\nvadd.vv v1, v2, V3", "rv64gcv");
+    check_raw(
+        ".text\n.option arch, +v\nADDI s0, fp, 1\nvle8.v v1, (a0)\nCSRR a0, MSTATUS\n",
+        "rv64gcv_zicsr",
+    );
+}
+
+#[test]
+fn integer_literals_have_no_digit_separator() {
+    for source in [
+        "addi a0, a1, 1_0",
+        "addi a0, a1, 1_",
+        "addi a0, a1, 0x_1",
+        "addi a0, a1, 0b1_1",
+        "addi a0, a1, 0_7",
+        ".word 1_0",
+        "li a0, 1_0",
+    ] {
+        check_both_reject(source, "rv64gc");
+    }
+}
+
+#[test]
+fn fence_operands_are_ordered_letters_or_zero() {
+    check_raw(
+        r#"
+.text
+fence
+fence.tso
+fence iorw, iorw
+fence rw, rw
+fence ior, w
+fence iw, r
+fence io, iorw
+fence orw, w
+fence ow, 0
+fence w, 0
+fence i, 0
+fence 0, 0
+fence 0, rw
+fence 0x0, 0
+fence ir, w
+"#,
+        "rv32i",
+    );
+    for source in [
+        "fence wr, rw",
+        "fence ro, rw",
+        "fence oi, rw",
+        "fence wi, rw",
+        "fence rr, w",
+        "fence irow, w",
+        "fence IORW, RW",
+        "fence 15, 15",
+        "fence 1, 1",
+        "fence rw, 15",
+        "fence rw",
+        "fence x1, rw",
+        "fence a, a",
+        "fence.tso rw",
+    ] {
+        check_both_reject(source, "rv64gc");
+    }
+}
+
+#[test]
+fn branch_offsets_need_only_two_byte_alignment_without_c() {
+    for march in ["rv32i", "rv64i"] {
+        check_raw(
+            r#"
+.text
+beq a0, a1, 2
+bne a0, a1, 6
+beq a0, a1, -2
+beqz a0, 2
+bgt a0, a1, 2
+jal 2
+jal a0, -2
+jal a0, 6
+j 2
+j 4094
+beq a0, a1, 4094
+beq a0, a1, -4096
+beq a0, a1, .+2
+j .+6
+"#,
+            march,
+        );
+        check_raw(
+            r#"
+.text
+.2byte 1
+beq a0, a1, m
+.2byte 1
+m:
+j m
+l:
+.2byte 1
+bnez a0, l
+bgt a0, a1, n
+.2byte 1
+n:
+"#,
+            march,
+        );
+        // Instructions need no alignment either.
+        check_raw(".text\n.byte 1\nnop\nj 4\n.byte 2\nlui a0, 1\n", march);
+    }
+    check_raw(".text\n.byte 1\nnop\nc.nop\nbeq a0, a1, 2\n", "rv64gc");
+    for source in [
+        "beq a0, a1, 3",
+        "jal a0, 3",
+        "j 3",
+        "beq a0, a1, 4096",
+        "jal a0, 1048576",
+    ] {
+        check_both_reject(source, "rv32i");
+    }
+}
+
+#[test]
+fn hint_forms_of_c_nop_and_c_lui() {
+    check_raw(
+        r#"
+.text
+c.nop 1
+c.nop 5
+c.nop 31
+c.nop -1
+c.nop -32
+c.lui x0, 1
+c.lui x0, 5
+c.lui x0, 31
+c.lui zero, 0xfffe0
+c.lui x0, 0xfffff
+c.nop
+"#,
+        "rv64gc",
+    );
+    for source in [
+        "c.nop 0",
+        "c.nop 32",
+        "c.nop -33",
+        "c.nop 5, 6",
+        "c.nop a0",
+        "c.lui x0, 0",
+        "c.lui x0, 32",
+        "c.lui x0, -1",
+        "c.lui x0, 0xfffdf",
+        "c.lui sp, 1",
+        "c.lui a0, 0",
+    ] {
+        check_both_reject(source, "rv64gc");
+    }
+    check_both_reject("c.nop 5", "rv64i");
+}
+
+#[test]
+fn legacy_scall_and_sbreak_aliases() {
+    check_raw(".text\nscall\nsbreak\nSCALL\necall\n", "rv64gc");
+    check_raw(".text\nscall\nsbreak\n", "rv32i");
+    check_both_reject("scall 1", "rv64gc");
+    check_both_reject("sbreak a0", "rv64gc");
+}
+
+#[test]
+fn wrapped_64_bit_literals_follow_llvm() {
+    // On both widths a literal above `i64::MAX` is the wrapped 64-bit value.
+    for march in ["rv32gc", "rv64gc"] {
+        check_raw(
+            r#"
+.text
+.option arch, +d
+addi a0, a1, 0xffffffffffffffff
+addi a0, a1, 0xfffffffffffff800
+addi a0, a1, 18446744073709551615
+addi a0, a1, 1 + 0xffffffffffffffff
+addi a0, a1, 0xffffffffffffffff >> 60
+lw a0, 0xffffffffffffffff(a1)
+sw a0, 0xfffffffffffffff0(a1)
+ori a0, a1, 0xffffffffffffffff
+c.addi a0, 0xffffffffffffffff
+c.li a0, 0xffffffffffffffe0
+c.andi a0, 0xffffffffffffffff
+li a0, 0xffffffffffffffff
+li a0, 0xfffffffffffffff0
+li a0, -0xffffffffffffffff
+fld fa0, 0xffffffffffffffff(a1)
+beq a0, a1, 0xfffffffffffffffe
+jal a0, 0xfffffffffffffffe
+.word 0xffffffffffffffff
+.byte 0xffffffffffffffff
+"#,
+            march,
+        );
+    }
+    // RV32 also takes 32-bit patterns as sign-extended 12-bit values.
+    check_raw(
+        r#"
+.text
+addi a0, a1, 0xffffffff
+addi a0, a1, 0xfffff800
+addi sp, sp, 0xfffffff0
+ori a0, a1, 0xffffffe0
+lw a0, 0xffffffff(a1)
+sw a0, 0xfffff800(a1)
+jalr a0, a1, 0xffffffff
+c.addi a0, 0xffffffff
+c.addi16sp sp, 0xfffffff0
+jal 0xfffffffe
+j 0xfffffffe
+c.j 0xfffffffe
+c.beqz a0, 0xfffffffe
+beq a0, a1, 0xfffffffe
+li a0, 0xffffffff80000000
+li a0, 0xffffffff
+"#,
+        "rv32gc",
+    );
+    check_raw(
+        ".text\n.option arch, +v\nvadd.vi v1, v2, 0xffffffff\nvmseq.vi v1, v2, 0xfffffff0\nvadd.vi v1, v2, 0xffffffffffffffff\n",
+        "rv32gcv",
+    );
+    for source in [
+        "addi a0, a1, 0x7fffffffffffffff",
+        "addi a0, a1, 0x8000000000000000",
+        "addi a0, a1, 0x10000000000000000",
+        "addi a0, a1, -0xffffffffffffffff0",
+        "addi a0, a1, 0xffffffff00000001",
+        "addi a0, a1, 0x100000000",
+        "addi a0, a1, 0xfffffffffffff7ff",
+        "lui a0, 0xffffffffffffffff",
+        "slli a0, a0, 0xffffffffffffffff",
+        ".quad 0x10000000000000000",
+        ".quad -0xffffffffffffffff0",
+    ] {
+        check_both_reject(source, "rv64gc");
+    }
+    for source in [
+        "addi a0, a1, 0xffffffff00000001",
+        "addi a0, a1, 0x100000000",
+        "addi a0, a1, -0xffffffff",
+        "addi a0, a1, 0xfffffffffffff7ff",
+        "lui a0, 0xffffffff",
+        "c.lui a0, 0xffffffff",
+        "slli a0, a0, 0xffffffff",
+        "li a0, 0x100000000",
+        "li a0, 0xffffffff7fffffff",
+        "li a0, -0x80000001",
+        "li a0, 0x8000000000000000",
+    ] {
+        check_both_reject(source, "rv32gc");
+    }
+    for source in [
+        "addi a0, a1, 0xffffffff",
+        "lw a0, 0xfffff800(a1)",
+        "li a0, 0x10000000000000000",
+    ] {
+        check_both_reject(source, "rv64gc");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Review follow-ups
+// ---------------------------------------------------------------------------
+
+#[test]
+fn fence_accepts_only_a_literal_zero() {
+    for source in [
+        "fence 1-1, rw",
+        "fence -0, rw",
+        "fence (0), rw",
+        "fence 0*5, rw",
+        "fence rw, 0+0",
+    ] {
+        check_both_reject(source, "rv64gc");
+    }
+}
+
+#[test]
+fn symbols_named_like_uppercase_registers_are_symbols() {
+    // On main these assembled `A0` as register a0: silent wrong bytes.
+    check_raw(".text\n.equ A0, 4\ncsrrwi a0, mstatus, A0\n", "rv64gc");
+    check_both_reject(
+        ".option arch, +v\n.equ A0, 4\nvadd.vx v1, v2, A0",
+        "rv64gcv",
+    );
+}
+
+#[test]
+fn alignment_after_misaligned_code_and_max_skip() {
+    for march in ["rv32i", "rv64i", "rv64gc"] {
+        check_raw(
+            ".text\n.byte 1\nnop\n.p2align 3\nnop\n.balign 8\nnop\n.byte 1\n.p2align 2\nnop\n",
+            march,
+        );
+        check_raw(
+            r#"
+.text
+.byte 1
+.p2align 2, 0, 3
+nop
+.byte 1
+.p2align 2, 0, 2
+nop
+.byte 1
+.balign 4, 7, 2
+nop
+.byte 1
+.balign 4, , 3
+nop
+.byte 1
+.p2align 2, , 2
+nop
+.p2align 4, 0, 4
+nop
+"#,
+            march,
+        );
+    }
+    for source in [
+        ".byte 1\n.p2align 2, 0, -1",
+        ".byte 1\n.p2align 2, 0, 0",
+        ".byte 1\n.p2align 2, 0, 0xffffffffffffffff",
+        ".byte 1\n.p2align 2, 0, 0x8000000000000000",
+        ".byte 1\n.balign 4, 0, -1",
+        ".byte 1\n.balign 4, 0, 0",
+        ".byte 1\n.p2align 2, , -1",
+    ] {
+        check_both_reject(source, "rv64i");
+    }
+}
+
+#[test]
+fn byte_directive_wrapped_boundaries() {
+    check_raw(
+        ".text\n.byte 0xffffffffffffff80\n.byte 0xffffffffffffffff\n.byte 255, -128\n",
+        "rv64i",
+    );
+    check_both_reject(".byte 0xffffffffffffff7f", "rv64i");
+    check_both_reject(".byte 0xffffffffffffff7f", "rv32i");
+}
+
+#[test]
+fn error_messages_avoid_debug_output() {
+    let error = assemble(".text\naddi a0, a1, 1_0\n", &config("rv64i", 0)).unwrap_err();
+    assert!(error.message.contains("`_0`"), "{error}");
+    assert!(!error.message.contains("Ident"), "{error}");
+}
+
+#[test]
+fn odd_base_addresses_only_matter_for_code() {
+    let error = assemble(".text\nnop\n", &config("rv64i", 1)).unwrap_err();
+    assert!(error.message.contains("2-byte aligned"), "{error}");
+    assert!(error.line > 0, "{error}");
+    let error = assemble(".text\n.byte 1\n.p2align 3\n", &config("rv64i", 1)).unwrap_err();
+    assert!(error.message.contains("2-byte aligned"), "{error}");
+    // An odd data section, or a data-only `.text`, is fine.
+    let cfg = config("rv64i", 0).with_section_base(".data", 0x1001);
+    let output = assemble(".text\nnop\n.data\n.byte 1, 2, 3\n", &cfg).unwrap();
+    assert_eq!(output.text_bytes(), [0x13, 0, 0, 0]);
+    let output = assemble(".byte 1\n", &config("rv64i", 0x1001)).unwrap();
+    assert_eq!(output.text_bytes(), [1]);
+    let error = assemble(
+        ".text\n.data\n.byte 1\n.text\nnop\n",
+        &config("rv64i", 0x1001).with_section_base(".data", 0x2000),
+    )
+    .unwrap_err();
+    assert!(error.message.contains("2-byte aligned"), "{error}");
+    check_raw(".text\nnop\nj .\n", "rv64i");
+    check_linked(".text\nnop\nj .\n", "rv64i", 2, &[]);
+}
+
+#[test]
+fn max_skip_decides_branch_relaxation() {
+    for march in ["rv64i", "rv64gc"] {
+        for max_skip in ["1", "2", "8"] {
+            check_raw(
+                &format!(".text\nbeq a0, a1, L\n.space 4090\n.p2align 4, , {max_skip}\nL:\nnop\n"),
+                march,
+            );
+            check_raw(
+                &format!(".text\nL:\n.space 4090\n.p2align 4, 0, {max_skip}\nbeq a0, a1, L\n"),
+                march,
+            );
+        }
+    }
+}
+
+#[test]
+fn rv32_wide_shift_hints() {
+    check_raw(
+        ".text\nc.slli64 a0\nc.slli64 x0\nc.slli64 sp\nc.srli64 a5\nc.srai64 s0\n",
+        "rv32gc",
+    );
+    check_both_reject("c.srli64 t0", "rv32gc");
 }

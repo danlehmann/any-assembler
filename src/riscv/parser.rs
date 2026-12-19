@@ -62,6 +62,51 @@ enum TokenKind {
     Eof,
 }
 
+impl std::fmt::Display for TokenKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            Self::Ident(name) => return write!(f, "`{name}`"),
+            Self::Number(value) => return write!(f, "`{value}`"),
+            Self::Real(_) => "a floating-point literal",
+            Self::StringLit(_) => "a string literal",
+            Self::LocalRef { .. } => "a local label reference",
+            Self::Comma => "`,`",
+            Self::LParen => "`(`",
+            Self::RParen => "`)`",
+            Self::LBracket => "`[`",
+            Self::RBracket => "`]`",
+            Self::LBrace => "`{`",
+            Self::RBrace => "`}`",
+            Self::Percent => "`%`",
+            Self::Colon => "`:`",
+            Self::Plus => "`+`",
+            Self::Minus => "`-`",
+            Self::Star => "`*`",
+            Self::Slash => "`/`",
+            Self::ShiftLeft => "`<<`",
+            Self::ShiftRight => "`>>`",
+            Self::Amp => "`&`",
+            Self::Pipe => "`|`",
+            Self::Caret => "`^`",
+            Self::Tilde => "`~`",
+            Self::EqEq => "`==`",
+            Self::Ne => "`!=`",
+            Self::Lt => "`<`",
+            Self::Gt => "`>`",
+            Self::Le => "`<=`",
+            Self::Ge => "`>=`",
+            Self::LogicalAnd => "`&&`",
+            Self::LogicalOr => "`||`",
+            Self::Bang => "`!`",
+            Self::Eq => "`=`",
+            Self::At => "`@`",
+            Self::Newline => "end of line",
+            Self::Eof => "end of input",
+        };
+        f.write_str(text)
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Token {
     kind: TokenKind,
@@ -77,6 +122,7 @@ pub fn parse(source: &str) -> Result<Vec<Statement>, AsmError> {
         expression_depth: 0,
         vector_operands: false,
         fp_operands: false,
+        fence_operands: false,
     }
     .parse_program()
 }
@@ -251,17 +297,14 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
             }
 
             let digit_start = i;
+            // LLVM has no `_` digit separator: `1_0` is `1` followed by the
+            // identifier `_0`.
             while i < chars.len()
-                && (chars[i] == '_'
-                    || chars[i].is_ascii_digit()
-                    || (base == 16 && chars[i].is_ascii_hexdigit()))
+                && (chars[i].is_ascii_digit() || (base == 16 && chars[i].is_ascii_hexdigit()))
             {
                 i += 1;
             }
-            let digits: String = chars[digit_start..i]
-                .iter()
-                .filter(|c| **c != '_')
-                .collect();
+            let digits: String = chars[digit_start..i].iter().collect();
             if digits.is_empty() && base == 16 && chars.get(i) == Some(&'.') {
                 // `0x.8p0`: a hexadecimal real with no integer digits.
                 if let Some(end) = hex_real_end(&chars, i) {
@@ -291,6 +334,10 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                     ),
                 )
             })?;
+
+            // Like LLVM, integer literals are 64-bit patterns: anything above
+            // 2^64 - 1 is an error, and values above `i64::MAX` wrap.
+            let wrapped = u64::try_from(value).map(|bits| i128::from(bits as i64));
 
             // A decimal or hexadecimal real literal (`1.5`, `1e3`, `0x1p-4`).
             if let Some(end) = real_suffix_end(&chars, start, i, base) {
@@ -334,6 +381,9 @@ fn lex(source: &str) -> Result<Vec<Token>, AsmError> {
                 }
             }
 
+            let value = wrapped.map_err(|_| {
+                AsmError::at(line, column, "integer literal does not fit in 64 bits")
+            })?;
             tokens.push(Token {
                 kind: TokenKind::Number(value),
                 line,
@@ -672,6 +722,8 @@ struct Parser {
     /// Whether `f0`.. and `ft0`.. are registers (floating-point and vector
     /// instructions) rather than symbols.
     fp_operands: bool,
+    /// Parsing the operands of `fence`, which are bare words or digits.
+    fence_operands: bool,
 }
 
 const MAX_EXPRESSION_DEPTH: usize = 128;
@@ -715,7 +767,7 @@ impl Parser {
         if self.at_end_of_statement() {
             Ok(())
         } else {
-            Err(self.error(format!("expected end of line, got {:?}", self.cur().kind)))
+            Err(self.error(format!("expected end of line, got {}", self.cur().kind)))
         }
     }
 
@@ -800,7 +852,7 @@ impl Parser {
                     return Err(AsmError::at(
                         line,
                         column,
-                        format!("expected directive or instruction, got {other:?}"),
+                        format!("expected directive or instruction, got {other}"),
                     ));
                 }
             };
@@ -830,7 +882,7 @@ impl Parser {
                         return Err(AsmError::at(
                             token.line,
                             token.column,
-                            format!("expected section name, got {other:?}"),
+                            format!("expected section name, got {other}"),
                         ));
                     }
                 };
@@ -847,7 +899,7 @@ impl Parser {
                             return Err(AsmError::at(
                                 token.line,
                                 token.column,
-                                format!("expected symbol name, got {other:?}"),
+                                format!("expected symbol name, got {other}"),
                             ));
                         }
                     }
@@ -862,17 +914,26 @@ impl Parser {
             }
             ".align" | ".p2align" => {
                 let power = self.parse_expr()?;
-                let fill = self.parse_optional_fill()?;
-                Ok(Directive::Align { power, fill })
+                let (fill, max_skip) = self.parse_align_arguments()?;
+                Ok(Directive::Align {
+                    power,
+                    fill,
+                    max_skip,
+                })
             }
             ".balign" => {
                 let alignment = self.parse_expr()?;
-                let fill = self.parse_optional_fill()?;
-                Ok(Directive::Balign { alignment, fill })
+                let (fill, max_skip) = self.parse_align_arguments()?;
+                Ok(Directive::Balign {
+                    alignment,
+                    fill,
+                    max_skip,
+                })
             }
             ".even" => Ok(Directive::Balign {
                 alignment: Expr::Const(2),
                 fill: None,
+                max_skip: None,
             }),
             ".byte" => Ok(Directive::Byte(self.parse_expr_list()?)),
             ".short" | ".half" | ".hword" | ".2byte" => {
@@ -913,7 +974,7 @@ impl Parser {
                         return Err(AsmError::at(
                             token.line,
                             token.column,
-                            format!("expected symbol name, got {other:?}"),
+                            format!("expected symbol name, got {other}"),
                         ));
                     }
                 };
@@ -949,7 +1010,7 @@ impl Parser {
                                     return Err(AsmError::at(
                                         next.line,
                                         next.column,
-                                        format!("expected extension name, got {other:?}"),
+                                        format!("expected extension name, got {other}"),
                                     ));
                                 }
                             }
@@ -959,7 +1020,7 @@ impl Parser {
                             return Err(AsmError::at(
                                 token.line,
                                 token.column,
-                                format!("unsupported `.option` argument {other:?}"),
+                                format!("unsupported `.option` argument {other}"),
                             ));
                         }
                     }
@@ -1022,17 +1083,20 @@ impl Parser {
         }
     }
 
-    fn parse_optional_fill(&mut self) -> Result<Option<Expr>, AsmError> {
+    /// The optional `, fill, max-skip` of an alignment directive; the fill
+    /// may be left empty (`.p2align 2, , 3`).
+    fn parse_align_arguments(&mut self) -> Result<(Option<Expr>, Option<Expr>), AsmError> {
+        let mut fill = None;
+        let mut max_skip = None;
         if self.eat_comma() {
-            let fill = self.parse_expr()?;
-            // A third argument (maximum padding) is accepted and ignored.
-            if self.eat_comma() {
-                let _ = self.parse_expr()?;
+            if !matches!(self.cur().kind, TokenKind::Comma) {
+                fill = Some(self.parse_expr()?);
             }
-            Ok(Some(fill))
-        } else {
-            Ok(None)
+            if self.eat_comma() {
+                max_skip = Some(self.parse_expr()?);
+            }
         }
+        Ok((fill, max_skip))
     }
 
     fn parse_expr_list(&mut self) -> Result<Vec<Expr>, AsmError> {
@@ -1059,7 +1123,7 @@ impl Parser {
                     return Err(AsmError::at(
                         token.line,
                         token.column,
-                        format!("expected string literal, got {other:?}"),
+                        format!("expected string literal, got {other}"),
                     ));
                 }
             }
@@ -1072,8 +1136,14 @@ impl Parser {
 
     fn parse_instruction(&mut self, mnemonic: String) -> Result<Instruction, AsmError> {
         self.advance();
-        let mnemonic = mnemonic.to_ascii_lowercase();
+        let mnemonic = match mnemonic.to_ascii_lowercase().as_str() {
+            // Legacy aliases of `ecall` and `ebreak`.
+            "scall" => "ecall".to_string(),
+            "sbreak" => "ebreak".to_string(),
+            _ => mnemonic.to_ascii_lowercase(),
+        };
         self.vector_operands = super::vector::is_vector_mnemonic(&mnemonic);
+        self.fence_operands = mnemonic == "fence";
         self.fp_operands =
             self.vector_operands || mnemonic.starts_with('f') || mnemonic.starts_with("c.f");
         let mut operands = Vec::new();
@@ -1095,10 +1165,19 @@ impl Parser {
         }
         self.vector_operands = false;
         self.fp_operands = false;
+        self.fence_operands = false;
         Ok(Instruction { mnemonic, operands })
     }
 
     fn parse_operand(&mut self) -> Result<Operand, AsmError> {
+        if self.fence_operands
+            && !matches!(self.cur().kind, TokenKind::Ident(_) | TokenKind::Number(_))
+        {
+            return Err(self.error(format!(
+                "fence operand must be letters selected in-order from `iorw`, or 0, got {}",
+                self.cur().kind
+            )));
+        }
         if let TokenKind::Ident(name) = &self.cur().kind
             && let Some(reg) = parse_register(name)
         {
@@ -1213,7 +1292,7 @@ impl Parser {
     /// A register in a `{...}` list, and whether it was spelled `xN`.
     fn parse_list_register(&mut self) -> Result<(Reg, bool), AsmError> {
         let numeric = matches!(&self.cur().kind, TokenKind::Ident(name)
-            if name.len() > 1 && name.starts_with(['x', 'X']) && name[1..].bytes().all(|b| b.is_ascii_digit()));
+            if name.len() > 1 && name.starts_with('x') && name[1..].bytes().all(|b| b.is_ascii_digit()));
         Ok((self.parse_register_operand()?, numeric))
     }
 
@@ -1227,7 +1306,7 @@ impl Parser {
             other => Err(AsmError::at(
                 line,
                 column,
-                format!("expected register, got {other:?}"),
+                format!("expected register, got {other}"),
             )),
         }
     }
@@ -1291,7 +1370,7 @@ impl Parser {
         if self.eat_kind(kind) {
             Ok(())
         } else {
-            Err(self.error(format!("expected {kind:?}, got {:?}", self.cur().kind)))
+            Err(self.error(format!("expected {kind}, got {}", self.cur().kind)))
         }
     }
 
@@ -1489,7 +1568,7 @@ impl Parser {
                         return Err(AsmError::at(
                             line,
                             column,
-                            format!("expected relocation name after `%`, got {other:?}"),
+                            format!("expected relocation name after `%`, got {other}"),
                         ));
                     }
                 };
@@ -1517,7 +1596,7 @@ impl Parser {
             other => Err(AsmError::at(
                 token.line,
                 token.column,
-                format!("expected expression, got {other:?}"),
+                format!("expected expression, got {other}"),
             )),
         }
     }
@@ -1527,18 +1606,22 @@ impl Parser {
     }
 }
 
-/// Map a register name to `x0`..`x31`.
+/// Map a register name to `x0`..`x31`.  As in LLVM, names are lowercase only
+/// and `x` numbers have no leading zeros.
 pub fn parse_register(name: &str) -> Option<u8> {
-    let lower = name.to_ascii_lowercase();
+    let lower = name;
     if let Some(number) = lower.strip_prefix('x') {
-        if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
+        if number.is_empty()
+            || !number.chars().all(|c| c.is_ascii_digit())
+            || (number.len() > 1 && number.starts_with('0'))
+        {
             return None;
         }
         let value: u32 = number.parse().ok()?;
         return u8::try_from(value).ok().filter(|v| *v < 32);
     }
 
-    let reg = match lower.as_str() {
+    let reg = match lower {
         "zero" => 0,
         "ra" => 1,
         "sp" => 2,

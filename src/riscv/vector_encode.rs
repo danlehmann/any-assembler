@@ -103,6 +103,11 @@ impl Encoder<'_> {
             }
         };
         let value = self.eval(expr, self.pc)?;
+        let value = if min < 0 {
+            self.signed_imm(value)
+        } else {
+            value
+        };
         if !(min..=max).contains(&value) {
             return Err(self.err(format!(
                 "immediate {value} is out of range for `{}` ({min}..={max})",

@@ -421,9 +421,6 @@ struct Layout {
     globals: HashSet<String>,
     equs: HashMap<String, Vec<EquDef>>,
     symbol_order: Vec<String>,
-    /// Whether compressed instructions were ever enabled; instructions then
-    /// only need 2-byte alignment.
-    c_available: bool,
     options: OptionState,
     /// Branches (by statement index) that LLVM-style relaxation expanded:
     /// level 1 is the 32-bit form (or an inverted branch over a `jal` for a
@@ -608,7 +605,6 @@ impl Layout {
             globals: HashSet::new(),
             equs: HashMap::new(),
             symbol_order: Vec::new(),
-            c_available: target.extensions.has_compressed(),
             options: OptionState::new(target),
             relax: HashMap::new(),
         })
@@ -657,6 +653,23 @@ impl Layout {
             column,
         });
         self.current_section = self.sections.len() - 1;
+        Ok(())
+    }
+
+    /// Code needs a 2-byte aligned section base (LLVM places no other
+    /// alignment requirement on instructions); data sections may start anywhere.
+    fn check_code_base(&self, line: usize, column: usize) -> Result<(), AsmError> {
+        let section = &self.sections[self.current_section];
+        if !section.base.is_multiple_of(2) {
+            return Err(AsmError::at(
+                line,
+                column,
+                format!(
+                    "section `{}` contains code but its base address {:#x} is not 2-byte aligned",
+                    section.name, section.base
+                ),
+            ));
+        }
         Ok(())
     }
 
@@ -747,22 +760,6 @@ fn check_section_end(base: u64, size: u64, xlen: Xlen) -> Result<(), String> {
     Ok(())
 }
 
-fn check_instruction_address(
-    address: u64,
-    alignment: u64,
-    line: usize,
-    column: usize,
-) -> Result<(), AsmError> {
-    if !address.is_multiple_of(alignment) {
-        return Err(AsmError::at(
-            line,
-            column,
-            format!("instruction at address {address:#x} is not {alignment}-byte aligned"),
-        ));
-    }
-    Ok(())
-}
-
 fn layout_pass(
     statements: &[Statement],
     layout: &mut Layout,
@@ -775,17 +772,8 @@ fn layout_pass(
                 layout.add_label(label, index, statement.line, statement.column)?
             }
             StatementKind::Instruction(instruction) => {
+                layout.check_code_base(statement.line, statement.column)?;
                 let address = layout.address(statement.line, statement.column)?;
-                check_instruction_address(
-                    address,
-                    if layout.c_available {
-                        C_INSN_SIZE
-                    } else {
-                        INSN_SIZE
-                    },
-                    statement.line,
-                    statement.column,
-                )?;
                 let size = instruction_size(
                     instruction,
                     layout,
@@ -829,10 +817,17 @@ fn apply_layout_directive(
                 layout.globals.insert(name.clone());
             }
         }
-        Directive::Align { power, fill } => {
+        Directive::Align {
+            power,
+            fill,
+            max_skip,
+        } => {
             reject_current_location(power, line, column, ".align")?;
             if let Some(fill) = fill {
                 reject_current_location(fill, line, column, ".align fill")?;
+            }
+            if let Some(max_skip) = max_skip {
+                reject_current_location(max_skip, line, column, ".align maximum skip")?;
             }
             let power = eval_in_layout(layout, power, order, line, column)?;
             let power = u32::try_from(power)
@@ -840,20 +835,47 @@ fn apply_layout_directive(
                 .filter(|p| *p < 64)
                 .ok_or_else(|| AsmError::at(line, column, ".align power must be in 0..63"))?;
             let alignment = 1u64 << power;
-            let padding = padding_for(layout.current_offset(), alignment);
+            let mut padding = padding_for(layout.current_offset(), alignment);
+            if let Some(max_skip) = max_skip {
+                let max_skip = eval_in_layout(layout, max_skip, order, line, column)?;
+                padding = apply_max_skip(padding, max_skip, line, column)?;
+            }
+            if padding > 0
+                && fill.is_none()
+                && layout.sections[layout.current_section].name == ".text"
+            {
+                layout.check_code_base(line, column)?;
+            }
             layout.advance(padding, line, column)?;
         }
-        Directive::Balign { alignment, fill } => {
+        Directive::Balign {
+            alignment,
+            fill,
+            max_skip,
+        } => {
             reject_current_location(alignment, line, column, ".balign")?;
             if let Some(fill) = fill {
                 reject_current_location(fill, line, column, ".balign fill")?;
+            }
+            if let Some(max_skip) = max_skip {
+                reject_current_location(max_skip, line, column, ".balign maximum skip")?;
             }
             let alignment = eval_in_layout(layout, alignment, order, line, column)?;
             let alignment = u64::try_from(alignment)
                 .ok()
                 .filter(|a| *a > 0)
                 .ok_or_else(|| AsmError::at(line, column, ".balign alignment must be positive"))?;
-            let padding = padding_for(layout.current_offset(), alignment);
+            let mut padding = padding_for(layout.current_offset(), alignment);
+            if let Some(max_skip) = max_skip {
+                let max_skip = eval_in_layout(layout, max_skip, order, line, column)?;
+                padding = apply_max_skip(padding, max_skip, line, column)?;
+            }
+            if padding > 0
+                && fill.is_none()
+                && layout.sections[layout.current_section].name == ".text"
+            {
+                layout.check_code_base(line, column)?;
+            }
             layout.advance(padding, line, column)?;
         }
         Directive::Byte(values) => layout.advance(values.len() as u64, line, column)?,
@@ -946,13 +968,32 @@ fn apply_layout_directive(
         | Directive::OptionPop => {
             let xlen = layout.xlen;
             layout.options.apply(directive, xlen, line, column)?;
-            if layout.options.c_enabled() {
-                layout.c_available = true;
-            }
         }
         Directive::Ignored => {}
     }
     Ok(())
+}
+
+/// LLVM's maximum-skip rule: a limit below 1 is an error, and padding longer
+/// than the limit is not emitted at all.
+fn apply_max_skip(
+    padding: u64,
+    max_skip: i128,
+    line: usize,
+    column: usize,
+) -> Result<u64, AsmError> {
+    if max_skip < 1 {
+        return Err(AsmError::at(
+            line,
+            column,
+            "alignment directive can never be satisfied in this many bytes",
+        ));
+    }
+    Ok(if i128::from(padding) > max_skip {
+        0
+    } else {
+        padding
+    })
 }
 
 fn padding_for(offset: u64, alignment: u64) -> u64 {
@@ -1447,7 +1488,10 @@ fn auto_compressed_branch(instruction: &Instruction, xlen: Xlen) -> Option<Instr
     match target {
         Expr::Symbol(_) | Expr::Local { .. } => {}
         _ => {
-            let offset = constant_value(target)?;
+            let mut offset = constant_value(target)?;
+            if xlen == Xlen::X32 && (0..=i128::from(u32::MAX)).contains(&offset) {
+                offset = i128::from(offset as u32 as i32);
+            }
             let (min, max) = if mnemonic.starts_with("c.b") {
                 (-256, 254)
             } else {
@@ -1780,13 +1824,6 @@ fn emit_pass(
                         "instruction address overflows u64",
                     )
                 })?;
-                let alignment = if layout.c_available {
-                    C_INSN_SIZE
-                } else {
-                    INSN_SIZE
-                };
-                check_instruction_address(address, alignment, statement.line, statement.column)?;
-
                 let mut encoder = Encoder {
                     layout,
                     target,
@@ -1877,10 +1914,15 @@ fn emit_directive(
         | Directive::OptionArchSet { .. }
         | Directive::OptionPush
         | Directive::OptionPop => {}
-        Directive::Align { power, fill }
+        Directive::Align {
+            power,
+            fill,
+            max_skip,
+        }
         | Directive::Balign {
             alignment: power,
             fill,
+            max_skip,
         } => {
             let offset = sections[*current_section].data.len() as u64;
             let pc = sections[*current_section]
@@ -1914,7 +1956,11 @@ fn emit_directive(
                         AsmError::at(line, column, ".balign alignment must be positive")
                     })?
             };
-            let padding = padding_for(offset, alignment);
+            let mut padding = padding_for(offset, alignment);
+            if let Some(max_skip) = max_skip {
+                let max_skip = eval_expr(&ctx, max_skip, &mut Vec::new())?;
+                padding = apply_max_skip(padding, max_skip, line, column)?;
+            }
             let explicit_fill = if let Some(fill) = fill {
                 Some(eval_expr(&ctx, fill, &mut Vec::new())? as u8)
             } else {
@@ -2114,6 +2160,17 @@ impl Encoder<'_> {
             last_pcrel: Some(self.last_pcrel),
         };
         eval_expr(&ctx, expr, &mut Vec::new())
+    }
+
+    /// LLVM's `fixImmediateForRV32`: on RV32 a value that fits in 32 bits
+    /// unsigned is taken as its sign-extended 32-bit value, before the range
+    /// check of a signed immediate field (so `0xffffffff` is `-1`).
+    fn signed_imm(&self, value: i128) -> i128 {
+        if self.target.xlen == Xlen::X32 && (0..=i128::from(u32::MAX)).contains(&value) {
+            i128::from(value as u32 as i32)
+        } else {
+            value
+        }
     }
 
     fn eval_constant(&self, expr: &Expr) -> Result<i128, AsmError> {
@@ -2402,6 +2459,15 @@ impl Encoder<'_> {
         }
         let mnemonic = instruction.mnemonic.as_str();
         match mnemonic {
+            "c.nop" if instruction.operands.len() == 1 => {
+                // `c.nop imm` with a non-zero imm is a HINT (`c.addi x0, imm`).
+                let imm = self.c_immediate(instruction, 0, "c.nop immediate", -32, 31, 1)?;
+                if imm == 0 {
+                    return Err(self.err("`c.nop` immediate must be non-zero (use `c.nop`)"));
+                }
+                let bits = imm as u32 & 0x3f;
+                Ok(0x0001 | (((bits >> 5) & 1) << 12) as u16 | ((bits & 0x1f) << 2) as u16)
+            }
             "c.nop" => {
                 self.expect_operands(instruction, 0)?;
                 Ok(0x0001)
@@ -2498,7 +2564,6 @@ impl Encoder<'_> {
                     | opcode)
             }
             "c.slli64" => {
-                self.require_rv64(mnemonic)?;
                 self.expect_operands(instruction, 1)?;
                 let rd = self.reg_operand(instruction, 0)?;
                 Ok(0x0002 | (rd as u16) << 7)
@@ -2540,10 +2605,9 @@ impl Encoder<'_> {
             "c.lui" => {
                 self.expect_operands(instruction, 2)?;
                 let rd = self.reg_operand(instruction, 0)?;
-                if rd == 0 || rd == 2 {
-                    return Err(
-                        self.err("`c.lui` destination must be a non-zero register other than `sp`")
-                    );
+                // `c.lui x0, imm` is a HINT.
+                if rd == 2 {
+                    return Err(self.err("`c.lui` destination must not be `sp`"));
                 }
                 let expr = self.expr_operand(instruction, 1)?;
                 let value = self.eval(expr, self.pc)?;
@@ -2595,7 +2659,6 @@ impl Encoder<'_> {
                 }
             }
             "c.srli64" | "c.srai64" => {
-                self.require_rv64(mnemonic)?;
                 self.expect_operands(instruction, 1)?;
                 let rs1 = self.compressed_reg_operand(instruction, 0)?;
                 let funct2 = if mnemonic == "c.srai64" { 0x0400 } else { 0 };
@@ -3489,6 +3552,11 @@ impl Encoder<'_> {
         step: u32,
     ) -> Result<i32, AsmError> {
         let value = self.eval(expr, self.pc)?;
+        let value = if min < 0 {
+            self.signed_imm(value)
+        } else {
+            value
+        };
         if value < min || value > max || value.rem_euclid(step as i128) != 0 {
             return Err(self.err(format!(
                 "{description} {value} is out of range ({min}..={max}, multiple of {step})"
@@ -3517,7 +3585,7 @@ impl Encoder<'_> {
         let delta = if expr_is_address(expr, self.layout, self.order, &mut Vec::new()) {
             target - pc as i128
         } else {
-            target
+            self.signed_imm(target)
         };
         if delta.rem_euclid(2) != 0 {
             return Err(self.err(format!("`{mnemonic}` target is not 2-byte aligned")));
@@ -3737,13 +3805,11 @@ impl Encoder<'_> {
         let delta = if target_is_address {
             target_value - pc as i128
         } else {
-            target_value
+            self.signed_imm(target_value)
         };
-        let alignment = if self.layout.c_available {
-            C_INSN_SIZE
-        } else {
-            INSN_SIZE
-        };
+        // Like LLVM, accept any 2-byte multiple even without C: a misaligned
+        // target only traps when the branch is taken.
+        let alignment = C_INSN_SIZE;
         if delta % alignment as i128 != 0 {
             return Err(self.err(format!(
                 "`jal` target offset {delta} is not {alignment}-byte aligned"
@@ -3852,13 +3918,11 @@ impl Encoder<'_> {
         let delta = if target_is_address {
             target_value - pc as i128
         } else {
-            target_value
+            self.signed_imm(target_value)
         };
-        let alignment = if self.layout.c_available {
-            C_INSN_SIZE
-        } else {
-            INSN_SIZE
-        };
+        // Like LLVM, accept any 2-byte multiple even without C: a misaligned
+        // target only traps when the branch is taken.
+        let alignment = C_INSN_SIZE;
         if delta % alignment as i128 != 0 {
             return Err(self.err(format!(
                 "branch target offset {delta} is not {alignment}-byte aligned"
@@ -3945,29 +4009,39 @@ impl Encoder<'_> {
 
     fn fence_mask(&mut self, instruction: &Instruction, index: usize) -> Result<u32, AsmError> {
         match &instruction.operands[index] {
+            // As in LLVM: letters taken in order from `iorw` (lowercase), or `0`.
             Operand::Expr(Expr::Symbol(value)) => {
                 let mut mask = 0u32;
+                let mut last = 0u32;
                 for ch in value.chars() {
-                    mask |= match ch.to_ascii_lowercase() {
+                    let bit = match ch {
                         'i' => 8,
                         'o' => 4,
                         'r' => 2,
                         'w' => 1,
-                        _ => {
-                            return Err(self.err(format!(
-                                "invalid fence operand `{value}` (expected i, o, r, and/or w)"
-                            )));
-                        }
+                        _ => 0,
                     };
+                    // The letters must be a strictly in-order subset of `iorw`
+                    // (bit values decrease from `i` to `w`).
+                    if bit == 0 || (last != 0 && bit >= last) {
+                        return Err(self.err(format!(
+                            "invalid fence operand `{value}` (expected letters selected \
+                             in-order from `iorw`, or 0)"
+                        )));
+                    }
+                    mask |= bit;
+                    last = bit;
                 }
                 Ok(mask)
             }
+            // Only the literal `0` (not an expression that evaluates to 0).
             Operand::Expr(expr) => {
-                let value = self.eval(expr, self.pc)?;
-                u32::try_from(value)
-                    .ok()
-                    .filter(|value| *value <= 15)
-                    .ok_or_else(|| self.err("fence mask must be in 0..=15"))
+                if matches!(expr, Expr::Const(0)) {
+                    Ok(0)
+                } else {
+                    Err(self
+                        .err("fence operand must be letters selected in-order from `iorw`, or 0"))
+                }
             }
             Operand::Reg(_)
             | Operand::FpReg(_)
@@ -4138,8 +4212,7 @@ impl Encoder<'_> {
 
     fn i12_value(&mut self, expr: &Expr) -> Result<i32, AsmError> {
         let value = self.eval(expr, self.pc)?;
-        let value =
-            i64::try_from(value).map_err(|_| self.err("immediate does not fit in 64 bits"))?;
+        let value = self.signed_imm(value);
         if !(-2048..=2047).contains(&value) {
             return Err(self.err(format!(
                 "immediate {value} is out of range for a signed 12-bit field (-2048..=2047)"
