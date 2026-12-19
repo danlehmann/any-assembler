@@ -24,12 +24,18 @@
 //!   rejects it.
 //! * `adr rd, #imm` with an offset outside the 32-bit range (`#-2147483648`,
 //!   `#4294967296`) is an error; LLVM truncates the offset.
-//! * The `.n` suffix is rejected on some instructions LLVM takes it on
-//!   (`vldm.n`, `cbz.n`, `pld.n`, `srsia.n`, `pldw.n`).
-//! * `vmov.f32 d0, #1.0` on the Cortex-A7 is the VFP encoding here; LLVM emits
-//!   NEON's.  `cpsie none`, `smi #n`, and the register-offset forms of `pld`
-//!   and `pli` are not accepted; on ARMv4T `subs r1, r2` (the two-register
+//! * `vmov.f32 qD, #imm` (NEON) is not accepted.  `vmoveq.f32 d0, #1.0` is an
+//!   error here (and in GNU as); LLVM drops the condition and assembles the
+//!   unconditional NEON move.
+//! * `cpsie none`, `smi #n`, and the register-offset forms of `pld` and `pli`
+//!   are not accepted; on ARMv4T `subs r1, r2` (the two-register
 //!   flag-setting add) is not either.
+//! * A constant used as an address (`.equ K, 8` then `ldr r0, K`) is a raw
+//!   PC offset only where LLVM treats it as one: Thumb `ldr`, `pld`, `pli`
+//!   and `adr` and A32 `adr`, with the constant defined first.  A label
+//!   difference (`ldr r0, L2 - L1`, also through an `.equ`) is an error.
+//!   Thumb `adr.w r0, K`, `adr r8, K`, and `adr` of a negative, large or
+//!   unaligned constant, and a bare `pld 8`, are not accepted.
 //! * `ldrd r6, [r0], +r1` with a condition code (`ldrdeq`) is accepted by LLVM
 //!   where the unconditional form is not; this crate rejects both.
 //! * An `.equ`/`.set` symbol used as an immediate (`mov r0, #sym`) must be
@@ -45,8 +51,20 @@
 //!   LLVM masks the mode to five bits.  `cpsie.w`/`cpsid.w` with a mode are
 //!   not accepted for the Cortex-M4 (LLVM emits an encoding ARMv7-M does not
 //!   have), and nor is `srs #mode` there (it is undefined in ARMv7-M).
-//! * `b`/`bl`/`blx` with an immediate (or with a register name, which LLVM
-//!   reads as a symbol) are not accepted.
+//! * `b`/`bl`/`blx` with an immediate are not accepted.
+//! * `vcvt` to or from fixed point with more fraction bits than the type has
+//!   (`vcvt.s16.f32 s0, s0, #17`, `vcvt.s32.f32 s0, s0, #33`) is an error;
+//!   LLVM wraps the count into the wrong field.  `fldmiax`/`fstmiax` of a list
+//!   starting at D16 or above is one too (LLVM drops the register's top bit);
+//!   a list that only extends past D15 (`{d15-d16}`) is unpredictable in the
+//!   manual but is encoded as LLVM does, like the other shared UNPREDICTABLE
+//!   forms,
+//!   and the `q` register lists of `vldm`/`vstm`, the NEON forms of `vcvt`
+//!   (`vcvt.f32.s32 d0, d0, #1`) and the `fldmeax` aliases are not accepted.
+//!   `vcmp.f32 s0, #0e0` is accepted (LLVM rejects that spelling of zero).
+//! * `pldw [pc, #n]` and `pldw label` are errors in both instruction sets;
+//!   LLVM emits PLD's literal encoding with its W bit cleared, which is
+//!   unpredictable.
 //! * NEON is not covered (apart from `vmov dD, dM`, which is NEON's VORR).
 //! * The `label` form of `ldc` and `stc` is not accepted.
 //! * `mrs r0, apsr_nzcvq` is accepted (LLVM rejects it); `msr apsr_g, r0` and
@@ -64,7 +82,7 @@ pub(super) fn not_predicable(inst: &Instruction, isa: Isa) -> bool {
     use Mnemonic::*;
     let thumb_too = matches!(
         inst.mnemonic,
-        Bkpt | Setend | Cps | Cpsie | Cpsid | Hvc | Ssbb | Pssbb | Csdb
+        Bkpt | Setend | Cps | Cpsie | Cpsid | Hvc | Ssbb | Pssbb | Csdb | Trap
     );
     thumb_too
         || (isa == Isa::A32
@@ -308,12 +326,22 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
                     | Vstr
                     | Vpush
                     | Vpop
+                    | Vldm
+                    | Vldmdb
+                    | Vstm
+                    | Vstmdb
+                    | Fldmiax
+                    | Fldmdbx
+                    | Fstmiax
+                    | Fstmdbx
                     | Clrex
                     | Mrs
                     | Msr
                     | Tbb
                     | Tbh
                     | Bfc
+                    | Ldrd
+                    | Strd
             )
         {
             return fail("there is no .w spelling of this instruction");
@@ -324,6 +352,9 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
             && matches!(inst.operands.as_slice(), [Operand::Imm(imm)] if !(0..=255).contains(imm))
         {
             return fail("immediate must be 0..255 without .w");
+        }
+        if inst.mnemonic == Trap && inst.wide {
+            return fail("TRAP has no .w form");
         }
         // The Thumb long multiplies and MLA cannot set the flags.
         if inst.set_flags && matches!(inst.mnemonic, Umull | Smull | Umlal | Smlal | Mla) {
@@ -364,6 +395,23 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
         {
             return fail("SP and PC are not valid table index registers");
         }
+        // SP as the table base is UNPREDICTABLE before Armv8, and LLVM
+        // rejects it on every CPU supported here.
+        if matches!(inst.mnemonic, Tbb | Tbh)
+            && inst
+                .operands
+                .iter()
+                .any(|operand| matches!(operand, Operand::Memory { base: 13, .. }))
+        {
+            return fail("SP is not a valid table base register");
+        }
+        // M-profile MRS never writes SP or PC.
+        if cpu == Cpu::CortexM4
+            && inst.mnemonic == Mrs
+            && matches!(inst.operands.first(), Some(Operand::Reg(13 | 15)))
+        {
+            return fail("SP and PC are not valid destinations of MRS");
+        }
         // A byte or halfword load into PC is a preload or undefined, and
         // LLVM accepts SP only in some spellings (the 16-bit forms cannot
         // hold it).  What it accepts is the wide form, the writeback and
@@ -378,6 +426,13 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
             );
             let accepted = if inst.wide {
                 rt == 13
+                    && !matches!(
+                        inst.operands.get(1),
+                        Some(Operand::Memory {
+                            offset: MemOffset::Reg(13 | 15, _) | MemOffset::RegShift(13 | 15, ..),
+                            ..
+                        })
+                    )
                     && !matches!(
                         inst.operands.get(1),
                         Some(Operand::Memory { base: 15, offset, .. })
@@ -429,7 +484,7 @@ fn check_conditions_and_forms(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<
                 Cmn | Sub | Subw => true,
                 Add => {
                     inst.set_flags
-                        || matches!(inst.operands.as_slice(), [rd, rn, _] if rd != rn && *rd != Operand::Reg(13) && *rn != Operand::Reg(13))
+                        || matches!(inst.operands.as_slice(), [rd, rn, rm] if rd != rn && rd != rm && *rd != Operand::Reg(13) && *rn != Operand::Reg(13))
                 }
                 _ => false,
             }
@@ -520,7 +575,7 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
                             writeback: false,
                             ..
                         }
-                    ]
+                    ] | [_, _, Operand::Expr(_)]
                 ) =>
             {
                 Some("ARMv5TE")
@@ -545,7 +600,7 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
             {
                 Some("ARMv6")
             }
-            Clrex | Sev | Wfe | Wfi | Yield => Some("ARMv6K"),
+            Clrex | Sev | Wfe | Wfi | Yield | Hint => Some("ARMv6K"),
             Movt | Movw | Bfc | Bfi | Sbfx | Ubfx | Rbit | Mls => Some("ARMv6T2"),
             Dmb | Dsb | Isb | Dbg | Pli => Some("ARMv7"),
             Sdiv | Udiv => Some("hardware integer division"),
@@ -558,7 +613,13 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
         },
         Cpu::CortexR5 => match inst.mnemonic {
             Pldw => Some("the multiprocessing extensions"),
-            Vmov if untyped_double_move(inst) => Some("NEON"),
+            Vmov if untyped_double_move(inst)
+                || narrow_lane_move(inst)
+                || neon_immediate_move(inst) =>
+            {
+                Some("NEON")
+            }
+            Vcvtb | Vcvtt => Some("half-precision floating-point conversions"),
             // The fused multiply-accumulates came with VFPv4.
             Vfma | Vfms | Vfnma | Vfnms => Some("VFPv4"),
             m if super::vfp::is_vfp(m) && uses_upper_double_registers(inst) => {
@@ -566,10 +627,14 @@ fn check_instruction_set(inst: &Instruction, isa: Isa, cpu: Cpu) -> Result<(), A
             }
             _ => None,
         },
-        Cpu::CortexM4 => double_precision_requirement(inst).or_else(|| {
-            uses_upper_double_registers(inst)
-                .then_some("the 32 double-precision registers of VFPv3-D32")
-        }),
+        Cpu::CortexM4 => (inst.mnemonic == Mnemonic::Pldw)
+            .then_some("the multiprocessing extensions")
+            .or_else(|| double_precision_requirement(inst))
+            .or_else(|| narrow_lane_move(inst).then_some("NEON"))
+            .or_else(|| {
+                uses_upper_double_registers(inst)
+                    .then_some("the 32 double-precision registers of VFPv3-D32")
+            }),
         Cpu::CortexA7 => None,
     });
     match requirement {
@@ -632,7 +697,7 @@ fn system_requirement(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<&'static
 /// does not have.
 fn uses_upper_double_registers(inst: &Instruction) -> bool {
     inst.operands.iter().any(|operand| match operand {
-        Operand::DReg(register) => *register >= 16,
+        Operand::DReg(register) | Operand::DRegLane(register, _) => *register >= 16,
         Operand::FpRegList {
             start,
             count,
@@ -642,7 +707,26 @@ fn uses_upper_double_registers(inst: &Instruction) -> bool {
     })
 }
 
+/// `vmov.8 d0[1], r0`: moving a byte or halfword lane is an Advanced SIMD
+/// instruction (a 32-bit lane is plain VFP).
+fn narrow_lane_move(inst: &Instruction) -> bool {
+    inst.mnemonic == Mnemonic::Vmov
+        && inst.data_type.is_some_and(|data_type| data_type.bits < 32)
+        && inst
+            .operands
+            .iter()
+            .any(|operand| matches!(operand, Operand::DRegLane(..)))
+}
+
 /// `vmov d0, d1` with no data type is the NEON VORR alias.
+fn neon_immediate_move(inst: &Instruction) -> bool {
+    inst.fp_size == Some(FpSize::F32)
+        && matches!(
+            inst.operands.as_slice(),
+            [Operand::DReg(_), Operand::FpImm(_)]
+        )
+}
+
 fn untyped_double_move(inst: &Instruction) -> bool {
     inst.fp_size.is_none()
         && matches!(
@@ -1144,6 +1228,7 @@ mod tests {
                         fp_size: None,
                         vcvt_kind: None,
                         explicit_zero_offset: false,
+                        data_type: None,
                     };
                     assert_eq!(
                         form_signature(&inst).as_deref(),

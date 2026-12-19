@@ -1667,6 +1667,11 @@ pub fn encode_thumb(
             .or_else(|_| encode_adr_wide(inst, offset, symbols, equs, local_labels, section)),
         Rev | Rev16 | Revsh | Sxth | Sxtb | Uxth | Uxtb => encode_misc_thumb(inst),
         Wfi => Ok(emit16(0xBF30)),
+        Hint => match inst.operands.as_slice() {
+            [Operand::Imm(n)] if (0..=15).contains(n) => Ok(emit16(0xBF00 | (*n as u16) << 4)),
+            _ => Err(AsmError::new(inst.line, "HINT: no 16-bit form")),
+        },
+        Trap => Ok(emit16(0xDEFE)),
         Yield => Ok(emit16(0xBF10)),
         Udf => match inst.operands.as_slice() {
             [Operand::Imm(imm)] if (0..=0xFF).contains(imm) => Ok(emit16(0xDE00 | *imm as u16)),
@@ -1694,7 +1699,9 @@ pub fn encode_thumb(
         Ok(bytes) => Ok(bytes),
         Err(e) => {
             // Instructions where narrow failure should not fall through to wide
-            if matches!(inst.mnemonic, Cbz | Cbnz | It | Bkpt) {
+            if matches!(inst.mnemonic, Cbz | Cbnz | It | Bkpt)
+                || (inst.mnemonic == Hint && inst.narrow)
+            {
                 return Err(e);
             }
             encode_thumb_wide(inst, offset, symbols, equs, local_labels, section)
@@ -1751,6 +1758,7 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Ldrsbt
             | Ldrsht
             | Pld
+            | Pldw
             | Pli
             | Smmul
             | Smmla
@@ -1850,6 +1858,8 @@ fn is_always_t2(m: Mnemonic) -> bool {
             | Vcvt | Vcvtr
             | Vldr | Vstr
             | Vpush | Vpop
+            | Vldm | Vldmdb | Vstm | Vstmdb
+            | Fldmiax | Fldmdbx | Fstmiax | Fstmdbx
             | Vmrs | Vmsr
             | Ldmdb
             | Dbg
@@ -1960,11 +1970,20 @@ fn encode_thumb_wide(
         Dsb => encode_barrier_thumb(inst, 0x4),
         Isb => encode_barrier_thumb(inst, 0x6),
         Dbg => encode_t2_dbg(inst),
+        Hint => match inst.operands.as_slice() {
+            [Operand::Imm(n)] if (0..=239).contains(n) && !inst.narrow => {
+                Ok(emit32_thumb(0xF3AF, 0x8000 | *n as u16))
+            }
+            _ => Err(AsmError::new(
+                inst.line,
+                "HINT: the immediate must be 0..239",
+            )),
+        },
         // Unprivileged load/store
         Ldrt | Ldrbt | Ldrht | Ldrsbt | Ldrsht | Strt | Strbt | Strht => {
             encode_t2_ldr_str_unpriv(inst)
         }
-        Pld | Pli => encode_t2_preload(inst),
+        Pld | Pldw | Pli => encode_t2_preload(inst),
         Adr => encode_adr_wide(inst, offset, symbols, equs, local_labels, section),
         _ => Err(AsmError::new(
             inst.line,
@@ -3896,7 +3915,7 @@ fn encode_t2_ldrd_strd(
             Ok(emit32_thumb(hw1.raw_value(), hw2.raw_value()))
         }
         // LDRD Rt, Rt2, label (PC-relative)
-        [Operand::Reg(rt), Operand::Reg(rt2), Operand::Expr(expr)] if load => {
+        [Operand::Reg(rt), Operand::Reg(rt2), Operand::Expr(expr)] => {
             let target =
                 resolve_expr_u32(expr, symbols, equs, local_labels, section, offset, line)?;
             let pc = offset.wrapping_add(4) & !3;
@@ -3909,13 +3928,14 @@ fn encode_t2_ldrd_strd(
             if abs_disp % 4 != 0 || abs_disp > 1020 {
                 return Err(AsmError::new(line, "LDRD literal: offset out of range"));
             }
-            // LDRD (literal): 1110100 PU1W1 1111
+            // LDRD (literal): 1110100 PU1W1 1111 (and the STRD that LLVM
+            // encodes the same way with PC as the base)
             let hw1 = T2LdrdStrdHw1::ZERO
                 .with_prefix(0b1110100)
                 .with_p(true)
                 .with_u(add)
                 .with_fixed(true)
-                .with_load(true)
+                .with_load(load)
                 .with_rn(PC);
             let hw2 = T2DualRegImm8::ZERO
                 .with_rt(*rt)
@@ -4939,18 +4959,17 @@ fn encode_t2_preload(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         ] => (*base, *imm),
         _ => return Err(AsmError::new(line, "PLD/PLI: need [Rn, #imm]")),
     };
-    // PLD: prefix 0xF89 (positive) / 0xF81 (negative), PLI: 0xF99 / 0xF91
-    let pos_prefix: u16 = if inst.mnemonic == Mnemonic::Pld {
-        0xF89
-    } else {
-        0xF99
-    };
-    let neg_prefix: u16 = if inst.mnemonic == Mnemonic::Pld {
-        0xF81
-    } else {
-        0xF91
+    // PLD: prefix 0xF89 (positive) / 0xF81 (negative), PLI: 0xF99 / 0xF91,
+    // PLDW (the multiprocessing extensions): 0xF8B / 0xF83
+    let (pos_prefix, neg_prefix): (u16, u16) = match inst.mnemonic {
+        Mnemonic::Pld => (0xF89, 0xF81),
+        Mnemonic::Pldw => (0xF8B, 0xF83),
+        _ => (0xF99, 0xF91),
     };
     let (add, abs) = split_offset(imm);
+    if inst.mnemonic == Mnemonic::Pldw && rn == PC {
+        return Err(AsmError::new(line, "PLDW: PC is not a valid base register"));
+    }
     if rn == PC && abs <= 4095 {
         // The literal form has an add/subtract bit and imm12 whatever the sign.
         let prefix = neg_prefix | if add { 0x008 } else { 0 };

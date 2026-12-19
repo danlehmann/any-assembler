@@ -57,6 +57,9 @@ struct AsmState {
     /// reference before any definition sees (`None` if it could not be
     /// evaluated in the first pass).
     first_equs: HashMap<String, Option<(i64, Degree)>>,
+    /// `.equ` symbols whose value is made of labels (a difference of two
+    /// labels is a plain number, but not a constant to LLVM).
+    label_equs: HashSet<String>,
     /// The value of each `ldr rt, =expr` where the load stands, which is where
     /// its `.set` symbols are read.
     pool_values: HashMap<(usize, u32), i64>,
@@ -177,6 +180,7 @@ pub fn assemble(
             globals: Vec::new(),
             equs: HashMap::new(),
             first_equs: HashMap::new(),
+            label_equs: HashSet::new(),
             pool_values: HashMap::new(),
             local_labels: HashMap::new(),
             pending_pool: Vec::new(),
@@ -218,6 +222,24 @@ pub fn assemble(
             .into_iter()
             .filter_map(|(name, value)| Some((name, value?)))
             .collect();
+
+        loop {
+            let before = state.label_equs.len();
+            for stmt in stmts {
+                if let Statement::Directive(Directive::Equ(name, val), _) = stmt
+                    && expr_symbol_any(val, &|symbol| {
+                        symbol == "."
+                            || state.symbols.contains_key(symbol)
+                            || state.label_equs.contains(symbol)
+                    })
+                {
+                    state.label_equs.insert(name.clone());
+                }
+            }
+            if state.label_equs.len() == before {
+                break;
+            }
+        }
 
         // Reset for pass 2, reserving each section's final size.
         for sec in &mut state.sections {
@@ -344,6 +366,45 @@ fn effective_instruction(
         .clone();
     if widened.contains(&index) {
         inst.wide = true;
+    }
+    // A constant defined after the load or `adr` is an address with a fixup
+    // to LLVM, which makes the instruction the 32-bit form.
+    if state.isa == Isa::Thumb
+        && has_v6t2(state.cpu)
+        && matches!(inst.mnemonic, Mnemonic::Ldr | Mnemonic::Adr)
+        && let Some(Operand::Expr(expr)) = inst.operands.last()
+        && expr_has_symbols(expr)
+        && expr_only_constants(expr, &state.symbols, &state.equs)
+        && label_degree(expr, &state.symbols, &state.equs, state.current_section)
+            .is_some_and(|degree| degree.is_empty())
+    {
+        inst.wide = true;
+    }
+    // A difference of labels where an address goes (also through an `.equ`)
+    // is something LLVM encodes by its own rules: not accepted.
+    if matches!(
+        inst.mnemonic,
+        Mnemonic::Ldr
+            | Mnemonic::Ldrb
+            | Mnemonic::Ldrh
+            | Mnemonic::Ldrsb
+            | Mnemonic::Ldrsh
+            | Mnemonic::Pld
+            | Mnemonic::Pli
+            | Mnemonic::Adr
+            | Mnemonic::Vldr
+            | Mnemonic::Vstr
+            | Mnemonic::Ldrd
+            | Mnemonic::Strd
+    ) && let Some(Operand::Expr(expr)) = inst.operands.last()
+        && expr_symbol_any(expr, &|symbol| {
+            symbol == "." || state.symbols.contains_key(symbol) || state.label_equs.contains(symbol)
+        })
+        && label_degree(expr, &state.symbols, &state.equs, state.current_section)
+            .is_some_and(|degree| degree.is_empty())
+    {
+        // (An operand no instruction takes, so that encoding fails.)
+        *inst.operands.last_mut().expect("an operand") = Operand::Reg(0);
     }
     // Inside an IT block the condition of a branch comes from the IT
     // instruction, so it uses the unconditional B encodings (T2/T4).
@@ -778,6 +839,11 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             operands: vec![Operand::Reg(*rd), Operand::Reg(*rm), Operand::Reg(*rs)],
             ..inst.clone()
         };
+        // (Before Thumb-2, `movs rd, rm, lsl rs` stays the three-register
+        // form, which has no 16-bit encoding; `lsls rd, rs` is the spelling.)
+        if isa == Isa::Thumb && !has_v6t2(cpu) {
+            return Some(shift);
+        }
         return llvm_alias(&shift, isa, cpu).or(Some(shift));
     }
     if isa == Isa::Thumb && !has_v6t2(cpu) {
@@ -794,6 +860,86 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             let other = if rd == rn { rm } else { rn };
             return Some(Instruction {
                 operands: vec![Operand::Reg(*rd), Operand::Reg(*other)],
+                ..inst.clone()
+            });
+        }
+        // The 16-bit data-processing forms take Rd as their first source,
+        // for the commutative ones either of the two.
+        let low = |operand: &Operand| matches!(operand, Operand::Reg(r) if *r <= 7);
+        let flags_match = inst.set_flags && inst.condition.is_none() && !inst.wide;
+        if flags_match {
+            match (inst.mnemonic, inst.operands.as_slice()) {
+                (Lsl | Lsr | Asr | Ror | And | Orr | Eor | Adc, [rd, rn, rm])
+                    if low(rd) && low(rn) && low(rm) && rd == rn =>
+                {
+                    return Some(Instruction {
+                        operands: vec![rd.clone(), rm.clone()],
+                        ..inst.clone()
+                    });
+                }
+                (And | Orr | Eor | Adc, [rd, rn, rm])
+                    if low(rd) && low(rn) && low(rm) && rd == rm =>
+                {
+                    return Some(Instruction {
+                        operands: vec![rd.clone(), rn.clone()],
+                        ..inst.clone()
+                    });
+                }
+                // SUBS Rdn, Rm is SUBS Rd, Rn, Rm with Rn = Rd.
+                (Sub, [rd, rm]) if low(rd) && low(rm) => {
+                    return Some(Instruction {
+                        operands: vec![rd.clone(), rd.clone(), rm.clone()],
+                        ..inst.clone()
+                    });
+                }
+                // RSBS Rd, Rm, #0 is NEGS.
+                (Rsb, [rd, rm, Operand::Imm(0)]) if low(rd) && low(rm) => {
+                    return Some(Instruction {
+                        mnemonic: Neg,
+                        operands: vec![rd.clone(), rm.clone()],
+                        ..inst.clone()
+                    });
+                }
+                _ => {}
+            }
+        }
+        // ADD SP, #-imm is SUB SP, #imm.
+        if let (Add, [Operand::Reg(13), .., Operand::Imm(imm @ -508..=-1)]) =
+            (inst.mnemonic, inst.operands.as_slice())
+            && !inst.set_flags
+            && imm % 4 == 0
+            && matches!(
+                inst.operands.as_slice(),
+                [_, Operand::Imm(_)] | [_, Operand::Reg(13), _]
+            )
+        {
+            let mut operands = inst.operands.clone();
+            *operands.last_mut()? = Operand::Imm(-imm);
+            return Some(Instruction {
+                mnemonic: Sub,
+                operands,
+                ..inst.clone()
+            });
+        }
+        // ADDS/SUBS Rd, Rn, #-imm is the other one with #imm.
+        if let (
+            Add | Sub,
+            [
+                Operand::Reg(0..=7),
+                Operand::Reg(0..=7),
+                Operand::Imm(imm @ -7..=-1),
+            ],
+        ) = (inst.mnemonic, inst.operands.as_slice())
+            && inst.set_flags
+            && !inst.wide
+            && inst.condition.is_none()
+            && inst.operands[0] != inst.operands[1]
+        {
+            let mut operands = inst.operands.clone();
+            *operands.last_mut()? = Operand::Imm(-imm);
+            return Some(Instruction {
+                mnemonic: if inst.mnemonic == Add { Sub } else { Add },
+                operands,
                 ..inst.clone()
             });
         }
@@ -836,7 +982,10 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             if isa == Isa::Thumb
                 && !inst.set_flags
                 && !inst.wide
-                && inst.condition.is_none()
+                // Inside an IT block the low-register form is the 16-bit
+                // ADDS-style Rd, Rn, Rm (which LLVM prefers); only the high
+                // registers need the hi-register form.
+                && (inst.condition.is_none() || [rd, rn, rm].iter().any(|r| **r > 7))
                 && (rd == rn || rd == rm) =>
         {
             let other = if rd == rn { rm } else { rn };
@@ -932,6 +1081,16 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         && (-4095..=-1).contains(&signed)
         && !(inst.mnemonic == Subw && inst.operands.len() == 2)
     {
+        // LLVM has the SUBW alias of `addw rd, rn, #-imm` only for a base
+        // that is neither SP nor PC (but `addw sp, sp, #-imm` exists).
+        if inst.mnemonic == Addw
+            && matches!(
+                inst.operands.as_slice(),
+                [rd, Operand::Reg(13 | 15), _] if *rd != Operand::Reg(13) || inst.operands[1] != Operand::Reg(13)
+            )
+        {
+            return None;
+        }
         let other = if inst.mnemonic == Addw { Subw } else { Addw };
         return with_imm(other, negated);
     }
@@ -968,11 +1127,19 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             if rn == 15 && mnemonic == Add && inst.mnemonic == Add {
                 return with_imm(wide_form, imm);
             }
-            let candidate = with_imm(mnemonic, imm)?;
+            let mut candidate = with_imm(mnemonic, imm)?;
+            // `sub rd, sp, #-imm` is the 32-bit ADD, not `add rd, sp, #imm`.
+            if inst.mnemonic == Sub
+                && mnemonic == Add
+                && matches!(inst.operands.as_slice(), [Operand::Reg(rd), Operand::Reg(13), _] if *rd != 13)
+            {
+                candidate.wide = true;
+            }
             if encodes(&candidate, isa) {
                 return (mnemonic != inst.mnemonic).then_some(candidate);
             }
-            if imm <= 0xFFF {
+            // `.w` never falls back to the 12-bit immediate forms.
+            if imm <= 0xFFF && !inst.wide {
                 return with_imm(wide_form, imm);
             }
             if fits(imm.wrapping_neg()) {
@@ -985,6 +1152,9 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
             matches!(inst.operands.as_slice(), [rd, rn, _] if reg_low(rd) && reg_low(rn));
         let two_low = matches!(inst.operands.as_slice(), [rd, _] if reg_low(rd));
         if !inst.wide
+            // (Inside an IT block the flag-setting form is 32-bit, which
+            // keeps an immediate that encodes as written, such as -1.)
+            && inst.condition.is_none()
             && ((three_low && (-7..=-1).contains(&signed))
                 || (two_low && inst.mnemonic == Sub && (-255..=-8).contains(&signed)))
         {
@@ -1013,6 +1183,24 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
     if fits(bits) {
         return None;
     }
+    // Of the aliases that change the operation, an explicit `.w` keeps only
+    // AND/BIC (LLVM rejects `mov.w r0, #-2`, `orr.w r0, r1, #-2`, `cmp.w r0,
+    // #-4096` and the like).
+    if isa == Isa::Thumb && inst.wide && !matches!(inst.mnemonic, And | Bic) {
+        return None;
+    }
+    // LLVM has no inverted or negated alias of these for SP or PC (`mov sp,
+    // #-2`, `cmp pc, #-2`), which would be unpredictable instructions.
+    // (`mov sp, #imm16` is still MOVW.)
+    if matches!(inst.mnemonic, Mov | Mvn | Cmp | Cmn)
+        && matches!(inst.operands.first(), Some(Operand::Reg(13 | 15)))
+        && !(inst.mnemonic == Mov
+            && !inst.set_flags
+            && has_v6t2(cpu)
+            && (0..=0xFFFF).contains(value))
+    {
+        return None;
+    }
     match inst.mnemonic {
         // The CMN alias of CMP is the 32-bit T2 encoding.
         Cmn if isa == Isa::Thumb && fits(negated) => with_imm(Cmp, negated).map(|mut cmp| {
@@ -1022,8 +1210,10 @@ fn llvm_alias(inst: &Instruction, isa: Isa, cpu: Cpu) -> Option<Instruction> {
         Add | Sub | Cmp | Cmn if fits(negated) => with_imm(flip(inst.mnemonic), negated),
         Adc | Sbc | And | Bic if fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
         Orr | Orn if isa == Isa::Thumb && fits(inverted) => with_imm(flip(inst.mnemonic), inverted),
-        // (Thumb has no flag-setting form of this alias.)
-        Mov | Mvn if (isa == Isa::A32 || !inst.set_flags) && fits(inverted) => {
+        // (Thumb has no flag-setting `mov` alias, but `mvns` does have one.)
+        Mov | Mvn
+            if (isa == Isa::A32 || !inst.set_flags || inst.mnemonic == Mvn) && fits(inverted) =>
+        {
             with_imm(flip(inst.mnemonic), inverted)
         }
         Mov if !inst.set_flags && has_v6t2(cpu) && (0..=0xFFFF).contains(value) => {
@@ -1541,6 +1731,8 @@ fn instruction_size(inst: &Instruction, isa: Isa) -> u32 {
                 | Mnemonic::Vcvt | Mnemonic::Vcvtr
                 | Mnemonic::Vldr | Mnemonic::Vstr
                 | Mnemonic::Vpush | Mnemonic::Vpop
+                | Mnemonic::Vldm | Mnemonic::Vldmdb | Mnemonic::Vstm | Mnemonic::Vstmdb
+                | Mnemonic::Fldmiax | Mnemonic::Fldmdbx | Mnemonic::Fstmiax | Mnemonic::Fstmdbx
                 | Mnemonic::Vmrs | Mnemonic::Vmsr
                 // DSP multiply (always 32-bit)
                 | Mnemonic::Smmul | Mnemonic::Smmulr
@@ -1988,6 +2180,98 @@ fn encode_instruction(
     section: usize,
     pool_map: &HashMap<(usize, u32), u32>,
 ) -> Result<EncodedInst, AsmError> {
+    // A constant (`.equ K, 8`) where an address is expected: LLVM takes it as
+    // the raw offset from the PC in the Thumb loads, `pld`/`pli` and `adr`
+    // and in A32 `adr`, and rejects it in every other label form.
+    if matches!(
+        inst.mnemonic,
+        Mnemonic::Ldr
+            | Mnemonic::Ldrb
+            | Mnemonic::Ldrh
+            | Mnemonic::Ldrsb
+            | Mnemonic::Ldrsh
+            | Mnemonic::Pld
+            | Mnemonic::Pli
+            | Mnemonic::Adr
+            | Mnemonic::Vldr
+            | Mnemonic::Vstr
+            | Mnemonic::Ldrd
+            | Mnemonic::Strd
+    ) && let Some(Operand::Expr(expr)) = inst.operands.last()
+        && label_degree(expr, symbols, equs, section).is_some_and(|degree| degree.is_empty())
+        // A constant that was known where the instruction stands; one defined
+        // later is an address to LLVM.
+        && (!expr_has_symbols(expr) || expr_mentions_label(expr, symbols))
+    {
+        let line = inst.line;
+        if expr_has_symbols(expr) {
+            // The difference of two labels: LLVM does something else with it.
+            return Err(AsmError::new(
+                line,
+                format!(
+                    "{}: a label difference is not a valid address",
+                    inst.mnemonic.name()
+                ),
+            ));
+        }
+        let raw = resolve_expr(expr, symbols, equs, local_labels, section, offset, line)?;
+        let mut rewritten = inst.clone();
+        let last = rewritten.operands.len() - 1;
+        let adr = inst.mnemonic == Mnemonic::Adr;
+        let raw_ok = if adr {
+            true
+        } else {
+            isa == Isa::Thumb
+                && matches!(
+                    inst.mnemonic,
+                    Mnemonic::Ldr
+                        | Mnemonic::Ldrb
+                        | Mnemonic::Ldrh
+                        | Mnemonic::Ldrsb
+                        | Mnemonic::Ldrsh
+                        | Mnemonic::Pld
+                        | Mnemonic::Pli
+                )
+        };
+        if !raw_ok {
+            return Err(AsmError::new(
+                line,
+                format!(
+                    "{}: a constant is not a valid address",
+                    inst.mnemonic.name()
+                ),
+            ));
+        }
+        if adr {
+            if isa == Isa::A32 {
+                rewritten.mnemonic = if raw < 0 {
+                    Mnemonic::Sub
+                } else {
+                    Mnemonic::Add
+                };
+                rewritten.operands[last] = Operand::Reg(15);
+                rewritten.operands.push(Operand::Imm(raw.abs()));
+            } else {
+                rewritten.operands[last] = Operand::Imm(raw);
+            }
+        } else {
+            rewritten.operands[last] = Operand::Memory {
+                base: PC,
+                offset: MemOffset::Imm(raw as i32),
+                pre_index: true,
+                writeback: false,
+            };
+        }
+        return encode_instruction_inner(
+            &rewritten,
+            isa,
+            offset,
+            symbols,
+            equs,
+            local_labels,
+            section,
+        );
+    }
     // Handle LDR =expr (literal pool pseudo-instruction)
     if let [Operand::Reg(rt), Operand::Pool(_)] = inst.operands.as_slice() {
         let pool_word_offset = *pool_map
@@ -2022,6 +2306,45 @@ fn encode_instruction_inner(
     local_labels: &HashMap<u32, Vec<(usize, u32)>>,
     section: usize,
 ) -> Result<EncodedInst, AsmError> {
+    // `pld label`, `pli label` and (in ARM state) `pldw label` and `ldrd rt, rt2, label` are
+    // the forms with PC as the base register.
+    if let Some((reach, label)) = match (inst.mnemonic, isa, inst.operands.as_slice()) {
+        (Mnemonic::Pld | Mnemonic::Pli, _, [Operand::Expr(label)]) => Some((4095, label)),
+        (Mnemonic::Ldrd | Mnemonic::Strd, Isa::A32, [_, _, Operand::Expr(label)]) => {
+            Some((255, label))
+        }
+        _ => None,
+    } {
+        let line = inst.line;
+        let target = resolve_expr_u32(label, symbols, equs, local_labels, section, offset, line)?;
+        let pc = match isa {
+            Isa::A32 => offset.wrapping_add(8),
+            Isa::Thumb => offset.wrapping_add(4) & !3,
+        };
+        let displacement = i64::from(target.wrapping_sub(pc) as i32);
+        if displacement.abs() > reach {
+            return Err(AsmError::new(
+                line,
+                format!("{}: literal offset out of range", inst.mnemonic.name()),
+            ));
+        }
+        let mut rewritten = inst.clone();
+        *rewritten.operands.last_mut().expect("a label operand") = Operand::Memory {
+            base: PC,
+            offset: MemOffset::Imm(displacement as i32),
+            pre_index: true,
+            writeback: false,
+        };
+        return encode_instruction_inner(
+            &rewritten,
+            isa,
+            offset,
+            symbols,
+            equs,
+            local_labels,
+            section,
+        );
+    }
     // VFP instructions share the same encoding for A32 and Thumb-2
     if coproc::is_coprocessor(inst.mnemonic) {
         return coproc::encode(inst, isa);
@@ -2048,6 +2371,52 @@ pub fn resolve_label(
         Ok(*val as u32)
     } else {
         Err(AsmError::new(line, format!("undefined symbol: {name}")))
+    }
+}
+
+/// Whether an expression names any symbol (as opposed to being a number).
+fn expr_has_symbols(expr: &Expr) -> bool {
+    match expr {
+        Expr::Num(_) => false,
+        Expr::Symbol(_) | Expr::LocalLabel(..) => true,
+        Expr::Unary(_, value) => expr_has_symbols(value),
+        Expr::Binary(_, a, b) => expr_has_symbols(a) || expr_has_symbols(b),
+    }
+}
+
+/// Whether any symbol of an expression satisfies `wanted` (a numeric label
+/// reference always does).
+fn expr_symbol_any(expr: &Expr, wanted: &dyn Fn(&str) -> bool) -> bool {
+    match expr {
+        Expr::Num(_) => false,
+        Expr::Symbol(name) => wanted(name),
+        Expr::LocalLabel(..) => true,
+        Expr::Unary(_, value) => expr_symbol_any(value, wanted),
+        Expr::Binary(_, a, b) => expr_symbol_any(a, wanted) || expr_symbol_any(b, wanted),
+    }
+}
+
+/// Whether every symbol of an expression is a known `.equ` constant.
+fn expr_only_constants(expr: &Expr, symbols: &HashMap<String, (usize, u32)>, equs: &Equs) -> bool {
+    match expr {
+        Expr::Num(_) => true,
+        Expr::Symbol(name) => name != "." && !symbols.contains_key(name) && equs.contains_key(name),
+        Expr::LocalLabel(..) => false,
+        Expr::Unary(_, value) => expr_only_constants(value, symbols, equs),
+        Expr::Binary(_, a, b) => {
+            expr_only_constants(a, symbols, equs) && expr_only_constants(b, symbols, equs)
+        }
+    }
+}
+
+/// Whether an expression names a label (rather than only constants).
+fn expr_mentions_label(expr: &Expr, symbols: &HashMap<String, (usize, u32)>) -> bool {
+    match expr {
+        Expr::Num(_) => false,
+        Expr::Symbol(name) => name == "." || symbols.contains_key(name),
+        Expr::LocalLabel(..) => true,
+        Expr::Unary(_, value) => expr_mentions_label(value, symbols),
+        Expr::Binary(_, a, b) => expr_mentions_label(a, symbols) || expr_mentions_label(b, symbols),
     }
 }
 

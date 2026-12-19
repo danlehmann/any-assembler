@@ -1140,7 +1140,32 @@ pub fn encode_a32(
     use Mnemonic::*;
     match inst.mnemonic {
         Mov | Mvn | Add | Adc | Sub | Sbc | Rsb | Rsc | And | Orr | Eor | Bic | Cmp | Cmn | Tst
-        | Teq => encode_data_proc(inst),
+        | Teq => {
+            // `#imm8, #rot` is encoded as written: encode with a placeholder
+            // zero, then put the two fields in.
+            if let Some(Operand::RotImm(value, rotation)) = inst.operands.last() {
+                // `add rd, pc, #imm8, #rot` is ADR to LLVM, which encodes the
+                // value canonically.
+                if inst.mnemonic == Add
+                    && !inst.set_flags
+                    && matches!(inst.operands.get(1), Some(Operand::Reg(15)))
+                {
+                    let mut canonical = inst.clone();
+                    let rotated = u32::from(*value).rotate_right(u32::from(*rotation));
+                    *canonical.operands.last_mut().expect("an operand") =
+                        Operand::Imm(i64::from(rotated));
+                    return encode_data_proc(&canonical);
+                }
+                let mut placeholder = inst.clone();
+                *placeholder.operands.last_mut().expect("an operand") = Operand::Imm(0);
+                let EncodedInst::W32(word) = encode_data_proc(&placeholder)? else {
+                    return Err(AsmError::new(inst.line, "internal error: not a word"));
+                };
+                let field = (u32::from(*rotation) / 2) << 8 | u32::from(*value);
+                return Ok(emit32((word & !0xFFF) | field));
+            }
+            encode_data_proc(inst)
+        }
         Movw | Movt => encode_movw_movt_a32(inst),
         Ldr | Ldrb => encode_ldr_a32(inst, offset, symbols, equs, local_labels, section),
         Str | Strb => encode_str_a32(inst),
@@ -1247,6 +1272,16 @@ pub fn encode_a32(
         Dsb => encode_barrier_a32(inst, 0xF57FF040),
         Isb => encode_barrier_a32(inst, 0xF57FF060),
         Wfi => Ok(emit32(0x0320_F003 | (cond_bits(inst) << 28))),
+        Hint => match inst.operands.as_slice() {
+            [Operand::Imm(n)] if (0..=239).contains(n) => {
+                Ok(emit32(0x0320_F000 | *n as u32 | (cond_bits(inst) << 28)))
+            }
+            _ => Err(AsmError::new(
+                inst.line,
+                "HINT: the immediate must be 0..239",
+            )),
+        },
+        Trap => Ok(emit32(0xE7FF_DEFE)),
         Wfe => Ok(emit32(0x0320_F002 | (cond_bits(inst) << 28))),
         Sev => Ok(emit32(0x0320_F004 | (cond_bits(inst) << 28))),
         Yield => Ok(emit32(0x0320_F001 | (cond_bits(inst) << 28))),
@@ -2877,6 +2912,7 @@ fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
     let (sysm, source) = match inst.operands.as_slice() {
         [Operand::SysReg(s), Operand::Reg(rn)] => (*s, Ok(*rn as u32)),
         [Operand::SysReg(s), Operand::Imm(value)] => (*s, Err(*value)),
+        [Operand::SysReg(s), Operand::RotImm(value, _)] => (*s, Err(i64::from(*value))),
         _ => return Err(AsmError::new(line, "MSR: need sysreg, Rn")),
     };
     let c = cond_bits(inst);
@@ -2901,10 +2937,16 @@ fn encode_msr_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
         )),
         // MSR CPSR_<fields>, #imm: cond 0011 0R10 mask 1111 imm12
         Err(value) => {
-            let (imm8, rotation) = u32::try_from(value)
-                .ok()
-                .and_then(encode_imm12)
-                .ok_or_else(|| AsmError::new(line, "MSR: immediate not encodable"))?;
+            // (`#imm8, #rot` is encoded as written.)
+            let (imm8, rotation) =
+                if let [_, Operand::RotImm(value, rotation)] = inst.operands.as_slice() {
+                    (*value, *rotation / 2)
+                } else {
+                    u32::try_from(value)
+                        .ok()
+                        .and_then(encode_imm12)
+                        .ok_or_else(|| AsmError::new(line, "MSR: immediate not encodable"))?
+                };
             Ok(emit32(
                 (c << 28)
                     | 0x0320_F000
@@ -3866,6 +3908,9 @@ fn encode_pldw_a32(inst: &Instruction) -> Result<EncodedInst, AsmError> {
                 ..
             },
         ] => {
+            if *base == 15 {
+                return Err(AsmError::new(line, "PLDW: PC is not a valid base register"));
+            }
             let (add, abs) = split_offset(*imm);
             if abs > 4095 {
                 return Err(AsmError::new(line, "PLDW: offset out of range"));
